@@ -1177,6 +1177,32 @@ class ModsTest(unittest.TestCase):
         mods.add_archive(self.dest, self.zip(['atmosphere/contents/0100453019AA8000/romfs/x.bin']), 'ours')
         self.assertEqual(self.files('ours'), ['x.bin'])
 
+    def test_an_archive_named_like_a_wrapper_folder_stays_a_mod(self):
+        # romfs.zip installed as mods/romfs, which the next listing took for a bare romfs folder and moved away, off
+        for name, mid in (('RomFS', 'mod-romfs'), ('atmosphere', 'mod-atmosphere'),
+                          ('contents', 'mod-contents'), ('ABCDEF0123456789', 'mod-abcdef0123456789')):
+            with self.subTest(name=name):
+                path = Path(self.tmp.name) / f'{name}.zip'
+                make_zip(path, ['romfs/bdat/x.bdat'])
+                self.assertEqual(mods.add_archive(self.dest, path), mid)
+                mods.set_enabled(self.dest, mid, True)
+                self.assertEqual([(r['name'], r['enabled']) for r in mods.status(self.dest, []) if r['id'] == mid],
+                                 [(name, True)])
+                self.assertEqual(self.files(mid), ['bdat/x.bdat'])
+
+    def test_two_archives_named_like_a_wrapper_folder_are_two_mods(self):
+        for name, mid in (('romfs', 'mod-romfs'), ('ABCDEF0123456789', 'mod-abcdef0123456789')):
+            with self.subTest(name=name):
+                path, ids = Path(self.tmp.name) / f'{name}.zip', [mid, mid + '-2']
+                for n, want in enumerate(ids, 1):
+                    make_zip(path, [f'romfs/bdat/{n}.bdat'])
+                    self.assertEqual(mods.add_archive(self.dest, path), want)
+                    mods.set_enabled(self.dest, want, True)
+                    rows = {r['id']: r['enabled'] for r in mods.status(self.dest, []) if r['id'].startswith(mid)}
+                    self.assertEqual(rows, dict.fromkeys(ids[:n], True))
+                    for i, got in enumerate(ids[:n], 1):
+                        self.assertEqual(self.files(got), [f'bdat/{i}.bdat'])
+
     def test_slug(self):
         for text, mid in (('Unburger Patch', 'unburger-patch'), ('  Tatsu -- Potato v1.2 ', 'tatsu-potato-v1.2'),
                           ('2.0 fix', 'mod-2.0-fix'), ('Мод', 'mod'), ('x' * 80, 'x' * 64)):

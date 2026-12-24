@@ -1103,8 +1103,11 @@ def add_archive(dest, path, mid=None, name=None, plan=None, layout=None):
     shown = name or archive_name(path)
     root = mods_dir(dest)
     if not mid:
-        mid = slug(shown)
-        taken = reserved_ids(root)
+        mid, taken = slug(shown), reserved_ids(root)
+        if mid in WRAPPERS or is_title_id(mid):
+            # as a folder name it says nothing: normalise would move the mod away. And two archives of that name are hardly
+            # the same mod, so the second gets an id of its own
+            mid = free_id(root, 'mod-' + mid, ours=taken)
         if mid in taken:   # named like one of our mods
             mid = free_id(root, mid, ours=taken)
     if not valid_id(mid):
