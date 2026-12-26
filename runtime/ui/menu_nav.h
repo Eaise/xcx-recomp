@@ -1,0 +1,13 @@
+// How the F1 menu's Dear ImGui context takes the keyboard and the pad: set once, right after CreateContext (menu.cpp,
+// tests/menu_nav_check.cpp).
+#pragma once
+#include "imgui.h"
+#include "imgui_internal.h"
+
+static inline void menu_nav_setup(void) {
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    // The pad's left face button (Dear ImGui's menu button) starts a "toggle" without naming a key. The next key on the
+    // keyboard made Dear ImGui look up that missing key, and its assert ended the game. With a real key there, the
+    // toggle just ends.
+    ImGui::GetCurrentContext()->NavWindowingToggleKey = ImGuiKey_LeftAlt;
+}
