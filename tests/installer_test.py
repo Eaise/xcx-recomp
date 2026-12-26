@@ -948,6 +948,111 @@ class IdleTest(unittest.TestCase):
             self.assertEqual(bed.skipped(bed.run(steps=lambda: [Once()])), {'prepare': 'current'})
 
 
+class FirstInstallFolderTest(unittest.TestCase):
+    """Check.dest_ready: what a folder may hold before its first install."""
+
+    KEPT = {'mods/my-mod/mod.json': b'a mod', 'mods/my-mod/romfs/a.bin': b'mod data', 'logs/xcx.log': b'a log',
+            'profile/save/slot1.sav': b'my save'}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.dest = self.base / 'dest'
+
+    def fill(self, *names):
+        for name in names:
+            path = self.dest / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.KEPT.get(name, b'x'))
+
+    def refused(self, mode='install', temp=None):
+        from installer.steps import Check
+        ctx = SimpleNamespace(mode=mode, dest=self.dest, temp=temp or self.base / 'temp')
+        try:
+            Check.dest_ready(ctx)
+        except runner.InstallError as e:
+            self.assertEqual(e.id, 'check.dest_not_empty')
+            return True
+        return False
+
+    def test_no_folder_and_an_empty_one(self):
+        self.assertFalse(self.refused())
+        self.dest.mkdir()
+        self.assertFalse(self.refused())
+
+    def test_each_early_folder_alone(self):
+        for name in ('mods', 'logs', 'profile'):
+            with self.subTest(name):
+                (self.dest / name).mkdir(parents=True)
+                self.assertFalse(self.refused())   # as a launcher's button makes it
+                self.fill(*(k for k in self.KEPT if k.startswith(name)))
+                self.assertFalse(self.refused())
+                shutil.rmtree(self.dest)
+
+    def test_a_mix_with_the_setup_temp_folder(self):
+        self.fill('mods/my-mod/mod.json', 'profile/save/slot1.sav')
+        self.assertFalse(self.refused())
+        self.fill('logs/xcx.log', '.setup-temp/dest-1/logs/install.log')
+        self.assertFalse(self.refused(temp=self.dest / '.setup-temp' / 'dest-1'))
+        self.assertTrue(self.refused())   # not this run's temp folder
+
+    def test_anything_else_is_refused(self):
+        for name in ('notes.txt', 'romfs/romfs.bin', 'xcx.ini'):
+            with self.subTest(name):
+                self.fill(*self.KEPT, name)
+                self.assertTrue(self.refused())
+                self.assertFalse(self.refused(mode='resume'))   # an installation of ours holds more
+                shutil.rmtree(self.dest)
+
+    def test_a_file_named_like_an_early_folder_is_refused(self):
+        self.fill('profile')
+        self.assertTrue(self.refused())
+
+    def test_letter_case_as_the_system_has_it(self):
+        self.fill('Mods/my-mod/mod.json')
+        self.assertEqual(self.refused(), os.name != 'nt')
+
+    def test_check_itself_refuses_and_lets_through(self):
+        from installer.steps import Check
+        ctx = SimpleNamespace(mode='install', dest=self.dest, temp=self.base / 'temp', reporter=None, runs={}, steps=[],
+                              layout=SimpleNamespace(missing=lambda: []), options=SimpleNamespace(lang=''), state={})
+        self.fill(*self.KEPT)
+        with self.assertRaises(runner.InstallError) as e:
+            Check().run(ctx)
+        self.assertEqual(e.exception.id, 'check.lang_missing')   # past the folder, stopped at the next question
+        self.fill('notes.txt')
+        with self.assertRaises(runner.InstallError) as e:
+            Check().run(ctx)
+        self.assertEqual(e.exception.id, 'check.dest_not_empty')
+
+    def test_a_first_install_that_fails_goes_on_and_keeps_them(self):
+        # the runner with stand-in steps; the folder is tested on each run, before anything is recorded and after
+        from installer.steps import Check
+
+        class Gate(Fake):
+            def run(self, ctx):
+                Check.dest_ready(ctx)
+                return super().run(ctx)
+
+        def steps():
+            return [Gate('check', always=True), *fake_steps()[1:]]
+
+        self.fill(*self.KEPT)
+        bed = Bed(self.base)
+        runs = [bed.run(steps=steps, fail=fail) for fail in ({'check': 'cancel'}, {'compile': 'error'}, None)]
+        self.assertEqual([(r.mode, r.result) for r in runs],
+                         [('install', 'cancelled'), ('install', 'failed'), ('resume', 'ok')])
+        self.assertEqual({k: (self.dest / k).read_bytes() for k in self.KEPT}, self.KEPT)
+
+    def test_every_folder_a_launcher_button_makes_is_let_through(self):
+        from installer.steps import EARLY_FOLDERS
+        folders = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))['folders']
+        paths = [entry['path'] for entries in folders.values() for entry in entries]
+        self.assertTrue(paths)
+        self.assertEqual([p for p in paths if p.removeprefix('{install}/game/') not in EARLY_FOLDERS], [])
+
+
 class PrepareTest(unittest.TestCase):
     """#223: a new release's translator, rebuilt from the same sources, keeps the shader cache; another one clears it."""
 

@@ -258,7 +258,9 @@ Setup's look is described in "The window's look" above.
    failure is one clear message. Without AVX2 (x86-64-v3) there is a warning instead: the game is then built for
    x86-64-v2 and runs slower. When any step below is going to change the install folder and that folder's game runs,
    the run stops first with "close the game" (`steps.py`, `Check.game_closed`), on Linux too, where nothing locks a
-   running exe; a run with nothing to change goes on.
+   running exe; a run with nothing to change goes on. A first install needs an empty folder, or one that holds only
+   `mods/`, `logs/` and `profile/` (`Check.dest_ready`): RecompLauncher's folder buttons can make them before the setup
+   has run, and what is in them stays.
 2. **Extract** ExeFS and RomFS into the install folder and verify the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-upd.txt`) into a temp folder next
    to the installer.
