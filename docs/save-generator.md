@@ -166,7 +166,7 @@ Without these options the map stays the base save's. Each takes a comma list.
 | option | what the list holds |
 |---|---|
 | `--landmarks` | `all`, zones, or kinds: `landmark`, `unexplored`, `viewpoint`, `area`. With both, those kinds in those zones |
-| `--fn-sites` | `all`, `<zone>` (every site), `<zone>=<count>` (its first sites), a site number, `<site>=<probe id>`, `<site>=0` (stays empty), `only` |
+| `--fn-sites` | `all`, `<zone>` (every site), `<zone>=<count>` (its first sites), a site number, `<site>=<probe id>`, `<site>=0` (stays empty), `only`, or a whole layout: `balanced`, `mining`, `revenue` |
 | `--tyrants` | `all`, continents, or enemy rows (`CHR_EnList`, counted from 0) of tyrants with a segment on the map |
 | `--survey` | `<zone>=<percent>` |
 | `--collectopedia` | `all`, continents, or collectible ids |
@@ -186,6 +186,13 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   With `only` in the `--fn-sites` list there are none: exactly the sites of the list have a probe, and all five
   continents are written. The rate may then stop short, and tyrants no probe shows aren't beaten; the notes say so. The
   report lists added sites as `probes_added`.
+- **Layouts** fill all 104 sites. `mining` brings the most Miranium its own storage can hold over two collections,
+  `revenue` the most credits, and `balanced` aims for Miranium, revenue and storage in the proportion 1 : 1.5 : 3. Name
+  single sites beside one to change them: `balanced,203=0,101=2`. In a recipe, use a list or a string for that.
+- **Where the layouts come from**: they were solved with [fnsolver](https://github.com/beta382/fnsolver) by beta382. It
+  is a genetic search, so they are the best it found, not proven best. It counts on every probe a player can own in the
+  Definitive Edition except combat probes, and on every unexplored territory found (`--landmarks all`). A player has
+  nowhere near all that early in the story. `fnlayouts.py` has the exact options.
 - **`--survey`** raises the rate until it is reached. It opens the treasure boxes on shown hexes, beats the tyrants up
   to the party's level (`--level`; the recommended one with `keep`), places further basic probes, then beats the harder
   tyrants. The report's `map` lists the rate and the counts.
@@ -246,6 +253,7 @@ All are in `tools/savegen/`.
 - `fields.py`: money, division, affinity, party, class and links.
 - `classes.py`: what a class teaches by rank.
 - `places.py`: the places of the map and their regions.
+- `fnlayouts.py`: the FrontierNav layouts of `--fn-sites`.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.

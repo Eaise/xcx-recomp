@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import savegen_fixture as F  # noqa: E402
 import gameconst as K  # noqa: E402
+from fnlayouts import LAYOUTS  # noqa: E402
 import places as P  # noqa: E402
 import savegen  # noqa: E402
 import world as W  # noqa: E402
@@ -181,8 +182,32 @@ class SiteTest(WorldCase):
         self.refused('all=3', fn_sites='all=3')
         self.refused('nla', fn_sites='nla')
         self.refused('zone 2 is named twice', fn_sites='primordia=1,2=2')
-        self.refused('zone 2 is named twice', fn_sites='all,primordia=1')
+        self.refused('fn_sites: all fills every zone, so only single sites', fn_sites='all,primordia=1')
         self.refused('site 101 is named twice', fn_sites='101=3,0101=4')
+
+    def test_a_layout_has_a_probe_for_every_site(self):
+        self.assertEqual(set(LAYOUTS), {'balanced', 'mining', 'revenue'})
+        for name, layout in LAYOUTS.items():
+            self.assertEqual(list(layout), list(W.SITE_ROWS), name)
+            self.assertLessEqual(set(layout.values()), {*range(2, 12), *range(14, 20), 22, 23, 26, 29}, name)
+        first_and_last = {name: [layout[s] for s in (101, 121, 201, 225, 301, 322, 401, 420, 501, 516)]
+                          for name, layout in LAYOUTS.items()}
+        self.assertEqual(first_and_last, {'balanced': [19, 26, 9, 19, 29, 11, 9, 26, 10, 26],
+                                          'mining': [7, 9, 8, 26, 29, 7, 11, 6, 11, 9],
+                                          'revenue': [16, 11, 7, 19, 2, 14, 3, 9, 18, 2]})
+
+    def test_a_layout_and_sites_named_beside_it(self):
+        def probes(text):
+            return {z: r['probes'] for z, r in made(fn_sites=text)[1].items() if r['probes']}
+        self.assertEqual(probes('Mining'), {2: {'101': 7, '102': 7}, 4: {'201': 8}})
+        self.assertEqual(probes('balanced'), {2: {'101': 19, '102': 6}, 4: {'201': 9}})
+        for text in ('revenue,101=5,201=0', '101=5,201=0,revenue', '201=0,revenue,only,101=5'):
+            self.assertEqual(probes(text), {2: {'101': 5, '102': 5}}, text)
+        self.assertEqual(set(made(fn_sites='mining')[1]), set(W.CONTINENTS.values()))
+        self.refused('mining=5', fn_sites='mining=5')
+        self.refused('balanced', fn_sites='balancd')
+        for text in ('mining,revenue', 'mining,all', 'mining,primordia=1', 'primordia=1,mining', '102,noctilum,mining'):
+            self.refused('mining fills every zone, so only single sites', fn_sites=text)
 
     def test_a_site_belongs_to_the_zone_with_its_hex(self):
         spec = map_spec()
