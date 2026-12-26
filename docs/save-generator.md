@@ -43,6 +43,32 @@ To make a save:
 
 The state is put in at each load, so start the game without the variables before you play the made save.
 
+## Checking a made save
+
+`tools/savegen/compare.py` reads the made save back and says whether it holds what the state asked for:
+
+1. Load the made save from the title without `XCX_DEV_STATE` and `XCX_DEV_GRANT`, but with `XCX_SAVE_META=1`
+   and `XCX_SAVE_META_DIR` set to a folder ([testing.md](testing.md#game-state)). Ten seconds after the party is in the
+   field, the game writes `gamedata-world-<time>-<n>.bin` there.
+2. Compare it with the state file:
+
+       python tools/savegen/compare.py --asked ch08.txt --dump <folder>/gamedata-world-<time>-<n>.bin
+
+The grant file is taken from beside the state file. If `--grant-out` put it elsewhere, name it with `--grants`; without
+one, items, gear and Skells are not checked, and the output says so. Each value that did not hold gets a line that
+starts with `mismatch`, and the last line counts them:
+
+    mismatch item 26 516 10: want at least 10, got 7
+    compare: 396 of 397 held, 1 mismatches, 0 unchecked
+
+The exit code is 0 when everything held, 1 with a mismatch, and 2 when a file can't be used or has nothing to check.
+`-v` also lists what a dump can't show, such as `fuel full`; for that, look for the grant's line in the log of the run
+that made the save.
+
+Items and Skells count as held when there are at least as many as asked. If the base save already had them, that says
+nothing about the grant. A character's EXP may be up to 100 higher than asked, because finding a place gives some, and
+`fuel` too, because a Skell that nobody rides fills up slowly.
+
 ## Options
 
 `savegen.py` takes `--game <game folder>`, or `--bdat <common.bdat>` for the 2.0.0 table file on its own, before the
@@ -131,3 +157,5 @@ All are in `tools/savegen/`.
 - `classes.py`: what a class teaches by rank.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
+- `compare.py`: checks a made save against what was asked.
+- `readback.py`: reads the flags, missions, items, gear and Skells out of a game data dump.
