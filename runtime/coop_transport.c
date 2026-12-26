@@ -560,6 +560,15 @@ static void pairs_tick(CoopTp *tp, uint64_t now) {
             continue;                                       // none, or one that look_after_seats decides about
         }
         int silent = state == COOP_LINK_UP && now - p->heard >= tp->config.loss_ms;
+        if (silent && tp->net.self != tp->net.creator) {
+            // Every link runs through the creator's hub: with the creator silent the room is over, and a silence of
+            // another member's says nothing about that member.
+            if (k + 1 == tp->net.creator) {
+                ended(tp, COOP_TP_NO_ANSWER);
+                return;
+            }
+            if (now - tp->pair[tp->net.creator - 1].heard >= 2 * tp->config.alive_ms) continue;
+        }
         if (silent) untell(tp, k + 1, COOP_HUB_LOST);
         if (silent || (state == COOP_LINK_CONNECTING && now - p->opened >= tp->config.loss_ms) ||
             ((!state || state >= COOP_LINK_REFUSED) && now - p->opened >= REOPEN_MS))

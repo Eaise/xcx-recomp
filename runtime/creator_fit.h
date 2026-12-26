@@ -1,6 +1,6 @@
 // The player's own fit of a hairstyle: a size, a shift and a tilt per base face and hairstyle, kept in
 // <profile>/creator-fit.txt (docs/character-creator.md, "The player's own values"). runtime/avatar_hair.c applies them.
-// Built in every build; only builds lifted with gen.py --avatar-hair-hook ask for values, and the file is first read then.
+// Only the 2.0.0 game's hooks ask for values, and the file is first read then.
 #pragma once
 #include <stdint.h>
 
@@ -18,6 +18,8 @@ typedef struct { int16_t size, x, y, z, tilt; } CreatorFit;
 int creator_fit_get(uint32_t face, uint32_t item, CreatorFit *out);
 // Keeps v for it; the unchanged hairstyle's values remove its line. 0 when v, the face or the item is outside the limits.
 int creator_fit_put(uint32_t face, uint32_t item, CreatorFit v);
+// Whether any hairstyle has values: one atomic load, but for the first call, which may read the file.
+int creator_fit_any(void);
 // Goes up with every change of a value (and once when the file is read with lines in it): one atomic load.
 uint32_t creator_fit_changes(void);
 // Each present (runtime/boot.c rt_frame_presented): writes the file once nothing changed for a second. One atomic load
