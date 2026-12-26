@@ -10,7 +10,8 @@ What it writes, the way the game itself leaves it:
 - every story chapter up to it done, with the steps on each chapter's main chain (later chapters not taken);
 - every mission the game requires before each of those chapters, and before those missions in turn, done with
   their main-chain steps;
-- the recruit flag of each wanted member, and their recruit mission (with its prerequisites) done;
+- the recruit flag of each wanted member, their recruit mission (with its prerequisites) done, and the gear they join
+  with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
 The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed share,
@@ -36,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
+import boxitems  # noqa: E402
 import conditions  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
@@ -52,6 +54,7 @@ ONLINE_TIP = 186        # the tip on online and offline play: shown at the first
 DEV_STATE_MAX = 16384   # runtime/dev_state.c MAX_SETTINGS
 DEV_GRANT_MAX = 4096    # runtime/dev_grant.c MAX_GRANTS
 LEVEL_MAX = 99
+KEEP_GEAR = 'keep'      # in --gear: the recruits' gear stays the base save's
 HEADER = '# written by tools/savegen/savegen.py'
 
 
@@ -239,6 +242,16 @@ def set_levels(st, level, rec):
         st.data[n + CHAR_EXP] = ('u32', 0)
     st.notes.append('level %d for Cross and members %s' % (
         lv, ','.join(MEMBER_NAMES.get(k, str(k)) for k in sorted(st.roster)) or 'none'))
+
+
+def join_gear(game, st):
+    """The recruits' own gear (boxitems.join), and what that does to a base save where they had joined."""
+    equips = [line.split() for line in st.grants if line.startswith('equip ')]
+    joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
+    if joined:
+        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+                        'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
+                        'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
 
 
 def add_skells(st, skells):
@@ -507,13 +520,16 @@ def make_state(game, a):
     set_levels(st, a.level, st.rec_level)
     if st.story in OPEN_AT_END and not (st.mission and st.mission['id'] == OPEN_AT_END[st.story]):
         still_open(st, OPEN_AT_END[st.story])
+    gear = [x.lower() if x.lower() == KEEP_GEAR else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
     add_skells(st, skells)
     grants.apply(st, game.t, {v.lower(): k for k, v in MEMBER_NAMES.items()}, split(a.items), split(a.key_items),
-                 split(a.probes), split(a.gear), skells, a.fuel or None)
+                 split(a.probes), [x for x in gear if x != KEEP_GEAR], skells, a.fuel or None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
+    if KEEP_GEAR not in gear:
+        join_gear(game, st)
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
     fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
@@ -559,8 +575,8 @@ def build_parser():
     s.add_argument('--items', help='comma list of <kind or type>:<id>[x<count>]; kinds: ' + ', '.join(grants.KINDS))
     s.add_argument('--key-items', dest='key_items', help='comma list of Important Items ids [x<count>]')
     s.add_argument('--probes', help='comma list of data probe ids [x<count>]')
-    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s)' % (
-        ', '.join(grants.GEAR_KINDS)))
+    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s); '
+                   "keep: the recruits' gear stays the base save's" % ', '.join(grants.GEAR_KINDS))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
     s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel (default: <out>.grant.txt when '
                    'needed)')

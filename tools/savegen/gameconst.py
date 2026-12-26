@@ -81,6 +81,11 @@ FLIGHT_FLAG = 35344              # 1-bit: Skells can fly (set by a field script 
 CHAR_BASE, CHAR_NAME_BASE, CHAR_SIZE = 0xB0, 0xF8, 0x7F8
 CHAR_LEVEL, CHAR_EXP = 0x7A, 0x7C
 EQUIP_SLOTS, EQUIP_REC = 0xC8, 0x34     # the seven slot records of an entry, from CHAR_BASE
+# the item box's lists of ground gear, by item type: 1 to 5 are armor and share a list, 6 and 7 the two weapon kinds
+# (runtime/dev_grant.c, box_list)
+GEAR_LISTS = {**dict.fromkeys(range(1, 6), 0x3A980), 6: 0x4A340, 7: 0x59D00}
+GEAR_ENTRY = 0x40
+GEAR_SERIALS = {0x3A980: 0x72E4C, 0x4A340: 0x72E44, 0x59D00: 0x72E48}   # u32 per list: the last serial given out
 TIP_SEEN = 0x97914      # + the tip's index: u8, bit 0 set once the tip was shown (main+0x34ed90 tests it)
 PLAY_STYLE = 0x8A       # u8, Preferred Play Style: 0 ask at every load, 1 Offline, 2 Online (main+0x15def4)
 DECALS = 0x9D788        # u32 per BLH_DecalList row, the decals of the barracks' walls: 0 not owned, 1 new, 2 seen
