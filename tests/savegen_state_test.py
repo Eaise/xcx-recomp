@@ -794,6 +794,66 @@ class FieldsTest(unittest.TestCase):
         at = {pc: st.data.get(0xF8 + pc * 0x7F8 + 0x7F4) for pc in range(23)}
         self.assertEqual({pc: v for pc, v in at.items() if v}, {11: ('u8', 6), 12: ('u8', 6)})
 
+    @staticmethod
+    def joined(st):
+        """The flags set in the word main+0x13c830 counts, by bit (gd+0x74208, 1-bit flags from gd+0x72E78 on)."""
+        first = (0x74208 - 0x72E78) * 8
+        return {i - first for (b, i), v in st.flags.items() if b == 1 and v == 1 and first <= i < first + 32}
+
+    def test_joined_flags(self):
+        for args, bits in ((['0'], set()),                               # Elma has none
+                           (['3'], {2, 3, 4, 5}), (['13.1'], {2, 3, 4, 5, 6, 7, 19}),
+                           (['13.1', '--members', 'all'], set(range(2, 23)))):      # all it counts
+            with self.subTest(args=args):
+                self.assertEqual(self.joined(make('--after', *args)), bits)
+        one = {1: 8, 2: 7, 4: 16, 6: 10, 8: 15, 9: 17, 10: 11, 12: 2, 13: 9, 15: 13, 16: 18, 17: 12, 18: 14, 19: 19,
+               20: 20, 21: 21, 22: 22}
+        for pc, bit in one.items():
+            with self.subTest(member=pc):
+                self.assertEqual(self.joined(make('--after', '0', '--members', str(pc))), {bit})
+
+    def test_a_member_the_story_lists_has_joined(self):
+        sp = F.spec()
+        F.cond(sp, 312, (1, 200))                                           # Lin, by the story value alone
+        self.assertEqual([self.joined(make('--after', k, '--members', 'Elma', sp=sp)) for k in ('3', '5')],
+                         [set(), {2, 6}])
+
+    def test_lao_keeps_his_joined_flag_after_he_leaves(self):
+        for after, roster, flag in (('3', False, False), ('5', True, True), ('12', False, True)):
+            with self.subTest(after=after):
+                st = make('--after', after)
+                self.assertEqual((3 in st.roster, 6 in self.joined(st)), (roster, flag))
+
+    def test_a_member_left_out_has_no_joined_flag(self):
+        self.assertEqual(self.joined(make('--after', '5', '--members', 'Elma')), {6})     # Lao follows the story
+
+    def test_a_finished_joining_mission_sets_the_joined_flag(self):
+        for mission, bit in {1332: 8, 1445: 16, 1469: 10, 1385: 15, 1415: 17, 1490: 11, 1305: 9, 1502: 13, 1526: 18,
+                             1547: 12, 148: 14, 2530: 20, 2515: 21, 1364: 22}.items():
+            with self.subTest(mission=mission):
+                st = savegen.build_state(game(), 0, [])
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), set())
+                st.done[mission] = 'asked for'
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), {bit})
+
+    def test_members_of_one_scene_get_their_joined_flags_together(self):
+        said = lambda st: [n for n in st.notes if 'holds places back' in n]
+        for pcs, note in (('5', 'Gwin: %s Doug, Irina'), ('5,14', 'Gwin, Irina: %s Doug')):
+            with self.subTest(members=pcs):
+                st = make('--after', '0', '--members', pcs)
+                self.assertEqual(self.joined(st), set())
+                self.assertEqual(said(st), [
+                    note % 'the item box still holds places back for them, as they join in one scene with'])
+        for pcs in ('12', '5,7,14'):
+            self.assertEqual(said(make('--after', '0', '--members', pcs)), [])
+        for have, notes in ((2, 1), (3, 0)):           # with the scene's flags in the state, nothing is held back
+            st = savegen.build_state(game(), 0, [5])
+            st.flags.update(((1, f), 1) for f in K.JOINED_FLAGS[5, 7, 14][:have])
+            fields.joined_flags(st, K.MEMBER_NAMES)
+            self.assertEqual(len(said(st)), notes)
+
     def test_party_slots(self):
         p = 0x1B5DC
         self.assertEqual(self.data('--party', 'Elma,12')[0], {

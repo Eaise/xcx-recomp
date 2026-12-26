@@ -37,6 +37,15 @@ STORY_RECRUITS = {11: 0, 12: 1, 5: 3, 7: 3, 14: 3, 2: 4, 19: 13.1}
 # Recruit missions of members whose MNU_MemberChange row names none (test_cond empty): the missions whose event scripts
 # set the member's flag.
 RECRUIT_MISSIONS = {1: 1332, 4: 1445, 13: 1305, 18: 148, 21: 2515, 22: 1364}
+# 1-bit flags the scripts set as a member joins, besides the recruit flag (read off the scripts, and alike in 54 real
+# saves). The weapon and armor lists of the item box hold 10 places back for each one not set (main+0x13c830). One scene
+# sets all three of Gwin, Doug and Irina without saying whose is whose. Elma has none.
+JOINED_FLAGS = {(12,): (40066,), (5, 7, 14): (40067, 40068, 40069), (3,): (40070,), (2,): (40071,), (1,): (40072,),
+                (13,): (40073,), (6,): (40074,), (10,): (40075,), (17,): (40076,), (15,): (40077,), (18,): (40078,),
+                (8,): (40079,), (4,): (40080,), (9,): (40081,), (16,): (40082,), (19,): (40083,), (20,): (40084,),
+                (21,): (40085,), (22,): (40086,)}
+# The mission a member joins in, where it is one. Each of the 54 saves that has it finished has their joined flag set.
+JOINING_MISSIONS = {**RECRUIT_MISSIONS, 6: 1469, 8: 1385, 9: 1415, 10: 1490, 15: 1502, 16: 1526, 17: 1547, 20: 2530}
 # pc_id -> name, as Active Members shows it
 MEMBER_NAMES = {1: 'Nagi', 2: 'L', 3: 'Lao', 4: 'H.B.', 5: 'Gwin', 6: 'Frye', 7: 'Doug', 8: 'Yelv', 9: 'Boze',
                 10: 'Phog', 11: 'Elma', 12: 'Lin', 13: 'Celica', 14: 'Irina', 15: 'Murderess', 16: 'Alexa', 17: 'Hope',

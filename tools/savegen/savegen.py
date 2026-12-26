@@ -515,6 +515,7 @@ def make_state(game, a):
                  split(a.probes), split(a.gear), skells, a.fuel or None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
+    fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
     if a.all_tips:
         all_tips_seen(game, st)
