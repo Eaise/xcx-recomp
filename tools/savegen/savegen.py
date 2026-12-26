@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
 import conditions  # noqa: E402
+import enemies  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
 import missions  # noqa: E402
@@ -645,6 +646,11 @@ def build_parser():
     m.add_argument('query', nargs='+', help='words of the name, or for show an id')
     m.add_argument('--choices', help='show the route these choices lead through: a,b')
     m.add_argument('--lang', help='language of the names (default: xcx.ini)')
+    e = sub.add_parser('enemies', help='find enemies by name: level, hours and spawn points')
+    e.add_argument('query', nargs='+', help='words of the name, or an enemy row')
+    e.add_argument('--tyrants', action='store_true', help='only tyrants')
+    e.add_argument('--all', action='store_true', help='every kind that matches, not the first 12')
+    e.add_argument('--lang', help='language of the names (default: xcx.ini)')
     return ap
 
 
@@ -728,6 +734,12 @@ def own_grants(path):
     return first == HEADER and all(line.split(' ')[0] in grants.WORDS for line in rest)
 
 
+def allow_any_name():
+    """Names a console's code page or a pipe's default can't hold are printed anyway."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+
+
 def main(argv=None):
     a = build_parser().parse_args(argv)
     if a.cmd == 'state':
@@ -763,8 +775,7 @@ def main(argv=None):
     if a.cmd == 'mission':
         if not a.game:
             fail('mission needs --game (it reads the game text)')
-        if hasattr(sys.stdout, 'reconfigure'):      # names a console's code page or a pipe's default can't hold
-            sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+        allow_any_name()
         ms, query = missions.Missions(game, a.game, a.lang), ' '.join(a.query)
         if a.what == 'find':
             if a.choices:
@@ -776,6 +787,12 @@ def main(argv=None):
                 print('%-6d %-9s %s' % (mid, ms.category(mid), name))
         else:
             print(ms.describe(ms.resolve(query), missions.choice_letters(a.choices)))
+        return
+    if a.cmd == 'enemies':
+        if not a.game:
+            fail('enemies needs --game (it reads the game text and maps)')
+        allow_any_name()
+        print(enemies.listing(enemies.Enemies(game.t, a.game, a.lang), ' '.join(a.query), a.tyrants, a.all))
         return
     st = make_state(game, a)
     lines = st.lines()

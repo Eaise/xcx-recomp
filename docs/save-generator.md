@@ -49,8 +49,8 @@ The state is put in at each load, so start the game without the variables before
 ## Options
 
 `savegen.py` takes `--game <game folder>`, or `--bdat <common.bdat>` for the 2.0.0 table file on its own, before the
-command. The commands are `state`, `chapters`, `points`, `skells` and `mission`. What can't be used, such as an unknown
-id or a number out of range, is an error on stderr and exit code 2, and no file is written.
+command. The commands are `state`, `chapters`, `points`, `skells`, `mission` and `enemies`. What can't be used, such as
+an unknown id or a number out of range, is an error on stderr and exit code 2, and no file is written.
 
 These are the options of `state`. An option given on the command line wins over the recipe, and `--at` there replaces
 its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all-tips` turn off what the recipe turns on
@@ -150,6 +150,26 @@ the way on.
 
 The mission shows in the game once the game has saved and loaded the state. `--next` does nothing with `--mission`.
 
+## Enemies
+
+`enemies` finds an enemy by words of its name, or by its row, and says where it stands. The names and places are read
+from your own game.
+
+    python tools/savegen/savegen.py --game <game folder> enemies <words of the name>
+    python tools/savegen/savegen.py --game <game folder> enemies --tyrants <words of the name>
+    python tools/savegen/savegen.py --game <game folder> enemies <row>
+
+Each kind has a line with its row, name, level, the hours it is out, and whether it needs a certain weather. Its spawn
+points follow as `x,y,z`, ready for the plan line `warp` ([testing.md](testing.md)), with the zone in front where `warp`
+needs it: three points when several kinds match, all of them for a single one. `(or another enemy)` marks a point it
+shares, and `not by warp` one on a map `warp` can't go to. Squad missions are played on their own copy of a continent,
+and their enemies are only there.
+
+- `--tyrants` leaves out everything else when you search by name. `(tyrant, on the survey map)` marks the ones with a
+  segment on the map: only for those does a save keep that they are beaten.
+- `--lang` is the language of the names. The default is `lang` in the game folder's `xcx.ini`, else English.
+- At most 12 kinds are listed, and the last line says how many more there are. `--all` lists every one.
+
 ## Recipe files
 
 A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys are those of the options table, plus
@@ -198,5 +218,6 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links.
 - `classes.py`: what a class teaches by rank.
+- `enemies.py`: enemies by name, with their levels, hours and spawn points.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
