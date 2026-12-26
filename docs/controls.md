@@ -28,9 +28,11 @@ The log names the layout in effect (`input: gamepad layout ...`); the menu shows
 | ZR | right trigger (over 50%) | Space, X | F, X | jump, fly up |
 | Left stick click | left stick click | Left Shift | Left Ctrl | sprint, Skell boost |
 | Right stick click | right stick click | G | C | navigation panel; in battle the target camera |
-| D-pad left, up, right, down | D-pad | 1 2 3 4 | 1 2 3 4 | auto-camera, navigation tabs; in battle select an Art |
+| D-pad left, up, right, down | D-pad | 1 2 3 4 | 1 2 3 4 | left, right: in battle the Art to that side, with the navigation panel open its tabs; up: camera behind the character, with R held the view from above; down: with R held zooms the minimap |
 | Plus | Start | Tab | Tab | main menu; in battle the battle commands |
 | Minus | Back | T | M | Overdrive guidance (during Overdrive) |
+
+The rows on the *Controls* tab are named after what the button does ("Jump"), with the Switch button and its second use in small letters below ("ZR · Skell: fly up").
 
 The keys come from `XCX_KEY_LAYOUT` (`key_layout`, the *Key layout* row on the Controls tab's Keyboard and mouse page, live): `xcx` (shown as *Xenoblade X*, the third column), `classic` (*Classic*, the fourth, the keys of 0.2 and earlier) or `auto` (*Automatic*, the default). Automatic is `xcx`, or `classic` when a `bind_` line of a game button or a stick direction names a key other than `key:default`, or leaves its keys out: such a line was written against the classic keys. The first binding you change or reset in the menu writes the layout in use next to the `bind_` lines, and *Reset all settings to defaults* keeps it while such lines remain. With `xcx`, a default key that a line binds to another button is taken from its own, unless that one has a line too.
 
@@ -144,7 +146,7 @@ Original leaves game artwork unchanged. Automatic also keeps native virtual labe
 
 The existing **Confirm button** option changes physical mappings: which physical button emits A/B/X/Y. Glyph style and appearance only change displayed artwork. They do not replace that option or alter your rebinding settings.
 
-The weapon guide uses the current X binding (F on the default keyboard map); field A, Target and Board guides use A, R and ZL respectively. The default keyboard ZL has multiple bindings, so Board retains native virtual artwork. Unsupported bindings keep the original virtual label for that guide.
+The weapon guide uses the current X binding (F on the default keyboard map); field A, Target and Board guides use A, R and ZL respectively. Of several keys on one button the keyboard prompts show the first (Left Ctrl for Board on the default map); a button with several controller buttons keeps the native virtual artwork. Unsupported bindings keep the original virtual label for that guide.
 
 The experimental renderer keeps a process-wide history of 192 successful button-node attachments shared between the Appendage and all registered shared-widget instances. Reusing a live shared guide, including a retained A/R/ZL selector change, does not consume it; reconstruction does, even while Original is selected. Once the budget is full, rebuilt guides keep original labels, and Controls explains that restarting the game restores styles. Changing styles does not reset the budget.
 

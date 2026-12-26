@@ -465,7 +465,6 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "Sprung.",
     [UI_BIND_DESC_PLUS] = "Hauptmenü. Im Kampf: Kampfbefehle.",
     [UI_BIND_DESC_MINUS] = "Zeigen Sie Overdrive Führung (während Overdrive).",
-    [UI_BIND_DESC_DPAD] = "Schalten Sie die automatische Kamera um, wechseln Sie die Navigationsregister. Im Kampf: Schalten Sie die Ziel-gesperrte Kamera, wählen Sie eine Kunst.",
     [UI_BIND_DESC_MOVE] = "Bewegt deinen Charakter wie den linken Stock. Der linke Stick des Controllers funktioniert immer auch.",
     [UI_BIND_DESC_CAMERA] = "Dreht die Kamera wie den rechten Stick. Die Maus und der rechte Stick des Controllers funktionieren immer auch.",
     [UI_KEY_SPACE] = "Raum",

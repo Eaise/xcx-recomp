@@ -457,7 +457,6 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "점프",
     [UI_BIND_DESC_PLUS] = "메인 메뉴. 전투에서 : 전투 명령.",
     [UI_BIND_DESC_MINUS] = "오버 드라이브 가이드 (Overdrive)를 표시합니다.",
-    [UI_BIND_DESC_DPAD] = "자동 카메라, 스위치 탐색 탭을 토글. 전투에서 : 대상 잠금 카메라를 토글, 예술을 선택합니다.",
     [UI_BIND_DESC_MOVE] = "왼쪽 스틱과 같은 캐릭터를 이동합니다. 컨트롤러의 왼쪽 스틱은 항상 작동합니다.",
     [UI_BIND_DESC_CAMERA] = "오른쪽 스틱과 같은 카메라를 켭니다. 마우스와 컨트롤러의 오른쪽 스틱은 항상 작동합니다.",
     [UI_KEY_SPACE] = "공백",
