@@ -49,6 +49,7 @@ The install folder (`main.c` `portable_paths()` reads this layout; it stays port
   exefs/, romfs/                 extracted from the player's files
   profile/                       saves; xcx.exe takes the profile/ next to it before the path baked in at
                                  build time, so a moved folder keeps its saves (issue #247)
+  player2/                       the second player's settings, saves and log, once one was added (split-screen.md)
   logs/                          xcx.log of the last run, xcx.1.log to xcx.4.log of the runs before it
   shader and pipeline caches     prepared by the setup
   xcx-install.json              what built this folder: release version, input hashes, finished steps
@@ -261,8 +262,8 @@ Setup's look is described in "The window's look" above.
 2. **Extract** ExeFS and RomFS into the install folder and verify the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-upd.txt`) into a temp folder next
    to the installer.
-4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `ov_zstd.c` (they bake the per-install layout, RomFS
-   hashes and the game version's patch page) and link
+4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `mod_menu_adapter.c` (they bake the per-install layout, RomFS
+   hashes, patch page and mod menu capabilities) and link
    them with the prebuilt runtime library into `xcx.exe` (`build_game.py --runtime-lib`; about 3 min on 24 cores).
 5. **Prepare** the shaders in the install folder. The translator goes next to `xcx.exe`; then one of the window's
    three choices (`--prepare-shaders now|background|off`):
