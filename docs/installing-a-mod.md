@@ -87,7 +87,9 @@ You lose what you played after making the copy. It's still in the folder you ren
 | "The mod library could not be reached" | Check your internet connection and click **Refresh**. You can still add mods you downloaded. |
 | Your file ends in `.7z`, and you can't pick it or Setup says "7z archives are not read yet" | Unpack it (with 7-Zip on Windows, Ark on a Steam Deck), pack what was inside into a zip, and add the zip. |
 | "The archive holds no game files XCX Recomp can use" | Look inside the file. If there's another zip in it, unpack the outer one and add the inner one. If there's only an `exefs` folder, the mod is code for the Switch and can't work here. If there's only a `cheats` folder, make a folder for the mod inside `mods` in your game's folder, put `cheats` in it (the folder's name must be all lowercase), and see [Mods with cheats](#mods-with-cheats). If there's a `mod.json` but no game files and no `main.lua`, the mod is made of rules or data only. This needs a version after 0.2.1. Unpack it. The folder that has `mod.json` right inside it needs a name that starts with a lowercase letter and has only lowercase letters, numbers and dashes. If there's no such folder, make one and put `mod.json` in it. Then follow steps 3 to 5 of [Lua mods](#lua-mods). |
-| Setup says its choice of files is a guess, or names `main.lua` | If it names `main.lua`, click **Cancel** and see [Lua mods](#lua-mods). If not, read the mod's own instructions before you go on. |
+| Setup says "This is a Lua mod" | Nothing was installed. Follow the steps in [Lua mods](#lua-mods). |
+| Setup says its choice of files is a guess | Read the mod's own instructions before you go on. If it names `main.lua`, see the next row. |
+| Setup asks before it installs, and names `main.lua` | In 0.2.1, click **Cancel** and see [Lua mods](#lua-mods). In a newer version, the file also has a Lua mod in a folder of its own. Click **Install** for the rest, then add the Lua mod with the steps in [Lua mods](#lua-mods). |
 | The mod isn't in the list | In XCX Setup, click **Refresh**. If a line about the mod appears, it says what's wrong. |
 | The mod says **Off** | Click it, then **Turn on**. |
 | "On, not loaded" or "On, not applied" | The rest of the line says why. If it "needs" something, update XCX Recomp. If it was made for another version of the game, look for a newer one on the mod's page. |
@@ -118,8 +120,8 @@ A Lua mod has a file named `main.lua` in it. It is a small program, so only inst
 in Setup's list, install it like any other. **Add archive...** can't install one you downloaded yourself, so do this
 instead:
 
-1. Unpack the download.
-2. Find the folder that has `main.lua` right inside it. Open the file `mod.ini` beside it with a text editor and look for
+1. Unpack the download. If you added this mod to XCX Setup before, click it in the list and then **Remove**.
+2. Find the folder that has `main.lua` (or the script Setup named) right inside it. Open the file `mod.ini` beside it with a text editor and look for
    the line that starts with `id=`. The folder's name must be exactly what comes after `id=`. Rename it if it isn't. If
    there's no `mod.ini`, look for `"id"` in `mod.json` instead (such a mod needs a version after 0.2.1). If there's no
    `id` there either, use a name that starts with a lowercase letter and has only lowercase letters, numbers and dashes.
