@@ -26,6 +26,7 @@ static FitLine lines[FIT_MAX];
 static int n_lines;
 static enum { FIT_UNREAD, FIT_READ, FIT_REFUSED } state;
 static uint32_t changes;      // atomic
+static int n_known = -1;      // atomic: n_lines for creator_fit_any, -1 before the file was read
 static int dirty;             // atomic: the table has changes the file does not have
 static uint64_t changed_at;   // atomic: frame_step_ticks() of the last change
 
@@ -68,8 +69,7 @@ static int parse(const char *s, FitLine *l) {
     return 1;
 }
 
-static void load(void) {
-    if (state != FIT_UNREAD) return;
+static void read_file(void) {
     state = FIT_READ;
     char path[ROMFS_MOD_PATH_CAP], s[FIT_LINE] = "";
     if (!fit_path(path, sizeof path)) return;
@@ -107,6 +107,22 @@ static void load(void) {
     rt_log("creator fit: %d lines read from %s%s", n_lines, path, skipped ? " (some lines were not ours and are dropped at the next write)" : "");
 }
 
+static void load(void) {
+    if (state != FIT_UNREAD) return;
+    read_file();
+    __atomic_store_n(&n_known, n_lines, __ATOMIC_RELEASE);
+}
+
+int creator_fit_any(void) {
+    int n = __atomic_load_n(&n_known, __ATOMIC_ACQUIRE);
+    if (n >= 0) return n > 0;
+    plat_mutex_lock(&fit_file_lock);
+    load();
+    n = n_lines;
+    plat_mutex_unlock(&fit_file_lock);
+    return n > 0;
+}
+
 int creator_fit_get(uint32_t face, uint32_t item, CreatorFit *out) {
     plat_mutex_lock(&fit_file_lock);
     load();
@@ -130,6 +146,7 @@ int creator_fit_put(uint32_t face, uint32_t item, CreatorFit v) {
             drop(0);
         }
         if (keep) lines[n_lines++] = (FitLine){(uint16_t)face, (uint16_t)item, v};
+        __atomic_store_n(&n_known, n_lines, __ATOMIC_RELEASE);
         __atomic_store_n(&changed_at, frame_step_ticks(), __ATOMIC_RELAXED);
         __atomic_store_n(&dirty, 1, __ATOMIC_RELEASE);
         __atomic_fetch_add(&changes, 1, __ATOMIC_RELEASE);

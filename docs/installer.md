@@ -49,6 +49,7 @@ The install folder (`main.c` `portable_paths()` reads this layout; it stays port
   exefs/, romfs/                 extracted from the player's files
   profile/                       saves; xcx.exe takes the profile/ next to it before the path baked in at
                                  build time, so a moved folder keeps its saves (issue #247)
+  player2/                       the second player's settings, saves and log, once one was added (split-screen.md)
   logs/                          xcx.log of the last run, xcx.1.log to xcx.4.log of the runs before it
   shader and pipeline caches     prepared by the setup
   xcx-install.json              what built this folder: release version, input hashes, finished steps
@@ -257,12 +258,14 @@ Setup's look is described in "The window's look" above.
    failure is one clear message. Without AVX2 (x86-64-v3) there is a warning instead: the game is then built for
    x86-64-v2 and runs slower. When any step below is going to change the install folder and that folder's game runs,
    the run stops first with "close the game" (`steps.py`, `Check.game_closed`), on Linux too, where nothing locks a
-   running exe; a run with nothing to change goes on.
+   running exe; a run with nothing to change goes on. A first install needs an empty folder, or one that holds only
+   `mods/`, `logs/` and `profile/` (`Check.dest_ready`): RecompLauncher's folder buttons can make them before the setup
+   has run, and what is in them stays.
 2. **Extract** ExeFS and RomFS into the install folder and verify the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-upd.txt`) into a temp folder next
    to the installer.
-4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `ov_zstd.c` (they bake the per-install layout, RomFS
-   hashes and the game version's patch page) and link
+4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `mod_menu_adapter.c` (they bake the per-install layout, RomFS
+   hashes, patch page and mod menu capabilities) and link
    them with the prebuilt runtime library into `xcx.exe` (`build_game.py --runtime-lib`; about 3 min on 24 cores).
 5. **Prepare** the shaders in the install folder. The translator goes next to `xcx.exe`; then one of the window's
    three choices (`--prepare-shaders now|background|off`):
@@ -339,7 +342,9 @@ Setup's look is described in "The window's look" above.
    step 7, a library there that neither this release nor the last run put there is the player's and is kept, with a
    warning, and a failed copy warns and is tried again on the next run. A deleted library comes back. Windows has no
    such step (step 7's DLLs hold FSR 3.1), and a repository has no library to copy.
-9. **Clean up** the temp folder (generated C and objects, about 1.3 GB).
+9. **Clean up** the temp folder (generated C and objects, about 1.3 GB). Every run also writes the language into
+   `xcx.ini` and leaves one line each of `lang`, `fps_limit` and `upscaler` there, with the value of the last one: the
+   game uses the last line, RecompLauncher edits the first (`installer/ini.py`).
 
 A canceled or failed setup resumes from the last finished step (`xcx-install.json`).
 

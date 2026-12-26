@@ -6,8 +6,8 @@ when the game loads the layout, it serves a copy built from the game's own file 
 (`runtime/creator_layout.c`). Nothing is shipped and nothing has to be installed.
 
 The copy is served only while a caller wants it (`creator_layout_want(1)`). The hair tab's Modify row does, from the
-start of the game (`runtime/creator_modify.c`), in builds lifted with `gen.py --avatar-hair-hook`; in other builds nothing
-does, and the game reads its own file.
+start of the game (`runtime/creator_modify.c`), in every build of the 2.0.0 game; in a build without the creator's hooks
+nothing does, and the game reads its own file.
 
 ## What it does
 

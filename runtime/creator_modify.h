@@ -1,6 +1,6 @@
 // The Modify row of the character creator's Hair tab and the window behind it, where the player changes a hairstyle's size,
-// place and tilt (docs/character-creator.md, "The Modify window"; the sites are in recomp/avatar_hair.py). Built in every
-// build; only builds lifted with gen.py --avatar-hair-hook call it. Everything here runs on the creator's own thread.
+// place and tilt (docs/character-creator.md, "The Modify window"; the sites are in recomp/avatar_hair.py).
+// Only the 2.0.0 game's hooks call it. Everything here runs on the creator's own thread.
 #pragma once
 #include <stdint.h>
 #include "cpu.h"
