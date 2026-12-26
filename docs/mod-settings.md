@@ -28,7 +28,7 @@ with "Turn <mod> on to change these"; its values are kept.
       ]}
     ],
     "text": {
-      "ru": {"title": "Классическая концовка", "al": "Ал", "al.desc": "Присоединится ли Ал к сюжету."},
+      "fr": {"title": "Fin classique", "al": "Al", "al.desc": "Si Al rejoint l'histoire."},
       "zh-Hans": {"al": "阿尔"}
     }
   }
@@ -64,7 +64,7 @@ from the section ids. Labels and titles are one line of UTF-8 text of at most 96
 
 ### Translations
 
-`text` maps a language code (as the menu's: `ru`, `zh-Hans`, ...) to that language's texts, by key:
+`text` maps a language code (as the menu's: `fr`, `zh-Hans`, ...) to that language's texts, by key:
 
 | Key | Text |
 |---|---|
@@ -74,7 +74,7 @@ from the section ids. Labels and titles are one line of UTF-8 text of at most 96
 | `<section>`, `<section>.desc` | a section's title and description |
 
 A text missing in the menu's language shows in English. Translated labels may be 192 bytes, descriptions 800 bytes
-(Cyrillic and Chinese letters take two or three bytes each). English is the page itself, never a `text` entry.
+(Chinese, Japanese and Korean letters take three bytes each). English is the page itself, never a `text` entry.
 
 ### Version 2 refuses what it doesn't know
 
@@ -238,7 +238,7 @@ picks at once clash, and the reason names them.
 
 A Lua package whose folder also has a `mod.json` page uses that page: `host.settings.register` is then refused ("this
 mod's settings come from its mod.json"), and `host.settings.get` reads the page's values. In this version such a mod
-gets no `settings.changed` event; it reads the value when it needs it.
+gets no `settings.changed` event; it reads the value when it needs it. A [WebAssembly mod](https://github.com/jmars125/xcx-recomp/blob/master/docs/wasm-mods.md) hears `on_settings_changed`.
 
 The `settings-pages` capability can't keep a Lua mod off an older build: Lua packages don't read `mod.json`'s
 `requires`. On a build without version 2, `host.settings.register{version=2}` fails the mod's start with "unsupported

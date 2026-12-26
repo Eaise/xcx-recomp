@@ -8,6 +8,7 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
 #include <locale.h>
 #include <pwd.h>
 #include <linux/fs.h>
@@ -1160,13 +1161,13 @@ void plat_reexec(void) {
     _exit(70);
 }
 
-// Whether environment entry e ("NAME=value") is named name.
+// Whether environment entry e ("NAME=value") is named name, up to name's end or its own '='.
 static int env_named(const char *e, const char *name) {
-    size_t n = strlen(name);
+    size_t n = strcspn(name, "=");
     return !strncmp(e, name, n) && e[n] == '=';
 }
 
-int plat_start_copy(const char *set, const char *const *drop) {
+int plat_start_copy(const char *const *set, const char *const *drop) {
     static char args[16384];
     char *argv[256];
     int argc = 0;
@@ -1177,21 +1178,20 @@ int plat_start_copy(const char *set, const char *const *drop) {
     for (size_t i = 0; i < n && argc < 255; i += strlen(args + i) + 1) argv[argc++] = args + i;
     argv[argc] = NULL;
     if (!argc) return 0;
-    // the copy's environment: this process's, less drop and set's name, plus set; this process's own isn't touched
-    char setname[256] = "";
-    const char *eq = set ? strchr(set, '=') : NULL;
-    if (eq && (size_t)(eq - set) < sizeof setname) memcpy(setname, set, (size_t)(eq - set));
+    // the copy's environment: this process's, less drop and set's names, plus set; this process's own isn't touched
     size_t count = 0;
+    for (const char *const *s = set; s && *s; s++) count++;
     for (char **e = environ; e && *e; e++) count++;
     char **envp = malloc((count + 2) * sizeof *envp);
     if (!envp) return 0;
     size_t k = 0;
     for (char **e = environ; e && *e; e++) {
-        int skip = setname[0] && env_named(*e, setname);
+        int skip = 0;
+        for (const char *const *s = set; s && *s && !skip; s++) skip = env_named(*e, *s);
         for (const char *const *d = drop; d && *d && !skip; d++) skip = env_named(*e, *d);
         if (!skip) envp[k++] = *e;
     }
-    if (set) envp[k++] = (char *)set;
+    for (const char *const *s = set; s && *s; s++) envp[k++] = (char *)*s;
     envp[k] = NULL;
     // no descriptor of this process goes to the copy, whether or not it was opened with O_CLOEXEC
     posix_spawn_file_actions_t fa;
@@ -1834,6 +1834,11 @@ int plat_open_url(const char *url) { return strncmp(url, "https://", 8) ? 0 : xd
 void *plat_lib_open(const char *name) { return dlopen(name, RTLD_NOW | RTLD_LOCAL); }
 void *plat_lib_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
 void plat_lib_close(void *lib) { if (lib) dlclose(lib); }
+int plat_lib_path(void *lib, char *out, size_t cap) {
+    struct link_map *m = NULL;
+    if (!lib || dlinfo(lib, RTLD_DI_LINKMAP, &m) || !m || !m->l_name || !*m->l_name) return 0;
+    return (size_t)snprintf(out, cap, "%s", m->l_name) < cap;
+}
 
 // ---- machine load: /proc/stat and /proc/self/stat for the CPU, hwmon for the temperature, the amdgpu sysfs files of
 // the render device for the GPU.

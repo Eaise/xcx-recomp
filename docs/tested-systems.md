@@ -9,7 +9,7 @@ Frame rates players and testers have measured, and what the game needs to run. *
 | Operating system | Windows 10 or later, or x86-64 Linux with kernel 6.7 or later ([Steam Deck](steam-deck.md)) |
 | CPU | x86-64 with AVX2. Without it but with SSE4.2 and POPCNT, Setup builds a slower version by itself |
 | GPU | Vulkan 1.3 with `VK_EXT_external_memory_host`, on a current driver |
-| Disk | about 36 GiB free during setup, 20 GiB after |
+| Disk | about 21 GiB free during setup, 18 GiB after |
 
 There is no measured minimum yet. The slowest system below that holds a steady frame rate is the Steam Deck, at 40 fps
 with its own settings.

@@ -230,11 +230,12 @@ void plat_mem_fault_hook(int (*fn)(uint64_t addr));
 // replaces this process with it (Linux). Environment changes made before the call are passed on.
 _Noreturn void plat_reexec(void);
 // Starts another copy of this program (this executable's own path, the same arguments) and returns at once, this
-// process going on; 1 when it started. The copy gets this process's environment with set ("NAME=value", or NULL)
-// added and the names in drop (NULL-terminated, or NULL) removed, built for the copy alone: this process's own
-// environment isn't changed, so threads reading it meanwhile see nothing move. It inherits no handles or descriptors.
+// process going on; 1 when it started. The copy gets this process's environment with set ("NAME=value" each,
+// NULL-terminated, or NULL) added and the names in drop (NULL-terminated, or NULL) removed, built for the copy
+// alone: this process's own environment isn't changed, so threads reading it meanwhile see nothing move. It inherits no
+// handles or descriptors.
 // For a restart: the copy waits for this process to end (plat_wait_process_exit) before it does anything.
-int plat_start_copy(const char *set, const char *const *drop);
+int plat_start_copy(const char *const *set, const char *const *drop);
 // Waits up to ms for process pid to end; 1 when it has (or there is no such process), 0 when it still runs.
 int plat_wait_process_exit(uint32_t pid, uint32_t ms);
 // When process pid was started, in seconds since 1970 (UTC); -1 when no such process runs. A process id is reused soon
@@ -522,6 +523,9 @@ int64_t plat_disk_free(const char *path);
 void *plat_lib_open(const char *name);
 void *plat_lib_sym(void *lib, const char *name);
 void plat_lib_close(void *lib);   // NULL: nothing
+// The file the loaded library lib was read from, as the system's loader names it (UTF-8); 0 when it does not say.
+// Not always the name asked for: another program may answer a load with its own library.
+int plat_lib_path(void *lib, char *out, size_t cap);
 
 // ---- machine load for the performance overlay (perfmon.c's sampling thread; each call can take milliseconds). A number
 // the system does not give is -1.
