@@ -14,32 +14,34 @@ Input comes from the first SDL3 gamepad that opens (with [two players on one scr
 
 The log names the layout in effect (`input: gamepad layout ...`); the menu shows the button it picked under *Automatic* ("in use: Right"). The game's button prompts stay Switch letters by default. The experimental HUD style preference below is separate from this input layout.
 
-| Switch | Gamepad (by position, Nintendo layout) | Keyboard and mouse | Action in the world |
-|---|---|---|---|
-| Left stick | left stick | W A S D | move |
-| Right stick | right stick | mouse; arrow keys as a second source | camera |
-| Y | west | left mouse button | attack |
-| ZL | left trigger (over 50%) | right mouse button, Z | shield, lock on |
-| ZR | right trigger (over 50%) | F, X | bow |
-| X | north | Space | jump |
-| B | south | Left Shift | run, cancel |
-| A | east | E | interact, pick up |
-| L | left shoulder | Q | abilities |
-| R | right shoulder | R | throw weapon |
-| Left stick click | left stick click | Left Ctrl | crouch |
-| Right stick click | right stick click | C | first-person view |
-| D-pad left, up, right, down | D-pad | 1 2 3 4 | quick-select |
-| Plus | Start | Tab | menu, inventory |
-| Minus | Back | M | map |
+| Switch | Gamepad (by position, Nintendo layout) | Keyboard and mouse | Classic keys | Action in the world |
+|---|---|---|---|---|
+| Left stick | left stick | W A S D | W A S D | move |
+| Right stick | right stick | mouse; arrow keys as a second source | the same | camera |
+| A | east | E, left mouse button | E | interact; in battle draw the weapon, use an Art |
+| B | south | C, right mouse button | Left Shift | cancel, drop the target; in battle sheathe the weapon, Button Challenge |
+| X | north | F, middle mouse button | Space | switch weapon |
+| Y | west | V, M | left mouse button | map; in battle Quick Cooldown |
+| L | left shoulder | Q | Q | target an enemy (cycle left) |
+| R | right shoulder | R | R | target an enemy (cycle right) |
+| ZL | left trigger (over 50%) | Left Ctrl, Z | right mouse button, Z | board the Skell, fly down |
+| ZR | right trigger (over 50%) | Space, X | F, X | jump, fly up |
+| Left stick click | left stick click | Left Shift | Left Ctrl | sprint, Skell boost |
+| Right stick click | right stick click | G | C | navigation panel; in battle the target camera |
+| D-pad left, up, right, down | D-pad | 1 2 3 4 | 1 2 3 4 | auto-camera, navigation tabs; in battle select an Art |
+| Plus | Start | Tab | Tab | main menu; in battle the battle commands |
+| Minus | Back | T | M | Overdrive guidance (during Overdrive) |
 
-Esc is unbound in the game; it opens the settings menu and releases the mouse cursor (see Mouse camera). Z and X duplicate ZL and ZR so menu pages turn with two neighbouring keys; the menu tabs (L, R) are Q and R. The mouse wheel is unbound. The bindings are the tables of `input_map` in `runtime/input_map.c`: the keys (platform-neutral key ids) and one gamepad table per layout (gamepad inputs by position); `runtime/input_win.c` translates Win32 virtual keys and SDL buttons.
+The keys come from `XCX_KEY_LAYOUT` (`key_layout`, the *Key layout* row on the Controls tab's Keyboard and mouse page, live): `xcx` (shown as *Xenoblade X*, the third column), `classic` (*Classic*, the fourth, the keys of 0.2 and earlier) or `auto` (*Automatic*, the default). Automatic is `xcx`, or `classic` when a `bind_` line of a game button or a stick direction names a key other than `key:default`, or leaves its keys out: such a line was written against the classic keys. The first binding you change or reset in the menu writes the layout in use next to the `bind_` lines, and *Reset all settings to defaults* keeps it while such lines remain. With `xcx`, a default key that a line binds to another button is taken from its own, unless that one has a line too.
+
+Esc is unbound in the game; it opens the settings menu and releases the mouse cursor (see Mouse camera). Z and X duplicate ZL and ZR so menu pages turn with two neighbouring keys; the menu tabs (L, R) are Q and R. The mouse wheel is unbound. The bindings are the tables of `input_map` in `runtime/input_map.c`: one table of keys per key layout (platform-neutral key ids) and one gamepad table per layout (gamepad inputs by position); `runtime/input_win.c` translates Win32 virtual keys and SDL buttons.
 
 ## Window keys
 
 | Key | Gamepad | Action |
 |---|---|---|
 | F1 or Esc | Minus and Plus together | open or close the settings menu; the game gets no input while it is open |
-| F2 or F10 | L3 + R3 (both stick clicks) | performance overlay: off, frame rate, full panel |
+| F2 or F10 | L3 + R3 (both stick clicks; so also the two keys on them, Left Shift + G by default) | performance overlay: off, frame rate, full panel |
 | F3 | | the Cheats tab of the settings menu; again closes the menu. While cheats are off, it opens on their switch on the Game tab |
 | F5 | | next display mode: Window, Borderless, Fullscreen, saved to `xcx.ini`; nothing while [two play on one screen](split-screen.md) |
 | F6 | | next *Presentation* mode: Mailbox, VSync, Immediate, saved to `xcx.ini` |
@@ -59,7 +61,7 @@ On Linux, Ctrl+V in the recomp's own text entry pastes the text of the system cl
 
 ## Remapping
 
-The *Controls* tab of the settings menu opens on two panes, *Controller* and *Keyboard and mouse*, with the button icon rows under them. Each pane leads to a page with that device's settings and bindings only; B or Esc (or a click on *Controls* above the page) goes back to the panes. The tab opens on the panes when you come to it from another tab; closing the menu on a device's page keeps that page for the next time. The Controller page lists every Switch button with its controller button. The Keyboard and mouse page lists every Switch button and the eight stick directions the keys drive (movement and camera), each with two key cells. *Screenshot* is the last row on both pages: F12 on the keyboard, no button on the controller. *Reset controller buttons* and *Reset keys* put back one device's bindings and leave the other's alone; as that can't be undone, the row asks for a second press, for five seconds or until you move off it. Without a controller connected the Controller page says so and its buttons are grayed out. Select a cell, press A or Enter, then press the new key, mouse button or controller button; Esc or five seconds without a press cancel, and a controller button cancels a key cell. Delete, Backspace or X clears the selected cell. A key another action has moves to the new one (the description names the action it left); a controller button swaps with the one it replaces, or is taken from its action when there is none to give back, as when *Screenshot* gets its first one; *Screenshot* never takes A, B, Plus or Minus that way, because the menu needs them. The gamepads that have them can also use Share (Capture on a Switch pad), the back paddles and the touchpad's click, which the game itself leaves free; when the system or Steam keeps such a button for itself, no press arrives. A remapped controller button is physical: from then on the face buttons (A B X Y) stay where they are in both layouts, until the buttons are put back as the layout in use has them or *Reset controller buttons* is chosen. F1, F8, F10, F11 and Esc cannot be bound (the menu, the flight recorder and the window keep them). F2, F3, F5 and F6 do what the table under Window keys says only while no button is bound to them; a bound one belongs to the game. Punctuation keys are named by their place on a US keyboard; the menu shows the character the keyboard layout in use puts there.
+The *Controls* tab of the settings menu opens on two panes, *Controller* and *Keyboard and mouse*, with the button icon rows under them. Each pane leads to a page with that device's settings and bindings only; B or Esc (or a click on *Controls* above the page) goes back to the panes. The tab opens on the panes when you come to it from another tab; closing the menu on a device's page keeps that page for the next time. The Controller page lists every Switch button with its controller button. The Keyboard and mouse page lists every Switch button and the eight stick directions the keys drive (movement and camera), each with two key cells. *Screenshot* is the last row on both pages: F12 on the keyboard, no button on the controller. *Reset controller buttons* and *Reset keys* put back one device's bindings and leave the other's alone; the keys go back to those of the *Key layout* row, which picks the default keys and is the first row above the bindings. As that can't be undone, the row asks for a second press, for five seconds or until you move off it. Without a controller connected the Controller page says so and its buttons are grayed out. Select a cell, press A or Enter, then press the new key, mouse button or controller button; Esc or five seconds without a press cancel, and a controller button cancels a key cell. Delete, Backspace or X clears the selected cell. A key another action has moves to the new one (the description names the action it left); a controller button swaps with the one it replaces, or is taken from its action when there is none to give back, as when *Screenshot* gets its first one; *Screenshot* never takes A, B, Plus or Minus that way, because the menu needs them. The gamepads that have them can also use Share (Capture on a Switch pad), the back paddles and the touchpad's click, which the game itself leaves free; when the system or Steam keeps such a button for itself, no press arrives. A remapped controller button is physical: from then on the face buttons (A B X Y) stay where they are in both layouts, until the buttons are put back as the layout in use has them or *Reset controller buttons* is chosen. F1, F8, F10, F11 and Esc cannot be bound (the menu, the flight recorder and the window keep them). F2, F3, F5 and F6 do what the table under Window keys says only while no button is bound to them; a bound one belongs to the game. Punctuation keys are named by their place on a US keyboard; the menu shows the character the keyboard layout in use puts there.
 
 The tab writes `xcx.ini` lines, one per Switch button, stick direction or the screenshot: `bind_<button> = <entry>, <entry>, ...`. The button is `A B X Y L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN LCLICK RCLICK`, or a stick direction `LSTICK_LEFT LSTICK_UP LSTICK_RIGHT LSTICK_DOWN` (movement, W A S D by default) and `RSTICK_...` (camera, the arrow keys), or `SCREENSHOT`. An entry is `pad:<name>` or `key:<name>`:
 
@@ -68,15 +70,15 @@ The tab writes `xcx.ini` lines, one per Switch button, stick direction or the sc
 - `key:default` and `pad:default` keep that part's defaults (`pad:default` is each layout's own button).
 - `none` leaves the button unbound.
 
-A line replaces every default of that button, pad and keyboard, so list the keys you still want or use `key:default`. Pad names are physical positions, so a line means the same in both layouts and replaces the layout's own button for that Switch button. Stick directions take keys only: the controller's sticks and the mouse camera always work. Buttons without a line keep the table above; without a `bind_SCREENSHOT` line, F12 goes to a button whose line names it. Names are case-insensitive. An invalid entry logs one `input: bind ...` line and is skipped; a line without a valid entry changes nothing. The `XCX_BIND_<button>` environment variables work like any other setting. A changed line applies at once (`runtime/input.c` builds the tables again at its next poll).
+A line replaces every default of that button, pad and keyboard, so list the keys you still want or use `key:default`. Pad names are physical positions, so a line means the same in both layouts and replaces the layout's own button for that Switch button. Stick directions take keys only: the controller's sticks and the mouse camera always work. Buttons without a line keep their defaults, the keys being those of the key layout in use. In the `xcx` layout a default key goes to a button whose line names it; in the `classic` one only F12 does, and any other key then presses both buttons. The first key of a line is the one the button prompts show. Names are case-insensitive. An invalid entry logs one `input: bind ...` line and is skipped; a line without a valid entry changes nothing. The `XCX_BIND_<button>` environment variables work like any other setting. A changed line applies at once (`runtime/input.c` builds the tables again at its next poll).
 
 A pad that reports its face buttons swapped (A/B and X/Y, as some GuliKit models do) is fixed with:
 
 ```
-bind_A = pad:south, key:E
-bind_B = pad:east, key:lshift
-bind_X = pad:west, key:space
-bind_Y = pad:north, key:mouse_l
+bind_A = pad:south, key:default
+bind_B = pad:east, key:default
+bind_X = pad:west, key:default
+bind_Y = pad:north, key:default
 ```
 
 ## Mouse camera
@@ -132,9 +134,9 @@ In F1/Esc → Controls, **Button Icon Type** (Automatic, Nintendo Switch, PlaySt
 
 Automatic follows fresh intentional keyboard/mouse or controller activity even with a controller connected. Held input and small stick drift do not take the display back. Mouse clicks count; sustained captured camera motion can count, while incidental movement, capture/focus motion and single spikes are filtered. These filters do not change gameplay dead zones or emitted inputs. Manual selection fixes artwork without changing bindings or the separate Button layout preference.
 
-The guide represents virtual R held with Y or A for previous/next appendage. With the default Xbox input layout on a PlayStation pad, it shows R1 with Triangle / Cross; keyboard/mouse defaults show R with left mouse / E. It uses the current bindings, not fixed artwork-to-physical-button assumptions. Keyboard letter/digit glyphs follow the current unshifted keyboard labels.
+The guide represents virtual R held with Y or A for previous/next appendage. With the default Xbox input layout on a PlayStation pad, it shows R1 with Triangle / Cross; keyboard/mouse defaults show R with V / E. It uses the current bindings, not fixed artwork-to-physical-button assumptions. Keyboard letter/digit glyphs follow the current unshifted keyboard labels.
 
-Coverage is deliberately bounded: standard face/shoulder/trigger buttons for the named controller families; letters, digits, Space and left/right mouse for keyboard/mouse. Multiple, shared, unbound or unsupported bindings use the original virtual Switch labels for the whole chord, with a reason under the preference. Unknown controller families also use original labels. Steam Input virtual devices are identified only by the controller interface exposed to SDL; an exposed Xbox controller is treated as Xbox. Manual Steam Controller styling supports its exposed standard controls, not arbitrary paddles, touchpad regions or hidden physical hardware.
+Coverage is deliberately bounded: standard face/shoulder/trigger buttons for the named controller families; letters, digits, Space and left/right mouse for keyboard/mouse. Of several keys on one button the first is shown. Several controller buttons on one, shared, unbound or unsupported bindings use the original virtual Switch labels for the whole chord, with a reason under the preference. Unknown controller families also use original labels. Steam Input virtual devices are identified only by the controller interface exposed to SDL; an exposed Xbox controller is treated as Xbox. Manual Steam Controller styling supports its exposed standard controls, not arbitrary paddles, touchpad regions or hidden physical hardware.
 
 Original leaves game artwork unchanged. Automatic also keeps native virtual labels for intentional input from an exposed Nintendo controller. There is no separate Nintendo Switch style option. Native labels do not change to describe custom bindings. No Nintendo artwork is downloaded or installed.
 
@@ -142,7 +144,7 @@ Original leaves game artwork unchanged. Automatic also keeps native virtual labe
 
 The existing **Confirm button** option changes physical mappings: which physical button emits A/B/X/Y. Glyph style and appearance only change displayed artwork. They do not replace that option or alter your rebinding settings.
 
-The weapon guide uses the current X binding (Space on the default keyboard map); field A, Target and Board guides use A, R and ZL respectively. The default keyboard ZL has multiple bindings, so Board retains native virtual artwork. Unsupported bindings keep the original virtual label for that guide.
+The weapon guide uses the current X binding (F on the default keyboard map); field A, Target and Board guides use A, R and ZL respectively. The default keyboard ZL has multiple bindings, so Board retains native virtual artwork. Unsupported bindings keep the original virtual label for that guide.
 
 The experimental renderer keeps a process-wide history of 192 successful button-node attachments shared between the Appendage and all registered shared-widget instances. Reusing a live shared guide, including a retained A/R/ZL selector change, does not consume it; reconstruction does, even while Original is selected. Once the budget is full, rebuilt guides keep original labels, and Controls explains that restarting the game restores styles. Changing styles does not reset the budget.
 

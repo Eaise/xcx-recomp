@@ -1433,7 +1433,7 @@ static int ctl_page_of(const char *key) {
     static const struct { const char *prefix; int page; } rows[] = {
         {"XCX_GLYPH_", CTL_HOME}, {"XCX_PAD_LAYOUT", CTL_PAD}, {"XCX_MOTION", CTL_PAD}, {"XCX_RUMBLE_", CTL_PAD},
         {"XCX_STICK_", CTL_PAD}, {"##stick_", CTL_PAD}, {"##binds_reset_pad", CTL_PAD}, {"XCX_MOUSE_SENS", CTL_KEYS},
-        {"XCX_WALK_", CTL_KEYS}, {"##binds_reset_keys", CTL_KEYS},
+        {"XCX_WALK_", CTL_KEYS}, {"XCX_KEY_LAYOUT", CTL_KEYS}, {"##binds_reset_keys", CTL_KEYS},
     };
     for (const auto &r : rows)
         if (!strncmp(key, r.prefix, strlen(r.prefix))) return r.page;
@@ -1952,7 +1952,14 @@ static void reset_all(void) {
         rt_log("menu: out of memory, no setting was reset");
         return;
     }
-    for (int i = 0; i < n; i++) keys[i] = cfg_meta_at(i)->key;
+    // The bindings stay, and with them the key layout their lines were written against.
+    const bool keep_layout = input_bind_lines_change_keys();
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        const char *key = cfg_meta_at(i)->key;
+        if (!keep_layout || strcmp(key, "KEY_LAYOUT")) keys[m++] = key;
+    }
+    n = m;
     keys[n++] = "FPS60";   // alias (CFG_KEY): not in cfg_meta_at(), but still read while fps_unlock is unset
     int done = cfg_reset(keys, n);
     free(keys);

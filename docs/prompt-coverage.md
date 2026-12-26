@@ -37,7 +37,7 @@ The verified X record samples the 64×64 region beginning at `(320,0)`. Owned li
 
 The existing local `SYS_PcBtlKeyList` row 10 and `SYS_PcFldKeyList` row 11 identify `BTN_X_FUNC_ChangeWpn`, Shift 1, Type1 2, Button1 7, Func 7. The inspected actor dispatcher entry `0x1c33c98` resolves to `0x204620`, which checks the controlled actor and calls `0x1f0650(actor,0x15,0)`. This evidence is independent of record-5 artwork. A new live X-consumption test is not claimed.
 
-Weapon X and field A use the copied current binding map individually. The accepted Appendage chord still falls back as a complete chord. Multiple, shared, unsupported or unbound mappings keep original virtual labels for the affected guide. The pinned CC0 Space tile supports the default X keyboard binding. Controller family detection, pre-merge intentional-source policy and the saved style preference are reused without changing emitted inputs.
+Weapon X and field A use the copied current binding map individually. The accepted Appendage chord still falls back as a complete chord. Of several keys the first is shown; several controller buttons, shared, unsupported or unbound mappings keep original virtual labels for the affected guide. The pinned CC0 Space tile shows a guide bound to Space, as X is in the classic key layout. Controller family detection, pre-merge intentional-source policy and the saved style preference are reused without changing emitted inputs.
 
 ## Refresh and limits
 

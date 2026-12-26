@@ -579,8 +579,15 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_BINDS_HELP] = "Highlighted options can be cleared with the delete key.",
     [UI_BINDS_GROUP_PAD] = "Buttons",
     [UI_BINDS_HELP_PAD] = "%s on the controller or the delete key clears the highlighted button.",
+    [UI_KEY_LAYOUT] = "Key layout",
+    [UI_KEY_LAYOUT_DESC] = "The default keys. Keys you changed yourself stay.\n"
+                           "Xenoblade X: made for this game: Space jumps, the left mouse button uses an Art, the right "
+                           "one cancels.\n"
+                           "Classic: the keys of earlier versions.\n"
+                           "Automatic: Xenoblade X, or Classic when xcx.ini has keys of your own (default).",
+    [UI_KEY_LAYOUT_XCX] = "Xenoblade X", [UI_KEY_LAYOUT_CLASSIC] = "Classic",
     [UI_BINDS_RESET_KEYS] = "Reset keys",
-    [UI_BINDS_RESET_KEYS_DESC] = "Back to the default keys and mouse buttons. The controller's buttons stay as they are.",
+    [UI_BINDS_RESET_KEYS_DESC] = "Back to the default keys and mouse buttons of the key layout. The controller's buttons stay as they are.",
     [UI_BINDS_RESET_PAD] = "Reset controller buttons",
     [UI_BINDS_RESET_PAD_DESC] = "Back to the default controller buttons; the keys stay as they are. The Confirm button setting applies again: remapped buttons stay where you put them until this reset.",
     [UI_BINDS_RESET_SURE] = "Press again to reset",

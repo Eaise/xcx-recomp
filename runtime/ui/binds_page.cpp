@@ -119,7 +119,12 @@ const char *binds_pad_button(int action) {
 
 // Writes the bind_ line of every action whose line for m differs from the one set; a line at the defaults goes away.
 // The lines the environment sets stay as they are, as with cfg_reset, so none of them ends up in xcx.ini.
+// The lines only mean what the player saw under the key layout in effect, so that one is written with them when
+// Automatic picked it. Also after an edit of the controller's buttons: every line is written again, and a line that
+// named the classic keys becomes key:default, which alone would make Automatic pick the other layout.
 static void write_lines(const InputMap *m) {
+    const char *layout = input_key_layout_to_write(m);
+    if (layout && !cfg_from_env("XCX_KEY_LAYOUT")) cfg_set("XCX_KEY_LAYOUT", layout);
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[40], line[256];
         snprintf(var, sizeof var, "XCX_BIND_%s", input_action_name(a));
@@ -266,12 +271,23 @@ static void reset_row(bool pad) {
     g_reset_sure = sure && opt_row_current() ? which : 0;
 }
 
+// Which default keys the rows below start from. Under Automatic a note names the layout in use.
+static void key_layout_row(const InputMap &m) {
+    static const UiTextId names[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_KEY_LAYOUT_XCX, UI_KEY_LAYOUT_CLASSIC};
+    char note[96];
+    snprintf(note, sizeof note, menu_text(UI_MENU_PAD_LAYOUT_IN_USE),
+             menu_text(m.key_layout == KEY_LAYOUT_CLASSIC ? UI_KEY_LAYOUT_CLASSIC : UI_KEY_LAYOUT_XCX));
+    bool named = input_key_layout_named(cfg_value("XCX_KEY_LAYOUT")) >= 0;
+    opt_choice("XCX_KEY_LAYOUT", UI_KEY_LAYOUT, names, 3, UI_KEY_LAYOUT_DESC, named ? nullptr : note);
+}
+
 void binds_rows(float scale, bool pad) {
     InputMap m;
     input_map_snapshot(&m);
     int layout = shown_layout();
     static const UiTextId cols[3] = {UI_BINDS_COL_KEY1, UI_BINDS_COL_KEY2, UI_BINDS_COL_PAD};
     opt_group(pad ? UI_BINDS_GROUP_PAD : UI_BINDS_GROUP_BUTTONS);
+    if (!pad) key_layout_row(m);
     const char *x = pad ? binds_pad_button(B_X) : nullptr;   // the button the menu reads as X, by the pad's own label
     if (pad && input_pad_layout() < 0) {
         opt_text(UI_BINDS_NO_PAD, true);

@@ -146,6 +146,7 @@ typedef enum {
     UI_BINDS_TAKEN,           // "%s was taken from %s": the key, the action that lost it
     UI_BINDS_NEEDED,          // "This menu needs %s, ...": the controller button that stays where it is
     UI_BINDS_SWAPPED,         // "%s swapped with %s": the two actions
+    UI_KEY_LAYOUT, UI_KEY_LAYOUT_DESC, UI_KEY_LAYOUT_XCX, UI_KEY_LAYOUT_CLASSIC,
     UI_BINDS_RESET_KEYS, UI_BINDS_RESET_KEYS_DESC, UI_BINDS_RESET_PAD, UI_BINDS_RESET_PAD_DESC,
     UI_BINDS_RESET_SURE, UI_BINDS_NO_PAD,
     UI_BINDS_GROUP_PAD, UI_BINDS_HELP_PAD,   // %s: the controller button that clears a cell
