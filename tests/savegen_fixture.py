@@ -23,6 +23,9 @@ holds a str anywhere is a string column. The invented story:
 - Skells: preset 51 (the License's) is frame 7, level 30, fuel 3000; Important Items 103 is the License.
 - affinity: level n starts at 7 * n points.
 - tips: BCB34762 row 186 (the online tip) has seen-byte index 7.
+- map: place 1 (flag 2401) is in zone 4, place 2 (2402) in zone 5, place 3 has no flag; each of New LA's hex tables has
+  two hexes, 2410 to 2421.
+- member marks: member pc has the 2-bit flag 2500 + pc; row 30 is of another kind.
 """
 import hashlib
 import json
@@ -39,6 +42,8 @@ from gamefiles import Tables, murmur3, xxh64  # noqa: E402
 import fields  # noqa: E402
 import gameconst as K  # noqa: E402
 import grants  # noqa: E402
+import held  # noqa: E402
+import places  # noqa: E402
 
 HEX_DIGITS = set('0123456789abcdefABCDEF')
 
@@ -165,6 +170,15 @@ def spec():
     for pc in range(1, 23):
         members.setdefault(pc, {})['pc_id'] = pc     # the rest of the roster: no conditions
     return {
+        places.LOCATIONS: (['flg', places.KIND, places.MENU_ROW],
+                           {i: {'flg': f, places.KIND: 1, places.MENU_ROW: 10 + i}
+                            for i, f in ((1, 2401), (2, 2402), (3, 0))}),
+        held.MARK_TABLE: ([held.MARK_KIND, held.MARK_MEMBER, held.MARK_FLAG], {
+            **{pc: {held.MARK_KIND: 3, held.MARK_MEMBER: pc, held.MARK_FLAG: 2500 + pc} for pc in range(1, 23)},
+            30: {held.MARK_KIND: 1, held.MARK_MEMBER: 5, held.MARK_FLAG: 2530}}),
+        places.LOCATION_MENU: ([places.MENU_ZONE], {10 + i: {places.MENU_ZONE: 3 + i} for i in (1, 2, 3)}),
+        **{t: (['flg_open'], {i: {'flg_open': 2409 + 2 * n + i} for i in (1, 2)})
+           for n, t in enumerate(places.NEW_LA_HEXES)},
         'FLD_questlist': (QUEST_COLS, quest),
         'FLD_GameCondition': (COND_COLS, cond),
         'FLD_ConditionList_Scenario': (['S_FLG_MIN', 'S_FLG_MAX'], scenario),

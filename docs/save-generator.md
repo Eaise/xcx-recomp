@@ -68,7 +68,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
-| `--learned` | `learned` | `on` (default) or `off`: what the story's scenes leave ([below](#what-the-story-leaves)) |
+| `--learned` | `learned` | `on` (default) or `off`: what the story leaves ([below](#what-the-story-leaves)) |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
@@ -148,6 +148,22 @@ The values are the ones the scenes write. In a player's save some have moved on 
 looking at things. `--learned off` writes none of this. It is also what `--bdat` does, which has no scripts to read.
 Reading the scripts takes a few seconds, about ten for the last chapters.
 
+Some values do not come from those scenes, yet nearly every save we have holds them by a given chapter. `held.py`
+lists 59 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
+
+- 27 places found, two regions and three opened treasure boxes.
+- Eight flags the prologue sets, and two that chapter 7's script sets. Event points of that chapter wait for those two,
+  so they come only once it is finished.
+- Three people the player has met by then, with 14 flags between them.
+- Three flags we can't explain. That the saves have them is all we know about them.
+
+At least 9 in 10 of the saves past the chapter hold each value. The late ones rest on few players: four from chapter 9
+on, two from chapter 12 on.
+
+Three rules come with them. From story value 3002 on, New LA's hexes show on the map. From 3010 on, everyone who has
+joined the party has the mark the game gives a recruit. And a region counts as discovered when a place in it is found.
+`--learned off` leaves all of this out too.
+
 ## Missions in progress
 
 `--mission` puts one mission in progress. Its name is looked up in your own game's text, and a close match is enough
@@ -208,7 +224,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   members, probes, affinity. The report lists those under `bypassed`, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map, side missions and the people met through them are the base save's.
+- The map apart from the places above, side missions and the people met through them are the base save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
@@ -225,6 +241,8 @@ All are in `tools/savegen/`.
 - `rules.py`: what finished missions store.
 - `points.py`: the points inside a chapter.
 - `learn.py`: what the story's scenes leave.
+- `held.py`: the values real saves hold that the scenes do not give.
+- `places.py`: the places on the map, their regions and New LA's hexes.
 - `missions.py`: mission names, offers and routes, and a mission in progress.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links.

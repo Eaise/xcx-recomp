@@ -40,6 +40,7 @@ from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
 import conditions  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
+import held  # noqa: E402
 import learn  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
@@ -539,13 +540,14 @@ def check_mission(st):
 
 
 def story_scenes(game, a, st):
-    """`learned: on`: what the scenes of the story so far leave (learn.py)."""
+    """`learned: on`: what the scenes of the story so far leave (learn.py), and what real saves hold (held.py)."""
     if not a.game:
         st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
         return
     inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
     for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
         still_open(st, mid, step)
+    held.apply(st, game)
 
 
 def make_state(game, a):
