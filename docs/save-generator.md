@@ -27,14 +27,14 @@ options of one state in a file.
 | file | what it holds | read by |
 |---|---|---|
 | `<out>` | story, flags, mission states, accepted missions, data fields | `XCX_DEV_STATE` |
-| `<out>.grant.txt` | items, gear, Skells, fuel | `XCX_DEV_GRANT` |
+| `<out>.grant.txt` | items, gear, Skells, fuel, and the settings the story's scenes make | `XCX_DEV_GRANT` |
 | `<out>.rewind.txt` | with `--at` only: that chapter and the later ones not taken | `XCX_DEV_STATE`, in a boot before |
 
-The grant file is written only when there is something to grant, and `savegen.py` names the files it wrote. A rerun
-without grants removes the grant file of the run before; any other file there stops it, unless it is empty. A state
-without a rewind file removes only one this tool wrote.
-`--grant-out` puts it elsewhere. Without `--out`, the state is printed, with any grants as comments. The two variables
-and their line formats are described in [testing.md](testing.md#game-state).
+The grant file is written only when there is something to grant, which past the prologue there always is unless
+`--learned off` or `--bdat` is given. `savegen.py` names the files it wrote. A rerun without grants removes the grant
+file of the run before; any other file there stops it, unless it is empty. A state without a rewind file removes only
+one this tool wrote. `--grant-out` puts it elsewhere. Without `--out`, the state is printed, with any grants as
+comments. The two variables and their line formats are described in [testing.md](testing.md#game-state).
 
 To make a save:
 
@@ -68,6 +68,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
+| `--learned` | `learned` | `on` (default) or `off`: what the story's scenes leave ([below](#what-the-story-leaves)) |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
@@ -121,6 +122,32 @@ The chapter shows once the game has saved and loaded the state. A new game needs
 taken the chapter needs a boot before: steps 1 to 4 above with `<out>.rewind.txt` as the state and no grants, then
 again with `<out>` on the save that made. Without it the game finishes the chapter a second time, with its rewards.
 
+## What the story leaves
+
+The scenes of the story do more than move it on. They mark people as met, set links on the Affinity Chart, open and
+close parts of New LA, finish small missions and hand out items. `savegen.py` reads the scripts of your own game and
+writes what the scenes up to that point do:
+
+- **Seen marks** of the scenes, and the flags they write.
+- **Flags of the chapter's field script**, from its functions that play one of those scenes. Flags that an event waits
+  for are left out: they are the script's own switches.
+- **Named settings**, such as people met, chart links and achievements. The game's own setter makes them, through
+  `status` lines in the grant file. The achievements show their messages in the boot that makes the save.
+- **Small missions** the scenes start: done when a scene also ends them, else under way.
+- **Items** the field script hands out.
+- **City scenes**: between chapters a player picks one of six. A state has them picked in order.
+
+A scene counts when it moves the chapter: it sets a story value, ends a step or takes the chapter. So does one that
+leads into such a scene, or that such a scene leads into. When only one of several can play, it is the first. Scenes a
+player can miss are left out, and so is what a scene writes only if something else holds, such as a mission being
+done. With `--at`, the scenes before the point count.
+
+The mission given with `--mission` stands where its own options say, whatever a scene does with it.
+
+The values are the ones the scenes write. In a player's save some have moved on since, through side missions or by
+looking at things. `--learned off` writes none of this. It is also what `--bdat` does, which has no scripts to read.
+Reading the scripts takes a few seconds, about ten for the last chapters.
+
 ## Missions in progress
 
 `--mission` puts one mission in progress. Its name is looked up in your own game's text, and a close match is enough
@@ -169,6 +196,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - **Members**: recruit flags and recruit missions.
 - **Finished missions**: their steps, objectives, kill counters and check flags, by the route the choices give.
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
+- **What the story's scenes leave**: seen marks, flags, named settings, small missions and items
+  ([above](#what-the-story-leaves)).
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
@@ -179,8 +208,9 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   members, probes, affinity. The report lists those under `bypassed`, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map, side missions, people met and the values the chapter scripts leave are the base save's. That includes the few
-  small missions the story's scenes start and finish by themselves.
+- The map, side missions and the people met through them are the base save's.
+- Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
+  money a scene gives isn't either: `--funds` sets it.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
 
@@ -194,6 +224,7 @@ All are in `tools/savegen/`.
 - `conditions.py`: the game's condition rows and mission chains.
 - `rules.py`: what finished missions store.
 - `points.py`: the points inside a chapter.
+- `learn.py`: what the story's scenes leave.
 - `missions.py`: mission names, offers and routes, and a mission in progress.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links.
