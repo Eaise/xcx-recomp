@@ -450,7 +450,9 @@ def runtime_lib(out, llvm):
     the training build instrumented it as well."""
     import build_wasm2c
     import mbedtls_units
-    mbedtls_units.copy_license(out / 'licenses')   # the library holds Mbed TLS's code
+    import xz_units
+    mbedtls_units.copy_license(out / 'licenses')   # the library holds Mbed TLS's code, liblzma's
+    xz_units.copy_license(out / 'licenses')
     build_wasm2c.copy_license(out / 'licenses')    # and WABT's runtime files (runtime/wasm_kit.c)
     rt = out / 'runtime'
     pgo = profile()
