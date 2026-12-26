@@ -86,8 +86,8 @@ int input_action_takes_pad(int action);
 int input_map_bind(const char *button, const char *list);
 // Applies the XCX_BIND_<action> settings (cfg_get) over the defaults of the key layout: at start, and again when one of
 // them changes. XCX_KEY_LAYOUT names the layout; unset or auto is the XCX one, or the classic one when a line names a key
-// or leaves its keys out (input_bind_lines_change_keys). A default key goes to the button that a line binds to it, unless its own action has a line too (in the classic
-// layout only the screenshot's does).
+// or leaves its keys out (input_bind_lines_change_keys). A default key goes to the button that a line binds to it, unless
+// its own action has a line too (in the classic layout only the screenshot's does).
 void input_map_configure(void);
 
 // KEY_LAYOUT_* for a XCX_KEY_LAYOUT value ("xcx" or "classic", any case), -1 for anything else; and back.
