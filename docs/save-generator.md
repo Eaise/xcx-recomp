@@ -81,6 +81,11 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--probes` | `probes` | data probe ids |
 | `--gear` | `gear` | `<who>:<kind>:<id>` |
 | `--fuel` | `fuel` | `full` or a number; no more than the smallest maximum of the Skells granted |
+| `--landmarks` | `landmarks` | places found ([The map](#the-map)) |
+| `--fn-sites` | `fn_sites` | FrontierNav probes |
+| `--tyrants` | `tyrants` | tyrants beaten, for the survey |
+| `--survey` | `survey` | survey rate per zone in percent |
+| `--collectopedia` | `collectopedia` | collectibles registered |
 | `--recipe` | | a recipe file |
 | `--out`, `--grant-out`, `--report` | | the state file, the grant file, a JSON report |
 
@@ -150,6 +155,47 @@ the way on.
 
 The mission shows in the game once the game has saved and loaded the state. `--next` does nothing with `--mission`.
 
+## The map
+
+Without these options the map stays the base save's. Each takes a comma list.
+
+    python tools/savegen/savegen.py --game <game folder> state --after 8 --landmarks primordia,noctilum \
+        --fn-sites primordia=12,203=2 --survey primordia=60,noctilum=30 --tyrants primordia --collectopedia primordia \
+        --out map.txt --report map.json
+
+| option | what the list holds |
+|---|---|
+| `--landmarks` | `all`, zones, or kinds: `landmark`, `unexplored`, `viewpoint`, `area`. With both, those kinds in those zones |
+| `--fn-sites` | `all`, `<zone>` (every site), `<zone>=<count>` (its first sites), a site number, `<site>=<probe id>`, `<site>=0` (stays empty), `only` |
+| `--tyrants` | `all`, continents, or enemy rows (`CHR_EnList`, counted from 0) of tyrants with a segment on the map |
+| `--survey` | `<zone>=<percent>` |
+| `--collectopedia` | `all`, continents, or collectible ids |
+
+A zone is `primordia`, `noctilum`, `oblivia`, `sylvalum`, `cauldros`, `nla` (all six New LA districts) or a zone number.
+Sites have the numbers the FrontierNav screen shows (101 to 516), and a site without a probe id gets the basic one.
+
+- **Hexes follow the probes**: a site's probe shows its own hex and the ones around it, as in the game. New LA's
+  districts have no sites and show from the end of chapter 2 on; `--survey` refuses them before that.
+- **A zone named by `--fn-sites`, `--tyrants` or `--survey` is written whole**: probes, hexes, tyrants and boxes the
+  base save has there and the state doesn't are gone. Segments of missions the state doesn't have, segments of
+  events and survey rewards already claimed stay as they are, so on a played base save the game can show a higher rate
+  than the report.
+- **`--tyrants`** places a basic probe beside a tyrant's segment where none shows it, since the game never has a hidden
+  one beaten.
+- **Further probes** from `--survey` and `--tyrants` never replace one you asked for, and never go to a site with `=0`.
+  With `only` in the `--fn-sites` list there are none: exactly the sites of the list have a probe, and all five
+  continents are written. The rate may then stop short, and tyrants no probe shows aren't beaten; the notes say so. The
+  report lists added sites as `probes_added`.
+- **`--survey`** raises the rate until it is reached. It opens the treasure boxes on shown hexes, beats the tyrants up
+  to the party's level (`--level`; the recommended one with `keep`), places further basic probes, then beats the harder
+  tyrants. The report's `map` lists the rate and the counts.
+- **A zone has a highest rate**, and a note says where it stopped. Segments of missions and events are cleared only by
+  finishing them (`--missions`). Boxes that need a field skill at level 5 and segments with a further condition stay as
+  they are. After chapter 12, without further missions, that leaves about 72% to 82% on the continents and up to 12% in
+  New LA's districts.
+- **Rewards** of the survey and the Collectopedia are marked claimed but not granted, and neither are the contents of
+  the boxes. The report lists them under `bypassed`.
+
 ## Recipe files
 
 A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys are those of the options table, plus
@@ -176,11 +222,12 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - A state is for testing at that point of the story, not for playing on: the next chapter can ask for more than its
   missions (next item).
 - What a condition asks for besides missions and the story is not written: the surveyed share, the party's level and
-  members, probes, affinity. The report lists those under `bypassed`, and the choices the generator made under `notes`.
+  members, probes, affinity (`--survey` and `--fn-sites` can set the share and the probes). The report lists those under
+  `bypassed`, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map, side missions, people met and the values the chapter scripts leave are the base save's. That includes the few
-  small missions the story's scenes start and finish by themselves.
+- The map (without the options above), side missions, people met and the values the chapter scripts leave are the base
+  save's. That includes the few small missions the story's scenes start and finish by themselves.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
 
@@ -198,5 +245,7 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links.
 - `classes.py`: what a class teaches by rank.
+- `places.py`: the places of the map and their regions.
+- `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.

@@ -13,9 +13,10 @@ What it writes, the way the game itself leaves it:
 - the recruit flag of each wanted member, and their recruit mission (with its prerequisites) done;
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
-The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed share,
-party level or members, affinity) is not written: the report lists it as bypassed. Those parts are only read when the
-game offers a chapter or a mission, which a save past that point no longer needs.
+The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
+share, party level or members, affinity) is not written unless an option sets it, such as --survey (world.py): the
+report lists it as bypassed. Those parts are only read when the game offers a chapter or a mission, which a save past
+that point no longer needs.
 
 Facts about the game data this relies on (2.0.0):
 - The flag store's story value is 16-bit value 1 (chapter * 1000 + step). A mission's state is the 2-bit value at
@@ -43,6 +44,7 @@ import grants  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
 import rules  # noqa: E402
+import world  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
     STORY_THOUSANDS, STORY_RECRUITS, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES, FLIGHT_FLAG,
@@ -234,18 +236,20 @@ class State:
 
 
 def set_levels(st, level, rec):
-    """Cross and the recruited members at a level ('rec' = the recommended level, a number, or 'keep')."""
+    """Cross and the recruited members at a level ('rec' = the recommended level, a number, or 'keep'). Returns the
+    level, for 'keep' the recommended one, since the base save's isn't known here."""
     if level == 'keep':
-        return
+        return rec
     lv = rec if level == 'rec' else number('level (rec, keep or a number)', level, 1, LEVEL_MAX)
     if not lv:
-        return
+        return rec
     for k in [0] + sorted(st.roster):
         n = CHAR_NAME_BASE + k * CHAR_SIZE
         st.data[n + CHAR_LEVEL] = ('u16', lv)
         st.data[n + CHAR_EXP] = ('u32', 0)
     st.notes.append('level %d for Cross and members %s' % (
         lv, ','.join(MEMBER_NAMES.get(k, str(k)) for k in sorted(st.roster)) or 'none'))
+    return lv
 
 
 def add_skells(st, skells):
@@ -350,7 +354,7 @@ RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': 
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
                'all_tips': bool, 'next': str}
-RECIPE_KEYS.update({k: 'field' for k in fields.KEYS})
+RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
 DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
 NEXT = ('ready', 'off')
@@ -566,7 +570,7 @@ def make_state(game, a):
         st.flags[(1, FLIGHT_FLAG)] = 1  # missions are finished in all of those
         for mid in (LICENSE_MISSION, MODULE_MISSION):
             st.require_mission(mid, 'flight')
-    set_levels(st, a.level, st.rec_level)
+    st.party_level = set_levels(st, a.level, st.rec_level)
     if st.story in OPEN_AT_END and not (st.mission and st.mission['id'] == OPEN_AT_END[st.story]):
         still_open(st, OPEN_AT_END[st.story])
     skells = split(a.skells)
@@ -581,6 +585,7 @@ def make_state(game, a):
     if a.all_tips:
         all_tips_seen(game, st)
     rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -636,6 +641,8 @@ def build_parser():
                    'the options not given on the command line')
     for k in fields.KEYS:   # game data fields (fields.py): amounts, ids, or name=value lists
         s.add_argument('--' + k, help=fields.KEYS[k])
+    for k in world.KEYS:    # the map (world.py)
+        s.add_argument('--' + k.replace('_', '-'), help=world.KEYS[k])
     sub.add_parser('chapters', help='list chapters with their end story values')
     pt = sub.add_parser('points', help='list the points inside a chapter, or inside every chapter')
     pt.add_argument('chapter', nargs='?', help='1-12, 13.1-13.3')
@@ -826,7 +833,7 @@ def write_files(a, st, lines, out, grant_out, first, report, written):
             'level': st.data.get(CHAR_NAME_BASE + CHAR_LEVEL, (0, None))[1],
             'fields': {k: getattr(a, k) for k in fields.KEYS if getattr(a, k) not in (None, '')},
             'data': {'%x' % off: [ty, v] for off, (ty, v) in sorted(st.data.items())}, 'grants': st.grants,
-            'expect': st.expect, 'missions_done': {str(k): v for k, v in sorted(st.done.items())},
+            'expect': st.expect, 'map': st.map, 'missions_done': {str(k): v for k, v in sorted(st.done.items())},
             'flags': len(st.flags), 'bypassed': bypassed, 'notes': st.notes}, indent=1))
         written.append(report)
 

@@ -65,6 +65,9 @@ COND_TYPES = {1: 'story', 2: 'mission', 3: 'environment', 4: 'flag', 5: 'party m
 # from these at load (main+0xd4980; the taken test is main+0xd4a44), so they act after a save + load
 TAKEN_BASE = 0x262D
 FLIGHT_FLAG = 35344              # 1-bit: Skells can fly (set by a field script after A Girl's Wings)
+# 1-bit, each + the row: a zone's region is discovered; a treasure box is opened (FLD_TboxPopList); a collectible is
+# registered (ITM_CollectList); a Collectopedia reward is claimed (collepediareward)
+REGION_FLAG, BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED = 6148, 6918, 8555, 8855
 
 # ---- the game data object (main+0x1DC1408) --------------------------------------------------------------------
 
@@ -79,6 +82,9 @@ DECALS = 0x9D788        # u32 per BLH_DecalList row, the decals of the barracks'
 CONSOLE_DECALS, CONSOLE_DECALS_STORY = range(19, 33), 12023    # what the BLADE home console hands out from story 11011
 CLOCK_HOLD = 0x95640    # u8, bit 0: the clock's hold as the save keeps it. The script native timeStop sets it in the
                         # clock; a save copies it here (main+0xf0090) and a load copies it back (main+0xf0194)
+
+FN_SITES = 0x9A204      # 3 bytes per FnetVeinList row, the first the probe on that FrontierNav site (s8, -2 none)
+REWARD_CLAIMED = 0x99618   # 1 bit per SEG_ExploreReward flag_index: the survey reward is claimed (main+0x561b90)
 
 # ---- missions and items ---------------------------------------------------------------------------------------
 
