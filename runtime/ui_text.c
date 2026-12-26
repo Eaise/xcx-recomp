@@ -893,6 +893,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_UPD_CARD_READY_LINE] = "Switches in seconds when you quit",
     [UI_UPD_CARD_READY_PRESS] = "Press %s to update now",
     [UI_WN_TITLE] = "What's new in %s",
+    [UI_WN_NAME] = "What's new",
     [UI_WN_TRY] = "Try it",
     [UI_WN_THANKS] = "Thanks to the people who made %s",
     [UI_WN_ROW] = "What's new after an update",

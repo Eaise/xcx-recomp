@@ -2382,7 +2382,7 @@ static int focus_row_step(const char *key, int *tries, int *start) {
     int tabs = tab_order(order);
     if (!*tries) {
         *tries = 1;
-        *start = g_tab;
+        *start = g_tab_request >= 0 ? g_tab_request : g_tab;   // a tab asked for but not drawn yet counts as the open one
     } else if (!opt_focus_pending()) {
         *tries = 0;
         return 1;
@@ -2787,9 +2787,10 @@ static bool menu_save_failed(float y) {
     return true;
 }
 
-// Esc or B closes the menu (a device's page of the Controls tab goes back to the panes first), unless a prompt or popup
-// had the input when the frame began.
+// Esc or B closes the menu (after What's new's Try it or Credits it goes back there first, and a device's page of the
+// Controls tab to the panes), unless a prompt or popup had the input when the frame began.
 static bool popup_open_last;
+static void try_setting_stop(void);
 static void menu_close_keys(bool popup_was_open) {
     // A list that B shuts (a settings page's choice, ui/mods_page.cpp) is closed by ImGui's NewFrame before the menu
     // looks, so a popup open at the end of the last frame counts too: the press shuts the list and leaves the menu open.
@@ -2797,8 +2798,10 @@ static void menu_close_keys(bool popup_was_open) {
     popup_open_last = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
     if (g_tab != TAB_ADVANCED) g_modal = false;
     if (!was_modal) upd_ui_keys(ImGui::GetIO().WantTextInput);   // Y or U: the update window, the status, or What's new
-    if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
-        if (g_tab != TAB_CONTROLS || !ctl_back()) set_open(0);
+    if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+        if (upd_ui_back()) try_setting_stop();   // What's new again, once after its Try it or Credits
+        else if (g_tab != TAB_CONTROLS || !ctl_back()) set_open(0);
+    }
 }
 
 // Menu style Classic: the menu's earlier window, ImGui's tab bar and buttons.
@@ -2806,6 +2809,7 @@ static void layout_menu_classic(uint32_t w, uint32_t h, float scale) {
     menu_window_place(w, h, scale);
     ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                         ImGuiWindowFlags_NoSavedSettings);
+    opt_keep_cursor();
     ImGui::TextColored(ImVec4(0.35f, 0.86f, 0.96f, 1), "%s", menu_text(UI_MENU_TITLE));
     char version[96];   // right-aligned on the title line
     menu_version(version, sizeof version);
@@ -2845,7 +2849,10 @@ static void layout_menu_classic(uint32_t w, uint32_t h, float scale) {
     // bottom row: the save status on the left, the two buttons on the right
     ImGui::Spacing();
     float y = ImGui::GetCursorPosY();
-    menu_save_failed(y);
+    if (!menu_save_failed(y) && upd_ui_back_set()) {   // where B goes, while it isn't out of the menu
+        ImGui::SetCursorPosY(y + st.FramePadding.y);
+        ImGui::TextDisabled("%s  (%s)", menu_text(UI_WN_NAME), g_pad_last ? "B" : "Esc");
+    }
     float bw = menu_button_width();
     ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - st.WindowPadding.x - bw * 2 - st.ItemSpacing.x, y));
     if (ImGui::Button(menu_text(UI_MENU_CONTINUE), ImVec2(bw, 0))) set_open(0);
@@ -2933,8 +2940,8 @@ static void tab_band(const int *order, int tabs, float scale) {
     ImGui::Dummy(ImVec2(bw, 0));
 }
 
-// The footer's button hints, after the game's: a cap and a word for each, A Change, B Back, L / R Switch tabs (the
-// keys on a keyboard: Enter, Esc, Q / E). Drawn at x, centred on cy.
+// The footer's button hints, after the game's: a cap and a word for each, A Change, B Back (B What's new while B returns
+// there), L / R Switch tabs (the keys on a keyboard: Enter, Esc, Q / E). Drawn at x, centered on cy.
 static void hint_line(float x, float cy, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     bool pad = g_pad_last;
@@ -2947,7 +2954,7 @@ static void hint_line(float x, float cy, float scale) {
     for (const auto &h : hints) {
         x += look::cap(dl, x, cy, pad ? h.pad1 : h.key1, scale, pad && h.face) + gap;
         if (h.pad2) x += look::cap(dl, x, cy, pad ? h.pad2 : h.key2, scale, false) + gap;
-        const char *t = menu_text(h.word);
+        const char *t = menu_text(h.word == UI_MENU_HINT_BACK && upd_ui_back_set() ? UI_WN_NAME : h.word);
         dl->AddText(ImVec2(x, roundf(cy - ImGui::GetFontSize() * 0.5f)), look::kText, t);
         x += ImGui::CalcTextSize(t).x + roundf(22 * scale);
     }
@@ -2968,6 +2975,7 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));   // menu_frame draws the body with its cut corners
     ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                         ImGuiWindowFlags_NoSavedSettings);
+    opt_keep_cursor();
     ImGui::PopStyleColor();
     float title_h = menu_frame(scale);
     const ImGuiStyle &st = ImGui::GetStyle();
@@ -4651,13 +4659,15 @@ static struct {
     int start;           // the tab it started on
     uint64_t next;       // the frame that looks whether the row was drawn
 } g_try;
+static void try_setting_stop(void) {   // mid-search: F1 is back on the tab it started on when it next shows
+    if (!g_try.tries) return;
+    opt_focus_key("");
+    g_tab_request = g_try.start;
+    g_try.tries = 0;
+}
 static void try_setting_tick(uint64_t frame, bool open) {
     if (!open) {
-        if (g_try.tries) {   // F1 closed mid-search: back to the tab it started on at the next open
-            opt_focus_key("");
-            g_tab_request = g_try.start;
-        }
-        g_try.tries = 0;
+        try_setting_stop();   // F1 closed mid-search
         return;
     }
     if (const char *k = upd_ui_take_try()) {
@@ -4816,14 +4826,17 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
         else {
-            layout_menu(t->width, t->height, scale);
+            // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn
+            if (upd_ui_alone()) mod_ui_interaction(0);
+            else layout_menu(t->width, t->height, scale);
             char version[96];
             menu_version(version, sizeof version);
             upd_ui_window(version, t->width, t->height, scale, g_pad_last);   // the update window over F1, while up
-            upd_ui_whats_new(t->width, t->height, scale, g_pad_last);         // What's new over F1, while up
+            upd_ui_whats_new(t->width, t->height, scale, g_pad_last);         // What's new, while up
             if (upd_ui_take_close()) set_open(0);   // What's new opened F1 for itself and was closed: F1 closes too
             // its contributors' link: F1 on Credits (not when F1 was closed the same frame: never carried to the next open)
             if (upd_ui_take_credits() && g_open.load(std::memory_order_relaxed)) g_tab_request = TAB_CREDITS;
+            upd_ui_back_tick(g_tab, g_try.tries || g_tab_request >= 0);
         }
         ImGui::GetStyle() = g_base_scaled;
     }
