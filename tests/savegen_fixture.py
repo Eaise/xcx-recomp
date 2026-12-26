@@ -87,7 +87,8 @@ def tables(spec):
 def with_chart(spec):
     """The spec with the tables and columns of the Affinity Chart (relations.py) it does not have, empty."""
     out = {n: ([*columns], rows) for n, (columns, rows) in spec.items()}
-    for name, columns in (('npc_relatelist', ['flagname', *relations.PEOPLE]), ('FLD_questlist', relations.PLAYS),
+    for name, columns in (('npc_relatelist', ['flagname', *relations.PEOPLE]),
+                          ('npc_union', [relations.UNION_NAME]), ('FLD_questlist', relations.PLAYS),
                           ('FLD_EventPopList', ['name', 'gameCondId']),
                           ('FLD_BladeGuidePopList', ['name', 'gameCondId'])):
         have = out.setdefault(name, ([], {1: {}}))[0]
