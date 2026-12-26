@@ -77,9 +77,9 @@ These are the options of `state`. An option given on the command line wins over 
 | `--out`, `--grant-out`, `--report` | | the state file, the grant file, a JSON report |
 
 Item kinds are `material`, `collectible`, `probe`, `key` (or `important`), `precious` and `battle`, or a type number
-from 26 to 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's name or
-pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py skells`
-lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
+from 25 to 29 or 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's
+name or pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py
+skells` lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
 
     python tools/savegen/savegen.py --game <game folder> state --after 10 --flight --skells license --fuel full \
         --items material:516x10 --probes 2x5 --gear cross:armor:40,Elma:armor:45 --funds 500000 --miranium 30000 \
