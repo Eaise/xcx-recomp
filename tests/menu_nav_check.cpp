@@ -37,9 +37,16 @@ int main(void) {
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     frames(5);
     static const ImGuiKey pad[] = {ImGuiKey_GamepadFaceLeft, ImGuiKey_GamepadFaceUp, ImGuiKey_GamepadFaceDown};
-    static const ImGuiKey keys[] = {ImGuiKey_DownArrow, ImGuiKey_Enter, ImGuiKey_Space, ImGuiKey_Escape, ImGuiKey_LeftAlt};
+    static const ImGuiKey keys[] = {ImGuiKey_DownArrow, ImGuiKey_Enter, ImGuiKey_Space, ImGuiKey_Escape};
     for (ImGuiKey p : pad)
         for (ImGuiKey k : keys) press(p), press(ImGuiKey_GamepadDpadDown), press(k);
+    // the key held as the button goes down, the button held as the key does, and the menu shut and opened in between
+    // (menu.cpp lets go of every key then)
+    io.AddKeyEvent(ImGuiKey_DownArrow, true), frames(4), press(ImGuiKey_GamepadFaceLeft);
+    io.AddKeyEvent(ImGuiKey_DownArrow, false), frames(4);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, true), frames(4), press(ImGuiKey_DownArrow);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false), frames(4);
+    press(ImGuiKey_GamepadFaceLeft), io.ClearInputKeys(), frames(4), press(ImGuiKey_Enter);
     // and the cursor still goes where the keyboard says
     press(ImGuiKey_GamepadFaceLeft), press(ImGuiKey_UpArrow);
     const int from = focused;

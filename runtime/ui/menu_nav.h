@@ -6,8 +6,9 @@
 
 static inline void menu_nav_setup(void) {
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    // The pad's left face button (Dear ImGui's menu button) starts a "toggle" without naming a key. The next key on the
-    // keyboard made Dear ImGui look up that missing key, and its assert ended the game. With a real key there, the
-    // toggle just ends.
+    // The pad's left face button (Dear ImGui's menu button) starts a "toggle" without naming a key. The next arrow,
+    // Enter, Space or Esc on the keyboard made Dear ImGui look up that missing key, and its assert ended the game. With
+    // a real key there, the toggle just ends. Dear ImGui fixed this itself later (its #8525): with that version this
+    // line can go.
     ImGui::GetCurrentContext()->NavWindowingToggleKey = ImGuiKey_LeftAlt;
 }
