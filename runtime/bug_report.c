@@ -157,9 +157,7 @@ static const char *base_of(const char *path) {
 }
 
 void bug_report_version_line(char *out, size_t cap) {
-    char game[16];
-    if (*rt_game_name) snprintf(game, sizeof game, "%s", rt_game_name);
-    else snprintf(game, sizeof game, "%d.%d.%d", rt_game_version / 100, rt_game_version / 10 % 10, rt_game_version % 10);
+    const char *game = *rt_game_name ? rt_game_name : "unknown";
     snprintf(out, cap, "XCX Recomp %s, game %s, runtime built %s %s", rt_port_version, game, __DATE__, __TIME__);
 }
 
@@ -252,7 +250,7 @@ const char *bug_report_write(int with_save, const char *sysinfo, char *out, size
             else snprintf(entry, sizeof entry, "crash.txt");
             zip_file(&z, entry, path);
         }
-    snprintf(path, sizeof path, "%s/xcx.ini", exe_dir);
+    snprintf(path, sizeof path, "%s", cfg_path());
     zip_file_as(&z, "xcx.ini", path, ZIP_INI);
 
     // system info: the version line first, then the paths a support question asks about

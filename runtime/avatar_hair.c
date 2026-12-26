@@ -1,5 +1,6 @@
-// Every hairstyle of both genders in the character creator's Hair list, on every face, the fit of a hair cut for the other
-// gender, and the player's own values on top of either gender's (avatar_hair.h; docs/character-creator.md).
+// Every hairstyle of both genders in the character creator's Hair list, on every face, a feature a mod switches on; the fit of
+// a hair cut for the other gender; and the player's own values on top of either gender's. The fit and the values need no mod
+// (avatar_hair.h; docs/character-creator.md).
 //
 // The creator lists the rows of ITM_AvatarHairList whose AvtChrID equals the base face it edits (the UI's face word).
 // Every reader that builds or searches that list compares the AvtChrID with that word, so answering it for a row puts the
@@ -16,6 +17,7 @@
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
+#include "mod_state.h"
 #include "player_model.h"
 #include "test_hooks.h"
 #include "platform/platform.h"
@@ -55,13 +57,47 @@ static const uint16_t row_res[TABLE_ROWS + 1] = {
     288, 320, 312, 314, 316, 318, 322, 324, 326, 344, 332, 334, 336, 338, 342, 340, 346,
     [133] = 302, 360, 362, 364, 366, 368, 370, 372, 374};
 
-int avatar_hair_listed(uint32_t face, uint32_t row) { return face < FACES && row_gender(row) >= 0; }
+// The face a creator row is on in the game's own lists (docs/character-creator.md, "Hairstyles per face"), or FACES.
+static uint32_t own_face(uint32_t row) {
+    static const RowRun own[] = {{1, 8}, {9, 16}, {17, 24}, {25, 32}, {33, 40}, {41, 48}, {49, 56},
+                                 {57, 64}, {65, 72}, {73, 80}, {81, 88}, {89, 97}, {98, 105}, {106, 113}};
+    static const uint8_t extra[] = {10, 0, 1, 2, 9, 7, 8, 7, 10};   // rows 133 to 141
+    for (uint32_t f = 0; f < FACES; f++)
+        if (row >= own[f].first && row <= own[f].last) return f;
+    return row >= 133 && row <= 141 ? extra[row - 133] : FACES;
+}
+
+// ---- which rows a face lists
+//
+// With the feature on (AVATAR_HAIR_FEATURE, asked once when a creator opens, so a mod switched meanwhile changes no open
+// list) a face lists every creator row. With it off the lists are the game's own, with one exception. An avatar can wear a
+// hairstyle of another face, picked while the feature was on. The record loader looks for the worn hairstyle among the
+// face's rows and takes the first one when it is not there, so opening the creator and confirming would change the
+// avatar's hair. That one row, the kept row, therefore stays on the face's list until the creator closes or a record
+// wearing another such hairstyle is loaded. A face with no kept row is left to the game entirely.
+//
+// All of this runs on the game's thread.
+static int all_rows;                          // the feature, as of this creator's opening
+static uint32_t kept_row, kept_face = FACES;  // the kept row (0: none) and the face it is listed on
+
+// The kept row when the feature is off and face lists it, else 0.
+static uint32_t kept_on(uint32_t face) { return !all_rows && kept_face == face ? kept_row : 0; }
+
+int avatar_hair_listed(uint32_t face, uint32_t row) {
+    if (face >= FACES || row_gender(row) < 0) return 0;
+    return all_rows || own_face(row) == face || row == kept_on(face);
+}
 
 int avatar_hair_avt(Cpu *c) {
     uint64_t ui = creator_ui();
     if (!ui) return 0;
-    uint32_t face = LD32(ui + CREATOR_UI_FACE);
-    if (!avatar_hair_listed(face, LD32(c->x[0]))) return 0;
+    uint32_t face = LD32(ui + CREATOR_UI_FACE), row = LD32(c->x[0]);
+    if (!all_rows) {   // the reader itself answers for the face's own rows
+        if (!row || face >= FACES || row != kept_on(face)) return 0;
+        c->x[0] = face;
+        return 1;
+    }
+    if (!avatar_hair_listed(face, row)) return 0;
     static uint32_t logged = ~0u;
     if (logged != face) {
         logged = face;
@@ -79,6 +115,7 @@ int avatar_hair_avt(Cpu *c) {
 #define GRID_CURSOR 0xc   // u32: the grid's cursor, an index into its items
 #define GRID_ITEMS 0x850  // u64: the first item, then (+8) the end of the items
 #define ITEM_BYTES 12     // an item: u16 kind, u32 row at +4, u16 flags at +8 (the gender word: which icon sheet)
+#define GRID_MAX_ITEMS 1024   // more than any hairstyle table lists: past it the end pointer is not a grid's, and nothing is written
 
 // The creator's rows in row order (as the game builds the grid and the record loader counts): their number.
 static uint32_t rows_in_row_order(uint32_t out[TABLE_ROWS]) {
@@ -102,10 +139,14 @@ static void rows_in_grid_order(int g, uint32_t out[TABLE_ROWS]) {
 static uint32_t worn_row, worn_face;
 static int worn_known;   // worn_row holds for worn_face; every record loader run clears it
 
-void avatar_hair_loaded(void) { worn_known = 0; }
-
 static uint32_t worn(uint64_t ui, uint32_t face) {
     if (worn_known && worn_face == face) return worn_row;
+    if (!all_rows) {   // the position word always counts the face's rows in row order
+        uint32_t left = LD32(ui + CREATOR_UI_POSITION);
+        for (uint32_t r = 1; r <= TABLE_ROWS; r++)
+            if (avatar_hair_listed(face, r) && !left--) return r;
+        return 0;
+    }
     static uint32_t rows[TABLE_ROWS], n;   // the creator rows in row order, built on the first call (the game's thread)
     if (!n) n = rows_in_row_order(rows);
     uint32_t pos = LD32(ui + CREATOR_UI_POSITION);
@@ -125,14 +166,33 @@ static uint32_t place_worn(uint64_t ui, uint32_t face, const uint32_t *order, ui
     return UINT32_MAX;
 }
 
+// Each item of the grid (b to e) takes the icon sheet of its own row's gender; wf is the wearer's gender word, g their gender.
+static void items_sheets(uint64_t b, uint64_t e, int g, uint32_t wf) {
+    if (e < b || e - b > GRID_MAX_ITEMS * ITEM_BYTES) return;
+    for (uint64_t it = b; it + ITEM_BYTES <= e; it += ITEM_BYTES) {
+        int rg = row_gender(LD32(it + 4));
+        if (rg >= 0) ST16(it + 8, rg == g ? wf : wf ^ 1u);
+    }
+}
+
 uint64_t avatar_hair_items(uint64_t ui, uint64_t pos) {
     uint32_t face = LD32(ui + CREATOR_UI_FACE);
     uint64_t grid = LD64(ui + CREATOR_UI_GRID);
     if (face >= FACES || !grid) return pos;
     uint64_t b = LD64(grid + GRID_ITEMS), e = LD64(grid + GRID_ITEMS + 8);
-    uint32_t natural[TABLE_ROWS], order[TABLE_ROWS], n = rows_in_row_order(natural);
-    if (e < b || e - b != (uint64_t)n * ITEM_BYTES) return pos;   // not the full hairstyle list
+    if (!all_rows) {   // the game's own order; a kept row of the other gender takes that gender's icon sheet
+        uint32_t row = kept_on(face);
+        if (!row || row_gender(row) == face_gender(face) || e < b || e - b > TABLE_ROWS * ITEM_BYTES) return pos;
+        for (uint64_t it = b; it + ITEM_BYTES <= e; it += ITEM_BYTES)
+            if (LD32(it + 4) == row) ST16(it + 8, LD32(ui + CREATOR_UI_GENDER) ^ 1u);
+        return pos;
+    }
+    uint32_t natural[TABLE_ROWS], order[TABLE_ROWS], n = rows_in_row_order(natural), wf = LD32(ui + CREATOR_UI_GENDER);
     int g = face_gender(face), in_row_order = 1, in_grid_order = 1;
+    if (e < b || e - b != (uint64_t)n * ITEM_BYTES) {   // a mod's table with more or fewer hairstyles: its order stays
+        items_sheets(b, e, g, wf);
+        return pos;
+    }
     rows_in_grid_order(g, order);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t r = LD32(b + ITEM_BYTES * (uint64_t)i + 4);
@@ -140,7 +200,10 @@ uint64_t avatar_hair_items(uint64_t ui, uint64_t pos) {
         in_grid_order &= r == order[i];
     }
     // The game builds the items in row order; reopening the grid can hand over the items already put in order here.
-    if (!in_row_order && !in_grid_order) return pos;   // some other arrangement: left as it is
+    if (!in_row_order && !in_grid_order) {   // some other arrangement: it stays
+        items_sheets(b, e, g, wf);
+        return pos;
+    }
     if (in_row_order) {
         uint32_t item[TABLE_ROWS][3], at[TABLE_ROWS + 1];
         for (uint32_t i = 0; i < n; i++) {
@@ -150,13 +213,13 @@ uint64_t avatar_hair_items(uint64_t ui, uint64_t pos) {
         for (uint32_t i = 0; i < n; i++)
             for (int q = 0; q < 3; q++) ST32(b + ITEM_BYTES * (uint64_t)i + 4u * q, item[at[order[i]]][q]);
     }
-    uint32_t wf = LD32(ui + CREATOR_UI_GENDER);
-    for (uint32_t i = 0; i < n; i++) ST16(b + ITEM_BYTES * (uint64_t)i + 8, row_gender(order[i]) == g ? wf : wf ^ 1u);
+    items_sheets(b, e, g, wf);
     uint32_t at = place_worn(ui, face, order, n);
     return at == UINT32_MAX ? pos : at;
 }
 
 void avatar_hair_setcursor(Cpu *c) {
+    if (!all_rows) return;   // a face's own rows and a kept one fit the grid's first page
     uint64_t ui = creator_ui();
     if (!ui || !c->x[0] || c->x[0] != LD64(ui + CREATOR_UI_GRID)) return;
     if ((uint32_t)c->x[2] == 0) c->x[2] = 1;
@@ -198,14 +261,14 @@ void avatar_hair_picked(uint64_t ui, uint32_t row) {
 #define CAT_BYTES 36
 #define CAT_KIND_STYLE 6
 #define CAT_ICON_HAIR 5
-// The hair tab lists at most seven categories (Style, Special, the three colours, Mustache and Beard). A list longer than
+// The hair tab lists at most seven categories (Style, Special, the three colors, Mustache and Beard). A list longer than
 // this is not that list (a bad end pointer) and is left alone, so the hook writes nothing past a real list's end.
 #define CAT_MAX_ITEMS 16
 
 void avatar_hair_cats(uint64_t ui) {
     uint32_t face = LD32(ui + CREATOR_UI_FACE);
     uint64_t w = LD64(ui + CREATOR_UI_CATS);
-    if (face >= FACES || !w) return;
+    if (face >= FACES || !w || (!all_rows && !kept_on(face))) return;
     uint64_t b = LD64(w + CAT_ITEMS), e = LD64(w + CAT_ITEMS + 8);
     if (e < b || (e - b) % CAT_BYTES) return;
     if (e - b > CAT_MAX_ITEMS * CAT_BYTES) return;
@@ -343,25 +406,26 @@ static PlatMutex fit_lock = PLAT_MUTEX_INIT;
 static Rig *kept[2];        // the male and the female wearer's skeleton; replaced and read under fit_lock (only a null test is made outside it)
 static uint32_t kept_gen;   // bumped with every change of kept
 static int creator_was_up;  // avatar_hair_tick ran since the skeletons were kept
-static int fit_closed;      // fit_word was cleared at the creator's close; avatar_hair_tick starts over
+static int fit_closed;      // avatar_hair_fit_word was cleared at the creator's close; avatar_hair_tick starts over
 
 // What the fit depends on besides the model, published by avatar_hair_tick (the game's thread) in one word for the palette
 // builder's threads: the hairstyle on show (bits 0 to 7), the face (8 to 15), whether a hairstyle of the other gender was on
-// show for this face (bit 16), whether the hairstyle on show has values of the player's (bit 18; bit 17 marks the field's
-// words), and a generation bumped at every change (32 and up). The hook returns at once while bits 16 and 18 are both 0.
-static uint64_t fit_word;
+// show for this face (AVATAR_HAIR_FIT_CROSS, bit 16), whether the hairstyle on show has values of the player's
+// (AVATAR_HAIR_FIT_VALUES, bit 18; bit 17 marks the field's words), and a generation bumped at every change (32 and up). 0 while
+// avatar_hair_tick has nothing to publish.
+uint64_t avatar_hair_fit_word;
 #define FIT_ROW(w) ((uint32_t)(w) & 0xffu)
 #define FIT_FACE(w) ((uint32_t)((w) >> 8) & 0xffu)
-#define FIT_CROSS(w) ((uint32_t)((w) >> 16) & 1u)
-#define FIT_VALUES(w) ((uint32_t)((w) >> 18) & 1u)
+#define FIT_CROSS(w) (((w) & AVATAR_HAIR_FIT_CROSS) != 0)
+#define FIT_VALUES(w) (((w) & AVATAR_HAIR_FIT_VALUES) != 0)
 static uint64_t creator_hair[2];   // atomic each: the skins of the creator's avatar's hair and its Special piece, 0 for none, while bit 18 is set (avatar_hair_tick)
 
-// When the creator has closed (creator_ui() reads 0), forgets what it showed: fit_word w goes to 0, so the bind hook returns
-// at its first check from then on, and avatar_hair_tick publishes the next creator's hairstyle afresh. A word published
+// When the creator has closed (creator_ui() reads 0), forgets what it showed: avatar_hair_fit_word (w) goes to 0, so the bind
+// site skips its hook from then on, and avatar_hair_tick publishes the next creator's hairstyle afresh. A word published
 // meanwhile by a reopened creator is kept. 1 when the creator is closed.
 static int fit_word_close(uint64_t w) {
     if (creator_ui()) return 0;
-    if (w && __atomic_compare_exchange_n(&fit_word, &w, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+    if (w && __atomic_compare_exchange_n(&avatar_hair_fit_word, &w, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
         __atomic_store_n(&fit_closed, 1, __ATOMIC_RELEASE);
     return 1;
 }
@@ -418,7 +482,7 @@ static int rig_same(const Rig *a, const Rig *b) {
 // copy changes nothing in the game.
 void avatar_hair_pose(uint64_t wrap, uint64_t chr) {
     if (!avatar_hair_fit_on()) return;
-    uint64_t w = __atomic_load_n(&fit_word, __ATOMIC_ACQUIRE);
+    uint64_t w = __atomic_load_n(&avatar_hair_fit_word, __ATOMIC_ACQUIRE);
     if (w) fit_word_close(w);
     if (__atomic_load_n(&creator_was_up, __ATOMIC_ACQUIRE) && __atomic_load_n(&kept[0], __ATOMIC_ACQUIRE) &&
         __atomic_load_n(&kept[1], __ATOMIC_ACQUIRE) && !creator_ui())
@@ -506,6 +570,12 @@ static void values_set(int where, const CreatorFit *v) {   // NULL: none
     plat_mutex_unlock(&fit_lock);
 }
 
+// Forgets what the creator showed: avatar_hair_tick publishes its hairstyle afresh, or nothing.
+static void fit_restart(void) {
+    __atomic_store_n(&avatar_hair_fit_word, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&fit_closed, 1, __ATOMIC_RELEASE);
+}
+
 static uint64_t part_skin(uint64_t ctl, int k);
 #define CTL_HEAD_PART 5   // the model controller's part that holds the head
 #define CTL_HAIR_PART 6   // the model controller's part that holds the hair; the next holds the hairstyle's Special piece (CTL_PARTS below)
@@ -519,6 +589,12 @@ void avatar_hair_tick(uint64_t ui) {
     static uint32_t face_was = ~0u, row_was = ~0u, changes_was, gen;
     static int cross, valued;
     __atomic_store_n(&creator_was_up, 1, __ATOMIC_RELEASE);
+    // the game's own lists, no kept row and no values of the player's: the game shows its hairstyles as it does without these
+    // hooks, and the fit (all that reads avatar_hair_fit_word) has nothing to do. The last value may have been taken out just now.
+    if (!all_rows && !kept_row && !creator_fit_any()) {
+        if (__atomic_load_n(&avatar_hair_fit_word, __ATOMIC_RELAXED)) fit_restart();
+        return;
+    }
     if (__atomic_exchange_n(&fit_closed, 0, __ATOMIC_ACQ_REL)) face_was = row_was = ~0u, cross = 0;
     uint32_t face = LD32(ui + CREATOR_UI_FACE), row = face < FACES ? shown_row(ui, face) : 0, changes = creator_fit_changes();
     // The model is built again at every change of the avatar, so its hair is looked up at every update. While the hairstyle
@@ -532,7 +608,8 @@ void avatar_hair_tick(uint64_t ui) {
     values_set(IN_CREATOR, valued ? &v : NULL);
     if (valued) creator_hair_note(ui);
     face_was = face, row_was = row, changes_was = changes, gen++;
-    __atomic_store_n(&fit_word, (uint64_t)gen << 32 | (uint64_t)valued << 18 | (uint64_t)cross << 16 | (uint64_t)(face & 0xffu) << 8 | (row & 0xffu),
+    __atomic_store_n(&avatar_hair_fit_word, (uint64_t)gen << 32 | (valued ? AVATAR_HAIR_FIT_VALUES : 0u) | (cross ? AVATAR_HAIR_FIT_CROSS : 0u) |
+                                                (uint64_t)(face & 0xffu) << 8 | (row & 0xffu),
                      __ATOMIC_RELEASE);
 }
 
@@ -637,10 +714,10 @@ static int fit_bone(uint64_t tbl, uint64_t elem, uint64_t head_el, const Rig *wr
 // One bone of a skin through the fit: the decision kept per bone (bone_fit) for the word w it was made under, a wearer
 // of gender female, the hairstyle row (for the single hairstyles' fits) and row_cross (the hairstyle is known to be cut
 // for the other gender). own: IN_CREATOR or IN_FIELD when the skin is the hair of the player's avatar there, which takes the
-// player's values, else -1. 1 when the bone takes the fitted bind.
-static int fit_one_bone(Cpu *c, uint64_t skin, uint64_t elem, uint64_t w, int female, uint32_t row, int row_cross, int own) {
+// player's values, else -1. 1 when the bone takes the fitted bind, in m.
+static int fit_one_bone(__uint128_t m[4], uint64_t skin, uint64_t elem, uint64_t w, int female, uint32_t row, int row_cross, int own) {
     float now[16];
-    memcpy(&now[0], &c->v[2], 16); memcpy(&now[4], &c->v[3], 16); memcpy(&now[8], &c->v[4], 16); memcpy(&now[12], &c->v[6], 16);
+    memcpy(now, m, sizeof now);
     uint64_t tbl = LD64(skin + SKIN_BONES);
     BoneFit *e = &bone_fit[(elem / 8) % BONE_CACHE];
     plat_mutex_lock(&fit_lock);
@@ -671,9 +748,7 @@ static int fit_one_bone(Cpu *c, uint64_t skin, uint64_t elem, uint64_t w, int fe
         }
     }
     int replace = e->replace;
-    if (replace) {
-        memcpy(&c->v[2], &e->fix[0], 16); memcpy(&c->v[3], &e->fix[4], 16); memcpy(&c->v[4], &e->fix[8], 16); memcpy(&c->v[6], &e->fix[12], 16);
-    }
+    if (replace) memcpy(m, e->fix, sizeof e->fix);
     plat_mutex_unlock(&fit_lock);
     return replace;
 }
@@ -690,8 +765,10 @@ static int fit_one_bone(Cpu *c, uint64_t skin, uint64_t elem, uint64_t w, int fe
 // Which model is the player's: the model controller's facial-hair loop (avatar_hair_field_ctl, the game's thread) asks
 // runtime/player_model.c about an avatar controller that may be the record's wearer, and the answer is kept in a short list of
 // controllers. A cutscene builds a copy of the avatar that has no holder record (not known to player_model.c), and the
-// equipment screen a preview of the player or of a party member; they are kept as copies, and their hair is fitted when it
-// is a file met on the player's model (own_hair). A copy is kept as the player's model once player_model.c knows it: the
+// equipment screen a preview of the player or of a party member; they are kept as copies. A copy takes the player's values
+// when its head and its hair are model files met on the player's model (own_head, own_hair), so when it wears the record's
+// face and hairstyle; the other gender's fit needs only a hair with the bones of the player's.
+// A copy is kept as the player's model once player_model.c knows it: the
 // present asks again about the kept copies (avatar_hair_present). The palette builder (another thread) then decides
 // once per skin whether one of these models holds it, so a bone costs a lookup, and only the first bone of a new skin
 // reads the controllers.
@@ -706,10 +783,12 @@ static int fit_one_bone(Cpu *c, uint64_t skin, uint64_t elem, uint64_t w, int fe
 #define FIELD_CTLS 8            // controllers kept; a place is taken back from a gone controller first (avatar_hair_field_ctl)
 #define SKIN_SETS 256           // skins whose answer is kept: SKIN_WAYS per set of the address's hash, the least recently served replaced
 #define SKIN_WAYS 4
-// A hair skin that no kept controller held is asked again, SKIN_RECHECK ticks after it was first met and then after gaps
+// A hair skin that no kept controller held, or a copy's that has not the player's values, is asked again, SKIN_RECHECK ticks
+// after it was first met and then after gaps
 // that double (30, 60, 120, ... 3840 ticks after it was first met), the last gap cut short so that the last ask falls on
 // the SKIN_GIVE_UP tick: the palette builder serves a skin before the game puts it in its part, after a map jump by
-// several seconds. After that ask, and for skins that are no hair, the answer stands until the kept controllers change.
+// several seconds, and a copy may be drawn before the player's own model was met. After that ask, and for skins that are no
+// hair, the answer stands until the kept controllers change.
 #define SKIN_RECHECK 30
 #define SKIN_GIVE_UP 7200
 
@@ -734,8 +813,10 @@ static FieldCtl field_ctls[FIELD_CTLS];   // under field_lock
 static uint64_t field_seq;                // under field_lock
 // What the palette builder reads without the lock: 0 while the hairstyle of the player's record needs no fit (it is the
 // face's own gender's and has no values) or no controller is kept, else a generation bumped at every change of field_ctls;
-// the worn hairstyle's row; and whether it is the other gender's.
-static uint32_t field_gen, field_res;
+// the worn hairstyle's row and the base face (0 to 13) with it; and whether the hairstyle is the other gender's.
+static uint32_t field_gen;
+uint32_t avatar_hair_needs;
+static uint32_t field_res, field_face;
 static int field_cross;
 static uint32_t field_ticket;   // under field_lock: the last generation handed out; it only goes up, so no generation comes twice
 static uint32_t copies_kept;    // how many kept controllers are copies (written under field_lock, read without it by avatar_hair_present)
@@ -744,13 +825,15 @@ static uint32_t places_kept;    // how many of the FIELD_CTLS places are taken (
 // answer: SKIN_*; first, at, used: ticks (first met, last decided, last served). used is stamped on a hit under the shared
 // lock (atomically) and is what the table evicts by.
 typedef struct { uint64_t skin, tbl, first, at, used; uint32_t gen, rig_gen; int8_t answer; } SkinOwner;   // rig_gen: kept_gen
-enum { SKIN_NO_HAIR = -2, SKIN_OTHERS = -1, SKIN_MALE = 0, SKIN_FEMALE = 1 };
+enum { SKIN_NO_HAIR = -2, SKIN_OTHERS = -1, SKIN_MALE = 0, SKIN_FEMALE = 1, SKIN_VALUES = 2 };   // SKIN_VALUES: added to the gender for a hair that takes the player's values too
 static SkinOwner skin_owner[SKIN_SETS][SKIN_WAYS];   // under fit_lock (shared to read; used is atomic)
-// The files of the player's own hair, as the prints of the bone tables (table_print) of the hair skins found on the
-// player's model, each with the hairstyle's row the record named then. A copy of the avatar wears the same files, so its
-// hair is told from any other model's by them. The oldest is replaced.
+// The files of the player's own hair: of each hair skin found on the player's model, the bone table's print (table_print),
+// the model file's (file_print) and the hairstyle's row the record named then. Many hairstyles have the same bone table (72
+// and 84 among them), so that print says only that the other gender's fit suits a hair; the file's tells the hairstyle. The
+// oldest is replaced. own_head: the player's head, the file's print and the record's face then.
 #define OWN_HAIRS 8
-static struct { uint32_t res, print; } own_hair[OWN_HAIRS];   // under fit_lock
+static struct { uint32_t res, print, file; } own_hair[OWN_HAIRS];   // under fit_lock
+static struct { uint32_t face, file; } own_head;                    // under fit_lock; file 0: not met yet
 static unsigned own_hairs;
 
 // XCX_HAIR_TRACE: what the field's hooks did, logged every 600 ticks (one thread at a time logs: the counts are a guide).
@@ -767,6 +850,7 @@ static void field_bump(void) {   // under field_lock: a new generation, never 0 
     uint32_t g = ++field_ticket;
     if (!g) g = ++field_ticket;
     __atomic_store_n(&field_gen, g, __ATOMIC_RELEASE);
+    avatar_hair_need(AVATAR_HAIR_NEED_FIELD, 1);
 }
 
 static void field_count_copies(void) {   // under field_lock, after any change of field_ctls (copies_kept and places_kept)
@@ -776,12 +860,13 @@ static void field_count_copies(void) {   // under field_lock, after any change o
     __atomic_store_n(&places_kept, taken, __ATOMIC_RELAXED);
 }
 
-// Forgets every controller and switches the field's fit off (generation 0): the record's hairstyle changed, so the decisions
-// per skin are made again. The next generation is a new one, so an answer kept before the clear cannot match it.
+// Forgets every controller and switches the field's fit off (generation 0): the record's hairstyle or face
+// changed, so the decisions per skin are made again. The next generation is a new one, so an answer kept before the clear cannot match it.
 static void field_clear(void) {
     plat_mutex_lock(&field_lock);
     memset(field_ctls, 0, sizeof field_ctls);
     __atomic_store_n(&field_gen, 0, __ATOMIC_RELEASE);
+    avatar_hair_need(AVATAR_HAIR_NEED_FIELD, 0);
     field_count_copies();
     plat_mutex_unlock(&field_lock);
 }
@@ -797,10 +882,12 @@ static int field_record(uint32_t *face, uint32_t *res) {
 }
 
 int avatar_hair_worn(uint32_t *face, uint32_t *res) {
-    uint64_t w = __atomic_load_n(&fit_word, __ATOMIC_ACQUIRE);
-    if (!creator_ui()) return field_record(face, res);
+    uint64_t w = __atomic_load_n(&avatar_hair_fit_word, __ATOMIC_ACQUIRE), ui = creator_ui();
+    if (!ui) return field_record(face, res);
     uint32_t row = FIT_ROW(w);
-    *face = FIT_FACE(w), *res = row_gender(row) >= 0 ? row_res[row] : 0;
+    *face = FIT_FACE(w);
+    if (!w) *face = LD32(ui + CREATOR_UI_FACE), row = *face < FACES ? shown_row(ui, *face) : 0;   // avatar_hair_tick had nothing to publish
+    *res = row_gender(row) >= 0 ? row_res[row] : 0;
     return *res != 0;
 }
 
@@ -811,7 +898,7 @@ static int field_wearer(void) {
     static PlatMutex lock = PLAT_MUTEX_INIT;   // for the statics; taken before every other lock of this file
     static uint64_t read_at;                   // frame_step_ticks() + 1 of the last read, 0 before any
     static int wearer = -1;
-    static uint32_t res_was, changes_was;
+    static uint32_t face_was, res_was, changes_was;
     plat_mutex_lock(&lock);
     uint64_t now = frame_step_ticks();
     uint32_t changes = creator_fit_changes(), face, res;
@@ -821,16 +908,17 @@ static int field_wearer(void) {
         int known = field_record(&face, &res), fg = known ? face_gender(face) : -1, was = wearer;
         int cross = known && hair_res_gender(res) != fg, valued = known && creator_fit_get(face, res, &v);
         wearer = cross || valued ? fg : -1;
-        if (wearer != was || res != res_was) {
+        if (wearer != was || res != res_was || face != face_was) {
             if (trace_on() || wearer >= 0)
                 rt_log("avatar hair: the player's record wears hair %u (%s) on face %u (%s)%s%s", res, hair_res_gender(res) < 0 ? "no creator hairstyle" : hair_res_gender(res) ? "female" : "male",
                        face + MALE_FACE_ROW, fg < 0 ? "no base face" : fg ? "female" : "male", cross ? ": the field fits it" : "", valued ? ": it has values of the player's" : "");
             field_clear();
         }
         values_set(IN_FIELD, valued ? &v : NULL);
-        res_was = res, changes_was = changes;
+        face_was = face, res_was = res, changes_was = changes;
         __atomic_store_n(&field_cross, cross, __ATOMIC_RELAXED);
         __atomic_store_n(&field_res, wearer >= 0 ? res : 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&field_face, face, __ATOMIC_RELAXED);
     }
     int g = wearer;
     plat_mutex_unlock(&lock);
@@ -876,6 +964,7 @@ static void field_forget(uint64_t ctl) {
 }
 
 static void field_values_changed(void);
+static void field_trace(void);
 
 // Asks again about the kept copies from the present, at most every FIELD_READ_GAP ticks: a model whose holder record is
 // not written yet is a copy for a while, and its own facial-hair loop runs only a few times per model load, so no loop
@@ -885,6 +974,7 @@ static void field_values_changed(void);
 // is one load. Called from the present (boot.c rt_frame_presented), never from the palette builder's thread;
 // player_model_is_players is safe on any thread.
 void avatar_hair_present(void) {
+    if (trace_on()) field_trace();
     static uint64_t asked_at;   // frame_step_ticks() + 1 of the last round of questions, 0 before any (the present's thread only)
     static uint32_t changes_was;
     uint32_t changes = creator_fit_changes();
@@ -1024,10 +1114,21 @@ static void field_ask(uint64_t ctl, uint32_t avatar, int g) {
     plat_mutex_unlock(&field_lock);
 }
 
-// The avatar controllers of the newest facial-hair loops. The loop runs only when a model is loaded, so when values make the
-// worn hairstyle need a fit, the models already there are asked about from this list (avatar_hair_present).
+// The avatar controllers of the newest facial-hair loops, the newest first. The loop runs only when a model is loaded, so when
+// values make the worn hairstyle need a fit, the models already there are asked about from this list (avatar_hair_present).
 #define LOOP_CTLS 16
-static uint64_t loop_ctls[LOOP_CTLS];   // atomic each; written by the game's thread
+static uint64_t loop_ctls[LOOP_CTLS];   // under field_lock
+
+// Puts ctl at the front. One that is in the list already moves there, so a model whose loop still runs now and then (the
+// player's) is not dropped after 16 others.
+static void loop_note(uint64_t ctl) {
+    plat_mutex_lock(&field_lock);
+    int at = 0;
+    while (at < LOOP_CTLS - 1 && loop_ctls[at] != ctl) at++;
+    memmove(loop_ctls + 1, loop_ctls, (size_t)at * sizeof *loop_ctls);
+    loop_ctls[0] = ctl;
+    plat_mutex_unlock(&field_lock);
+}
 
 void avatar_hair_field_ctl(uint64_t ctl) {
     // Not gated on the creator: the creator's own fit runs while it is up, and field_ibind leaves the field's fit off for as
@@ -1035,12 +1136,7 @@ void avatar_hair_field_ctl(uint64_t ctl) {
     // fitted as soon as the creator has closed, without waiting for another loop.
     if (!ctl || !avatar_hair_fit_on()) return;
     uint32_t avatar = LD32(ctl + CTL_FLAGS) & AVATAR_MASK;
-    if (avatar == AVATAR_MALE || avatar == AVATAR_FEMALE) {
-        static unsigned next;
-        int known = 0;
-        for (int i = 0; i < LOOP_CTLS && !known; i++) known = __atomic_load_n(&loop_ctls[i], __ATOMIC_RELAXED) == ctl;
-        if (!known) __atomic_store_n(&loop_ctls[next++ % LOOP_CTLS], ctl, __ATOMIC_RELAXED);
-    }
+    if (avatar == AVATAR_MALE || avatar == AVATAR_FEMALE) loop_note(ctl);
     int g = field_wearer();
     if (g >= 0) field_ask(ctl, avatar, g);
 }
@@ -1048,8 +1144,12 @@ void avatar_hair_field_ctl(uint64_t ctl) {
 // A value changed: the record's hairstyle may need a fit now, and the models already built are asked about.
 static void field_values_changed(void) {
     int g = field_wearer();
-    for (int i = 0; i < LOOP_CTLS && g >= 0; i++) {
-        uint64_t ctl = __atomic_load_n(&loop_ctls[i], __ATOMIC_RELAXED);
+    uint64_t ctls[LOOP_CTLS];
+    plat_mutex_lock(&field_lock);
+    memcpy(ctls, loop_ctls, sizeof ctls);
+    plat_mutex_unlock(&field_lock);
+    for (int i = LOOP_CTLS; i-- > 0 && g >= 0;) {   // the newest last: with every place taken, the oldest controllers give theirs up
+        uint64_t ctl = ctls[i];
         uint32_t flags;
         int kept_already = 0;
         plat_mutex_lock(&field_lock);
@@ -1086,15 +1186,50 @@ static int table_is_hair(uint64_t tbl) {
     return hair;
 }
 
-// Under fit_lock: whether a hair with this bone table print was found on the player's model wearing the hairstyle res.
-static int own_hair_known(uint32_t res, uint32_t print) {
+// The print of the model file a skin was made from, 0 when it can't be read: the file's header (the offsets and sizes of its
+// sections) and the model's bounding box. In the game's files it is the same for no two of the creator's faces and hairstyles
+// but those that are the same model (222 and 282, 214 and 272, 216 and 276).
+#define SKIN_MODEL 0x40     // the skin's model file
+#define MODEL_HEADER 0x40   // bytes; the word at MODEL_BOX_AT says where the box is
+#define MODEL_BOX_AT 8
+#define MODEL_BOX 24
+static uint32_t file_print(uint64_t skin) {
+    uint64_t file;
+    uint32_t w[(MODEL_HEADER + MODEL_BOX) / 4], h = 2166136261u;
+    if (!skin || !mem_alias_read(skin + SKIN_MODEL, &file, sizeof file) || !file || (file & 3)) return 0;
+    if (!mem_alias_read(file, w, MODEL_HEADER) || !mem_alias_read(file + w[MODEL_BOX_AT / 4], w + MODEL_HEADER / 4, MODEL_BOX)) return 0;
+    for (size_t i = 0; i < sizeof w / sizeof *w; i++) h = (h ^ w[i]) * 16777619u;
+    return h ? h : 1;
+}
+
+// Under fit_lock: whether a hair with this bone table print was found on the player's model wearing the hairstyle res, and
+// with file not 0 whether it was that model file.
+static int own_hair_known(uint32_t res, uint32_t print, uint32_t file) {
     for (int i = 0; i < OWN_HAIRS; i++)
-        if (own_hair[i].res == res && own_hair[i].print == print) return res != 0;
+        if (own_hair[i].res == res && own_hair[i].print == print && (!file || own_hair[i].file == file)) return res != 0;
     return 0;
 }
 
+// Keeps the head of the player's model, the newest one among ctls (a copy of the kept controllers), for the record's face. It
+// is read at every decision: the game may fill the head's part after the hair was drawn, and a model built before the
+// record's face changed may still be there.
+static void own_head_note(const FieldCtl *ctls, uint32_t face) {
+    uint32_t file = 0;
+    uint64_t seq = 0;
+    for (int i = 0; i < FIELD_CTLS; i++) {
+        if (!ctls[i].ctl || ctls[i].copy || ctls[i].seq < seq || !ctl_alive(ctls[i].ctl, ctls[i].avatar)) continue;
+        uint32_t f = file_print(part_skin(ctls[i].ctl, CTL_HEAD_PART));
+        if (f) file = f, seq = ctls[i].seq;
+    }
+    if (!file) return;
+    plat_mutex_lock(&fit_lock);
+    own_head.face = face, own_head.file = file;
+    plat_mutex_unlock(&fit_lock);
+}
+
 // Which kept controller's model the skin (bone table tbl) belongs to: SKIN_MALE or SKIN_FEMALE (the wearer's gender) for
-// the hair of the player's model or of a copy of it, SKIN_OTHERS for another hair, SKIN_NO_HAIR.
+// the hair of the player's model or of a copy of it, with SKIN_VALUES when it takes the player's values, SKIN_OTHERS for
+// another hair, SKIN_NO_HAIR.
 //
 // The model's clothes, headgear and head list the skeleton's hair bones too. While the record wears a hairstyle of the other
 // gender, a skin counts as a hair only when its bones sit where the other gender's do (skin_facts without a hairstyle word).
@@ -1102,8 +1237,9 @@ static int own_hair_known(uint32_t res, uint32_t print) {
 // way it counts only for the model whose own part holds it: a companion
 // beside the player may be an avatar of the other gender, whose hair and clothes look the same to skin_facts. A copy is a
 // model player_model.c does not know (a cutscene's copy of the avatar, or another avatar whose holder was not found) or
-// the equipment screen's preview. Its hair is the player's when it is a file found on the player's model (own_hair); else
-// it is SKIN_OTHERS, which is asked again.
+// the equipment screen's preview. It takes the player's values when its head and this hair are files found on the player's
+// model. Another avatar's copy may wear a hair with the same bones: a hairstyle of the other gender needs the same fit on it,
+// without the values. Any other hair is SKIN_OTHERS. Both are asked again.
 static int skin_decide(uint64_t skin, uint64_t tbl) {
     if (!table_is_hair(tbl)) return SKIN_NO_HAIR;
     FieldCtl ctls[FIELD_CTLS];
@@ -1120,24 +1256,32 @@ static int skin_decide(uint64_t skin, uint64_t tbl) {
     plat_mutex_unlock(&fit_lock);
     if (!hair) return SKIN_NO_HAIR;
     if (trace_on()) tr_count(&tr.decisions, 1);
-    uint32_t res = __atomic_load_n(&field_res, __ATOMIC_RELAXED), print = table_print(tbl);
+    uint32_t res = __atomic_load_n(&field_res, __ATOMIC_RELAXED), face = __atomic_load_n(&field_face, __ATOMIC_RELAXED);
+    uint32_t print = table_print(tbl), file = file_print(skin);
     int part = -1;
     for (int i = 0; i < FIELD_CTLS; i++)
         if (ctls[i].ctl && ctls[i].copy && (part = ctl_part_of(ctls[i].ctl, ctls[i].avatar, skin)) >= 0) {
             if (by_part && part < CTL_HAIR_PART) return SKIN_NO_HAIR;
+            uint32_t head = file_print(part_skin(ctls[i].ctl, CTL_HEAD_PART));
+            own_head_note(ctls, face);
             plat_mutex_lock(&fit_lock);
-            int own = own_hair_known(res, print);
+            int same_face = head && own_head.file == head && own_head.face == face;
+            int values_too = same_face && file && own_hair_known(res, print, file), fits = !by_part && own_hair_known(res, print, 0);
             plat_mutex_unlock(&fit_lock);
-            if (trace_on()) rt_log("avatar hair: skin %#llx is the hair of a copy, %s", (unsigned long long)skin, own ? "the player's" : "not known as the player's");
-            return own ? g : SKIN_OTHERS;
+            if (trace_on())
+                rt_log("avatar hair: skin %#llx is the hair of a copy with %s face, %s", (unsigned long long)skin, same_face ? "the player's" : "another",
+                       values_too ? "the player's" : fits ? "fitted without the player's values" : "not known as the player's");
+            return values_too ? g + SKIN_VALUES : fits ? g : SKIN_OTHERS;
         }
     for (int i = 0; i < FIELD_CTLS && part < 0; i++)   // the copies were looked at above
         if (ctls[i].ctl && !ctls[i].copy) part = ctl_part_of(ctls[i].ctl, ctls[i].avatar, skin);
     if (part < 0) return SKIN_OTHERS;
     if (by_part && part < CTL_HAIR_PART) return SKIN_NO_HAIR;
+    own_head_note(ctls, face);
     plat_mutex_lock(&fit_lock);
-    if (!own_hair_known(res, print)) {
+    if (!own_hair_known(res, print, file)) {
         own_hair[own_hairs % OWN_HAIRS].res = res;
+        own_hair[own_hairs % OWN_HAIRS].file = file;
         own_hair[own_hairs++ % OWN_HAIRS].print = print;
     }
     plat_mutex_unlock(&fit_lock);
@@ -1145,7 +1289,7 @@ static int skin_decide(uint64_t skin, uint64_t tbl) {
         tr_count(&tr.players, 1);
         rt_log("avatar hair: skin %#llx is the hair of the player's model", (unsigned long long)skin);
     }
-    return g;
+    return g + SKIN_VALUES;
 }
 
 // The answer for the skin, kept per skin for the generation gen of the kept controllers.
@@ -1162,7 +1306,7 @@ static int skin_players(uint64_t skin, uint64_t tbl, uint32_t gen) {
         uint64_t age = o->at - o->first, gap = age > SKIN_RECHECK ? age : SKIN_RECHECK;
         if (age < SKIN_GIVE_UP && gap > SKIN_GIVE_UP - age) gap = SKIN_GIVE_UP - age;   // the last ask falls on the give-up tick
         hit = o->skin == skin && o->tbl == tbl && o->gen == gen && o->rig_gen == rig_gen &&
-              (o->answer != SKIN_OTHERS || age >= SKIN_GIVE_UP || now - o->at < gap);
+              (o->answer == SKIN_NO_HAIR || o->answer >= SKIN_VALUES || age >= SKIN_GIVE_UP || now - o->at < gap);
         answer = o->answer;
         if (hit && __atomic_load_n(&o->used, __ATOMIC_RELAXED) != now) __atomic_store_n(&o->used, now, __ATOMIC_RELAXED);
     }
@@ -1189,7 +1333,7 @@ static void field_trace(void) {
     static uint64_t since;
     uint64_t now = frame_step_ticks(), s = __atomic_load_n(&since, __ATOMIC_RELAXED);
     if (now - s < 600 || !__atomic_compare_exchange_n(&since, &s, now, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
-    rt_log("avatar hair: in the last %llu ticks: %u bind calls, %u in the field fit, %u facial-hair loops asked about, %u player-model "
+    rt_log("avatar hair: in the last %llu ticks: %u bind calls with a fit on, %u in the field fit, %u facial-hair loops asked about, %u player-model "
            "questions, %u skin lookups that missed, %u skin decisions (%u controller reads), %u hair skins of the player's, %u bones fitted",
            (unsigned long long)(now - s), __atomic_exchange_n(&tr.binds, 0, __ATOMIC_RELAXED),
            __atomic_exchange_n(&tr.field_binds, 0, __ATOMIC_RELAXED), __atomic_exchange_n(&tr.ctls, 0, __ATOMIC_RELAXED),
@@ -1204,39 +1348,112 @@ static void field_trace(void) {
 }
 
 // A bone of a skin in the field while the hairstyle of the player's record needs a fit (gen: field_gen).
-static void field_ibind(Cpu *c, uint64_t skin, uint64_t elem, uint32_t gen) {
+static void field_ibind(__uint128_t m[4], uint64_t skin, uint64_t elem, uint32_t gen) {
     if (creator_ui()) return;
     uint64_t tbl = LD64(skin + SKIN_BONES);
     if (!tbl) return;
-    int female = skin_players(skin, tbl, gen);
-    if (female < 0) return;
+    int answer = skin_players(skin, tbl, gen);
+    if (answer < 0) return;
+    int female = answer & 1, own = answer & SKIN_VALUES ? IN_FIELD : -1;
     uint32_t res = __atomic_load_n(&field_res, __ATOMIC_RELAXED), row = 0;
     for (size_t i = 0; female && i < sizeof male_on_female / sizeof *male_on_female; i++)
         if (male_on_female[i].res == res) row = male_on_female[i].row;
     if (trace_on()) tr_count(&tr.field_binds, 1);
     // the field's words have bit 17 set, so a bone fitted in the creator is decided again here
-    int fitted = fit_one_bone(c, skin, elem, (uint64_t)gen << 32 | 1u << 17 | 1u << 16 | (uint64_t)female << 8 | row, female, row, 0, IN_FIELD);
+    int fitted = fit_one_bone(m, skin, elem, (uint64_t)gen << 32 | 1u << 17 | 1u << 16 | (uint64_t)female << 8 | row, female, row, 0, own);
     if (trace_on()) tr_count(&tr.fitted, (uint32_t)fitted);
 }
 
-void avatar_hair_ibind(Cpu *c, uint64_t skin, uint64_t elem, uint32_t bone) {
-    if (trace_on()) {
-        tr_count(&tr.binds, 1);
-        field_trace();
-    }
+void avatar_hair_ibind(__uint128_t m[4], uint64_t skin, uint64_t elem, uint32_t bone) {
+    if (trace_on()) tr_count(&tr.binds, 1);
     // the head of the player's avatar with a mustache or beard moved by the player's values: it is no hair
-    if (__atomic_load_n(&avatar_beard_fit_heads, __ATOMIC_RELAXED) && avatar_beard_fit_ibind(c, skin, bone)) return;
-    uint64_t w = __atomic_load_n(&fit_word, __ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&avatar_beard_fit_heads, __ATOMIC_RELAXED) && avatar_beard_fit_ibind(m, skin, bone)) return;
+    uint64_t w = __atomic_load_n(&avatar_hair_fit_word, __ATOMIC_ACQUIRE);
     // the creator shows a hairstyle of the other gender for this face, or one with values of the player's
-    if ((FIT_CROSS(w) | FIT_VALUES(w)) && !fit_word_close(w)) {
+    if ((FIT_CROSS(w) || FIT_VALUES(w)) && !fit_word_close(w)) {
         if (!avatar_hair_fit_on()) return;
         int own = FIT_VALUES(w) && (skin == __atomic_load_n(&creator_hair[0], __ATOMIC_ACQUIRE) || skin == __atomic_load_n(&creator_hair[1], __ATOMIC_ACQUIRE));
         if (!own && !FIT_CROSS(w)) return;
         uint32_t face = FIT_FACE(w), row = FIT_ROW(w);
         int female = face_gender(face);
-        fit_one_bone(c, skin, elem, w, female, row, row_gender(row) == !female, own ? IN_CREATOR : -1);
+        fit_one_bone(m, skin, elem, w, female, row, row_gender(row) == !female, own ? IN_CREATOR : -1);
         return;
     }
     uint32_t gen = __atomic_load_n(&field_gen, __ATOMIC_ACQUIRE);
-    if (gen) field_ibind(c, skin, elem, gen);
+    if (gen) field_ibind(m, skin, elem, gen);
+}
+
+// ---- the record loader: the feature, and the worn hairstyle with the feature off
+
+// Three of the game's getters, called at the record loader's entry with every register kept and the callee's frames well below
+// the caller's: a hairstyle row's ResourceID and its face (AvtChrID; x0 = the row handle for both), and the base face of the word UI_BASE holds (by value),
+// which the loader itself asks to set the face it then finds the worn hairstyle for.
+#define HAIR_RESOURCE_ID (MAIN_BASE + 0x5466b4)
+#define HAIR_FACE (MAIN_BASE + 0x54674c)
+#define BASE_FACE (MAIN_BASE + 0x5464a0)
+#define UI_BASE 0x7cc
+static uint32_t ask_game(Cpu *c, uint64_t getter, uint64_t arg) {
+    uint64_t x[32], keep_sp = c->sp, nzcv = c->nzcv;
+    __uint128_t v[32];
+    _Static_assert(sizeof x <= sizeof c->x && sizeof v == sizeof c->v, "the register file");
+    memcpy(x, c->x, sizeof x);
+    memcpy(v, c->v, sizeof v);
+    c->sp = (keep_sp - 0x400) & ~15ull;
+    uint32_t got = (uint32_t)rt_call(c, getter, 1, arg);
+    memcpy(c->x, x, sizeof x);
+    memcpy(c->v, v, sizeof v);
+    c->sp = keep_sp;
+    c->nzcv = nzcv;
+    return got;
+}
+
+static uint32_t resource_id(Cpu *c, uint32_t row) {
+    static uint16_t known[TABLE_ROWS + 1];   // the table does not change while the game runs
+    if (!known[row]) known[row] = (uint16_t)ask_game(c, HAIR_RESOURCE_ID, (uint64_t)(uintptr_t)&row);
+    return known[row];
+}
+
+// The face whose list the game puts a row on, asked of its table (a mod may have changed it) with nothing kept, since the
+// hook at the reader's entry answers for the kept row.
+static uint32_t face_in_table(Cpu *c, uint32_t row) {
+    uint32_t was = kept_row;
+    kept_row = 0;
+    uint32_t face = (uint16_t)ask_game(c, HAIR_FACE, (uint64_t)(uintptr_t)&row);
+    kept_row = was;
+    return face;
+}
+
+// The list builder main+0x7799b0 keeps the rows of the face it was last asked for, and builds them again only for another
+// face. Its face word is set to no face when a face's rows change, so it builds them again.
+#define UI_BUILT_FACE 0xbe0
+
+// The feature is off: keeps the hairstyle a record wears on its face's list when the game's own list lacks it.
+static void keep_worn(Cpu *c, uint64_t ui, uint64_t record) {
+    uint32_t face = ask_game(c, BASE_FACE, LD32(ui + UI_BASE)), res = LD16(record + RECORD_HAIR);
+    if (face >= FACES || !res || (kept_row && kept_face == face && resource_id(c, kept_row) == res)) return;
+    uint32_t row = 0;
+    for (uint32_t r = 1; r <= TABLE_ROWS; r++) {
+        if (row_gender(r) < 0 || resource_id(c, r) != res) continue;
+        if (face_in_table(c, r) == face) return;   // the game lists it
+        if (!row) row = r;
+    }
+    if (!row) return;
+    kept_row = row, kept_face = face;
+    ST32(ui + UI_BUILT_FACE, ~0u);
+    rt_log("avatar hair: face %u keeps the worn hairstyle, row %u, on its list", face, row);
+}
+
+void avatar_hair_loaded(Cpu *c) {
+    static uint64_t opened_ui;
+    uint64_t ui = c->x[0];
+    worn_known = 0;
+    if (!ui) return;
+    // the constructor's call: a new creator, also when its object is at the last one's address
+    if (c->x[30] == AVATAR_HAIR_CREATOR_OPENS || ui != opened_ui) {
+        opened_ui = ui;
+        all_rows = mod_state_feature(AVATAR_HAIR_FEATURE, NULL, 0);
+        kept_row = 0, kept_face = FACES;
+        fit_restart();   // also when nothing noticed that the last creator had closed
+    }
+    if (!all_rows && c->x[1]) keep_worn(c, ui, c->x[1]);
 }

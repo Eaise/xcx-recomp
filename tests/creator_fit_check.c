@@ -59,12 +59,12 @@ int main(int argc, char **argv) {
     const char *name = argv[1];
     config.profile = argv[2];
     if (!strcmp(name, "values")) {
-        CHECK(unset(0, 100) && creator_fit_changes() == 0, "no file: a value");
+        CHECK(!creator_fit_any() && unset(0, 100) && creator_fit_changes() == 0, "no file: a value");
         CHECK(put(0, 100, 110, 0, 0, 0, 0) && is(0, 100, 110, 0, 0, 0, 0), "a value not kept");
         CHECK(put(9, 80, 90, 0, 0, 0, -50) && put(0, 100, 120, 1, -20, 30, 5), "values refused");
         CHECK(is(0, 100, 120, 1, -20, 30, 5) && is(9, 80, 90, 0, 0, 0, -50) && unset(9, 100) && unset(0, 80), "the values of one were given to another");
         uint32_t was = creator_fit_changes();
-        CHECK(was == 3, "%u changes counted, not 3", was);
+        CHECK(was == 3 && creator_fit_any(), "%u changes counted, not 3", was);
         CHECK(put(0, 100, 120, 1, -20, 30, 5) && put(3, 100, 100, 0, 0, 0, 0) && creator_fit_changes() == was, "the same values again count as a change");
         CHECK(!put(14, 100, 110, 0, 0, 0, 0) && !put(0, 0, 110, 0, 0, 0, 0) && !put(0, 70000, 110, 0, 0, 0, 0) && !put(0, 100, 49, 0, 0, 0, 0) &&
               !put(0, 100, 151, 0, 0, 0, 0) && !put(0, 100, 100, 101, 0, 0, 0) && !put(0, 100, 100, 0, -101, 0, 0) &&
@@ -75,6 +75,7 @@ int main(int argc, char **argv) {
         creator_fit_flush(), creator_fit_present();
         CHECK(writes == 1, "written again with nothing changed");
     } else if (!strcmp(name, "facial")) {   // a mustache, a beard and a hairstyle of one number are three things, and so are two lists' styles
+        CHECK(put_facial(5, 0, 1, LIST, 120, 0) && !creator_fit_any() && put_facial(5, 0, 1, LIST, 100, 0), "a mustache's values count as a hairstyle's");
         CHECK(put(0, 3, 110, 0, 0, 0, 0) && put_facial(0, 0, 3, LIST, 120, 0) && put_facial(0, 1, 3, LIST, 130, -5) && put_facial(0, 1, 3, 1, 140, 0) &&
               put_facial(6, 1, 8, LIST, 90, 0), "facial values refused");
         CHECK(is(0, 3, 110, 0, 0, 0, 0) && is_facial(0, 0, 3, LIST, 120, 0) && is_facial(0, 1, 3, LIST, 130, -5) && is_facial(0, 1, 3, 1, 140, 0) &&
@@ -86,7 +87,8 @@ int main(int argc, char **argv) {
         creator_fit_flush();
     } else if (!strcmp(name, "removed")) {
         CHECK(is(0, 100, 120, 1, -20, 30, 5), "the file's values not read");
-        CHECK(put(0, 100, 100, 0, 0, 0, 0) && unset(0, 100), "the unchanged hairstyle keeps a line");
+        CHECK(creator_fit_any() && put(0, 100, 100, 0, 0, 0, 0) && unset(0, 100), "the unchanged hairstyle keeps a line");
+        CHECK(creator_fit_any() == !unset(1, 100), "hairstyles with values: %d", creator_fit_any());
         creator_fit_flush();
     } else if (!strcmp(name, "idle")) {   // written once nothing changed for a second
         put(0, 100, 120, 0, 0, 0, 0);
@@ -98,6 +100,7 @@ int main(int argc, char **argv) {
         CHECK(writes == 1, "not written after a second");
     } else if (!strcmp(name, "read")) {
         CHECK(creator_fit_changes() == 0, "a change before the file was read");
+        CHECK(creator_fit_any(), "the first question does not read the file");
         CHECK(is(0, 100, 120, 1, -20, 30, 5) && is(13, 374, 50, -100, 100, -100, 50), "the file's values not read");
         CHECK(creator_fit_changes() == 1, "reading lines does not count as a change");
         creator_fit_flush();
@@ -107,7 +110,7 @@ int main(int argc, char **argv) {
         put(4, 100, 130, 0, 0, 0, 0);
         creator_fit_flush();
     } else if (!strcmp(name, "refused")) {   // kept for the run, never written
-        CHECK(unset(0, 100) && strstr(last_log, "left as it is"), "a file of another kind was read: %s", last_log);
+        CHECK(!creator_fit_any() && unset(0, 100) && strstr(last_log, "left as it is"), "a file of another kind was read: %s", last_log);
         CHECK(put(0, 100, 130, 0, 0, 0, 0) && is(0, 100, 130, 0, 0, 0, 0), "a change is not kept for the run");
         creator_fit_flush();
         CHECK(writes == 0, "a refused file was written");

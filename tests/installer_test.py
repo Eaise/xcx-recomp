@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -838,6 +839,71 @@ class IniTest(unittest.TestCase):
             self.assertIn('vk_present = fifo', text)
             self.assertEqual(ini.get_language(text), 'ja')
 
+    # What the game's F1 menu and Setup wrote, then RecompLauncher's older sections at the end (#824)
+    TWICE = ('# mine\n[display]\n# fps_limit = 60\nfps_limit = 120\nupscaler = fsr\n\n[graphics]\nupscaler = dlss\n'
+             'bloom = 0\n\n[game]\nlang = en-US\n\n[frame rate]\nfps_limit = 30\n\n[language]\nlang = fr\n')
+
+    def written(self, data, lang):
+        """The bytes of an xcx.ini holding data after ini.write."""
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'xcx.ini'
+            path.write_bytes(data)
+            ini.write(d, lang)
+            self.assertEqual([p.name for p in Path(d).iterdir()], ['xcx.ini'])
+            return path.read_bytes()
+
+    def test_write_leaves_one_line_of_each_repeated_key(self):
+        # the value of the last line, where the key's own section has it; everything else as it was
+        once = ('# mine\n[display]\n# fps_limit = 60\nfps_limit = 30\n\n[graphics]\nupscaler = dlss\n'
+                'bloom = 0\n\n[game]\nlang = fr\n\n[frame rate]\n\n[language]\n')
+        for bom in (b'', b'\xef\xbb\xbf'):
+            for eol in ('\n', '\r\n'):
+                with self.subTest(bom=bom, eol=eol):
+                    data, want = (bom + t.replace('\n', eol).encode() for t in (self.TWICE, once))
+                    self.assertEqual(self.written(data, 'fr'), want)
+        self.assertEqual(self.written(self.TWICE.encode(), 'de'), once.replace('lang = fr', 'lang = de').encode())
+
+    def test_repeated_keys_are_the_ones_the_game_takes_as_the_same(self):
+        for text, want in (
+                ('[game]\n XCX_Lang\t= "de"\nLANG=fr\n', '[game]\nlang=fr\n'),   # case, prefix, blanks
+                ('[game]\nlang = en-US\n[x]\nxcx_lang = "fr"  \n', '[game]\nlang = "fr"\n[x]\n'),   # quotes
+                ('lang = de\n[x]\nlang = fr', '[x]\nlang = fr'),   # outside a section, no line end, no [game] line
+                ('[ GAME ] x\nlang = de\n[x]\nlang = fr\n', '[ GAME ] x\nlang = fr\n[x]\n'),
+                ('[x]\nlang = de\n[game]\nlang =\n', '[x]\n[game]\nlang =de\n'),   # an empty value changes nothing
+                ('[game]\nlang = de\nlang = ""\n', '[game]\nlang = de\n'),
+                ('fps_limit = 60\nfps_limit = 40 ; mine\n', 'fps_limit = 40 ; mine\n')):   # no comments behind a value
+            self.assertEqual(ini.merge_repeated(text), want)
+        for text in ('lang = de\n#lang = fr\n; lang = it\n', 'lang = de\nmenu_lang = fr\nvoice_lang = en\n',
+                     'fps_limit = 60\nfps60 = 0\nfps_unlock = 0\n', 'lang = de\nlang fr\n', 'lang = de\n[lang = fr\n',
+                     'up\u017fcaler = fsr\nupscaler = dlss\n', 'lang = de\n\xa0lang = fr\n', 'bloom = 0\nbloom = 1\n',
+                     'lang = de\n# a\rlang = fr\n', 'lang = de\n# a\u2028lang = fr\n', 'lang = de\n\0\nlang = fr\n'):
+            self.assertEqual(ini.merge_repeated(text), text)
+            self.assertIn(ini.get_language(text), ('de', None))
+
+    def test_write_leaves_a_file_without_repeated_keys_alone(self):
+        for text in ('[game]\r\nlang = de\r\n# x', '\ufeff[language]\nLANG = "de"  \n\n[display]\nfps_limit = 30',
+                     '[game]\nlang = de\nbloom = 0\nbloom = 1\n'):
+            with mock.patch('installer.ini.os.replace', side_effect=AssertionError('written')):
+                self.assertEqual(self.written(text.encode(), 'de'), text.encode())
+
+    def test_a_file_that_cannot_be_written_only_fails_for_another_language(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'xcx.ini'
+            path.write_text(self.TWICE, encoding='utf-8')
+            with mock.patch('installer.ini.os.replace', side_effect=PermissionError('read-only')):
+                ini.write(d, 'fr')   # the game plays French from this file already
+                self.assertEqual([p.name for p in Path(d).iterdir()], ['xcx.ini'])
+                self.assertRaises(PermissionError, ini.write, d, 'de')
+            self.assertEqual(path.read_text(encoding='utf-8'), self.TWICE)
+
+    def test_merged_keys_are_the_ones_the_launcher_sets_without_a_section(self):
+        settings = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))['settings']
+        keys = {k for s in settings for c in s.get('choices', ()) for k in c.get('set', ()) if '/' not in k}
+        self.assertEqual(keys, set(ini.SECTIONS))
+        rows = ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'runtime' / 'cfg_rows').glob('*.inc'))
+        for key, section in ini.SECTIONS.items():
+            self.assertIn(f'CFG_ROW("{key.upper()}", "{section}",', rows)
+
 
 class EventsTest(unittest.TestCase):
     def test_lines_are_json_and_the_log_is_english(self):
@@ -948,6 +1014,111 @@ class IdleTest(unittest.TestCase):
             self.assertEqual(bed.skipped(bed.run(steps=lambda: [Once()])), {'prepare': 'current'})
 
 
+class FirstInstallFolderTest(unittest.TestCase):
+    """Check.dest_ready: what a folder may hold before its first install."""
+
+    KEPT = {'mods/my-mod/mod.json': b'a mod', 'mods/my-mod/romfs/a.bin': b'mod data', 'logs/xcx.log': b'a log',
+            'profile/save/slot1.sav': b'my save'}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.dest = self.base / 'dest'
+
+    def fill(self, *names):
+        for name in names:
+            path = self.dest / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.KEPT.get(name, b'x'))
+
+    def refused(self, mode='install', temp=None):
+        from installer.steps import Check
+        ctx = SimpleNamespace(mode=mode, dest=self.dest, temp=temp or self.base / 'temp')
+        try:
+            Check.dest_ready(ctx)
+        except runner.InstallError as e:
+            self.assertEqual(e.id, 'check.dest_not_empty')
+            return True
+        return False
+
+    def test_no_folder_and_an_empty_one(self):
+        self.assertFalse(self.refused())
+        self.dest.mkdir()
+        self.assertFalse(self.refused())
+
+    def test_each_early_folder_alone(self):
+        for name in ('mods', 'logs', 'profile'):
+            with self.subTest(name):
+                (self.dest / name).mkdir(parents=True)
+                self.assertFalse(self.refused())   # as a launcher's button makes it
+                self.fill(*(k for k in self.KEPT if k.startswith(name)))
+                self.assertFalse(self.refused())
+                shutil.rmtree(self.dest)
+
+    def test_a_mix_with_the_setup_temp_folder(self):
+        self.fill('mods/my-mod/mod.json', 'profile/save/slot1.sav')
+        self.assertFalse(self.refused())
+        self.fill('logs/xcx.log', '.setup-temp/dest-1/logs/install.log')
+        self.assertFalse(self.refused(temp=self.dest / '.setup-temp' / 'dest-1'))
+        self.assertTrue(self.refused())   # not this run's temp folder
+
+    def test_anything_else_is_refused(self):
+        for name in ('notes.txt', 'romfs/romfs.bin', 'xcx.ini'):
+            with self.subTest(name):
+                self.fill(*self.KEPT, name)
+                self.assertTrue(self.refused())
+                self.assertFalse(self.refused(mode='resume'))   # an installation of ours holds more
+                shutil.rmtree(self.dest)
+
+    def test_a_file_named_like_an_early_folder_is_refused(self):
+        self.fill('profile')
+        self.assertTrue(self.refused())
+
+    def test_letter_case_as_the_system_has_it(self):
+        self.fill('Mods/my-mod/mod.json')
+        self.assertEqual(self.refused(), os.name != 'nt')
+
+    def test_check_itself_refuses_and_lets_through(self):
+        from installer.steps import Check
+        ctx = SimpleNamespace(mode='install', dest=self.dest, temp=self.base / 'temp', reporter=None, runs={}, steps=[],
+                              layout=SimpleNamespace(missing=lambda: []), options=SimpleNamespace(lang=''), state={})
+        self.fill(*self.KEPT)
+        with self.assertRaises(runner.InstallError) as e:
+            Check().run(ctx)
+        self.assertEqual(e.exception.id, 'check.lang_missing')   # past the folder, stopped at the next question
+        self.fill('notes.txt')
+        with self.assertRaises(runner.InstallError) as e:
+            Check().run(ctx)
+        self.assertEqual(e.exception.id, 'check.dest_not_empty')
+
+    def test_a_first_install_that_fails_goes_on_and_keeps_them(self):
+        # the runner with stand-in steps; the folder is tested on each run, before anything is recorded and after
+        from installer.steps import Check
+
+        class Gate(Fake):
+            def run(self, ctx):
+                Check.dest_ready(ctx)
+                return super().run(ctx)
+
+        def steps():
+            return [Gate('check', always=True), *fake_steps()[1:]]
+
+        self.fill(*self.KEPT)
+        bed = Bed(self.base)
+        runs = [bed.run(steps=steps, fail=fail) for fail in ({'check': 'cancel'}, {'compile': 'error'}, None)]
+        self.assertEqual([(r.mode, r.result) for r in runs],
+                         [('install', 'cancelled'), ('install', 'failed'), ('resume', 'ok')])
+        self.assertEqual({k: (self.dest / k).read_bytes() for k in self.KEPT}, self.KEPT)
+
+    def test_every_folder_a_launcher_button_makes_is_let_through(self):
+        from installer.steps import EARLY_FOLDERS
+        folders = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))['folders']
+        paths = [entry['path'] for entries in folders.values() for entry in entries]
+        self.assertTrue(paths)
+        self.assertEqual([p for p in paths if p.removeprefix('{install}/game/') not in EARLY_FOLDERS], [])
+
+
 class PrepareTest(unittest.TestCase):
     """#223: a new release's translator, rebuilt from the same sources, keeps the shader cache; another one clears it."""
 
@@ -992,6 +1163,17 @@ class CliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'xcx.ini').write_text('[language]\nlang = de\n', encoding='utf-8')
             self.assertEqual(auto_language(Path(d), {'lang': 'ja'}), 'de')
+
+    def test_auto_language_keeps_the_last_of_two(self):
+        # the game uses the last lang line, so that one stays, in the file too (#824)
+        from installer.cli import auto_language
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'xcx.ini'
+            path.write_text('[game]\nlang = en-US\n\n[language]\nlang = fr\n', encoding='utf-8')
+            lang = auto_language(Path(d), {'lang': 'en-US'})
+            self.assertEqual(lang, 'fr')
+            ini.write(d, lang)
+            self.assertEqual(path.read_text(encoding='utf-8'), '[game]\nlang = fr\n\n[language]\n')
 
     def test_auto_language_falls_back_to_the_recorded_one(self):
         from installer.cli import auto_language
@@ -1046,19 +1228,20 @@ class CliTest(unittest.TestCase):
         self.assertIn('{install}/game', prepare['args'])
 
     def test_launcher_upscaler_choices_are_values_the_game_takes(self):
-        # recomplauncher.json's Upscaling setting writes display/upscaler; each value must be one of the UPSCALER row's
-        # (runtime/cfg_rows/graphics.inc), and FSR 4 is offered, as the setup gets its library for the launcher
+        # recomplauncher.json's Upscaling setting writes upscaler with no section, so it edits the line wherever the game
+        # keeps it; each value must be one of the UPSCALER row's (runtime/cfg_rows/graphics.inc), and FSR 4 is offered,
+        # as the setup gets its library for the launcher
         import re
         root = Path(__file__).resolve().parent.parent
         settings = json.loads((root / 'recomplauncher.json').read_text(encoding='utf-8'))['settings']
         upscaler = next(s for s in settings if s['id'] == 'upscaler')
-        values = [c['set']['display/upscaler'] for c in upscaler['choices']]
+        values = [c['set']['upscaler'] for c in upscaler['choices']]
         row = re.search(r'CFG_ROW\("UPSCALER", "graphics", "[a-z0-9]+", "([a-z0-9|]+)"',
                         (root / 'runtime' / 'cfg_rows' / 'graphics.inc').read_text(encoding='utf-8'))
         self.assertIsNotNone(row)
         self.assertEqual([v for v in values if v not in row.group(1).split('|')], [])
         self.assertIn('fsr4', values)
-        self.assertIn(upscaler['defaults']['display/upscaler'], values)
+        self.assertIn(upscaler['defaults']['upscaler'], values)
 
 
 class RecentTest(unittest.TestCase):

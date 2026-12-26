@@ -36,6 +36,7 @@ static FitLine lines[FIT_MAX];
 static int n_lines;
 static enum { FIT_UNREAD, FIT_READ, FIT_REFUSED } state;
 static uint32_t changes;      // atomic
+static int n_hair = -1;       // atomic: how many lines are a hairstyle's, for creator_fit_any; -1 before the file was read
 static int dirty;             // atomic: the table has changes the file does not have
 static uint64_t changed_at;   // atomic: frame_step_ticks() of the last change
 
@@ -92,8 +93,7 @@ static int parse(const char *s, FitLine *l) {
     return 1;
 }
 
-static void load(void) {
-    if (state != FIT_UNREAD) return;
+static void read_file(void) {
     state = FIT_READ;
     char path[ROMFS_MOD_PATH_CAP], s[FIT_LINE] = "";
     if (!fit_path(path, sizeof path)) return;
@@ -131,6 +131,27 @@ static void load(void) {
     rt_log("creator fit: %d lines read from %s%s", n_lines, path, skipped ? " (some lines were not ours and are dropped at the next write)" : "");
 }
 
+static void count_hair(void) {
+    int n = 0;
+    for (int i = 0; i < n_lines; i++) n += lines[i].k.kind == KIND_HAIR;
+    __atomic_store_n(&n_hair, n, __ATOMIC_RELEASE);
+}
+
+static void load(void) {
+    if (state != FIT_UNREAD) return;
+    read_file();
+    count_hair();
+}
+
+int creator_fit_any(void) {
+    if (__atomic_load_n(&n_hair, __ATOMIC_ACQUIRE) < 0) {
+        plat_mutex_lock(&fit_file_lock);
+        load();
+        plat_mutex_unlock(&fit_file_lock);
+    }
+    return __atomic_load_n(&n_hair, __ATOMIC_ACQUIRE) > 0;
+}
+
 static int get(FitKey k, CreatorFit *out) {
     plat_mutex_lock(&fit_file_lock);
     load();
@@ -155,6 +176,7 @@ static int put(FitKey k, CreatorFit v) {
             drop(0);
         }
         if (keep) lines[n_lines++] = (FitLine){k, v};
+        count_hair();
         __atomic_store_n(&changed_at, frame_step_ticks(), __ATOMIC_RELAXED);
         __atomic_store_n(&dirty, 1, __ATOMIC_RELEASE);
         __atomic_fetch_add(&changes, 1, __ATOMIC_RELEASE);

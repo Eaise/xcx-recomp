@@ -57,7 +57,7 @@ You need:
 - **Linux:** kernel 6.7 or later and glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35, SteamOS 3 or newer have that glibc; check the kernel with `uname -r`)
 - **Both:** an x86-64 CPU with AVX2, a GPU with Vulkan 1.3 and `VK_EXT_external_memory_host`, and about 21 GiB free during setup (18 GiB after)
 
-On a CPU without AVX2 but with SSE4.2 and POPCNT (most since Intel Nehalem, 2008, and AMD Bulldozer, 2011), Setup builds a slower version of the game by itself.
+On a CPU without AVX2 but with SSE4.2 and POPCNT (most since Intel Nehalem, 2008, and AMD Bulldozer, 2011), Setup builds a slower version of the game by itself. [Tested systems](docs/tested-systems.md) lists the frame rates players get.
 
 ### Windows
 
@@ -78,6 +78,10 @@ If AppImages don't run on your system, unpack `XCX-Setup-<version>-linux.tar.gz`
 ### Updating
 
 Download the newer Setup for your system, start it, pick the same install folder and press *Start*. On Linux, make the new AppImage executable first. Saves and settings are kept, and steps that did not change are skipped.
+
+### Installing mods
+
+[Installing a mod](docs/installing-a-mod.md) goes through it one step at a time, for Windows, Linux and Steam Deck.
 
 ### Settings and more
 

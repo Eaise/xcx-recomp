@@ -116,10 +116,10 @@ void avatar_beard_fit_present(void) {
     }
     for (uint32_t i = n; i < MODELS; i++) __atomic_store_n(&heads[i].skin, 0, __ATOMIC_RELAXED);
     plat_mutex_unlock(&fit_lock);
-    __atomic_store_n(&avatar_beard_fit_heads, n, __ATOMIC_RELEASE);
+    if (__atomic_exchange_n(&avatar_beard_fit_heads, n, __ATOMIC_ACQ_REL) != n) avatar_hair_need(AVATAR_HAIR_NEED_FACIAL, n != 0);
 }
 
-int avatar_beard_fit_ibind(Cpu *c, uint64_t skin, uint32_t bone) {
+int avatar_beard_fit_ibind(__uint128_t m[4], uint64_t skin, uint32_t bone) {
     int at = 0;
     while (at < MODELS && __atomic_load_n(&heads[at].skin, __ATOMIC_RELAXED) != skin) at++;
     if (at == MODELS) return 0;
@@ -130,9 +130,9 @@ int avatar_beard_fit_ibind(Cpu *c, uint64_t skin, uint32_t bone) {
             if (!p->moved || bone < p->first || bone > p->last) continue;
             typedef float V4 __attribute__((vector_size(16)));
             V4 b[4], r[4];   // the bind's columns, and those of bind * m
-            memcpy(&b[0], &c->v[2], 16), memcpy(&b[1], &c->v[3], 16), memcpy(&b[2], &c->v[4], 16), memcpy(&b[3], &c->v[6], 16);
+            memcpy(b, m, sizeof b);
             for (int j = 0; j < 4; j++) r[j] = b[0] * p->m[j][0] + b[1] * p->m[j][1] + b[2] * p->m[j][2] + b[3] * p->m[j][3];
-            memcpy(&c->v[2], &r[0], 16), memcpy(&c->v[3], &r[1], 16), memcpy(&c->v[4], &r[2], 16), memcpy(&c->v[6], &r[3], 16);
+            memcpy(m, r, sizeof r);
         }
     plat_mutex_unlock_shared(&fit_lock);
     return 1;

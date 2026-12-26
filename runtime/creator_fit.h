@@ -1,7 +1,7 @@
 // The player's own fit of a hairstyle, a mustache or a beard: a size, a shift and a tilt per base face and style, kept in
 // <profile>/creator-fit.txt (docs/character-creator.md, "The player's own values"). runtime/avatar_hair.c applies those of
 // a hairstyle, runtime/avatar_beard_fit.c those of facial hair.
-// Built in every build; only builds lifted with gen.py --avatar-hair-hook ask for values, and the file is first read then.
+// Only the 2.0.0 game's hooks ask for values, and the file is first read then.
 #pragma once
 #include <stdint.h>
 
@@ -24,6 +24,8 @@ int creator_fit_put(uint32_t face, uint32_t item, CreatorFit v);
 // style at that number: values made from one list are kept, and are not found, under another.
 int creator_fit_get_facial(uint32_t face, int beard, uint32_t style, uint64_t styles, CreatorFit *out);
 int creator_fit_put_facial(uint32_t face, int beard, uint32_t style, uint64_t styles, CreatorFit v);
+// Whether any hairstyle, not facial hair, has values: one atomic load, but for the first call, which may read the file.
+int creator_fit_any(void);
 // Goes up with every change of a value (and once when the file is read with lines in it): one atomic load.
 uint32_t creator_fit_changes(void);
 // Each present (runtime/boot.c rt_frame_presented): writes the file once nothing changed for a second. One atomic load
