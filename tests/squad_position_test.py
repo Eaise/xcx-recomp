@@ -30,10 +30,9 @@ class SquadPosition(unittest.TestCase):
         work.mkdir(parents=True, exist_ok=True)
         mods = work / 'mods'
         (mods / 'positioning').mkdir(parents=True, exist_ok=True)
-        # "back" elsewhere in the file isn't the list
-        (mods / 'positioning' / 'mod.json').write_text(json.dumps({
-            'id': 'positioning', 'features': ['positioning'], 'card': {'tags': ['back', 'side'], 'back': [1]},
-            'positions': {'back': [6, 72, 76, 80, 139, 145], 'side': [25, 74, 104]}}), encoding='utf-8')
+        mod = json.loads((ROOT / 'tools/data/builtin-mods/positioning/mod.json').read_text(encoding='utf-8'))   # the one that ships
+        mod['card']['back'] = [1]   # "back" elsewhere in the file isn't the list
+        (mods / 'positioning' / 'mod.json').write_text(json.dumps(mod), encoding='utf-8')
         # two mods that name the same art: the one that wins counts; the list of the other is past the first 64 KB of its file
         for name, more in (('wins', {'positions': {'side': [2000]}}),
                            ('big', {'x': 'a' * 70000, 'positions': {'back': [2000, 2001]}})):
