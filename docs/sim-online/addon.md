@@ -17,9 +17,9 @@ It is off unless asked for, and the game runs as before without it.
 | `xcx.ini` key | Environment | Values | Default | What it does |
 |---|---|---|---|---|
 | `coop_addon` | `XCX_COOP_ADDON` | `0`, `1` | `0` | `1`: the add-on registers at start, so Online mode Co-op and Hybrid apply |
-| `coop_port` | `XCX_COOP_PORT` | `0` to `65535` | `0` | the UDP port of a room this game creates; `0`: any free port |
+| `coop_port` | `XCX_COOP_PORT` | `0` to `65535` | `0` | the UDP port of a room this game creates; `0`: any free port. An internet room also needs it reachable on the next in line ([The room starts again](#the-room-starts-again)) |
 | `coop_network` | `XCX_COOP_NETWORK` | `0`, `1` | `0` | `1`: a room this game creates is open to other computers, and its passcode is an invite. Joining needs no setting |
-| `coop_address` | `XCX_COOP_ADDRESS` | `a.b.c.d` or `a.b.c.d:port`, up to three | unset | addresses for the invite besides this computer's own: the router's, or one on a private network |
+| `coop_address` | `XCX_COOP_ADDRESS` | `a.b.c.d` or `a.b.c.d:port`, up to three | unset | addresses for the invite besides this computer's own: the router's, or one on a private network. The next in line needs its own too |
 | `coop_secret` | `XCX_COOP_SECRET` | 8 letters and digits (no `U`) | unset | the room's secret; unset: a new one for each room. With `coop_port` set too, the invite is the same every time |
 | `coop_start` | `XCX_COOP_START` | `create`, or a passcode | unset | makes or joins a room at start, with no card |
 | `coop_players` | `XCX_COOP_PLAYERS` | `2`, `3`, `4` | `2` | the seats of a room this game creates, this game included. A join takes the room's |
@@ -141,6 +141,8 @@ room, so another way to meet (a relay's room) goes there.
   every 5 seconds. Nobody else's addresses are sent. The others keep them until the session ends, never log them, and
   join with the room's secret. The new creator listens on its `coop_port`, or without one on the port the room had.
   A game that never got the addresses says so in the log and its squad ends.
+- Across the internet, the next in line needs what a creator needs: a reachable `coop_port` and a `coop_address`
+  ([invite.md](invite.md)). Without them nobody can join its room, and the squad ends after the 30 seconds.
 
 **What the player sees.** The squad stays on for the screens (`online_ext_session` is not turned off), and a toast says
 "The squad is restarting.". The game's own play session is ended and started again under the new room
@@ -151,8 +153,10 @@ has no card to open, so the new creator's invite goes on the clipboard by itself
 
 **When it fails.** A restart has 30 seconds, from the end this game saw, to be up with another member in it: ending the
 old play session alone can take close to 20 of them. Until then a join that does not get there is tried again. After
-that the squad ends as it would have, with its toast. While the restart runs a create or a second join is refused, the
-join card answers as in a squad, and Leave ends it.
+that the squad ends as it would have, with its toast. If the next in line goes too before the room is up, the others
+wait the 30 seconds and the squad ends. While the restart runs a create or a second join is refused, the join card
+answers as in a squad, and Leave ends it. A give-up of the add-on or the return to the title ends it with the toast of
+an ended squad, in the field too.
 
 ```text
 coop: session ended: the room closed (reason 4), room on port 24880
@@ -209,7 +213,8 @@ a room are sessions the test opens beside the add-on's. No game files.
   go and for a value that is neither;
 - a room that starts again: the next in line creates it and the others join it, twice in a row, after a creator that
   left and one that was lost, after another member had left before, and by invite with the addresses the next in line
-  sent; an end with one game left, a kick and a restart that fails or is left end the squad as before;
+  sent; a room by invite whose creator falls silent, with three and four games; an end with one game left, a kick and
+  a restart that fails or is left end the squad as before;
 - the game adapter's side: it is told of the room, the members and their messages, sends by station, and the return to
   the title leaves the room;
 - the split screen's room: made again on its port after the return to the title, and not after a leave;

@@ -207,8 +207,9 @@ static void again_fail(const char *why) {
 // An end that was the creator going, with two or more games left: the room is to be made again. 0: it is over.
 static int again_plan(unsigned reason) {
     if (coop_couch_half()) return 0;    // the split screen makes its room again itself (couch_again)
-    // NOT_MEMBER: on one computer, a member that missed the close and was told so by the next room on the port.
-    if (reason != COOP_HUB_CLOSED && reason != COOP_TP_NO_ANSWER &&
+    // LOST: the hub gave up its creator. NOT_MEMBER: on one computer, a member that missed the close and was told so
+    // by the next room on the port.
+    if (reason != COOP_HUB_CLOSED && reason != COOP_HUB_LOST && reason != COOP_TP_NO_ANSWER &&
         !(reason == COOP_HUB_NOT_MEMBER && !g.room.invite.count))
         return 0;
     CoopSessionLast last = coop_session_last(g.session);
@@ -687,6 +688,8 @@ static void drop(const char *why) {
     if (up || again) {
         rt_log("coop: leaving the room on port %u: %s", up ? g.port : g.restart.room.port, why);
         again_forget();
+        // as in again_fail: a player in the field saw the restart begin and hears of its end there
+        if (again) mod_action_toast(addon_name, ui_text(UI_COOP_ENDED));
         if (up) coop_session_leave(g.session);
         else say_ended(0), squad_off();
     }

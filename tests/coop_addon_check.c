@@ -52,11 +52,25 @@ CoopSession *test_session_new(const CoopSessionTransport *transport, void *conte
 // computer; the transport ignores the failed send, as it ignores a send nobody answers.
 #define plat_udp_open udp_open_any
 #define plat_udp_own_ip4 udp_own_ip4_any
+#define plat_udp_send udp_send_any
 #include "../runtime/platform/udp.c"
 #undef plat_udp_open
 #undef plat_udp_own_ip4
+#undef plat_udp_send
+// A creator that falls silent: what is opened while `recording` is kept (a session's two sockets, its own and its
+// hub's), and while `muted` is set nothing sent from those goes out.
+static int recording;
+static PlatUdp *silent_socket[2];
+static int silent_sockets;
+static atomic_int muted;
 PlatUdp *plat_udp_open(uint32_t ip4, uint16_t port, size_t buffer) {
-    return udp_open_any(ip4 ? ip4 : PLAT_UDP_LOCALHOST, port, buffer);
+    PlatUdp *u = udp_open_any(ip4 ? ip4 : PLAT_UDP_LOCALHOST, port, buffer);
+    if (recording && silent_sockets < 2) silent_socket[silent_sockets++] = u;
+    return u;
+}
+int plat_udp_send(PlatUdp *u, uint64_t to, const void *bytes, size_t n) {
+    if (atomic_load(&muted) && (u == silent_socket[0] || u == silent_socket[1])) return 1;
+    return udp_send_any(u, to, bytes, n);
 }
 uint32_t plat_udp_own_ip4(void) { return 0xc0000201u; }   // 192.0.2.1
 
@@ -806,6 +820,7 @@ typedef struct {
     int does;
     CoopTpConfig next;      // the room to join or create; `backend` 0: the port of the one that ended, on loopback
     unsigned port;          // of the room it was in
+    unsigned ended, roster; // why its last session ended, and who was in it then
 } Heir;
 static Heir heir[OTHERS];
 static void heir_session(void *context, int started, unsigned reason) {
@@ -815,6 +830,7 @@ static void heir_session(void *context, int started, unsigned reason) {
         h->port = coop_session_port(s);
         return;
     }
+    h->ended = reason, h->roster = coop_session_last(s).roster;
     if (h->does == STAYS_OUT || reason == COOP_HUB_LEFT) return;    // this file's own leaves and frees
     CoopTpConfig c = h->next.backend ? h->next : other_config(h->port);
     if (h->does == CREATES) {
@@ -942,8 +958,8 @@ static void test_again_twice(void) {
 
 // The creator is not heard from: the same, from a silence; and a member that missed the close.
 static void test_again_lost(void) {
-    unsigned reasons[] = {COOP_TP_NO_ANSWER, COOP_HUB_NOT_MEMBER};
-    for (int i = 0; i < 2; i++) {
+    unsigned reasons[] = {COOP_TP_NO_ANSWER, COOP_HUB_NOT_MEMBER, COOP_HUB_LOST};
+    for (int i = 0; i < 3; i++) {
         unsigned port = their_room(STAYS_OUT);
         addon_joins(port, 2);
         CoopTpConfig c = other_config(port);
@@ -958,8 +974,8 @@ static void test_again_lost(void) {
         heirs_free();
     }
     // reasons that are this game's own end the squad as before
-    unsigned over[] = {COOP_HUB_KICKED, COOP_HUB_LOST, COOP_TP_OVERRUN};
-    for (int i = 0; i < 3; i++) {
+    unsigned over[] = {COOP_HUB_KICKED, COOP_TP_OVERRUN};
+    for (int i = 0; i < 2; i++) {
         unsigned port = their_room(STAYS_OUT);
         addon_joins(port, 2);
         CoopTpConfig c = other_config(port);
@@ -1081,8 +1097,16 @@ static void test_again_stopped(void) {
 
         again_waiting(mine);
         coop_addon_title();
-        CHECK(addon_idle() && addon_off() && !g.restart.on && strstr(told, "T:The squad has ended.") && !session_on,
+        CHECK(addon_idle() && addon_off() && !g.restart.on && strstr(told, "T:The squad has ended.") && !session_on &&
+                  strstr(told, "A:The squad has ended."),
               "the title: the squad ends (%d): %s", mine, told);
+        heirs_free();
+
+        again_waiting(mine);
+        coop_addon_give_up("the test gave up");
+        CHECK(addon_idle() && addon_off() && !g.restart.on && !session_on && strstr(told, "T:The squad has ended.") &&
+                  strstr(told, "A:The squad has ended."),
+              "a give-up: the squad ends, on the field too (%d): %s", mine, told);
         heirs_free();
 
         again_waiting(mine);
@@ -1132,7 +1156,9 @@ static CoopInvite their_invite_room(int second_does, int start) {
     CoopInvite theirs = {.count = 1, .secret = "7Q2M9XKD"};
     CoopTpConfig c = other_config(0);
     c.backend = COOP_TP_DTLS, c.ip4 = PLAT_UDP_LOCALHOST, c.secret = "7Q2M9XKD", c.secret_size = COOP_INVITE_SECRET;
+    silent_sockets = 0, recording = 1;     // this game's sockets, for a test that mutes it
     CHECK(coop_session_create(heir_new(0, STAYS_OUT), &c) && until(other0_active), "a room for others");
+    recording = 0;
     theirs.address[0] = plat_udp_address(PLAT_UDP_LOCALHOST, (uint16_t)coop_session_port(other[0]));
     static char passcode[COOP_INVITE_MAX + 1];
     coop_invite_put(&theirs, passcode);
@@ -1229,6 +1255,79 @@ static void test_again_invite_theirs(void) {
         }
         CHECK(!log_has("7Q2M9XKD") && !log_has("127.0.0.1"), "log: %s", logged);
         heirs_free();
+    }
+}
+
+// The creator of an internet room falls silent: nothing it sends goes out, and nothing tells the others. With three and
+// four games, this one next in line or not, every game left must end with no answer and the whole room in mind, so
+// that all of them name the same next creator, and this one must start the restart.
+static unsigned silent_games;
+static int every_game_sees_all(void) {
+    for (unsigned i = 0; i < silent_games; i++)
+        if (i != 0 && other[i] && coop_roster_count(other[i]) != silent_games) return 0;
+    return addon_counts() && coop_roster_count(other[0]) == silent_games;
+}
+static int others_ended(void) {
+    for (unsigned i = 1; i < silent_games; i++)
+        if (other[i] && !heir[i].ended) return 0;
+    return g.restart.on || addon_off();
+}
+static void test_again_creator_silent(void) {
+    for (silent_games = 3; silent_games <= 4; silent_games++) {
+        for (int mine = 0; mine < 2; mine++) {
+            // other[1] is the second game when this one is not next in line; the add-on has no heir of its own
+            CoopInvite theirs = their_invite_room(mine ? -1 : STAYS_OUT, 0);
+            CoopTpConfig j = by_invite(&theirs, 0);
+            j.secret = "7Q2M9XKD";
+            CHECK(count_is(mine ? 2 : 3), "this game is in");   // before the others: peer ids go by who comes first
+            for (unsigned i = mine ? 1 : 2; i < silent_games - 1; i++) {
+                CoopSession *s = heir_new((int)i, STAYS_OUT);
+                joining_at = (int)i;
+                CHECK(coop_session_join(s, &j) && until(heir_is_in), "game %u is in", i + 2);
+            }
+            want_count = silent_games;
+            CHECK(until(every_game_sees_all), "%u games, every link up", silent_games);
+            unsigned port = coop_session_port(other[0]), generation = coop_session_generation(g.session);
+            if (!mine) {    // the next in line's addresses
+                uint64_t at = plat_udp_address(PLAT_UDP_LOCALHOST, (uint16_t)port);
+                uint8_t m[4 + ADDRESS_BYTES] = {DOMAIN_ADDON, TYPE_ADDRESSES, 1, 0};
+                for (int k = 0; k < ADDRESS_BYTES; k++) m[4 + k] = (uint8_t)(at >> 8 * k);
+                CHECK(coop_session_send(other[1], coop_session_self(g.session), COOP_WIRE_STATE, m, sizeof m),
+                      "the next in line's addresses");
+            }
+            for (int k = 0; k < 100; k++) coop_addon_poll(), others_poll(), plat_sleep_ms(2);
+            for (int i = 0; i < OTHERS; i++) heir[i].ended = 0;
+            host_clear();
+            atomic_store(&muted, 1);
+            CHECK(until(others_ended), "%u games: every game's room ended", silent_games);
+            unsigned all = (1u << silent_games) - 1;
+            for (unsigned i = 1; i < silent_games; i++)
+                if (other[i])
+                    CHECK(heir[i].ended == COOP_TP_NO_ANSWER && heir[i].roster == all,
+                          "%u games, game %u: no answer (%u), the whole room (%#x)", silent_games, i + 1,
+                          heir[i].ended, heir[i].roster);
+            CHECK(g.restart.on && g.restart.next == 2 && g.restart.mine == mine && !strstr(told, "T:") && session_on,
+                  "%u games: a restart, made by peer 2 (%d): %s|%s", silent_games, mine, told, logged);
+            // the creator was killed: its port is free again, and the others make and join the room
+            coop_session_free(other[0]), other[0] = NULL;
+            atomic_store(&muted, 0), silent_socket[0] = silent_socket[1] = NULL;
+            CoopTpConfig next = j;
+            next.ip4 = PLAT_UDP_LOCALHOST, next.port = (uint16_t)port;
+            next.loss_ms = 5000;    // these join once, one address after the other; the add-on tries again, they don't
+            if (!mine) {
+                CoopTpConfig c = next;
+                c.generation_set = 1, c.generation = (uint16_t)(generation + 1), c.capacity = COOP_MAX_PEERS;
+                CHECK(coop_session_create(other[1], &c), "the next in line makes the room");
+            } else {
+                CHECK(until(addon_active), "this game makes the room");
+            }
+            for (unsigned i = mine ? 1 : 2; i < silent_games - 1; i++)
+                CHECK(coop_session_join(other[i], &next), "game %u joins it", i + 2);
+            CHECK(addon_back(generation + 1, silent_games - 1), "%u games: the room is up again (%d): %s",
+                  silent_games, mine, logged);
+            kept.leave();
+            heirs_free();
+        }
     }
 }
 
@@ -1424,6 +1523,7 @@ int main(int argc, char **argv) {
     test_again_stopped();
     test_again_invite_mine();
     test_again_invite_theirs();
+    test_again_creator_silent();
     test_close();
     test_exit();
     new_run(NULL, NULL, NULL);

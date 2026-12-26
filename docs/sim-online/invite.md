@@ -26,7 +26,8 @@ friend in the same house and one across the internet.
 
 **Who has the invite can join, and can read the addresses in it.** It is for friends, not for a public page. The log
 never holds it, and "Copy system info" and the `xcx.ini` in a bug report show the settings it is made from only as `(set)`.
-Without `coop_secret` every room has a new secret, so an old invite is worth nothing.
+Without `coop_secret` every room has a new secret, so an old invite is worth nothing. A room that starts again
+([addon.md](addon.md), "The room starts again") keeps its secret, so an old invite still holds a valid one.
 
 **A member's addresses can reach the other members.** When the creator of a room leaves, another member makes the room
 again ([addon.md](addon.md), "The room starts again"). So that the others can find it, the member next in line sends
@@ -36,6 +37,9 @@ session ends and never logged.
 **The internet.** The creator's port has to be reachable: the router passes the UDP port `coop_port` on to the
 computer, and `coop_address` is the router's public address. On a private network (a VPN), `coop_address` is the
 computer's address there. Nothing here asks a router or another server for anything yet.
+
+Whoever is next in line to make the room again needs the same, a reachable `coop_port` and a `coop_address` of their
+own, or an internet room does not start again: the others give up after 30 seconds and the squad ends.
 
 ## Test
 
