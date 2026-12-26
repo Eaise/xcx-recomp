@@ -17,7 +17,7 @@ glslangValidator (tools/fsr3lib/build.py), the .NET 10 SDK and Python 3.12+ with
     llvm/      LLVM 23 (clang, lld, llvm-ar, the clang resource headers) and llvm/sysroot: the files of the sniper SDK
                sysroot the game's compile and link read, nothing else (recorded while building the runtime library)
     runtime/   libxcxrt.a and libxcxrt-v2.a (build_game.py --make-runtime-lib --sysroot, --cpu x86-64-v3 and -v2), the
-               runtime headers, romfs.c, patches.c, ov_zstd.c and mod_menu_adapter.c (compiled per install),
+               runtime headers, romfs.c, patches.c and mod_menu_adapter.c (compiled per install),
                xcx.png (the window icon), deps/ (Vulkan headers 1.4.363, VMA, zstd
                built static; SDL3, Opus and libvpx come from the sysroot)
     bin/       xcx_xlate (+ .id), hactool, ninja, xcx-unpack (tools/build_unpack.py), libSDL3.so.0 (the sysroot's;
@@ -571,9 +571,11 @@ def build_python(out, llvm, sysroot):
 def collect_licenses(out, sysroot):
     lic = out / 'licenses'
     import build_unpack
+    import build_wasm2c
     import mbedtls_units
     import xz_units
     build_unpack.copy_license(lic)
+    build_wasm2c.copy_license(lic)
     mbedtls_units.copy_license(lic)
     xz_units.copy_license(lic)
     lic.mkdir(parents=True, exist_ok=True)

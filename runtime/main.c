@@ -1,5 +1,6 @@
 #include "mod_archive.h"
 #include "mods.h"
+#include "mod_wasm.h"
 #include "mod_data_pages.h"
 // xcx.exe entry: reserves the guest address space, parses the command line and runs one mode.
 //
@@ -9,7 +10,7 @@
 //     --fullscreen, --windowed    --set FULLSCREEN=1, --set FULLSCREEN=0
 //     --help            this list on stdout, exit 0
 //     --selftest        layout, dispatch table and host-function registry; needs no game files
-//     --probe-loader    load and relocate the modules, check them against the measured 1.2.1 values
+//     --probe-loader    load and relocate the modules, check them against the measured XCX 2.0.0 values
 //     --probe-kernel, --probe-ipc, --probe-services, --probe-fs    host probes
 //     --probe-gfx-abi   NVN object layouts against nvn.h's reserved sizes; needs no game files
 //     --probe-nvn, --probe-nvn-tex, --probe-window, --probe-shader, --probe-vkmem, --probe-vkexec    graphics probes
@@ -18,8 +19,8 @@
 //     --probe-mask      the bug report's masking (pii_mask.c) of the file XCX_PROBE_MASK_IN to stdout; the comma-
 //                       separated XCX_PROBE_MASK_NAMES are masked as user names too; needs no game files
 //     --boot            run the game to the first NVN call
-//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
-//                       save's first frame) passed S seconds, then exit 0 at that present
+//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the first
+//                       present) passed S seconds, then exit 0 at that present
 //     --shot PNG        with --seconds: save that frame; env XCX_GPU=null|vulkan selects the back end
 //     (no mode)         run the game
 //
@@ -1397,6 +1398,7 @@ int main(int argc, char **argv) {
         if (!coop_couch_guest())   // the first game shows it
             upd_whats_new_init(cfg.seconds > 0 || TEST_HOOKS_ON() || (input_script && *input_script));
         if (cfg_bool("XCX_MOD_AUTHOR_MODE")) rt_mods_author((unsigned)plat_now_ns() | 1u);   // its seed: in the log
+        mod_wasm_init();   // mods whose script is a .wasm
         if (!cfg.shot && !cfg.seconds) rt_mods_start();
         coop_couch_init();
         coop_addon_init();   // after the mods (an add-on a mod registered keeps the place), before the Online mode applies
