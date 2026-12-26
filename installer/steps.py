@@ -43,6 +43,9 @@ DEST_EXTRA = 4 * GiB      # beside the RomFS: shader and pipeline caches (about 
 TEMP_NEED = 3 * GiB       # generated C (about 0.9 GB) and objects
 HOSTCHECK = Path(__file__).resolve().parent / 'hostcheck.c'
 STAMP = '.install-key'
+# What a launcher's buttons (recomplauncher.json, "folders") or the player may put into the install folder before the
+# first install: Check lets these through, and no step deletes or replaces what is in them.
+EARLY_FOLDERS = ('mods', 'logs', 'profile')
 PATCHES = 'patches-upd.txt'   # recomp/: code patch sets of 2.0.0 (recomp/patches.py)
 XLATE = 'xcx_xlate' + EXE   # the translator's name beside xcx.exe; runtime/gfx_shader.c starts it by this name
 
@@ -459,9 +462,7 @@ class Check(Step):
             raise InstallError('check.release_incomplete', paths=missing[:5])
         if dest.exists() and not dest.is_dir():
             raise InstallError('check.dest_not_folder', path=str(dest))
-        own = (ctx.temp, *ctx.temp.parents)   # a temp folder inside the install folder (installer/cli.py) is ours
-        if ctx.mode == 'install' and dest.is_dir() and any(p not in own for p in dest.iterdir()):
-            raise InstallError('check.dest_not_empty', path=str(dest))
+        self.dest_ready(ctx)
         lang = ctx.options.lang or ctx.state.get('lang')
         if not lang:
             raise InstallError('check.lang_missing')
@@ -487,6 +488,17 @@ class Check(Step):
             self.versions(ctx)
         self.game_closed(ctx)   # again on the final plan: verify_kept and versions may plan a step again
         return {}
+
+    @staticmethod
+    def dest_ready(ctx):
+        """Refuse a first install into a folder that holds anything but EARLY_FOLDERS (folders only, a file of such a
+        name is refused) and our own temp folder, which may be inside it (installer/cli.py)."""
+        if ctx.mode != 'install' or not ctx.dest.is_dir():
+            return
+        own = (ctx.temp, *ctx.temp.parents)
+        early = [ctx.dest / name for name in EARLY_FOLDERS]   # compared as paths: in any case on Windows
+        if any(p not in own and not (p in early and p.is_dir()) for p in ctx.dest.iterdir()):
+            raise InstallError('check.dest_not_empty', path=str(ctx.dest))
 
     @staticmethod
     def game_closed(ctx):
