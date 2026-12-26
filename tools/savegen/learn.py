@@ -6,7 +6,7 @@ and small missions of the scenes it has played. Read from the player's own scrip
   from another version of the story. Of scenes that move it alike, one plays. Real saves have the scenes this finds.
 - A scene writes flags (fld.setFlag<bits>) and named settings (evt_status.set: people met, chart links, achievements).
   Later play moves some of them on, so a value is the one the scene leaves. The settings go through the game's own
-  setter, as grant lines. What a scene writes only if a flag or a
+  setter, as grant lines; relations.py then takes over those of chart links. What a scene writes only if a flag or a
   setting has some value is left out.
 - The chapter's field script writes flags too. Those of a function that plays such a scene are lasting; one that an
   event point waits for is the script's own switch, and points.py sets it where a state needs it.
@@ -167,6 +167,7 @@ def apply(st, ms, inside=None):
     parts = [(k, story.played(k), None) for k in st.chapters_done]
     if inside:
         parts.append((inside[0], story.before(inside[0], st.story, inside[1]), inside[1]))
+    st.story_rules, st.scenes = story, [(key, names) for key, names, _ in parts]
     picked = 0
     for key, names, row in parts:
         said, field = story.writes(key, names, row)
