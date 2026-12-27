@@ -199,6 +199,25 @@ RT_PM_SI float rt_ema_keep_dt30(float d, float dt, float w_orig) {
     return rt_pm_pow_unit(d, scale);
 }
 
+// Scalar double sqrt for x >= 0 with no libm/errno dependency (stays strictly inline at -O0..-O3).
+RT_PM_SI double rt_pm_sqrt(double x) {
+    if (!(x > 0.0)) return 0.0;
+    double r;
+#if defined(__AVX__)
+    __asm__("vsqrtsd %1, %1, %0" : "=x"(r) : "x"(x));
+#elif defined(__SSE2__)
+    __asm__("sqrtsd %1, %0" : "=x"(r) : "x"(x));
+#else
+    r = x > 1.0 ? x : 1.0;
+    for (int i = 0; i < 64; i++) {
+        double next = 0.5 * (r + x / r);
+        if (next == r) break;
+        r = next;
+    }
+#endif
+    return r;
+}
+
 // Target gain 1 - (1 - g)^scale with exact passthrough at scale == 1.0f and outside (0, 1) (preserves g <= 0,
 // g >= 1 instant snaps, and NaN).
 RT_PM_SI float rt_ema_gain(float g, float scale) {
@@ -207,6 +226,87 @@ RT_PM_SI float rt_ema_gain(float g, float scale) {
     if (!(scale == scale)) return scale;
     if (scale <= 0.0f) return 0.0f;
     return rt_pm_gain_unit(g, scale);
+}
+
+// log(1 - u) for u in [0, 0.54], keeping |t| <= 0.1716 inside rt_pm_log_series's documented accuracy bound.
+RT_PM_SI double rt_pm_log_1m_half(double u) {
+    if (u <= 0.2928932188134525) return rt_pm_log_series(-u / (2.0 - u));
+    double m = 2.0 - 2.0 * u;
+    return rt_pm_log_series((m - 1.0) / (m + 1.0)) - RT_PM_LN2;
+}
+
+// Normalized-lerp target gain for u' = normalize(u + g * (t - u)) on unit vectors separated by chord distance
+// d = |t - u| in [0, 2] (e.g. main+0xa9c44). Plain ema_gain under-rotates large swings because renormalizing
+// u + g*(t - u) divides the perpendicular step by |u + g*(t - u)| < 1 (for non-degenerate unit vectors and
+// interior gains, sin(delta) = g*sin(theta) / |u + g*(t - u)|); here the half-angle log-tangent
+// z_n = log(tan(theta_n / 2)) steps by L_n = log(1 - 2*g / (1 + r_n)) with r_n = |u_n + g*(t - u_n)|.
+//
+// Cubic domain: g in (0, 0.35], d in [0, 2.01] (clamping tiny unit-vector roundoff in (2.0, 2.01] to y = 1;
+// stock XCX field camera gains are <= 0.20). Fits the 4-point cubic through t in {-1, 0, 1, 2} using
+// y = d^2 / 4 = sin^2(theta / 2) (matching the exact 2-step gain at scale == 2 to float32 precision; strictly
+// decreasing linear tail in log-ratio x for hitches scale > 2, yielding a monotonically non-decreasing float32
+// gain), then inverts q = exp(x), p = 1 - q into g_s = p * ((1 - y) + y * q) / ((1 - y) + y * q * (2 - q)).
+// For near-antipodal chords (d >= 1.9999995f) on extreme finite hitches (x > -104; normal gameplay caps
+// scale <= 2 via frame_rate.c STEP_MAX_S), results are capped at 0.49999f so u + g_s*(t - u) stays well above
+// 1e-6f instead of collapsing to zero (x <= -104 returns 1.0f, snapping to t). Like scalar rt_ema_gain,
+// sub-stepping shrinks per-frame float32 deltas, so within a few float32 ULPs (~1e-6 rad) of exact 180 deg on
+// a stationary target a single sub-step can round below float32's 0.5-ULP threshold (analogous to 30 fps's own
+// 1..2 ULP fixed point near 180 deg).
+//
+// Fallback policy: exact 0-ULP passthrough at scale == 1.0f and outside g in (0, 1). Outside the cubic domain
+// (g > 0.35f, approaching the g = 0.5 antipodal discontinuity that has no smooth sub-step nlerp, or non-unit
+// chords outside [0, 2.01]), falls back unmodified to scalar rt_pm_gain_unit(g, scale).
+RT_PM_SI float rt_nlerp_gain(float g, float d, float scale) {
+    if (scale == 1.0f) return g;
+    if (!rt_pm_in_unit(g)) return g;
+    if (!(scale == scale)) return scale;
+    if (scale <= 0.0f) return 0.0f;
+    double gd = rt_pm_f32_pos_to_d(g);
+    if (!(d >= 0.0f && d <= 2.01f) || gd > 0.35) return rt_pm_gain_unit(g, scale);
+
+    double dd = (double)d;
+    double y = 0.25 * dd * dd;
+    if (y > 1.0) y = 1.0;
+    double oy = 1.0 - y;
+    double c = 1.0 - 2.0 * y;
+    double a = 1.0 - gd;
+
+    double r0 = rt_pm_sqrt(1.0 - 4.0 * gd * a * y);
+    double c1 = (gd + a * c) / r0;
+    double r1 = rt_pm_sqrt(1.0 - 2.0 * gd * a * (1.0 - c1));
+    double rm1 = gd * c + rt_pm_sqrt(a * a - 4.0 * gd * gd * y * oy);
+
+    // L_k = log(1 - 2*g / (1 + r_k)).
+    double L0 = rt_pm_log_1m_half(2.0 * gd / (1.0 + r0));
+    double L1 = rt_pm_log_1m_half(2.0 * gd / (1.0 + r1));
+    double Lm1 = rt_pm_log_1m_half(2.0 * gd / (1.0 + rm1));
+
+    double sd = (double)scale;
+    double x;
+    if (sd <= 2.0) {
+        double sm1 = sd - 1.0;
+        x = sd * (L0 + 0.5 * sm1 * (L1 - L0) + (1.0 / 6.0) * sm1 * (sd - 2.0) * (L1 - 2.0 * L0 + Lm1));
+    } else {
+        x = L0 + (sd - 1.0) * L1;
+    }
+    if (!(x == x)) return 0.0f;
+    if (x <= -104.0) return 1.0f;
+    if (x >= 0.0) return 0.0f;
+
+    double p, q;
+    if (x >= -0.70) {
+        double b = -rt_pm_expm1_small(0.5 * x);
+        p = b * (2.0 - b);
+        q = 1.0 - p;
+    } else {
+        q = rt_pm_exp2_neg(x * RT_PM_LOG2E);
+        p = 1.0 - q;
+    }
+    double denom = oy + y * q * (2.0 - q);
+    if (!(denom > 0.0)) return 1.0f;
+    float res = (float)((p * (oy + y * q)) / denom);
+    if (d >= 1.9999995f && res > 0.49999f) return 0.49999f;
+    return res;
 }
 
 // Retention-first exact-complement pair: a = keep = d^scale, b = gain = 1.0f - keep.

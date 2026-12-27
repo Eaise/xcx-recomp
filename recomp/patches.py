@@ -42,6 +42,9 @@ Allow-listed helpers (PATCH_HELPERS):
 
   ema_keep(d, scale)                retention d^scale (0-ULP at scale == 1.0, preserves outside (0, 1))
   ema_gain(g, scale)                target gain 1 - (1 - g)^scale (cancellation-safe; preserves outside (0, 1))
+  nlerp_gain(g, d, scale)           normalized-lerp target gain for u' = normalize(u + g*(t - u)) on unit vectors
+                                    at chord distance d = |t - u| (0-ULP at scale == 1.0; falls back unmodified
+                                    to ema_gain for g > 0.35 or non-unit chords)
   ema_pair(d, scale)                retention-first pair: (keep = d^scale, gain = 1 - keep); use ema_gain for
                                     small-gain sites that need cancellation-safe gain accuracy
   ema_keep_dt30(d, dt, w_orig)      d^(30*dt), returning w_orig at float32 dt*30 == 1.0, 0 on dt/d <= 0, 1 on d >= 1
@@ -59,6 +62,7 @@ PAGE = 0x1000
 PATCH_HELPERS = {
     'ema_keep': (1, 2),
     'ema_gain': (1, 2),
+    'nlerp_gain': (1, 3),
     'ema_pair': (2, 2),
     'ema_keep_dt30': (1, 3),
 }
