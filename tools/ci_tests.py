@@ -60,6 +60,8 @@ TESTS = [
     (['tests/installer_shortcuts_test.py', '-v'], LINUX, [r'gio is unavailable'], 'Linux game shortcuts'),
     (['tests/installer_update_test.py', '-v'], BOTH, [],
      'updating from the game (installer/update.py) with fake steps: in place, staged, swap and rollback'),
+    (['tests/folder_text_test.py', '-v'], BOTH, [], "the texts and the tutorial of a mod's folder"),
+    (['tests/ui_pic_mod_test.py', '-v'], BOTH, [r'no Vulkan headers'], "artwork from a mod's folder"),
     (['tests/installer_extracted_test.py', '-v'], BOTH, [], 'installer/extracted.py on synthetic files'),
     (['tests/fence_writeback_test.py', '-v'], BOTH, [], 'Fence writeback policy and render streak'),
     (['tests/installer_game_test.py', '-v'], BOTH, [], 'sorting game files by content, on synthetic NSPs'),
