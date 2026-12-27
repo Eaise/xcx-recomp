@@ -18,6 +18,8 @@ import savegen  # noqa: E402
 
 HEXES = [(1, i) for i in range(2410, 2422)]
 CHAPTERS = (0, *K.CHAPTER_ROWS)
+# The place flags of the FrontierNav sites, first and last of each run of them
+SITES = ((6488, 6492), (6494, 6509), (6572, 6593), (6644, 6665), (6714, 6733), (6775, 6790), (6843, 6845))
 LISTS = (held.PROLOGUE, held.PLACES, held.REGIONS, held.BOXES, held.SWITCHES, held.UNEXPLAINED, held.PEOPLE)
 
 
@@ -28,7 +30,7 @@ class HeldTest(unittest.TestCase):
 
     def state(self, chapters=(), story=5000, flags=None, done=(), game=None):
         st = SimpleNamespace(story=story, chapters_done=list(chapters), flags=dict(flags or {}), done=done,
-                             notes=[])
+                             notes=[], bypassed=[])
         held.apply(st, game or self.game)
         return st
 
@@ -38,8 +40,8 @@ class HeldTest(unittest.TestCase):
 
     def test_the_lists(self):
         every = [(c, k) for c in CHAPTERS for k in held.after(c)]
-        self.assertEqual(len(every), 59)
-        self.assertEqual(len({k for _, k in every}), 59)        # none twice
+        self.assertEqual(len(every), 58)
+        self.assertEqual(len({k for _, k in every}), 58)        # none twice
         for listed in LISTS:
             self.assertLessEqual({*listed}, {*CHAPTERS})
         for c in CHAPTERS:
@@ -51,10 +53,15 @@ class HeldTest(unittest.TestCase):
         for c, listed in held.REGIONS.items():
             self.assertTrue(all(0 < i - K.REGION_FLAG < 27 for i in listed), c)
 
+    def test_no_place_is_a_frontiernav_site(self):
+        """Such a place is found with its probe, which nothing here writes."""
+        for i in (i for listed in held.PLACES.values() for i in listed):
+            self.assertFalse(any(first <= i <= last for first, last in SITES), i)
+
     def test_no_entry_changed_by_mistake(self):
         """The sum of all entries: a mistyped digit or an entry moved to another chapter shows here."""
         text = repr([(c, sorted(held.after(c).items())) for c in CHAPTERS])
-        self.assertEqual(zlib.crc32(text.encode()), 702636223,
+        self.assertEqual(zlib.crc32(text.encode()), 826111898,
                          'a list changed: check it against the saves, then update this')
 
     def test_a_state_has_the_lists_of_its_finished_chapters(self):
@@ -66,6 +73,16 @@ class HeldTest(unittest.TestCase):
     def test_what_the_state_says_stays(self):
         flags = self.state([4], flags={(1, 6527): 0}).flags
         self.assertEqual((flags[1, 6527], flags[1, 6528]), (0, 1))
+
+    def test_the_boxes_are_reported(self):
+        """Only those the list opens: one the state speaks of already is not its doing."""
+        def said(**a):
+            return self.state(**a).bypassed
+        what = 'treasure boxes opened, contents not granted: %d'
+        self.assertEqual(said(chapters=[1, 2, 3]), [])
+        self.assertEqual(said(chapters=[4]), [('real saves', what % 2)])
+        self.assertEqual(said(chapters=[4, 5]), [('real saves', what % 3)])
+        self.assertEqual(said(chapters=[4, 5], flags={(1, 7051): 0}), [('real saves', what % 2)])
 
     def test_a_listed_place_discovers_its_region(self):
         spec = F.spec()
@@ -120,6 +137,7 @@ class StateTest(LT.LearnCase):
         self.assertEqual({k: on.get(k) for k in want}, want)
         self.assertEqual([k for k in [*want, *HEXES] if k in off], [])
         self.assertTrue({*HEXES} <= {*on})
+        self.assertIn('real saves: treasure boxes opened, contents not granted: 3', report['bypassed'])
         marks = {(2, 2500 + pc) for pc in (2, 3, 5, 7, 11, 12, 14)}     # the party of chapter 5
         self.assertEqual({k for k in on if k[0] == 2 and 2500 < k[1] <= 2530}, marks)
         self.assertIn("real saves also hold (tools/savegen/held.py): %d listed flags, %d for party members, New LA's "
