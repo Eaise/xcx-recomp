@@ -31,9 +31,12 @@ __attribute__((weak)) void rt_log(const char *, ...) {}
 __attribute__((weak)) void modlib_install(const char *) {}
 __attribute__((weak)) void modlib_remove(const char *) {}
 static char lib_off[65];   // modlib_set_enabled(id, 0): the library's own switch
-__attribute__((weak)) void modlib_set_enabled(const char *id, int on) {
+__attribute__((weak)) int modlib_set_enabled(const char *id, int on) {
     if (!on) snprintf(lib_off, sizeof lib_off, "%s", id);
+    return 1;
 }
+__attribute__((weak)) int modlib_ask(ModLibAsk *) { return 0; }
+__attribute__((weak)) void modlib_answer(int) {}
 __attribute__((weak)) void mod_ui_snapshot(ModSnapshot *out) { memset(out, 0, sizeof *out); }
 __attribute__((weak)) void mod_ui_snapshot_since(ModSnapshot *out) { memset(out, 0, sizeof *out); }
 // settings pages (runtime/mod_data_pages.c, runtime/mod_page.c): none in this test

@@ -273,10 +273,23 @@ typedef enum {
     UI_MODS_LIBRARY, UI_MODS_LOADING, UI_MODS_DOWNLOADING, UI_MODS_WORKING, UI_MODS_REFRESH, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_REMOVE_CONFIRM, UI_MODS_BUILTIN, UI_MODS_ON, UI_MODS_STATE_AVAILABLE, UI_MODS_STATE_ON, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_STATE_OFF, UI_MODS_STATE_UPDATE, UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
-    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
+    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED, UI_MODS_BY,
     UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA,
     UI_MODS_EMPTY, UI_MODS_LUA, UI_MODS_NO_LUA, UI_MODS_STATE_PARTS, UI_MODS_HIDDEN,
+    // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
+    // ui/mods_page.cpp). %s: the names, in the order of the English text
+    UI_CAT_COPY_TITLE,          // the heading: the library's mod and its version
+    UI_CAT_COPY_OTHER,          // another mod with the same id: its name and author
+    UI_CAT_COPY_OTHER_NOBODY,   // the same with no author known
+    UI_CAT_COPY_HAND,           // put in the mods folder by hand
+    UI_CAT_COPY_CHANGED,        // files changed after the install
+    UI_CAT_COPY_UNKNOWN,        // installed before installs kept a record of the files
+    UI_CAT_COPY_KEPT,           // where the old folder goes
+    UI_CAT_COPY_REPLACE,        // the choice beside UI_MODS_RESTART_NO (Cancel)
+    // Why a mod of the library can't be installed here: beside a grayed Install
+    UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
+    UI_CAT_LIBRARY_NEWER,
     // A mod's settings page (docs/mod-settings.md)
     UI_MODS_SETTINGS, UI_MODS_SETTINGS_OFF, UI_MODS_SETTINGS_NEXT_START, UI_MODS_SETTINGS_CHANGED, UI_MODS_SETTINGS_REFUSED,
     // a page's note about its stored settings (runtime/mod_settings.h, MOD_NOTE_*)

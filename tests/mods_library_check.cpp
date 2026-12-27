@@ -18,10 +18,15 @@ __attribute__((weak)) void modlib_refresh(void) {}
 __attribute__((weak)) int g_test_hooks;
 __attribute__((weak)) int test_key_set(const char *) { return 0; }
 __attribute__((weak)) void rt_log(const char *, ...) {}
-__attribute__((weak)) void modlib_install(const char *) {}
+static int installs;
+__attribute__((weak)) void modlib_install(const char *) { installs++; }
 __attribute__((weak)) void modlib_remove(const char *) {}
 static char switched[65];   // the last modlib_set_enabled, as "<id> <on>"
-__attribute__((weak)) void modlib_set_enabled(const char *id, int on) { snprintf(switched, sizeof switched, "%s %d", id, on); }
+__attribute__((weak)) int modlib_set_enabled(const char *id, int on) { return snprintf(switched, sizeof switched, "%s %d", id, on) > 0; }
+static ModLibAsk test_ask;   // the question an install left
+static int answered = -1;
+__attribute__((weak)) int modlib_ask(ModLibAsk *q) { *q = test_ask; return q->why != MODLIB_ASK_NONE; }
+__attribute__((weak)) void modlib_answer(int replace) { answered = replace; }
 static int lua_status = -1;   // a Lua mod "lua" on the page, with this status (MOD_LOADED, MOD_DISABLED); -1: none
 __attribute__((weak)) void mod_ui_snapshot(ModSnapshot *out) {
     memset(out, 0, sizeof *out);
@@ -265,6 +270,67 @@ int main() {
     frame();
     verify(!lib_pane_kind[0], "one of ours without game files says nothing about them");
     alpha.builtin = alpha.no_files = 0;
+
+    // the question before an install replaces a folder: in its mod's pane alone, in the place of that mod's buttons
+    snprintf(test_ask.id, sizeof test_ask.id, "beta");
+    snprintf(test_ask.name, sizeof test_ask.name, "Beta");
+    snprintf(test_ask.old_name, sizeof test_ask.old_name, "Mine");
+    snprintf(test_ask.version, sizeof test_ask.version, "1.1");
+    test_ask.why = MODLIB_ASK_HAND;
+    frame();
+    verify(!lib_ask[0], "another mod's pane doesn't ask");
+    snprintf(test_ask.id, sizeof test_ask.id, "alpha");
+    snprintf(test_ask.name, sizeof test_ask.name, "Alpha");
+    lib_on_id = 0;
+    frame();
+    verify(!strcmp(lib_ask, "This replaces the copy of Mine that was put in the mods folder by hand."), "a folder put there by hand");
+    verify(!strcmp(lib_ask_title, "Update Alpha 1.1"), "it is called as the button that was pressed");
+    verify(!lib_on_id, "the mod's own buttons wait for the answer");
+    test_ask.why = MODLIB_ASK_OTHER;
+    frame();
+    verify(!strcmp(lib_ask, "This replaces Mine, which uses the same id. Its saved values go to the new mod."), "another mod with the id");
+    snprintf(test_ask.old_author, sizeof test_ask.old_author, "Bob");
+    frame();
+    verify(strstr(lib_ask, "Mine by Bob,") != nullptr, "and its author, when known");
+    click(lib_ask_low[0], lib_ask_high[0]);
+    verify(answered == 1, "Replace");
+    click(lib_ask_low[1], lib_ask_high[1]);
+    verify(answered == 0, "Cancel");
+    test_ask.why = MODLIB_ASK_NONE;
+    frame();
+    verify(!lib_ask[0] && lib_on_id, "answered: the buttons are back");
+
+    // what this game can't install: the button is gray and the reason beside it
+    const ModLibRow had = alpha;
+    alpha.in_library = 1;
+    static const char *const unmet[][2] = {{"", ""}, {"install", "It needs a newer XCX Recomp."}, {"needs", "It needs a newer XCX Recomp."},
+        {"globe", "This game lacks what it needs (globe): turn that on, or get a newer XCX Recomp."}};
+    for (int installed = 0; installed < 2; installed++)
+        for (const auto &u : unmet) {
+            alpha.installed = alpha.update = installed;
+            snprintf(alpha.unmet, sizeof alpha.unmet, "%s", u[0]);
+            installs = 0;
+            frame();
+            click(lib_install_low, lib_install_high);
+            verify(!strcmp(lib_unmet, u[1]), "why it can't be installed");
+            verify(installs == !u[0][0], "a gray Install or Update does nothing");
+        }
+    alpha = had;
+    frame();
+
+    // an entry only its own page or XCX Setup installs is no row, unless it is installed
+    row("by-hand", "By hand", 0);
+    test_view.rows[test_view.count - 1].installed = 0;
+    test_view.rows[test_view.count - 1].manual = 1;
+    test_view.generation++;
+    frame();
+    verify(!has_row("By hand"), "a mod the game can't install is not offered");
+    test_view.rows[test_view.count - 1].installed = 1;
+    frame();
+    verify(has_row("By hand"), "installed, it is listed");
+    test_view.count--;
+    test_view.generation++;
+    frame();
 
     click(lib_group_low[0], lib_group_high[0]);
     verify(lib_row_count == 9, "a click opens the entry on its six parts");

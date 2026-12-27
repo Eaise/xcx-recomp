@@ -49,6 +49,7 @@
 #include "plan_log.h"
 #include "state_log.h"
 #include "test_hooks.h"
+#include "mod_library.h"
 #include "mod_whole.h"
 #include "update_check.h"
 
@@ -1389,6 +1390,7 @@ int main(int argc, char **argv) {
     if (!mode) {
         profile_fallback(&cfg);
         cfg.boot = cfg.seconds > 0;   // --seconds starts the game like --boot, with its checkpoints
+        modlib_put_back();   // an install that was cut off, before anything reads the mods
         mod_data_pages_install();   // before the Lua mods: their register asks whether a mod.json has the page
         upd_init();   // the update check's state file (update_check.c); the check itself waits for the title screen
         // the installed version's notes and whether this is its first start (What's new); a driven start (--seconds, an
