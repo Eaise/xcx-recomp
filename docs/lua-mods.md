@@ -30,7 +30,7 @@ requires=
 
 `id` must match the enabled ID/directory. `version` is three dot-separated numeric components, at most 31 bytes. `api` is `1`, or `2` for the game events and actions below; `language` is exactly `lua55-basic-v1`. Required packages are comma-separated IDs in `requires`, without spaces or duplicates, up to 16. V1 has no dependency version ranges: release/package compatibility beyond the host API/language must be documented explicitly by package authors. Required packages are not downloaded for the player, and there is no inter-mod service bus.
 
-`main.lua` is at most 65,536 bytes and is loaded in text-only mode. Bytecode and native Lua modules are unavailable. The native host validates enabled packages and reads source into owned snapshots before executing any script. Parsing/execution use those bytes, not a later filesystem read. An update from the Mods tab starts the script again when its bytes changed; a script replaced by hand is read at the next start, or the next time any mod is switched in the Mods tab.
+`main.lua` is at most 65,536 bytes and is loaded in text-only mode. Bytecode and native Lua modules are unavailable. The native host validates enabled packages and reads source into owned snapshots before executing any script. Parsing/execution use those bytes, not a later filesystem read. An update from the Mods tab starts the script again when its bytes changed, if it can switch in play (below); a script replaced by hand is read at the next start, or the next time any mod is switched in the Mods tab.
 
 ## Lifecycle API
 

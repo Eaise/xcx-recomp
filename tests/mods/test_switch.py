@@ -134,6 +134,15 @@ class Switch(unittest.TestCase):
         for id in 'abcde': self.mod(id)
         p=subprocess.run([os.environ['MOD_SWITCH_EXE'],str(self.root)],capture_output=True,text=True,timeout=60)
         self.assertEqual((p.returncode,p.stdout.splitlines()[-1:]),(0,['switches ok']),p.stdout+p.stderr)
+    @unittest.skipUnless(os.environ.get('MOD_SWITCH_EXE'),'tests/mods/check.py builds it')
+    def test_a_late_library_of_a_mod_another_needs(self):
+        for n in ('0','1'):   # the driver's: still being made at the start, or refused and then replaced
+            with self.subTest(n):
+                self.root=Path(self.temp.name)/('mods'+n); self.root.mkdir()
+                self.mod('base',script='main.wasm',requires=['wasm-mods']); (self.root/'base'/'main.wasm').write_bytes(b'x')
+                self.mod('top',ini=True,requires='base'); (self.root/'enabled.txt').write_text('base\ntop\n')
+                p=subprocess.run([os.environ['MOD_SWITCH_EXE'],str(self.root),'needed'],capture_output=True,text=True,timeout=60)
+                self.assertEqual((p.returncode,p.stdout.splitlines()[-1:]),(0,['switches ok']),p.stdout+p.stderr)
     def test_waits_for_its_rules_but_not_for_ever(self):
         self.mod('slow'); out=self.run_host('','slow',MOD_TEST_WAIT='1')[1]
         self.assertLess(out.index('1 waiting'),out.index('slow init')); self.assertEqual(self.view(out,'slow')[0],LOADED)
