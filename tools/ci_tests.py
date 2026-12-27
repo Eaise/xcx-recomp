@@ -207,6 +207,9 @@ TESTS = [
      "runtime/frame_rate.c's shared host 30 Hz sim and render timers on the patch page"),
     (['tests/patch_math_test.py', '-v'], BOTH, [],
      "runtime/patch_math.h inline EMA helpers, @c: helper calls, V-locals, and zero-call codegen"),
+    (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
+     "the authors' page's examples"),
+    (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
 ]
 
 # (test, the OSes it is left out on, why)
