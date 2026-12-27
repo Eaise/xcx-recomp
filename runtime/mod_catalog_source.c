@@ -1,0 +1,745 @@
+// The rows of the list of mods in the game (mod_catalog_source.h): one per mod id, from
+//   - the mod library (runtime/mod_library.c, modlib_snapshot): the folders, library installs and library.ini (name,
+//     author, version, description in the menu languages, group), built-ins (builtin_mods_ours) and the on/off lists;
+//   - each mod's own mod.json card (mod_catalog_card.c) and, for a Lua mod, its mod.ini;
+//   - the Lua runtime (mod_ui_snapshot): whether the script runs, its faults, its settings page;
+//   - the data mods (runtime/romfs_mods.c): load order, mods left out and why;
+//   - settings pages declared in mod.json (runtime/mod_data_pages.c) or registered by Lua, with their texts in the menu
+//     language (mod_ui_text) and in English for search;
+//   - the code of our own mods (runtime/mod_catalog_features.h): whether it can run on this version of the game;
+//   - the library's mods that are not installed, one Available row each (CAT_F_AVAILABLE); a library entry in parts
+//     (library.ini group, not built in) as one row (CAT_F_PARTS) whose settings are its parts; and where each mod came from
+//     (CatRow.source).
+// Rows are built on a thread of their own, which cat_source_install starts, while somebody reads the list (cat_refresh asked
+// within the last few seconds): when the library, the Lua runtime, the data mods' list or the menu language changed,
+// and every few seconds anyway (a mod.json edited by hand). The reader only copies a finished set (take), so it never waits
+// on a file.
+#include "mod_catalog_source.h"
+
+#include "builtin_mods.h"
+#include "host.h"
+#include "mod_catalog_deps.h"
+#include "mod_catalog_features.h"
+#include "mod_data_pages.h"
+#include "mod_json.h"
+#include "mod_library.h"
+#include "mod_page.h"
+#include "mod_settings.h"
+#include "mod_state.h"
+#include "mod_status.h"
+#include "mod_whole.h"
+#include "platform/platform.h"
+#include "romfs_mods.h"
+#include "ui_plural.h"
+#include "ui_text.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define WANTED_MS 3000    // the list asked for within this: keep the rows current; past it the thread sleeps
+#define JSON_BYTES (1024u * 1024u)   // of a mod.json
+#define REBUILD_MS 3000   // a rebuild at least this often while wanted, for files edited by hand
+
+static PlatMutex lock = PLAT_MUTEX_INIT;   // guards the finished set and the requests
+static PlatCond wake;
+static int started;
+static uint64_t asked_ms;                  // plat_now_ms of the last take (the list is in use)
+static uint64_t built_gen, given_gen;      // the finished set's number, and the one take last copied
+
+typedef struct {
+    CatRow rows[CAT_MODS_MAX];
+    CatSetting settings[CAT_SETTINGS_MAX];
+    int count, setting_count;
+    // the mods folded into one row (build_group): each part's folder id and its row
+    char fold_id[CAT_MODS_MAX][CAT_ID];
+    int fold_row[CAT_MODS_MAX], fold_count;
+} Set;
+static Set *done_set;   // finished, under lock
+static Set *work_set;   // the worker's own
+
+typedef struct { ModLibView lib; ModSnapshot snap; } View;
+static View *built_view, *seen_view;   // the worker's: what build reads, and what sources_generation compares
+static CatRow *part_rows;              // the worker's: an entry's parts while build_group folds them (CAT_MODS_MAX)
+
+// ---- this run's memory: on/off at the first look (for what waits), mod.json and mod.ini read before (warnings once)
+typedef struct { char id[65]; int on; uint64_t json_hash, ini_hash; } Seen;
+static Seen seen[CAT_MODS_MAX * 2];
+static int seen_count;
+
+static Seen *seen_of(const char *id, int on_now) {
+    for (int i = 0; i < seen_count; i++)
+        if (!strcmp(seen[i].id, id)) return &seen[i];
+    if (seen_count == (int)(sizeof seen / sizeof *seen)) return NULL;
+    Seen *s = &seen[seen_count++];
+    memset(s, 0, sizeof *s);
+    snprintf(s->id, sizeof s->id, "%s", id);
+    s->on = on_now;
+    return s;
+}
+
+static uint64_t fnv(const char *p, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)p[i]) * 1099511628211ull;
+    return h | 1;
+}
+
+static void warn_line(void *ctx, const char *what) { rt_log("mod catalog: %s: %s", (const char *)ctx, what); }
+
+// A small file of a mod: NULL when it is missing, empty or over max bytes, which is found out before it is read. *size: its
+// bytes, over max too.
+static char *read_small(const char *path, uint64_t max, uint64_t *size) {
+    int64_t bytes = 0, t;
+    *size = 0;
+    if (!plat_file_stat(path, &bytes, &t) || bytes <= 0) return NULL;
+    *size = (uint64_t)bytes;
+    if (*size > max) return NULL;
+    char *text = (char *)plat_file_read(path, size);
+    if (text && *size > max) free(text), text = NULL;   // grown since
+    return text;
+}
+
+// Copies s into out (cap bytes) cut to whole UTF-8 characters, first line only.
+static void first_line(char *out, size_t cap, const char *s) {
+    size_t n = strcspn(s, "\r\n");
+    if (n >= cap) {   // too long: end at the last word that fits, with "..." (never inside a word or a character)
+        size_t k = cap - 4;
+        while (k && s[k] != ' ') k--;
+        if (!k) {
+            k = cap - 4;
+            while (k && ((unsigned char)s[k] & 0xc0) == 0x80) k--;
+        }
+        while (k && (s[k - 1] == ' ' || s[k - 1] == ',' || s[k - 1] == ':' || s[k - 1] == ';')) k--;
+        memcpy(out, s, k);
+        memcpy(out + k, "...", 4);
+        return;
+    }
+    memcpy(out, s, n);
+    out[n] = 0;
+}
+
+// Newest last write of a mod's own files (library.ini, mod.json, mod.ini): when it was installed or updated, 0 when
+// none is there. Unsigned: on Windows plat_file_stat gives FILETIME * 100, which is past INT64_MAX since 1893, so the
+// int64_t it fills holds the right bits with the wrong sign.
+static uint64_t stamp_of(const char *dir) {
+    static const char *const files[] = {"library.ini", "mod.json", "mod.ini"};
+    uint64_t best = 0;
+    for (int i = 0; i < 3; i++) {
+        char path[4300];
+        int64_t size, t = 0;
+        snprintf(path, sizeof path, "%s/%s", dir, files[i]);
+        if (plat_file_stat(path, &size, &t) && (uint64_t)t > best) best = (uint64_t)t;
+    }
+    return best;
+}
+
+// ---- settings: one CatSetting per field of a page, texts in the menu language and English
+static void field_text(const char *mod, const char *lang, const char *key, const char *fallback, char *out, size_t cap) {
+    if (!lang || !mod_ui_text(mod, lang, key, out, cap)) snprintf(out, cap, "%s", fallback ? fallback : "");
+}
+
+static void add_settings(Set *s, int row, const ModView *v, const char *lang) {
+    int en = !strcmp(lang, "en");
+    for (int f = 0; f < v->field_count && s->setting_count < CAT_SETTINGS_MAX; f++) {
+        const ModField *x = &v->fields[f];
+        CatSetting *c = &s->settings[s->setting_count++];
+        memset(c, 0, sizeof *c);
+        c->row = row;
+        snprintf(c->key, sizeof c->key, "%s", x->id);
+        char key[160], en_desc[CAT_DESC] = "", en_aliases[CAT_ALIASES] = "";
+        snprintf(key, sizeof key, "%s.desc", x->id);
+        mod_ui_text(v->id, "en", key, en_desc, sizeof en_desc);
+        field_text(v->id, en ? NULL : lang, key, en_desc, c->desc, sizeof c->desc);
+        if (!mod_field_option(x, "aliases")) {   // else that key is the option's label
+            snprintf(key, sizeof key, "%s.aliases", x->id);
+            mod_ui_text(v->id, "en", key, en_aliases, sizeof en_aliases);
+            field_text(v->id, en ? NULL : lang, key, en_aliases, c->aliases, sizeof c->aliases);
+        }
+        field_text(v->id, en ? NULL : lang, x->id, x->label, c->label, sizeof c->label);
+        if (!en) {   // the English originals, for search, where they differ
+            if (strcmp(c->label, x->label)) snprintf(c->label_en, sizeof c->label_en, "%s", x->label);
+            if (strcmp(c->desc, en_desc)) snprintf(c->desc_en, sizeof c->desc_en, "%s", en_desc);
+            if (strcmp(c->aliases, en_aliases)) snprintf(c->aliases_en, sizeof c->aliases_en, "%s", en_aliases);
+        }
+        if (x->type == MOD_BOOL) snprintf(c->value, sizeof c->value, "%s", menu_text(x->value ? UI_MENU_ON : UI_MENU_OFF));
+        else if (x->type == MOD_ENUM && x->value >= 0 && x->value < x->option_count) {
+            snprintf(key, sizeof key, "%s.%s", x->id, x->options[x->value].id);
+            field_text(v->id, en ? NULL : lang, key, x->options[x->value].label, c->value, sizeof c->value);
+        } else snprintf(c->value, sizeof c->value, "%d", x->value);
+        // as mod-settings/<folder>.ini writes them (runtime/mod_settings.c, mod_settings_save)
+        for (int k = 0; k < 2; k++) {
+            int v = k ? x->default_value : x->value;
+            char *dst = k ? c->def : c->stored;
+            if (x->type == MOD_ENUM && v >= 0 && v < x->option_count) snprintf(dst, CAT_NAME, "e:%s", x->options[v].id);
+            else if (x->type == MOD_BOOL || x->type == MOD_INTEGER) snprintf(dst, CAT_NAME, "%c:%d", x->type == MOD_BOOL ? 'b' : 'i', v);
+        }
+    }
+}
+
+// ---- one row
+static const ModView *lua_view(const ModSnapshot *snap, const char *id) {
+    for (int i = 0; i < snap->count && i < MOD_UI_MAX; i++)
+        if (!strcmp(snap->mods[i].id, id)) return &snap->mods[i];
+    return NULL;
+}
+
+static void note(CatRow *r, int health, const char *why) {
+    if (health < r->health) return;   // the worse reason stays
+    r->health = health;
+    first_line(r->health_why, sizeof r->health_why, why);
+}
+
+static uint64_t row_stamp[CAT_MODS_MAX];   // the worker's: stamp_of per row of the set being built
+
+// Where a library row came from (CatRow.source) and its page: library.ini's "source" (a URL for a library install,
+// "folder" / "zip" / "local" / "merge" otherwise), else the library index's homepage. available: not installed, so it can
+// only come from the library; an installed mod that doesn't say where it is from was put there by hand.
+static void lib_origin(CatRow *r, const ModLibRow *lib, int available) {
+    const char *src = lib->source[0] ? lib->source : lib->homepage;
+    r->source = cat_source_of(available && !src[0] ? "library" : src, lib->builtin);
+    if (!available && !lib->source[0] && r->source == CAT_SRC_LIBRARY) r->source = CAT_SRC_IMPORTED;
+    const char *page = !strncmp(lib->homepage, "https://", 8) ? lib->homepage : !strncmp(src, "https://", 8) ? src : "";
+    snprintf(r->homepage, sizeof r->homepage, "%s", page);
+    r->size = lib->size;
+}
+
+static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *lang, char en_tagline[CAT_LINE]);
+
+// 1 when one of the capabilities in names ("a, b") is nothing the player can turn on: the mod needs a newer version of the game.
+static int needs_newer(const char *names) {
+    char name[65];
+    for (const char *p = names; *p; p += strspn(p, ", ")) {
+        const size_t n = strcspn(p, ", ");
+        snprintf(name, sizeof name, "%.*s", (int)n, p);
+        const int state = mod_capability_state(name);
+        if (state == MOD_CAP_LACKS || state == MOD_CAP_UNKNOWN) return 1;
+        p += n;
+    }
+    return 0;
+}
+
+// A capability of the game among the mods a mod needs ("depends", or a mod.ini's requires=) is no mod to go and get: it leaves the list.
+// 1 when the game lacks one.
+static int needs_of_the_game(CatRow *r) {
+    int kept = 0, lacks = 0;
+    for (int i = 0; i < r->need_count; i++) {
+        const int state = r->needs[i].entry[0] ? MOD_CAP_UNKNOWN : mod_capability_state(r->needs[i].id);
+        if (state == MOD_CAP_UNKNOWN) r->needs[kept++] = r->needs[i];
+        else lacks |= state == MOD_CAP_LACKS;
+    }
+    r->need_count = kept;
+    return lacks;
+}
+
+static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, const char *lang, char (*prio)[65],
+                      int nprio, int log_now) {
+    CatRow *r = &s->rows[s->count];
+    const char *root = romfs_mods_dir();
+    char dir[4200], path[4300];
+    snprintf(dir, sizeof dir, "%s/%s", root ? root : ".", lib->id);
+    cat_card_defaults(r, lib->id);
+    if (lib->name[0]) snprintf(r->name, sizeof r->name, "%s", lib->name);
+    snprintf(r->author, sizeof r->author, "%s", lib->author);
+    // the installed copy's version, the library's otherwise; an installed copy without one in its library.ini takes its mod.ini's below
+    snprintf(r->version, sizeof r->version, "%s", lib->installed ? lib->have_version : lib->version);
+    // the tagline's fallback: library.ini's description in the menu language, else the English one
+    const char *desc = !strcmp(lang, "zh-Hans") && lib->description_zh_hans[0] ? lib->description_zh_hans : lib->description;
+    first_line(r->tagline, sizeof r->tagline, desc);
+    char en_tagline[CAT_LINE];
+    first_line(en_tagline, sizeof en_tagline, lib->description);
+
+    // mod.json: the card (twice when the menu is not English: the English tagline is kept for search)
+    // A built-in mod's is the one this build ships: its folder holds the same bytes once the build has started in
+    // that mods folder, but a linked mods folder keeps an older build's copy.
+    snprintf(path, sizeof path, "%s/mod.json", dir);
+    uint64_t size = 0;
+    char *json = NULL;
+    const unsigned char *own = NULL;
+    size_t own_size = 0;
+    if (builtin_mods_file(lib->id, "mod.json", &own, &own_size) && (json = (char *)malloc(own_size + 1))) {
+        memcpy(json, own, own_size);
+        json[own_size] = 0;
+        size = own_size;
+    } else {
+        json = read_small(path, JSON_BYTES, &size);
+    }
+    if (lib->in_library && !lib->builtin && !(json && json_has(json, (size_t)size, "card")))
+        installed_library_page(r, lib, lang, en_tagline);
+    if (!json && size > JSON_BYTES) {
+        Seen *was = seen_of(lib->id, lib->enabled);
+        if (was && was->json_hash != size) {   // once per size of the file
+            rt_log("mod catalog: %s: mod.json is over %d MB and not read", r->id, (int)(JSON_BYTES >> 20));
+            was->json_hash = size;
+        }
+    }
+    if (json) {
+        Seen *was = seen_of(lib->id, lib->enabled);
+        uint64_t h = fnv(json, (size_t)size);
+        int say = log_now || (was && was->json_hash != h);   // warn once per version of the file
+        if (was) was->json_hash = h;
+        if (!cat_card_json(r, json, (size_t)size, lang, say ? warn_line : NULL, r->id) && say)
+            rt_log("mod catalog: %s: mod.json is not JSON; a plain card shows", r->id);
+        if (strcmp(lang, "en")) {
+            CatRow en;
+            cat_card_defaults(&en, lib->id);
+            snprintf(en.tagline, sizeof en.tagline, "%s", en_tagline);
+            if (cat_card_json(&en, json, (size_t)size, "en", NULL, NULL)) snprintf(en_tagline, sizeof en_tagline, "%s", en.tagline);
+        }
+    }
+    free(json);
+    if (strcmp(lang, "en") && strcmp(en_tagline, r->tagline)) snprintf(r->tagline_en, sizeof r->tagline_en, "%s", en_tagline);
+    if (!r->author[0]) snprintf(r->author, sizeof r->author, "%s", lib->author);
+
+    // a Lua mod's mod.ini: its name and version where nothing gave one, requires= as depends
+    snprintf(path, sizeof path, "%s/mod.ini", dir);
+    char *ini = read_small(path, 4096, &size);
+    if (ini) {
+        Seen *was = seen_of(lib->id, lib->enabled);
+        const uint64_t h = fnv(ini, (size_t)size);
+        const int say = log_now || (was && was->ini_hash != h);   // as mod.json above
+        if (was) was->ini_hash = h;
+        cat_card_ini(r, ini, (size_t)size, say ? warn_line : NULL, r->id);
+    }
+    const int alone = size > 0;   // its script is a package of its own, which the data mods' answer says nothing of
+    free(ini);
+
+    const ModView *lua = lua_view(snap, r->id);
+    if (!strcmp(lib->kind, "lua") || lua) r->flags |= CAT_F_LUA;
+    if (!strcmp(lib->kind, "romfs")) r->flags |= CAT_F_DATA | (lib->no_files ? CAT_F_NO_FILES : 0);
+    if (lib->builtin) r->flags |= CAT_F_BUILTIN, r->maker = CAT_MAKER_OURS, r->source = CAT_SRC_BUILTIN;
+    else r->flags |= CAT_F_REMOVABLE;
+    const int ours = lib->builtin && builtin_mods_moved(lib->id);   // not somebody else's mod in a folder of that name
+    lib_origin(r, lib, 0);
+    if (lib->in_library && lib->update && !lib->manual) {
+        r->flags |= CAT_F_UPDATE;
+        snprintf(r->update_version, sizeof r->update_version, "%s", lib->version);
+    }
+    if (lib->page_update) r->flags |= CAT_F_UPDATE_PAGE;
+    r->on = lib->enabled != 0;
+
+    // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and enabled.txt
+    // is read once at start, so both wait for the next one.
+    // A built-in part that ships no game files only switches a feature of the runtime: that is live.
+    const int feature_only = lib->builtin && !(r->flags & CAT_F_LUA) && !builtin_mods_game_files(r->id);
+    if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
+    Seen *first = seen_of(r->id, r->on);
+    int running = r->on;
+    if (lua) running = lua->status == MOD_LOADED || lua->status == MOD_STARTING || lua->status == MOD_FAULTED;
+    else if (first) running = first->on;
+    // A script this start refused, or one past the limit, is on and not running, and the next start does the same with the
+    // same files: that is no change of its switch (its health says what is wrong).
+    const int refused = r->on && lua && lua->status == MOD_INCOMPATIBLE;
+    char why[ROMFS_MOD_WHY] = "";
+    const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
+    if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !lib->over_limit) r->flags |= CAT_F_PENDING;
+
+    // health the runtime knows (dependencies come once every row is there)
+    if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
+    if (lua && r->on && lua->status == MOD_INCOMPATIBLE) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
+    if (lua && r->on && lua->status == MOD_FAULTED) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
+    if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
+        char line[ROMFS_MOD_WHY + 200];
+        if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_NOT_LOADED), menu_text(UI_CAT_LIBRARY_NEWER));
+        else if (unmet == 1) snprintf(line, sizeof line, menu_text(UI_MODS_NEEDS), why);
+        else if (unmet == 2) snprintf(line, sizeof line, "%s", menu_text(UI_MODS_NEEDS_BAD));
+        else if (unmet == ROMFS_MOD_NUMBERED) snprintf(line, sizeof line, menu_text(UI_MODS_NUMBERED), why);
+        else if (unmet == ROMFS_MOD_VERSION && why[0]) snprintf(line, sizeof line, menu_text(UI_MODS_WRONG_VERSION), why, mod_whole_game_version());
+        else if (unmet == ROMFS_MOD_VERSION) snprintf(line, sizeof line, "%s", menu_text(UI_MODS_VERSIONS_BAD));
+        else snprintf(line, sizeof line, "%s", why);
+        note(r, CAT_HEALTH_BLOCKED, line);
+    }
+    if (needs_of_the_game(r)) note(r, CAT_HEALTH_BLOCKED, menu_text(UI_CAT_LIBRARY_NEWER));
+    char rules[MOD_STATUS_TEXT];   // its rules have an error and were left out (mod_rules.c, left_out_lines)
+    if (r->on && mod_status_rules_off(r->id, rules, sizeof rules)) note(r, CAT_HEALTH_NOTE, rules);
+    const CatFeature *code = ours ? cat_feature_find(lib->id) : NULL;
+    if (code) {   // what our code says about this game (needs another version, say)
+        char no[CAT_LINE] = "";
+        const int health = code->health(no, sizeof no);
+        note(r, health, no);
+    }
+    for (int i = 0; i < nprio && !(ours && feature_only); i++)   // no game files, no place among those that have some
+        if (!strcmp(prio[i], r->id)) r->load_rank = i + 1;
+
+    row_stamp[s->count] = stamp_of(dir);   // installed or updated: the install order
+
+    // its settings page: mod.json's (any mod) or the one its script registered
+    ModView *page = malloc(sizeof *page);
+    int at = s->setting_count;
+    if (page && mod_data_page(r->id, page) == 1) add_settings(s, s->count, page, lang);
+    else if (lua && lua->field_count) add_settings(s, s->count, lua, lang);
+    free(page);
+    r->setting_count = s->setting_count - at;
+    if (r->setting_count) r->flags |= CAT_F_SETTINGS;
+    s->count++;
+}
+
+// ---- the library's mods that are not installed (Available), and entries in parts folded into one row
+
+// The library's description in the menu language, else English.
+static const char *lib_desc(const ModLibRow *lib, const char *lang) {
+    return !strcmp(lang, "zh-Hans") && lib->description_zh_hans[0] ? lib->description_zh_hans : lib->description;
+}
+
+// Copies the sentences of text that fit into the row's points after its first line (the tagline), at most CAT_POINTS.
+static void desc_points(CatRow *r, const char *text) {
+    const char *p = text + strcspn(text, "\r\n");
+    while (*p && r->point_count < CAT_POINTS) {
+        while (*p == '\r' || *p == '\n' || *p == ' ') p++;
+        if (!*p) break;
+        first_line(r->points[r->point_count++], CAT_LINE, p);
+        p += strcspn(p, "\r\n");
+    }
+}
+
+// An Available entry in parts says which parts it holds: "Includes: A, B, C." from the library index's part names,
+// cut at a whole name (with "...") when the line would not fit a card line.
+static void add_includes(CatRow *r, const ModLibRow *lib) {
+    if (!lib->part_names[0] || r->point_count >= CAT_POINTS) return;
+    const char *fmt = menu_text(UI_CAT_LIBRARY_INCLUDES);
+    char names[sizeof lib->part_names + 4], line[2 * sizeof lib->part_names];
+    snprintf(names, sizeof names, "%s", lib->part_names);
+    for (;;) {
+        snprintf(line, sizeof line, fmt, names);
+        if (strlen(line) < CAT_LINE) break;
+        char *dots = strstr(names, "...");
+        if (dots) *dots = 0;
+        char *cut = strrchr(names, ',');
+        if (!cut) { first_line(line, CAT_LINE, line); break; }   // one name alone is too long: cut it at a word
+        strcpy(cut, "...");
+    }
+    snprintf(r->points[r->point_count++], CAT_LINE, "%s", line);
+}
+
+// The page the library's index keeps of a mod (modlib_page), read as an installed mod's mod.json is: its category,
+// texts in the menu language, tags, co-op and what it needs. What it doesn't say stays as the
+// index's own fields made it.
+static void library_card(CatRow *r, const ModLibRow *lib, const char *lang) {
+    const size_t cap = 65537;
+    char *json = malloc(cap);
+    if (json && modlib_page(lib->id, json, cap)) {
+        const size_t n = strlen(json);
+        cat_card_json(r, json, n, lang, NULL, NULL);
+        r->cover[0] = r->icon[0] = 0, r->shot_count = 0;   // files of a folder that isn't here
+        if (strcmp(lang, "en")) {
+            CatRow en;
+            cat_card_defaults(&en, lib->id);
+            first_line(en.tagline, sizeof en.tagline, lib->description);
+            cat_card_json(&en, json, n, "en", NULL, NULL);
+            snprintf(r->tagline_en, sizeof r->tagline_en, "%s", strcmp(en.tagline, r->tagline) ? en.tagline : "");
+        }
+    }
+    free(json);
+}
+
+// An installed mod whose folder has no page (no "card" in its mod.json) shows the index's: only the library keeps the page
+// of a mod whose zip has none, and a copy installed from one of the older lists came without it, at the same version, so
+// no update would bring it. Runs before the folder's mod.json is read, which still says the rest. en_tagline: the
+// English tagline, for search.
+static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *lang, char en_tagline[CAT_LINE]) {
+    library_card(r, lib, lang);
+    if (r->tagline_en[0]) snprintf(en_tagline, CAT_LINE, "%s", r->tagline_en);
+    else if (!strcmp(lang, "en")) snprintf(en_tagline, CAT_LINE, "%s", r->tagline);
+}
+
+static void build_available(Set *s, const ModLibRow *lib, const char *lang) {
+    CatRow *r = &s->rows[s->count];
+    cat_card_defaults(r, lib->id);
+    if (lib->name[0]) snprintf(r->name, sizeof r->name, "%s", lib->name);
+    snprintf(r->author, sizeof r->author, "%s", lib->author);
+    snprintf(r->version, sizeof r->version, "%s", lib->version);
+    const char *desc = lib_desc(lib, lang);
+    first_line(r->tagline, sizeof r->tagline, desc);
+    desc_points(r, desc);
+    if (lib->notes[0] && r->point_count < CAT_POINTS) first_line(r->points[r->point_count++], CAT_LINE, lib->notes);
+    if (strcmp(desc, lib->description)) first_line(r->tagline_en, sizeof r->tagline_en, lib->description);
+    library_card(r, lib, lang);
+    char requires[MODLIB_REQUIRES_CAP];
+    if (modlib_requires(lib->id, requires)) cat_card_ini(r, requires, strlen(requires), NULL, NULL);   // needs its page may not name
+    // "needs": what a newer version of the game has, as when the list says that itself (mod_library.c)
+    snprintf(r->unmet, sizeof r->unmet, "%s", needs_of_the_game(r) || (lib->unmet[0] && strcmp(lib->unmet, "install") && needs_newer(lib->unmet)) ? "needs" : lib->unmet);
+    add_includes(r, lib);
+    r->flags = CAT_F_AVAILABLE | (lib->manual ? CAT_F_MANUAL : 0) | (!strcmp(lib->kind, "lua") ? CAT_F_LUA : CAT_F_DATA) |
+               (lib->no_files ? CAT_F_NO_FILES : 0);
+    r->maker = CAT_MAKER_COMMUNITY;
+    r->applies = CAT_APPLIES_RESTART;
+    r->on = 0;
+    lib_origin(r, lib, 1);
+    row_stamp[s->count] = 0;   // not on this PC: the oldest
+    s->count++;
+}
+
+// A part's own name: its name without the entry's in front ("Sky Pack: Night" -> "Night").
+static void part_name(const ModLibRow *p, char *out, size_t cap) {
+    const char *n = p->name[0] ? p->name : p->id;
+    size_t k = strlen(p->group_name);
+    if (k && !strncmp(n, p->group_name, k) && (n[k] == ':' || n[k] == ' ')) {
+        n += k;
+        while (*n == ':' || *n == ' ' || *n == '-') n++;
+    }
+    snprintf(out, cap, "%s", *n ? n : p->id);
+}
+
+// The key of a part among the folded row's settings: library.ini's part, else its folder id.
+static const char *part_key(const ModLibRow *p) { return p->part[0] ? p->part : p->id; }
+
+// 1 when part q lists part p in its includes ("night,rain,...").
+static int includes(const ModLibRow *q, const ModLibRow *p) {
+    const char *key = part_key(p);
+    size_t n = strlen(key);
+    for (const char *c = q->includes; *c;) {
+        size_t m = strcspn(c, ",");
+        const char *w = c;
+        size_t wn = m;
+        while (wn && *w == ' ') w++, wn--;
+        while (wn && w[wn - 1] == ' ') wn--;
+        if (wn == n && !strncmp(w, key, n)) return 1;
+        c += m + (c[m] == ',');
+    }
+    return 0;
+}
+
+static int folded(const ModLibRow *lib) { return lib->installed && lib->group[0] && !lib->builtin; }
+
+// Every installed part of the entry lib->rows[first] belongs to, as one row: built part by part as build_row builds
+// a mod, then folded into the first part's place. The parts stay mods of their own everywhere else (the lists, load
+// order, the merge); only this list shows them as one.
+static void build_group(Set *s, const ModLibView *lib, int first, const ModSnapshot *snap, const char *lang,
+                        char (*prio)[65], int nprio, int log_now) {
+    const char *group = lib->rows[first].group;
+    CatRow *parts = part_rows;
+    static const ModLibRow *plib[CAT_MODS_MAX];
+    const int a = s->count, sa = s->setting_count;
+    int n = 0;
+    for (int k = first; k < lib->count && s->count < CAT_MODS_MAX; k++)
+        if (folded(&lib->rows[k]) && !strcmp(lib->rows[k].group, group)) {
+            build_row(s, &lib->rows[k], snap, lang, prio, nprio, log_now);
+            plib[n++] = &lib->rows[k];
+        }
+    if (!n) return;
+    memcpy(parts, &s->rows[a], (size_t)n * sizeof *parts);
+    uint64_t stamp = 0;
+    for (int i = 0; i < n; i++)
+        if (row_stamp[a + i] > stamp) stamp = row_stamp[a + i];
+
+    CatRow *g = &s->rows[a];
+    cat_card_defaults(g, group);
+    snprintf(g->name, sizeof g->name, "%s", plib[0]->group_name[0] ? plib[0]->group_name : group);
+    snprintf(g->tagline, sizeof g->tagline, menu_text(ui_plural_id(lang, n, UI_CAT_LIBRARY_GROUP_TAG_ONE, UI_CAT_LIBRARY_GROUP_TAG)), n);
+    snprintf(g->author, sizeof g->author, "%s", parts[0].author);
+    snprintf(g->version, sizeof g->version, "%s", parts[0].version);
+    g->source = parts[0].source;
+    snprintf(g->homepage, sizeof g->homepage, "%s", parts[0].homepage);
+    g->maker = CAT_MAKER_COMMUNITY;
+    g->flags = CAT_F_PARTS | CAT_F_REMOVABLE | CAT_F_SETTINGS;
+    g->applies = CAT_APPLIES_LIVE;
+    for (int i = 0; i < n; i++) {
+        const CatRow *p = &parts[i];
+        g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
+        g->on |= p->on;
+        if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
+        if (p->applies > g->applies) g->applies = p->applies;
+        if (cat_row_in(p, CAT_CATEGORY_CHEATS)) g->cats |= 1u << CAT_CATEGORY_CHEATS;
+        if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
+        if (p->health > g->health) {   // the worst part's reason, with its name
+            char name[CAT_NAME];
+            part_name(plib[i], name, sizeof name);
+            g->health = p->health;
+            char why[CAT_NAME + CAT_WHY + 4];
+            snprintf(why, sizeof why, "%s: %s", name, p->health_why);
+            first_line(g->health_why, sizeof g->health_why, why);
+        }
+        for (int d = 0; d < p->need_count && g->need_count < CAT_NEEDS; d++) {   // their depends, once each
+            int dup = !strcmp(p->needs[d].id, group);
+            for (int k = 0; k < n; k++) dup |= !strcmp(p->needs[d].id, plib[k]->id);
+            for (int k = 0; k < g->need_count; k++) dup |= !strcmp(g->needs[k].id, p->needs[d].id);
+            if (!dup) g->needs[g->need_count++] = p->needs[d];
+        }
+    }
+    s->count = a + 1;
+    row_stamp[a] = stamp;
+    for (int i = 0; i < n && s->fold_count < CAT_MODS_MAX; i++) {
+        snprintf(s->fold_id[s->fold_count], CAT_ID, "%s", plib[i]->id);
+        s->fold_row[s->fold_count++] = a;
+    }
+    s->setting_count = sa;   // the parts' own pages give way to the parts themselves
+
+    // the parts as the page's settings: a toggle each, stored as a mod page's bool ("b:1"), off by default
+    for (int i = 0; i < n && s->setting_count < CAT_SETTINGS_MAX; i++) {
+        CatSetting *c = &s->settings[s->setting_count++];
+        memset(c, 0, sizeof *c);
+        c->row = a;
+        snprintf(c->key, sizeof c->key, "%s", part_key(plib[i]));
+        part_name(plib[i], c->label, sizeof c->label);
+        snprintf(c->desc, sizeof c->desc, menu_text(UI_CAT_LIBRARY_PART_DESC), g->name);
+        if (strcmp(lang, "en")) snprintf(c->desc_en, sizeof c->desc_en, ui_text_in("en", UI_CAT_LIBRARY_PART_DESC), g->name);
+        snprintf(c->value, sizeof c->value, "%s", menu_text(plib[i]->enabled ? UI_MENU_ON : UI_MENU_OFF));
+        snprintf(c->stored, sizeof c->stored, "b:%d", plib[i]->enabled ? 1 : 0);
+        snprintf(c->def, sizeof c->def, "b:0");
+        snprintf(c->version, sizeof c->version, "%s", parts[i].version);
+        for (int k = 0; k < n && !c->held_by[0]; k++)
+            if (k != i && plib[k]->enabled && includes(plib[k], plib[i])) snprintf(c->held_by, sizeof c->held_by, "%s", part_key(plib[k]));
+    }
+    g->setting_count = s->setting_count - sa;
+}
+
+// Library rows (parts of one entry share its group): the group's own row counts its parts.
+static void count_parts(Set *s, const ModLibView *lib) {
+    for (int i = 0; i < s->count; i++)
+        for (int k = 0; k < lib->count; k++)
+            if (lib->rows[k].installed && lib->rows[k].group[0] && !strcmp(lib->rows[k].group, s->rows[i].id) &&
+                strcmp(lib->rows[k].id, s->rows[i].id))
+                s->rows[i].parts++;
+}
+
+// What is needed of an entry in parts, found among this set's folds: their settings follow in the same order (build_group).
+static void find_parts(Set *s) {
+    for (int i = 0; i < s->count; i++)
+        for (int d = 0; d < s->rows[i].need_count; d++) {
+            CatDep *dep = &s->rows[i].needs[d];
+            const CatSetting *part = NULL;
+            for (int f = 0; f < s->fold_count && !part; f++) {
+                if (strcmp(s->fold_id[f], dep->id)) continue;
+                int k = 0;
+                for (int j = 0; j < f; j++) k += s->fold_row[j] == s->fold_row[f];
+                for (int c = 0; c < s->setting_count && !part; c++)
+                    if (s->settings[c].row == s->fold_row[f] && !k--) part = &s->settings[c];
+            }
+            cat_dep_find_part(dep, s->rows, s->count, part);
+        }
+}
+
+// 0 when there is nothing to show yet: the library's first look at the mods folder runs on its own thread, started by
+// the first modlib_snapshot, which publishes the loading state at once and the folder's rows a few milliseconds later
+// (then the index, over the network). A mods folder with no mods shows once the library is done loading.
+static int build(Set *s, int log_now) {
+    static char prio[ROMFS_MODS_MAX * 4][65];   // the worker's alone
+    ModLibView *lib = &built_view->lib;
+    ModSnapshot *snap = &built_view->snap;
+    modlib_snapshot(lib);
+    if (!lib->generation || (lib->state == MODLIB_LOADING && !lib->count)) return 0;
+    mod_ui_snapshot_since(snap);
+    int nprio = romfs_mods_priority(prio, (int)(sizeof prio / sizeof *prio));
+    const char *lang = menu_lang();
+    if (!lang || !*lang) lang = "en";
+    s->count = s->setting_count = s->fold_count = 0;
+    int over = 0;
+    for (int i = 0; i < lib->count; i++) {
+        if (!lib->rows[i].installed) continue;   // in the library, not on this PC: an Available row, after the others
+        if (s->count == CAT_MODS_MAX) {
+            if (!over++ && log_now) rt_log("mod catalog: more than %d mods; %s and later not shown", CAT_MODS_MAX, lib->rows[i].id);
+            continue;
+        }
+        if (folded(&lib->rows[i])) {   // an entry in parts: one row, at its first part
+            int first = 1;
+            for (int k = 0; k < i && first; k++) first = !(folded(&lib->rows[k]) && !strcmp(lib->rows[k].group, lib->rows[i].group));
+            if (first) build_group(s, lib, i, snap, lang, prio, nprio, log_now);
+            continue;
+        }
+        build_row(s, &lib->rows[i], snap, lang, prio, nprio, log_now);
+    }
+    for (int i = 0; i < lib->count; i++) {
+        const ModLibRow *a = &lib->rows[i];
+        if (!a->in_library || !strcmp(a->author, MODLIB_EXAMPLES_AUTHOR)) continue;   // an example shows while it is installed, as any mod there
+        if (a->installed) continue;
+        int taken = 0;   // a mod folder of the same id keeps its row
+        for (int k = 0; k < s->count; k++) taken |= !strcmp(s->rows[k].id, a->id);
+        if (taken) continue;
+        if (s->count == CAT_MODS_MAX) {
+            if (!over++ && log_now) rt_log("mod catalog: more than %d mods; %s and later not shown", CAT_MODS_MAX, a->id);
+            continue;
+        }
+        build_available(s, a, lang);
+    }
+    find_parts(s);
+    cat_deps_apply(s->rows, s->count);   // depends / conflicts and the health they make
+    count_parts(s, lib);
+    for (int i = 0; i < s->count; i++) {   // the install order: 1 the oldest, ties share a place
+        s->rows[i].added = 1;
+        for (int k = 0; k < s->count; k++) s->rows[i].added += row_stamp[k] < row_stamp[i];
+    }
+    return 1;
+}
+
+// What the rows are made from, cheaply: when it changes, the rows are built again.
+static uint64_t sources_generation(void) {
+    modlib_snapshot(&seen_view->lib);
+    mod_ui_snapshot_since(&seen_view->snap);
+    const char *lang = menu_lang();
+    return seen_view->lib.generation * 1000003u ^ seen_view->snap.generation * 7919u ^ (uint64_t)romfs_mods_generation() * 31u ^
+           (uint64_t)mod_data_pages_version() * 15485863u ^
+           fnv(lang ? lang : "", lang ? strlen(lang) : 0);
+}
+
+// Under lock: the list was asked for within WANTED_MS.
+static int in_use(void) { return asked_ms && plat_now_ms() - asked_ms < WANTED_MS; }
+
+static void worker(void *arg) {
+    (void)arg;
+    uint64_t last_gen = 0, last_ms = 0;
+    int first = 1;
+    int soon = 0, short_ticks = 50;   // the library's first look at the folder is under way: a matter of milliseconds, most often
+    for (;;) {
+        plat_mutex_lock(&lock);
+        if (in_use()) plat_cond_wait_ms(&wake, &lock, soon ? 20 : 500);
+        while (!in_use()) plat_cond_wait(&wake, &lock);   // nobody reads the list: asleep until somebody does (take)
+        plat_mutex_unlock(&lock);
+        const uint64_t now = plat_now_ms();
+        soon = 0;
+        uint64_t gen = sources_generation();
+        if (gen == last_gen && now - last_ms < REBUILD_MS) continue;
+        if (!build(work_set, first)) {   // the library hasn't looked yet: again at the next tick
+            soon = short_ticks > 0 && short_ticks--;
+            continue;
+        }
+        if (first) {
+            rt_log("mod catalog: %d rows, %d settings", work_set->count, work_set->setting_count);
+            first = 0;
+        }
+        last_gen = gen, last_ms = now;
+        plat_mutex_lock(&lock);
+        Set *t = done_set;
+        done_set = work_set, work_set = t;
+        built_gen++;
+        plat_mutex_unlock(&lock);
+    }
+}
+
+static int take(CatRow *rows, int *count, CatSetting *settings, int *setting_count) {
+    int got = 0;
+    plat_mutex_lock(&lock);
+    const int idle = !in_use();
+    asked_ms = plat_now_ms();
+    if (idle) plat_cond_signal(&wake);   // back in use: look now, not at the next tick
+    if (done_set && built_gen != given_gen) {
+        memcpy(rows, done_set->rows, (size_t)done_set->count * sizeof *rows);
+        memcpy(settings, done_set->settings, (size_t)done_set->setting_count * sizeof *settings);
+        *count = done_set->count, *setting_count = done_set->setting_count;
+        given_gen = built_gen;
+        got = 1;
+    }
+    plat_mutex_unlock(&lock);
+    return got;
+}
+
+static const CatSource source = {take};
+
+void cat_source_install(void) {
+    if (started) return;
+    started = 1;
+    done_set = calloc(1, sizeof *done_set);
+    work_set = calloc(1, sizeof *work_set);
+    built_view = calloc(1, sizeof *built_view);
+    seen_view = calloc(1, sizeof *seen_view);
+    part_rows = calloc(CAT_MODS_MAX, sizeof *part_rows);
+    if (!done_set || !work_set || !built_view || !seen_view || !part_rows || !cat_source_use(&source)) {
+        rt_log("mod catalog: out of memory; the list stays empty");
+        free(done_set), free(work_set), free(built_view), free(seen_view), free(part_rows);
+        done_set = work_set = NULL, built_view = seen_view = NULL, part_rows = NULL;
+        return;
+    }
+    plat_cond_init(&wake);
+    if (!plat_thread_spawn(worker, NULL, "mod catalog", PLAT_STACK_MIN)) {
+        rt_log("mod catalog: its thread could not start; the list stays empty");
+        cat_source_use(NULL);
+    }
+}
