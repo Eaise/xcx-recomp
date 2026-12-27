@@ -170,8 +170,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   item box.
 - **Room in the item box**: the game holds back 10 places in each of the lists for ranged weapons, melee weapons and
   armor for every member who has not joined. A state frees them for the members it recruits, for those whose joining
-  mission is finished, and by the story for Lin (from the end of chapter 3) and Lao (from chapter 4). Gwin, Doug and
-  Irina join in one scene, so theirs are freed once all three have joined.
+  mission is finished, and by the story for Lin (from the end of chapter 3) and Lao (from chapter 4's second step).
+  Gwin, Doug and Irina join in one scene, so theirs are freed once all three have joined.
 - **Finished missions**: their steps, objectives, kill counters and check flags, by the route the choices give.
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
