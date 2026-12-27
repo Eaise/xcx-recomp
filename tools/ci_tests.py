@@ -50,6 +50,10 @@ TESTS = [
     (['tests/savegen_state_test.py', '-v'], BOTH, [], 'the save generator on invented tables'),
     (['tests/savegen_missions_test.py', '-v'], BOTH, [], 'a mission in progress on invented tables, names and scripts'),
     (['tests/savegen_points_test.py', '-v'], BOTH, [], 'the points inside a chapter on invented tables and scripts'),
+    (['tests/savegen_learn_test.py', '-v'], BOTH, [], 'what the story scenes leave in a save, on invented scripts'),
+    (['tests/savegen_held_test.py', '-v'], BOTH, [], 'the values real saves hold after each chapter, on invented tables'),
+    (['tests/savegen_relations_test.py', '-v'], BOTH, [], 'talks played, people met, the Affinity Chart, on invented scripts'),
+    (['tests/savegen_world_test.py', '-v'], BOTH, [], 'the map of a made save on invented tables'),
     (['tests/savegen_enemies_test.py', '-v'], BOTH, [], 'finding enemies on invented tables and placement files'),
     (['tests/savegen_accepted_test.py', '-v'], BOTH, [], 'the accepted missions ahead of the long blocks of a state'),
     (['tests/savegen_classes_test.py', '-v'], BOTH, [], 'what a class teaches by rank on invented tables'),
@@ -108,6 +112,7 @@ TESTS = [
     (['tests/fcmp_cond_check.py'], BOTH, [], 'the direct FCMP conditions of recomp/flags.py against the packed flags'),
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
     (['tests/avatar_hair_check.py'], BOTH, [], "the creator's hairstyle hooks and the other gender's fit on a made-up UI object"),
+    (['tests/creator_fit_check.py'], BOTH, [], "the player's own hairstyle and facial hair values and their file"),
     (['tests/avatar_beard_check.py'], BOTH, [], "the creator's Mustache and Beard styles on a made-up UI object, head and picks file"),
     (['tests/player_model_check.py'], BOTH, [], "which field models are the player's, on a made-up region of holder records"),
     (['tests/diff/atomic.py'], BOTH, [], 'exclusive load/store and atomics against Unicorn'),
@@ -206,6 +211,11 @@ TESTS = [
     (['tests/dev_state_test.py', '-v'], BOTH, [], 'when XCX_DEV_STATE is applied to a load (needs clang)'),
     (['tests/frame_rate_timers_test.py', '-v'], BOTH, [],
      "runtime/frame_rate.c's shared host 30 Hz sim and render timers on the patch page"),
+    (['tests/patch_math_test.py', '-v'], BOTH, [],
+     "runtime/patch_math.h inline EMA helpers, @c: helper calls, V-locals, and zero-call codegen"),
+    (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
+     "the authors' page's examples"),
+    (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
 ]
 
 # (test, the OSes it is left out on, why)
@@ -219,6 +229,7 @@ LEFT_OUT = [
     ('tests/achievements_fake_launcher.py', BOTH, 'starts xcx.exe'),
     ('tests/cfg_rows_identity.py', BOTH, 'a check run by hand against a revision given on its command line'),
     ('tests/fpslim_check.py', BOTH, "compares runtime/simd_fp.h with an upstream commit's headers read from git history"),
+    ('tests/bdat_merge_serve_test.py, bdat_merge_damage_test.py', BOTH, 'run by Data table merge tests'),
     ('tests/bdat_merge_test.py, region_paint_test.py, mods_priority_test.py, romfs_mods_test.py, mod_ids_test.py, '
      'row_keys_test.py, row_of_test.py, mod_strict_test.py, region_guide_test.py, gimk_merge_test.py, '
      'file_patch_test.py', BOTH,

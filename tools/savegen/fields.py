@@ -45,7 +45,8 @@ KEYS = {'funds': 'an amount, up to 99999999', 'miranium': 'an amount, up to 9999
         'affinity': 'hearts per member, 0 to 5: Elma=3,Lin=2.5',
         'party': 'up to three members after Cross, or solo',
         'class': "cross=<1-16>, cross_rank=<n>, and members' class ranks, Lin=20",
-        'links': 'comma list of Affinity Chart link rows, or all'}
+        'links': 'Affinity Chart links besides those of the missions: a comma list of rows, or all; off: only the ones '
+                 'the story scenes set'}
 
 
 def entry(k):
@@ -216,12 +217,13 @@ def apply(st, opts, names, tables):
             st.notes.append('Cross class %d rank %d (path %s)' % (
                 cross, rank, '>'.join(map(str, path))))
     v = opts.get('links')
-    if v not in (None, ''):
+    if v not in (None, '') and str(v).strip().lower() != 'off':
         ids = []
         if str(v).strip().lower() == 'all':
             ids = sorted(r['_id'] for r in tables.rows('npc_relatelist'))
         else:
-            ids = [number('Affinity Chart link', x, 1, 65535) for x in str(v).split(',') if x.strip()]
+            ids = [number('links takes rows, all or off; Affinity Chart link', x, 1, 65535)
+                   for x in str(v).split(',') if x.strip()]
         # what the game's own setter (evt_status.set RELATE <row> 1) writes: the 4-bit flag at the row's flagname
         flag = {r['_id']: r['flagname'] for r in tables.rows('npc_relatelist', ['flagname'])}
         for i in ids:

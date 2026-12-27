@@ -93,7 +93,8 @@ class ModZip(unittest.TestCase):
         self.assertEqual(got, {path: name.encode() for path, name in want.items()})
         files = [n for n in names if not n.endswith('/')]
         p = mod_layout.plan([Member(n, 'file', 1, True) for n in files] +
-                            [Member(n.rstrip('/'), 'dir', 0, True) for n in names if n.endswith('/')])
+                            [Member(n.rstrip('/'), 'dir', 0, True) for n in names if n.endswith('/')],
+                            scripted=lambda card: False)   # no mod.json here names a script
         setup = {'romfs/' + g: n for n, g in p.files.items()} | {r: n for n, r in p.root_files.items()}
         self.assertEqual(setup, want, "Setup's planner places them differently")
 

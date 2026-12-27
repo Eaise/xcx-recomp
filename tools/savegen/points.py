@@ -26,33 +26,39 @@ from didyoumean import fail, unknown
 from gameconst import CHAPTER_ROWS, FLAG_COLS, STORY_THOUSANDS
 from gamefiles import xxh64
 
-SCENE_PREFIX = {13.1: '31', 13.2: '32', 13.3: '33'}       # xs<prefix>...; the others are the chapter's two digits
+# xs<prefix>...; the others are the chapter's two digits. Chapter 12 ends in the scenes xs30...
+SCENE_PREFIX = {12: ('12', '30'), 13.1: ('31',), 13.2: ('32',), 13.3: ('33',)}
 FIELD_SCRIPT = {13.1: 'chapt31', 13.2: 'chapt32', 13.3: 'chapt33'}      # the others are chapt<N>
 EVENT_COLS = ('script_name', 'script_start_id', 'gameCondId')
 SPAWNS = ('btl_func.RequestEnpop', 'btl_func.RequestEnpop2')
 SCENE = re.compile(r'xs\d{8}')
+IF, END = 'if', 'end if'     # functions(): around what a condition guards
 
 
 @functools.cache
 def scene_files(prefix):
-    """{file hash: scene} of every scene name a chapter can have."""
-    names = ('xs%s%06d' % (prefix, n) for n in range(0, 1000000, 5))
+    """{file hash: scene} of every scene name a chapter can have (the last three digits stay below 200)."""
+    names = ('xs%s%03d%03d' % (prefix, a, b) for a in range(1000) for b in range(0, 200, 5))
     return {xxh64(('/script/jp/%s.sb' % name).encode()): name for name in names}
 
 
 def functions(listing):
     """({function: [(native or function called, pushed constants, first pushed first; '?': not a constant)]},
-    {entry number: function}) of a script's listing."""
-    out, cases, called, stack, cur = {}, {}, {}, [], None
+    {entry number: function}) of a script's listing. What is done only when a condition holds, on a flag or on what
+    evt_cond.state asks, stands between an (IF, []) and an (END, [])."""
+    out, cases, called, stack, cur, asks, ends = {}, {}, {}, [], None, False, []
     for line in listing.split('\n'):
         p = line.split()
         if line.startswith('func '):
-            cur, stack = p[1], []
+            cur, stack, asks, ends = p[1], [], False, []
             out[cur] = []
             continue
         if cur is None or len(p) < 2:
             continue
         op = p[1]
+        while ends and p[0] not in ('case', 'default') and int(p[0], 16) >= ends[-1]:
+            out[cur].append((END, []))
+            ends.pop()
         if p[0] == 'case':
             if cur == '_main_':
                 cases[int(p[3], 16)] = int(p[1])
@@ -60,6 +66,7 @@ def functions(listing):
             n = stack[-1] & 0xff if stack and isinstance(stack[-1], int) else 0
             out[cur].append((p[-1], stack[-1 - n:-1] if n else []))
             stack = []
+            asks = (asks or p[-1] == 'evt_cond.state' or p[-1].startswith('fld.getFlag')) and p[-1] != 'evt_cond.begin'
             if op == 'CALL' and cur == '_main_':
                 called[int(p[0], 16)] = p[-1]
         elif op.startswith('CONST_') and op[6:].isdigit():
@@ -72,6 +79,11 @@ def functions(listing):
             stack.append(' '.join(p[3:]).strip("'"))
         elif op in ('EQ', 'NE', 'LT', 'GT', 'LE', 'GE', 'JPF', 'JMP', 'RET'):
             stack = []
+            if op == 'JPF':
+                if asks:
+                    out[cur].append((IF, []))
+                    ends.append(int(p[-1], 16))
+                asks = False
         else:
             stack.append('?')
     entries = {}
@@ -82,6 +94,21 @@ def functions(listing):
     if not {*entries.values()} <= {*out}:
         raise ValueError('a call of no function')
     return out, entries
+
+
+def read_script(ms, name, read=lambda data: functions(sbv2dis.listing(data))):
+    """`functions` of a script, or what `read` makes of its bytes; None when the game has no such script."""
+    path = 'script/jp/%s.sb' % name
+    try:
+        return read(ms.archive.read(path)) if ms.archive.has(path) else None
+    except missions.DAMAGED as e:
+        fail('%s in the game files is damaged: %s' % (path, e))
+
+
+@functools.cache
+def script(ms, name):
+    """`functions` of a script; nothing when the game has no such script."""
+    return read_script(ms, name) or ({}, {})
 
 
 class Chapter:
@@ -103,31 +130,30 @@ class Chapter:
         self._scene_points()
 
     def script(self, name):
-        """`functions` of a script; nothing when the game has no such script."""
-        path = 'script/jp/%s.sb' % name
-        try:
-            return functions(sbv2dis.listing(self.ms.archive.read(path)) if self.ms.archive.has(path) else '')
-        except missions.DAMAGED as e:
-            fail('%s in the game files is damaged: %s' % (path, e))
+        return script(self.ms, name)
 
     def _scenes(self):
         """{scene: {'sets': story values, 'ends': step rows (other missions' too), 'takes': whether it takes the
-        chapter, 'next': the scenes that can follow}} of the chapter's scenes, by name."""
+        chapter, 'next': the scenes that can follow, 'by': {step row: its functions that end it}}} of the chapter's
+        scenes, by name."""
         flags = {r['waitComp']: r['_id'] for r in self.g.t.rows('FLD_questlist', ['waitComp'])
                  if r['_id'] in self.steps and r['waitComp']}
         out = {}
-        for h, name in scene_files(SCENE_PREFIX.get(self.key) or '%02d' % self.key).items():
+        prefixes = SCENE_PREFIX.get(self.key, ('%02d' % self.key,))
+        for h, name in (x for p in prefixes for x in scene_files(p).items()):
             if h not in self.ms.archive.files:
                 continue
-            s = out[name] = {'sets': set(), 'ends': set(), 'takes': False, 'next': set()}
-            for native, args in (call for f in self.script(name)[0].values() for call in f):
+            s = out[name] = {'sets': set(), 'ends': set(), 'takes': False, 'next': set(), 'by': {}}
+            for fn, native, args in ((f, *call) for f, calls in self.script(name)[0].items() for call in calls):
                 if native == 'evt_status.set' and len(args) >= 2 and isinstance(args[-2], int):
                     if args[-1] == 'SCENARIO':
                         s['sets'].add(args[-2])
                     elif args[-1] == 'QUEST_COMP1':
                         s['ends'].add(args[-2])
+                        s['by'].setdefault(args[-2], []).append(fn)
                 elif native == 'fld.setFlag1' and args[:1] == [1] and args[-1] in flags:
                     s['ends'].add(flags[args[-1]])
+                    s['by'].setdefault(flags[args[-1]], []).append(fn)
                 elif native == 'evt_quest.play' and args[-1:] == [CHAPTER_ROWS[self.key]]:
                     s['takes'] = True
                 elif native == 'evt_quit.script':

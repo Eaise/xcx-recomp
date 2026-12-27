@@ -346,7 +346,7 @@ class CommandLineTest(TempCase):
         self.assertIn('accept=20', lines)                # chapter 3 in the log
         self.assertEqual(lines[-1], '')
         self.assertEqual(set(rep), {'after', 'point', 'mission', 'story', 'level', 'fields', 'data', 'grants', 'expect',
-                                    'missions_done', 'flags', 'bypassed', 'notes'})
+                                    'missions_done', 'map', 'flags', 'bypassed', 'notes'})
         self.assertEqual((rep['after'], rep['story']), ('3', F.end_of(3)))
         self.assertEqual(rep['level'], 18)               # chapter 4's recommended level, written to Cross
         self.assertEqual(rep['missions_done'], {'1': 'prologue', '9': 'chapter 1', '15': 'chapter 2',
@@ -379,8 +379,8 @@ class CommandLineTest(TempCase):
     def test_a_game_folder_gives_the_same_state(self):
         folder = F.fake_game(self.dir / 'game', F.spec())
         a, b = self.dir / 'a.txt', self.dir / 'b.txt'
-        self.quiet('--game', folder, 'state', '--after', '5', '--out', str(a))
-        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))
+        self.quiet('--game', folder, 'state', '--after', '5', '--learned', 'off', '--out', str(a))
+        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))     # no scripts to read
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertNotIn(b'\r', a.read_bytes())           # the same bytes on every system
 
