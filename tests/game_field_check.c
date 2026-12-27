@@ -8,9 +8,10 @@ static int fails;
 static uint64_t now_ms = 5000;
 uint64_t kern_now_ns(void) { return now_ms * 1000000; }
 void rt_log(const char *fmt, ...) { (void)fmt; }
-int rt_world_loaded(void) { return 0; }   // the rest needs the game
+static int world, boxes, looked;   // a mod draws, and whether the game's screen state was looked at
+int rt_world_loaded(void) { return world; }
 int movie_playing(void) { return 0; }
-const RtLoaded *ldr_module(int i) { (void)i; return NULL; }
+const RtLoaded *ldr_module(int i) { (void)i; looked++; return NULL; }   // the rest needs the game
 static uint32_t fired_kind, fired[3], family_noted;
 static int fired_n;
 void mod_event_fire(uint32_t kind, const uint32_t *a, int n) {
@@ -18,6 +19,7 @@ void mod_event_fire(uint32_t kind, const uint32_t *a, int n) {
     for (int i = 0; i < 3 && i < n; i++) fired[i] = a[i];
 }
 int mod_toast_pending(void) { return 0; }
+int mod_draw_boxes(void) { return boxes; }
 uint32_t game_watch_family_take(void) { const uint32_t f = family_noted; family_noted = 0; return f; }
 #define WANT(cond, ...) do { if (!(cond)) fails++, printf("FAIL line %d: ", __LINE__), printf(__VA_ARGS__), puts(""); } while (0)
 
@@ -50,6 +52,17 @@ int main(void) {
     WANT(field_notice_up(), "let go early");
     frame(9320, 0, 0);
     WANT(!field_notice_up(), "never let go");
+
+    WANT(!field_spoils_up(), "a spoils window nobody saw");
+    for (uint64_t t = 20000; t < 21000; t += 16) now_ms = t, field_spoils_seen(), rt_field_update();
+    WANT(field_spoils_up() && !field_notice_up(), "the spoils window");
+    for (int i = 0; i < 25; i++) now_ms += 16, rt_field_update();
+    WANT(!field_spoils_up(), "it never goes");
+    world = 1, rt_field_update();
+    WANT(!looked, "looked at the game's screens for nobody");
+    boxes = 1, rt_field_update();
+    WANT(looked == 1, "a mod draws, and the game's screens are not looked at");
+    world = boxes = 0;
 
     Cpu c = {0};
     c.x[1] = 0xabcd00001234ull;   // w1

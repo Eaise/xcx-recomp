@@ -148,6 +148,16 @@ int main(int argc, char **argv) {
     printf("time: %.0f ns an event, slowest batch %.0f us\n", (now() - t0) / (double)(events ? events : 1), worst / 1000);
     for (int i = 0; i < MOD_LIMIT && done[i].id[0]; i++)
         printf("did: %s %u calls %016llx\n", done[i].id, done[i].calls, (unsigned long long)done[i].hash);
-    mod_runtime_stop(rt), mod_packages_free(plan);
+    for (int off = 0; off < 2; off++) {   // what a script showed last, as mod_draw.c asks for it; then with the scripts gone
+        static const char *const ids[] = {"show", "show-stops"};
+        for (int i = 0; i < 2; i++) {
+            uint32_t version = 0, n = 0, heard = 0;
+            uint8_t bytes[WASM_MOD_STATE];
+            const int some = mod_wasm_shown(ids[i], &version, bytes, &n), again = mod_wasm_shown(ids[i], &version, bytes, &n);
+            if (n == sizeof heard) memcpy(&heard, bytes, sizeof heard);
+            if (some) printf("shown: %s %d %u %u %d\n", ids[i], off, n, heard, again);
+        }
+        if (!off) mod_runtime_stop(rt), mod_packages_free(plan);
+    }
     return 0;
 }

@@ -514,6 +514,23 @@ class ModsTest(unittest.TestCase):
         self.assertTrue(any('Bad Script' in n and 'script mod' in n for n in game_notes), game_notes)
         self.assertTrue(any('Bad Data' in n and 'script mod' not in n for n in game_notes), game_notes)
 
+    def test_a_mod_that_only_draws_has_a_row(self):
+        # a mod.json with "draw" and no script, romfs folder or mod.ini (docs/wasm-mods.md), as the example that draws: data alone
+        game, mods_dir = Path(self.tmp.name) / 'game', self.dest / 'mods'
+        for root in (game, mods_dir):
+            (root / 'draws').mkdir(parents=True)
+            (root / 'draws' / 'mod.json').write_text('{"id": "draws", "draw": "main.wasm"}', encoding='utf-8')
+        out = subprocess.run([str(self.scan_exe())], env=dict(os.environ, XCX_MOD_DIR=str(game), XCX_MOD_SCAN_ON='draws'),
+                             capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertNotIn('is not read', out)
+        self.assertIn('draws', (game / 'romfs-enabled.txt').read_text(encoding='utf-8'), out)
+        notes = []   # and in Setup's
+        self.assertEqual([(m['id'], m['kind'], m['enabled']) for m in mods.installed(self.dest, notes)], [('draws', 'romfs', False)])
+        self.assertEqual(notes, [])
+        mods.set_enabled(self.dest, 'draws', True)
+        self.assertEqual((mods_dir / 'romfs-enabled.txt').read_text(), 'draws\n')
+        self.assertFalse((mods_dir / 'enabled.txt').is_file() and (mods_dir / 'enabled.txt').read_text())
+
     def test_no_more_than_64_lua_mods_are_on(self):
         # the game runs the first 64 Lua mods in enabled.txt (runtime/mod_package.c); both mods managers refuse a 65th
         # and name the ones a list edited by hand leaves off

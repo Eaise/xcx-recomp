@@ -9,6 +9,8 @@ extern "C" {
 #endif
 int field_hud_away(void);    // the game's map, main menu, a cutscene or a movie is up: what we draw on the field hides too
 int field_notice_up(void);   // the game shows a notice of its own at the top left
+int field_spoils_up(void);   // the Battle Spoils window is up, or was a moment ago: the game hides the mini-map for it
+void field_spoils_seen(void);
 const char *field_hud_why(uint32_t mode, uint32_t event, int movie);   // the first one's rule on its own, for the tests
 #ifdef __cplusplus
 }

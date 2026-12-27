@@ -269,6 +269,7 @@ typedef enum {
     // The Mods tab's game-file mods (runtime/ui/mods_page.cpp)
     UI_MODS_STATUS_NO_SAVE,   // a status line's text at the title (runtime/mod_status.h)
     UI_MODS_STATUS_RULES_LEFT_OUT,        // a mod.json's "logic" has an error (runtime/mod_rules.c, left_out_lines)
+    UI_MODS_STATUS_NOT_DRAWN,             // its drawing is off or was stopped (mod_draw.c)
     UI_MODS_STATUS_RULES_LEFT_OUT_RULE,   // the same, in its rule %d
     UI_MODS_LIBRARY, UI_MODS_LOADING, UI_MODS_DOWNLOADING, UI_MODS_WORKING, UI_MODS_REFRESH, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_REMOVE_CONFIRM, UI_MODS_BUILTIN, UI_MODS_ON, UI_MODS_STATE_AVAILABLE, UI_MODS_STATE_ON, UI_MODS_STATE_LUA_LIMIT,

@@ -1009,6 +1009,17 @@ static void left_out_test(void) {
     // a mods switch that leaves a mod's logic as it was keeps its values (a switch is no load)
     fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
     WANT(val("fine", "z") == 1, "fine ran");
+    // what a mod's drawing reads: all values at once, -1 while they are not there, and the version moves when they come
+    static ModRulesValues drawn;
+    WANT(mod_rules_values("fine", &drawn) >= 1 && mod_rules_values("data-only", &drawn) == -1, "the values for a drawing");
+    owner_off = "fine", generation++;
+    logics[logic_of("fine")]->started = 0;
+    mod_rules_update();
+    WANT(mod_rules_values("fine", &drawn) == -1, "values before the mod state knows the mod");
+    const uint32_t version_was = mod_rules_version();
+    owner_off = NULL, start_when_ready(logics[logic_of("fine")], mod_state_save_loads());
+    WANT(mod_rules_version() != version_was && mod_rules_values("fine", &drawn) >= 1, "they came and nothing said so");
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
     generation++;
     mod_rules_update();
     WANT(val("fine", "z") == 1 && nlogics == 3, "an unchanged logic keeps its values across a switch: %u", val("fine", "z"));

@@ -1,10 +1,11 @@
-// What features that draw on the field or count what happens there share (game_field.h): the mods' toast cards and
+// What features that draw on the field or count what happens there share (game_field.h): the mods' toast cards, their boxes and
 // enemy.defeated. The hooks are recomp/field.py's; the addresses are game version 2.0.0's, and on another build nothing
 // here runs.
 #include "cfg.h"
 #include "game_field.h"
 #include "game_watch.h"
 #include "host.h"
+#include "mod_draw.h"
 #include "mod_events.h"
 #include <stdatomic.h>
 
@@ -24,7 +25,7 @@ const char *field_hud_why(uint32_t mode, uint32_t event, int movie) {
 void rt_field_update(void) {
     static uint64_t base;
     atomic_fetch_add(&presents, 1);
-    if (!mod_toast_pending() || !rt_world_loaded()) {   // nobody asks; 0 on another game build
+    if (!(mod_toast_pending() || mod_draw_boxes()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
         atomic_store(&away, 0);
         return;
     }
@@ -46,17 +47,22 @@ void rt_field_update(void) {
 // whether one is up, and the presents since then: after a hitch the time alone has run out before the game had a frame to
 // say it is still busy.
 enum { NOTICE_STATE = 0x6a, NOTICE_WAITING = 0x58, NOTICE_HOLD_MS = 300, NOTICE_HOLD_FRAMES = 6 };
-static _Atomic uint64_t notice_ms;
-static atomic_uint notice_present;
+typedef struct { _Atomic uint64_t ms; atomic_uint present; } Seen;
+static Seen notice, spoils;
+static void see(Seen *s) { atomic_store(&s->present, atomic_load(&presents)), atomic_store(&s->ms, kern_now_ns() / 1000000); }
+static int lately(const Seen *s) {
+    const uint64_t at = atomic_load(&s->ms);
+    return at && (kern_now_ns() / 1000000 < at + NOTICE_HOLD_MS || atomic_load(&presents) - atomic_load(&s->present) < NOTICE_HOLD_FRAMES);
+}
 void rt_field_notice(Cpu *c) {
     if (LD16(c->x[0] + NOTICE_STATE) || LD64(c->x[0] + NOTICE_WAITING))
-        atomic_store(&notice_present, atomic_load(&presents)), atomic_store(&notice_ms, kern_now_ns() / 1000000);
+        see(&notice);
 }
-int field_notice_up(void) {
-    const uint64_t busy = atomic_load(&notice_ms);
-    return busy && (kern_now_ns() / 1000000 < busy + NOTICE_HOLD_MS ||
-                    atomic_load(&presents) - atomic_load(&notice_present) < NOTICE_HOLD_FRAMES);
-}
+int field_notice_up(void) { return lately(&notice); }
+
+// The Battle Spoils window, told at each of its steps the same way (battle_spoils.c, rt_battle_spoils_step).
+void field_spoils_seen(void) { see(&spoils); }
+int field_spoils_up(void) { return lately(&spoils); }
 
 // The game reported a defeated enemy (w1 = its CHR_EnList row). Its kind is the family, or the row for an enemy the game
 // counts under none.

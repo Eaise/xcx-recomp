@@ -241,7 +241,9 @@ class PlanTest(unittest.TestCase):
                 'hello/romfs/bdat/common.bdat': b'x'}
         wasm = {'hello/mod.json': b'{"version": "1.0.0", "script": "main.wasm"}', 'hello/main.wasm': b'\0asm\1\0\0\0'}
         for files, script in ((ini, 'main.lua'), (card, 'main.lua'), (wasm, 'main.wasm'),
-                              ({**wasm, 'hello/romfs/bdat/common.bdat': b'x'}, 'main.wasm')):
+                              ({**wasm, 'hello/romfs/bdat/common.bdat': b'x'}, 'main.wasm'),
+                              ({**wasm, 'hello/mod.json': b'{"draw": "main.wasm"}'}, 'main.wasm'),   # one that only draws
+                              ({**wasm, 'hello/mod.json': b'{"draw": "main.wasm"' + b' ' * 70000 + b'}'}, 'main.wasm')):
             with tempfile.TemporaryDirectory() as d:
                 path = Path(d) / 'hello.zip'
                 with zipfile.ZipFile(path, 'w') as z:

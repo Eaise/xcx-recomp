@@ -1,0 +1,34 @@
+{
+  "id": "draw-counter",
+  "name": "Draw Counter",
+  "version": "1.0.0",
+  "author": "TechnoOerba",
+  "scope": "save",
+  "coop": "local",
+  "requires": [
+    "mod-rules",
+    "wasm-mods"
+  ],
+  "draw": "main.wasm",
+  "logic": {
+    "values": {
+      "defeated": {
+        "keep": "save"
+      }
+    },
+    "texts": {
+      "label": {
+        "en": "Defeated",
+        "fr": "Vaincus"
+      }
+    },
+    "rules": [
+      {
+        "on": "enemy.defeated",
+        "do": [
+          "add defeated 1"
+        ]
+      }
+    ]
+  }
+}

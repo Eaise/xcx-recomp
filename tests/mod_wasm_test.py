@@ -4,10 +4,13 @@ and in Lua does the same, a broken one is stopped alone and comes back at the ne
     python tests/mod_wasm_test.py    (needs clang with lld, or XCX_CLANG=<path>, and a clang for wasm32: the same one, or XCX_WASM_CC=<clang or
                                       zig>; it skips without clang, unless XCX_REQUIRE_CLANG=1. Builds wasm2c first, or takes XCX_WASM2C)
 """
+import ctypes
+import hashlib
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,6 +24,7 @@ sys.path[:0] = [str(ROOT / 'tests'), str(ROOT / 'tools'), str(ROOT / 'tools' / '
 import build_mod   # noqa: E402
 import build_wasm2c   # noqa: E402
 from prepare_lua import prepare   # noqa: E402
+import wasm_mod_build_test as L   # noqa: E402  (a library's api)
 from wasm_mod_build_test import own_key, signed   # noqa: E402
 
 
@@ -78,6 +82,9 @@ class ModWasm(unittest.TestCase):
                                                 *(['-static', '-lbcrypt', '-lwinmm'] if WIN else ['-lm', '-lpthread', '-ldl'])], check=True, env=env)
             made = {'calls': pool.submit(built, 'calls', (), HERE / 'calls.c'),
                     'early': pool.submit(built, 'early', (), HERE / 'early.c'),
+                    'show': pool.submit(built, 'show', (), HERE / 'show.c'),
+                    'show-stops': pool.submit(built, 'show-stops', ('-DSTOPS',), HERE / 'show.c'),
+                    'counter': pool.submit(built, 'counter', (), ROOT / 'examples' / 'mods' / 'draw-counter' / 'main.c'),
                     'tally': pool.submit(built, 'tally', (), ROOT / 'examples' / 'mods' / 'tally-c' / 'main.c')}
             made |= {f'bad{k}': pool.submit(built, f'bad{k}', (f'-DBAD={k}',)) for k in range(7)}
             host.result()
@@ -124,6 +131,44 @@ class ModWasm(unittest.TestCase):
         print('\n' + '\n'.join(x for x in out.splitlines() if x.startswith(('did', 'time'))))
         self.assertEqual(re.findall('calls-c log settings: (.*)', out), ['power is 2'])   # once, when the page's value changed
 
+    def test_what_a_script_shows(self):
+        self.add('show', 'show')
+        self.add('show-stops', 'show-stops')
+        out = self.run_mods(3000)
+        shown = {tuple(x.split()[1:3]): [int(n) for n in x.split()[3:]] for x in out.splitlines() if x.startswith('shown')}
+        size, heard, again = shown['show', '0']
+        self.assertEqual((size, again), (4, 0))   # the same bytes are not given twice
+        self.assertGreater(heard, 100)
+        self.assertEqual([shown[m, '1'][0] for m in ('show', 'show-stops') if (m, '1') in shown], [0, 0])   # turned off: nothing is left
+        size, count = shown['show-stops', '0'][:2]   # stopped, and it comes back at a save load, counting from none
+        self.assertTrue(size == 4 and 0 < count <= 100, count)
+        self.assertRegex(out, 'show-stops.*stopped')
+        state = struct.pack('<I', heard)
+        api = self.library('show')
+        self.assertEqual((api.start_side(L.DRAWS, 1000000), *self.draw(api, state)[:2]), (0, 0, 1))
+        self.assertEqual([s.v[2] for s in self.draw(api, state)[2]], [heard])
+        self.assertEqual(self.draw(api, b'')[:2], (0, 0))
+
+    def library(self, name):
+        note = json.loads(next((self.root / 'mods-built').glob(hashlib.sha256(self.wasm[name].read_bytes()).hexdigest() + '-*.json')).read_text())
+        lib = ctypes.CDLL(str(self.root / 'mods-built' / note['library']))
+        lib.wasm_mod_api.restype = ctypes.POINTER(L.Api)
+        return lib.wasm_mod_api().contents
+
+    @staticmethod
+    def draw(api, state=b'', name=b'defeated', value=0):
+        feed = L.Feed(1, 0, name.ljust(48, b'\0'), (L.U * 1)(value), None, None)
+        stay, box, shapes = ctypes.c_int(), ctypes.POINTER(L.Box)(), ctypes.POINTER(L.Shape)()
+        code = api.draw(1, feed, state, len(state), 10000, stay)
+        return code, stay.value, [shapes[i] for i in range(api.shapes(box, shapes))]
+
+    def test_the_example_that_draws(self):
+        api = self.library('counter')
+        self.assertEqual((api.start_side(L.DRAWS, 1000000), self.draw(api)), (0, (0, 0, [])))
+        code, stay, shapes = self.draw(api, value=12345)
+        self.assertEqual((code, stay, [bytes(s.text[:s.len]) for s in shapes]), (0, 1, [b'', b'{label}', b'12345']))
+        self.assertLess(api.steps_of(L.DRAWS), 1000)
+
     def test_the_list_of_calls(self):
         listed = json.loads((ROOT / 'tools' / 'data' / 'mod_calls.json').read_text(encoding='utf-8'))
         events = set(re.findall(r'^\s*\[MOD_EV_\w+\] = "([\w.]+)"', (ROOT / 'runtime' / 'mod_events.c').read_text(encoding='utf-8'), re.M))
@@ -135,7 +180,7 @@ class ModWasm(unittest.TestCase):
         lua = set(re.findall(r'"host\.([\w.]+)"', (ROOT / 'runtime' / 'mod_runtime.c').read_text(encoding='utf-8')))
         alone = {'started', 'answer.set', 'api', 'id', 'limits', 'settings.register', 'settings.get', 'provider.status', 'provider.submit', 'ui.status', 'ui.enable', 'menu.register',
                  'native_ui.report', 'native_ui.details_status', 'native_ui.toast', 'online.register_addon'}
-        self.assertEqual({x.replace('.', '_') for x in lua - alone}, {c['name'] for c in listed['calls']} - {'limit', 'setting', 'event_get'})
+        self.assertEqual({x.replace('.', '_') for x in lua - alone}, {c['name'] for c in listed['calls'] if not c['say'].startswith('draw:')} - {'show', 'limit', 'setting', 'event_get'})
 
     def test_author_mode(self):
         self.three()

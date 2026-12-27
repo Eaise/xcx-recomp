@@ -78,3 +78,20 @@ void *wasm_lib_open(const char *sha, const WasmModApi **api, const char **why) {
     plat_lib_close(lib);
     return NULL;
 }
+
+const char *wasm_stop_text(int code, char *buf, size_t cap) {
+    static const char *const traps[] = {[1] = "read or wrote outside its memory", [2] = "divided to a number that does not fit", [3] = "divided by zero",
+                                        [4] = "turned a number into one that does not fit", [5] = "stopped itself (unreachable)",
+                                        [6] = "called a function that is not there", [10] = "called itself too deep"};
+    switch (code) {
+    case WASM_MOD_OUT_OF_STEPS: return "used more steps than it may";
+    case WASM_MOD_REFUSED: return "refused";
+    case WASM_MOD_BAD_POINTER: return "gave the game an address outside its memory";
+    case WASM_MOD_WRONG_PLACE: return "made a call that only the script or only draw may make";
+    case WASM_MOD_NO_MEMORY: return "had no memory left on this PC";
+    case WASM_MOD_NO_STACK: return "was called with too little stack left";
+    }
+    if (code > 0 && code < (int)(sizeof traps / sizeof *traps) && traps[code]) return traps[code];
+    snprintf(buf, cap, "stopped (%d)", code);
+    return buf;
+}

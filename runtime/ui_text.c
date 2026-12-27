@@ -34,6 +34,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_REFRESH] = "Refresh",
     [UI_MODS_STATUS_NO_SAVE] = "No save loaded",
     [UI_MODS_STATUS_RULES_LEFT_OUT] = "Its rules are off: its mod.json has an error (the log says where)",
+    [UI_MODS_STATUS_NOT_DRAWN] = "Its box is off (the log says why)",
     [UI_MODS_STATUS_RULES_LEFT_OUT_RULE] = "Its rules are off: rule %d in its mod.json has an error (the log says what)",
     [UI_MODS_INSTALL] = "Install",
     [UI_MODS_UPDATE] = "Update",
