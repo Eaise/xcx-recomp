@@ -171,7 +171,8 @@ on, two from chapter 12 on.
 
 Three rules come with them. From story value 3002 on, New LA's hexes show on the map. From 3010 on, everyone who has
 joined the party has the mark the game gives a recruit. And a region counts as discovered when a place in it is found.
-`--learned off` leaves all of this out too.
+`--learned off` leaves all of this out too, though what
+[the story asks of the map](#what-the-story-asks-of-the-map) can still show New LA's hexes (`--gates off`).
 
 ## Talks, people met and the Affinity Chart
 
@@ -279,17 +280,18 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
 ### What the story asks of the map
 
 Some chapters start only with a probe at a certain FrontierNav site or with a survey rate, and so do some missions. A
-state has what its finished chapters and missions asked for, and with `--next ready` what the next chapter asks for.
+state has what its finished chapters and missions asked for, and with `--next ready` what the next chapter asks for. A
+mission or chapter in progress counts with what it takes to start it.
 
 - **From the game's tables**: chapter 5 needs a probe at site 301 and chapter 9 one at 403. Chapters 4, 6, 7, 10 and 11
   need 15% of Primordia, 20% of Noctilum, 25% of Oblivia, 15% of Sylvalum and 10% of Cauldros, and chapter 8 needs 10%
-  of all of Mira, the average of its eleven zones.
+  of all of Mira, the average of its eleven zones. Mission 1326, which chapter 10 needs, asks for 15% of all of Mira.
 - **Our choice**: the game doesn't say which hexes make up a rate. The generator beats the tyrants on shown hexes up to
   the party's level (the recommended one with `--level keep`), then puts a basic probe at the next free site by number,
   and repeats that until the rate is there. For all of Mira it works on the continent with the lowest rate. It opens no
   treasure boxes, so what is in them can still be found. A rate out of reach that way changes nothing (`--survey` opens
-  boxes too, and can get further). Chapter 8's average raises continents that later chapters ask about, sometimes past
-  what those need.
+  boxes too, and can get further). The averages for chapters 8 and 10 raise continents that later chapters ask about,
+  often past what those need.
 - **Seen in saves**: every save we compared has a probe at site 116 from the end of chapter 2 on, though nothing we
   know of asks for it. A state has one too.
 - **The base save loses nothing**: probes go only to sites without one, and what the save has beyond that stays. Its
@@ -298,7 +300,8 @@ state has what its finished chapters and missions asked for, and with `--next re
   hexes shown and tyrants beaten, but no probes. Use `--gates off` there.
 - **The options win**: a zone that `--fn-sites`, `--tyrants` or `--survey` names is exactly as they say.
 - **The report** has the sites and rates under `map.gates`, each with who asked for it. What can't be reached is under
-  `bypassed`, and so are conditions about FrontierNav totals.
+  `bypassed`, and so are conditions about FrontierNav totals. One finished mission is missing there: 148, whose survey
+  rate only its giver's condition asks for (`--mission 148` lists it).
 - **`--gates off`** leaves all of it out.
 
 ## Recipe files

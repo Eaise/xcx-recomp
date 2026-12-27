@@ -394,7 +394,7 @@ class World:
     def meet(self, asks):
         """What finished chapters and missions, and the next chapter, ask of the map: probes at sites the story names,
         and shares, which `Zone.step` reaches. Zones the options name stay as they are. The rest goes to `bypassed`."""
-        sites, shares, wanted, unmet, seen = {}, [], [], [], {}
+        sites, shares, kept, wanted, unmet, seen = {}, [], [], [], [], {}
         rows = {ty: self.t.by_id('FLD_ConditionList_' + name) for ty, name in ((SHARE, 'Segment'), (PROBE, 'FNStat'))
                 if any(a[1] == ty for a in asks)}
         site_of = {row: site for site, row in SITE_ROWS.items()}
@@ -423,8 +423,9 @@ class World:
             numbers = tuple(HEX_TABLES) if every else (z,)
             had = set(self.zones)
             zones = {n: self.raised(n) for n in numbers if n not in NLA or self.st.story >= places.NEW_LA_SHOWN}
+            # the average is cut to two decimals like each zone's rate (main+0x3fe658)
             rate = lambda zones=zones, numbers=numbers: (
-                sum(self.zones.get(n, zone).rate() for n, zone in zones.items()) / len(numbers))
+                sum(round(self.zones.get(n, zone).rate() * 100) for n, zone in zones.items()) // len(numbers) / 100)
             before = [(dict(n.probes), list(n.added), set(n.cleared)) for n in zones.values()]
             while rate() < percent:
                 if not any(n.step() for n in sorted(zones.values(), key=Zone.rate) if not n.whole):
@@ -436,16 +437,19 @@ class World:
                         del self.zones[n]
                 unmet.append((why, COND_TYPES[SHARE]))
             shares.append({'why': why, 'zone': 'all' if every else z, 'asked': percent, 'rate': rate})
+            kept.append([str(n) for n, zone in sorted(zones.items()) if zone.whole])
         for s in shares:                    # as it ends: a later one can raise it further
-            s['rate'] = round(s['rate'](), 2)
+            s['rate'] = s['rate']()
         self.st.bypassed += unmet
         self.gates = {'probes': {str(s): sites[s] for s in sorted(sites)}, 'shares': shares, 'seen': seen}
         if sites:
             self.st.notes.append('map: the story asks for a probe at %s' % ', '.join(map(str, sorted(sites))))
-        for s in shares:
+        for s, whole in zip(shares, kept):
+            short = ('' if s['rate'] >= s['asked'] else
+                     ' (not raised where the map options name the zone: %s)' % ', '.join(whole) if whole else
+                     ' (out of reach without treasure boxes; --survey opens those too)')
             self.st.notes.append('map: %s asks for %g%% of %s: %.2f%%%s' % (
-                s['why'], s['asked'], 'all of Mira' if s['zone'] == 'all' else 'zone %d' % s['zone'], s['rate'],
-                '' if s['rate'] >= s['asked'] else ' (out of reach without treasure boxes; --survey opens those too)'))
+                s['why'], s['asked'], 'all of Mira' if s['zone'] == 'all' else 'zone %d' % s['zone'], s['rate'], short))
 
     def finish(self, asked):
         """Write the zones, the regions discovered and the survey rewards already claimed."""

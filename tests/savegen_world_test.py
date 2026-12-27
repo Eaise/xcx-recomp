@@ -471,7 +471,7 @@ class GateTest(WorldCase):
 
     def test_the_rate_reported_is_the_one_it_ends_at(self):
         _, report = made(asks=[share(1), share(3)])
-        self.assertEqual([s['rate'] for s in report['gates']['shares']], [30.76, 5.83])
+        self.assertEqual([s['rate'] for s in report['gates']['shares']], [30.76, 5.82])
 
     def test_the_probe_every_save_has(self):
         self.assertEqual(F.SEEN, (116, 2007))
@@ -488,7 +488,7 @@ class GateTest(WorldCase):
 
     def test_a_steps_conditions_count_once_it_is_finished(self):
         tasks, why = GAME.t.by_id('FLD_QuestTask'), 'mission %d step row %d' % (SHARE_MISSION, SHARE_MISSION + 1)
-        for state, want in ((0, []), (1, []), (2, [(why, W.SHARE, 2), (why, W.PROBE, 2)])):
+        for state, want in ((0, []), (1, []), *((n, [(why, W.SHARE, 2), (why, W.PROBE, 2)]) for n in (2, 3))):
             st = savegen.State(GAME)
             st.flags[(2, 150)] = state
             self.assertEqual(W.finished_asks(st, tasks), want)
@@ -501,7 +501,7 @@ class GateTest(WorldCase):
         self.assertEqual((set(filled(st)), cleared(st)), ({101, 102, 201}, {3}))
         self.assertEqual((report[2]['rate'], report[4]['rate']), (30.76, 33.33))
         self.assertEqual(report['gates']['shares'][0]['zone'], 'all')
-        self.assertEqual(report['gates']['shares'][0]['rate'], 5.83)
+        self.assertEqual(report['gates']['shares'][0]['rate'], 5.82)        # 64.09 / 11, cut as in the game
         self.assertEqual(set(report) - {'gates'}, set(W.HEX_TABLES))
         st, _ = made(asks=[share(8)])                       # 33 in all: one probe each, and no tyrant
         self.assertEqual((set(filled(st)), cleared(st)), ({101, 201}, set()))
@@ -537,10 +537,12 @@ class GateTest(WorldCase):
         self.assertEqual((report[2]['probes'], filled(st)), ({'101': 7}, {201: 1}))
         self.assertEqual(st.bypassed[:2], [('ask 1', 'FN site'), ('ask 0', 'surveyed share')])
         self.assertNotIn('raised_only', report[2])
+        self.assertTrue(any(n.endswith('% (not raised where the map options name the zone: 2)') for n in st.notes))
         self.assertEqual(probe(st, 102), ('u8', W.NO_PROBE))
         self.assertEqual(made(asks=[site(1)], fn_sites='102=5')[1]['gates']['probes'], {'102': ['ask 0']})
         st, _ = made(asks=[share(3), site(2)], fn_sites='101,only')
         self.assertEqual((st.data_fill, [b[1] for b in st.bypassed[:2]]), ({}, ['FN site', 'surveyed share']))
+        self.assertTrue(any(n.endswith('name the zone: 2, 4, 5, 6, 7)') for n in st.notes))
 
 
 class StateTest(unittest.TestCase):
