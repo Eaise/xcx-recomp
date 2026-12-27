@@ -85,7 +85,7 @@ typedef struct {
     uint64_t heap[2];
     float place[3];
     uint32_t handle;
-    uint8_t event[0x20];                // an actor's event record, as the game's receiver hands it on (main+0x441414)
+    uint8_t event[COOP_EVENT_BYTES];    // an actor's event record (coop_event_post)
     uint8_t published[0x20];            // a companion's Skell's event record, for the publisher (main+0x1f0700)
 } Scratch;
 
@@ -1288,13 +1288,8 @@ static int actor_ready(uint64_t actor) {
     return part && (!loader || coop_u8(loader, 0x20));
 }
 
-// An actor's event record as the game's receiver hands it to the actor (main+0x441414 to main+0x441434: the event,
-// the movement, the parameter), with the game's own call (main+0x1f07dc).
 static void event_post(Cpu *c, uint64_t actor, uint16_t event, uint16_t movement, uint64_t parameter) {
-    memset(scratch->event, 0, sizeof scratch->event);
-    uint32_t id = event;
-    memcpy(scratch->event, &id, 4), memcpy(scratch->event + 4, &movement, 2), memcpy(scratch->event + 8, &parameter, 8);
-    coop_call(c, COOP_MAIN(0x1f07dc), actor, coop_address(scratch->event), 0, 0, 0);
+    coop_event_post(c, actor, scratch->event, event, movement, parameter);
 }
 
 static uint16_t u16_at(uint64_t base, unsigned offset) {
@@ -1338,9 +1333,7 @@ void rt_coop_skell_event(Cpu *c) {
 
 // The kept records go to the copy once its motion part is ready (the handlers' own test, main+0x1f8068).
 static void kept_post(Cpu *c, Received *r, unsigned station, uint64_t actor) {
-    if (!r->kept_count) return;
-    uint64_t part = coop_u64(actor, 0x1f8), child = part ? coop_u64(part, 0x20) : 0;
-    if (!child || !coop_u8(child, 0x20)) return;
+    if (!r->kept_count || !coop_motion_ready(actor)) return;
     unsigned n = r->kept_count;
     for (unsigned k = 0; k < n; k++) event_post(c, actor, r->kept[k].event, r->kept[k].movement, r->kept[k].parameter);
     rt_log("coop: %u event records of %s's Skell came while it was being built: posted to it in their order "
