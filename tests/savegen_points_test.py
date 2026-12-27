@@ -172,6 +172,14 @@ class PointsTest(PointCase):
             *(('btl_func.RequestEnpop', [i]) for i in (5001, 5002)), ('watch', [])])
         self.assertEqual(funcs['battle'], [('btl_func.RequestEnpop', ['?'])])
 
+    def test_what_a_condition_guards(self):
+        """A switch in it has lines without an address."""
+        text = '\n'.join(['func f 0-30', '0 PLUGIN 1 fld.getFlag1', '4 JPF -> 20', '8 SWITCH 1', '        case 1 -> 14',
+                          '        default -> 18', '14 PLUGIN 2 fld.a', '18 RET', '20 PLUGIN 3 fld.b', '24 JPF -> 2c',
+                          '28 PLUGIN 4 fld.c', '2c RET'])
+        self.assertEqual([n for n, _ in points.functions(text)[0]['f']],
+                         ['fld.getFlag1', points.IF, 'fld.a', points.END, 'fld.b', 'fld.c'])
+
     def test_what_a_function_goes_through(self):
         c = points.Chapter(self.ms, 5)
         self.assertEqual(c.sequence('first'), ['xs05010000', (5001, 5002), 'xs05020000'])
