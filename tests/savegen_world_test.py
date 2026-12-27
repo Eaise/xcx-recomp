@@ -116,12 +116,14 @@ def map_spec():
 GAME = savegen.Game(F.tables(map_spec()))
 
 
-def made(finished=(), level=10, story=3002, taken=(), asks=None, **opts):
+def made(finished=(), level=10, story=3002, taken=(), asks=None, game=None, flags=(), **opts):
     """(state, the report's map) of world.apply on a state with these missions finished."""
-    st = savegen.State(GAME)
+    game = game or GAME
+    st = savegen.State(game)
     st.party_level, st.story = level, story
+    st.flags.update({(1, i): 1 for i in flags})
     st.flags.update({**{(2, 100 + m): 2 for m in finished}, **{(2, 100 + m): 1 for m in taken}})
-    return st, W.apply(st, opts, GAME.t, asks and [('ask %d' % n, *a) for n, a in enumerate(asks)])
+    return st, W.apply(st, opts, game.t, asks and [('ask %d' % n, *a) for n, a in enumerate(asks)])
 
 
 def shown(st):
@@ -347,6 +349,16 @@ class SurveyTest(WorldCase):
         self.refused('from the end of chapter 2 on', survey='16=10', story=3001)
         self.refused('from the end of chapter 2 on', survey='nla=10', story=2001)
         self.assertEqual(made(survey='Primordia=10', story=2001)[1][2]['asked'], 10)
+
+    def test_the_story_missions_hex_counts_once_none_is_left(self):
+        spec = map_spec()
+        spec['SEG_ScorePoint'][1][3] = {'type': 3, 'nla_Clear': 1}
+        game = savegen.Game(F.tables(spec))
+        for story, flags, rate in ((15025, (), 0.0), (15026, (), 33.33), (15027, (), 33.33), (12023, (41200,), 33.33)):
+            st, report = made(survey='16=0', story=story, flags=flags, game=game)
+            self.assertEqual((report[16]['rate'], report[16]['segments_cleared']), (rate, 0), (story, flags))
+        st, report = made(survey='16=30', story=15026, game=game)
+        self.assertEqual((cleared(st), boxes(st)), (set(), {CITY_BOX: 0}))     # there already
 
     def test_rewards_reached_are_marked_claimed(self):
         st, _ = made(survey='primordia=60')
