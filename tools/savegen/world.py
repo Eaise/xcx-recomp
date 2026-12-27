@@ -3,8 +3,8 @@
 
 What the game's tables say, checked against 54 real saves of 7 players:
 - SEG_Terminal<map> holds a zone's hexes with their column and row, odd columns half a row further down. `seg_type` 1 is
-  a FrontierNav site, 2 a segment (SEG_NormalList row `seg_id`), 3 and 4 a few others. `flg_open` is the 1-bit flag that
-  shows the hex.
+  a FrontierNav site, 2 a segment (SEG_NormalList row `seg_id`), 3 the story missions, 4 a few others. `flg_open` is the
+  1-bit flag that shows the hex.
 - On the five continents a site's hex is shown exactly when it has a probe, and a segment's exactly when a site beside
   it has one. Every segment has a site beside it. New LA's districts have no sites: they show all their hexes from the
   end of chapter 2 on. No save shows a hex of type 4.
@@ -12,6 +12,7 @@ What the game's tables say, checked against 54 real saves of 7 players:
   step (`evt_clear_value1`, a FLD_questlist row), 3 a treasure box (FLD_TboxPopList row), 4 a tyrant (CHR_EnList row
   from 0), 5 an event. The first two go both ways: cleared exactly when the mission is finished or the box is open. A
   tyrant's is only ever cleared on a shown hex.
+- The hex of the story missions, in the barracks, counts as cleared once no story mission is left (main+0x3fe560).
 - A zone's survey rate is earned / possible points (SEG_ScorePoint per seg_type): a hex earns its Open points when shown
   and its Clear points when cleared, a site when it has a probe. The game works it out, but keeps which of the rewards
   (SEG_ExploreReward) it has paid.
@@ -37,7 +38,8 @@ HEX_TABLES = {2: 'SEG_Terminal1501', 4: 'SEG_Terminal1601', 5: 'SEG_Terminal1701
               7: 'SEG_Terminal2201', 3: 'SEG_Terminal1101', 10: 'SEG_Terminal5000', 13: 'SEG_Terminal1001',
               14: 'SEG_Terminal1201', 15: 'SEG_Terminal1301', 16: 'SEG_Terminal1401'}
 COLUMN, ROW = '82E1292F', '66A25620'
-SITE, SEGMENT, UNUSED = 1, 2, 4                                 # seg_type
+SITE, SEGMENT, STORY, UNUSED = 1, 2, 3, 4                       # seg_type
+STORY_OVER, STORY_OVER_FLAG = 15026, 41200      # no story mission is left: from this story value on, or the 1-bit flag
 MISSION_CLEARS, BOX_CLEARS, TYRANT_CLEARS = 2, 3, 4             # evt_clear_type
 CLEARED = 3
 CLEAR_CONDITION = '655C886D'    # SEG_NormalList: a further condition (FLD_GameCondition row)
@@ -89,6 +91,7 @@ class Zone:
         self.segments = {h['_id']: world.segments[h['seg_id']] for h in self.hexes if h['seg_type'] == SEGMENT}
         self.cleared = {i for i, s in self.segments.items() if s['evt_clear_type'] == MISSION_CLEARS
                         and world.finished(s['evt_clear_value1'])}
+        self.story_over = world.st.story >= STORY_OVER or bool(world.st.flags.get((1, STORY_OVER_FLAG)))
 
     def shown(self, h):
         if not self.sites:
@@ -104,7 +107,8 @@ class Zone:
             open_, clear = self.w.points(self.number, h['seg_type'])
             possible += open_ + clear
             earned += open_ * self.shown(h)
-            earned += clear * (h['_id'] in self.cleared or self.site_of.get(h['_id']) in self.probes)
+            earned += clear * (h['_id'] in self.cleared or self.site_of.get(h['_id']) in self.probes
+                               or h['seg_type'] == STORY and self.story_over)
         return earned * 10000 // possible / 100 if possible else 0.0
 
     def open_segments(self, hard):

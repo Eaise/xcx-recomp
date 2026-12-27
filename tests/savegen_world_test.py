@@ -94,12 +94,14 @@ def map_spec():
 GAME = savegen.Game(F.tables(map_spec()))
 
 
-def made(finished=(), level=10, story=3002, taken=(), **opts):
+def made(finished=(), level=10, story=3002, taken=(), game=None, flags=(), **opts):
     """(state, the report's map) of world.apply on a state with these missions finished."""
-    st = savegen.State(GAME)
+    game = game or GAME
+    st = savegen.State(game)
     st.party_level, st.story = level, story
+    st.flags.update({(1, i): 1 for i in flags})
     st.flags.update({**{(2, 100 + m): 2 for m in finished}, **{(2, 100 + m): 1 for m in taken}})
-    return st, W.apply(st, opts, GAME.t)
+    return st, W.apply(st, opts, game.t)
 
 
 def shown(st):
@@ -321,6 +323,16 @@ class SurveyTest(WorldCase):
         self.assertEqual(cleared(made(survey='16=50')[0]), {22})
         self.assertEqual(made(survey='16=0')[1][16]['rate'], 0.0)       # shown hexes of a district earn nothing
         self.assertEqual(cleared(made([MISSION], survey='16=50')[0]), {21})         # there already: no box opened
+
+    def test_the_story_missions_hex_counts_once_none_is_left(self):
+        spec = map_spec()
+        spec['SEG_ScorePoint'][1][3] = {'type': 3, 'nla_Clear': 1}
+        game = savegen.Game(F.tables(spec))
+        for story, flags, rate in ((15025, (), 0.0), (15026, (), 33.33), (15027, (), 33.33), (12023, (41200,), 33.33)):
+            st, report = made(survey='16=0', story=story, flags=flags, game=game)
+            self.assertEqual((report[16]['rate'], report[16]['segments_cleared']), (rate, 0), (story, flags))
+        st, report = made(survey='16=30', story=15026, game=game)
+        self.assertEqual((cleared(st), boxes(st)), (set(), {CITY_BOX: 0}))     # there already
         self.assertEqual(regions(st), set())
         self.refused('from the end of chapter 2 on', survey='16=10', story=3001)
         self.refused('from the end of chapter 2 on', survey='nla=10', story=2001)
