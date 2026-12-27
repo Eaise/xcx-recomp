@@ -28,7 +28,7 @@ HOOK_API = re.compile(r'^(test_hooks_\w+|test_plan_\w+|test_world_loaded|input_f
                       r'|test_fight_lab_init|fight_lab_frame'
                       r'|vk_dump_poll|test_perf_init|rt_perf_step_\w+'
                       r'|test_traces_init|test_fnrec_hit|test_romfs_trace|rt_watch_arm'
-                      r'|test_avatar_init|test_avatar_frame|avatar_beard_test_\w+'
+                      r'|test_avatar_init|test_avatar_frame|avatar_beard_test_\w+|avatar_hair_test_\w+'
                       r'|test_dev_grant_init|dev_grant_frame|test_save_meta_init|save_meta_committed|save_meta_flush'
                       r'|test_game_menu_init|game_menu_\w+|mod_archive_probe_init)$')
 HOOK_LOCAL = {
@@ -40,8 +40,9 @@ HOOK_LOCAL = {
     'weather.c': re.compile(r'^\w+$'),                                          # all of it: XCX_WEATHER
     'world_probe.c': re.compile(r'^\w+$'),                                      # all of it: the world probe
     'plan_challenge.c': re.compile(r'^\w+$'),                                   # all of it: the plan line challenges
-    'test_avatar.c': re.compile(r'^\w+$'),                                      # all of it: the plan lines face and facialhair
+    'test_avatar.c': re.compile(r'^\w+$'),                                      # all of it: the plan lines face, facialhair, hair, modify
     'avatar_beard.c': re.compile(r'^(test_note_ctl|avatar_beard_test_\w+)$'),        # the plan line facialhair
+    'avatar_hair.c': re.compile(r'^avatar_hair_test_\w+$'),                    # the plan line hair
     'perf_step.c': re.compile(r'^\w+$'),                                        # all of it: the perf stepper
     'test_draw.c': re.compile(r'^\w+$'),                                        # all of it: what a draw is
     'nvn_api_cmd.c': re.compile(r'^draw_caller$'),                              # XCX_DRAW_CALLERS's stack walk
