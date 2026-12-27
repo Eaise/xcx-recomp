@@ -458,7 +458,6 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "ジャンプします。",
     [UI_BIND_DESC_PLUS] = "メインメニュー 戦闘:戦闘コマンド。",
     [UI_BIND_DESC_MINUS] = "オーバードライブのガイダンス(オーバードライブ中)を表示します。",
-    [UI_BIND_DESC_DPAD] = "オートカメラをトグルし、ナビゲーションタブを切り替えます。 戦闘中:ターゲットロックされたカメラをトグルし、アートを選択します。",
     [UI_BIND_DESC_MOVE] = "左棒のようにキャラクターを移動させます。 コントローラーの左棒は、常に機能します。",
     [UI_BIND_DESC_CAMERA] = "右棒のようにカメラを回します。 マウスとコントローラーの右棒も常に機能します。",
     [UI_KEY_SPACE] = "スペース",

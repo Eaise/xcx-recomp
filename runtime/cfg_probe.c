@@ -342,13 +342,13 @@ int probe_cfg(void) {
     int32_t st[2];
     CHECK(input_map_buttons(dn) == 0, "keys: nothing held, no buttons");
     dn[KEY_MOUSE_L] = 1;
-    CHECK(input_map_buttons(dn) == 1ull << B_Y, "keys: left mouse button is Y");
-    dn[KEY_MOUSE_R] = dn[KEY_Z] = 1;
-    CHECK(input_map_buttons(dn) == (1ull << B_Y | 1ull << B_ZL), "keys: right mouse button and Z both press ZL");
+    CHECK(input_map_buttons(dn) == 1ull << B_A, "keys: left mouse button is A");
+    dn[KEY_LCTRL] = dn[KEY_Z] = 1;
+    CHECK(input_map_buttons(dn) == (1ull << B_A | 1ull << B_ZL), "keys: Left Ctrl and Z both press ZL");
     memset(dn, 0, sizeof dn);
-    dn[KEY_X] = dn[KEY_TAB] = dn[KEY_M] = dn[KEY_LCTRL] = dn[KEY_3] = 1;
+    dn[KEY_SPACE] = dn[KEY_TAB] = dn[KEY_T] = dn[KEY_LSHIFT] = dn[KEY_3] = 1;
     CHECK(input_map_buttons(dn) == (1ull << B_ZR | 1ull << B_PLUS | 1ull << B_MINUS | 1ull << B_STICK_L | 1ull << B_RIGHT),
-          "keys: X ZR, Tab Plus, M Minus, Left Ctrl stick click, 3 D-pad right");
+          "keys: Space ZR, Tab Plus, T Minus, Left Shift stick click, 3 D-pad right");
     memset(dn, 0, sizeof dn);
     dn[KEY_W] = 1;
     input_map_stick(dn, 0, st);
@@ -479,14 +479,14 @@ int probe_cfg(void) {
     char line[256];
     input_map_line(&mp, B_ZR, line, sizeof line);
     CHECK(!line[0], "edit: an action at its defaults needs no line");
-    CHECK(input_map_set_key(&mp, B_A, 0, KEY_F) == B_ZR, "edit: F taken from ZR");
+    CHECK(input_map_set_key(&mp, B_A, 0, KEY_SPACE) == B_ZR, "edit: Space taken from ZR");
     input_map_line(&mp, B_A, line, sizeof line);
-    CHECK(!strcmp(line, "key:f, pad:default"), "edit: A's line is key:f, pad:default");
+    CHECK(!strcmp(line, "key:space, key:mouse_l, pad:default"), "edit: A's line has Space in place of E");
     input_map_line(&mp, B_ZR, line, sizeof line);
     CHECK(!strcmp(line, "key:x, pad:default"), "edit: ZR keeps X");
     CHECK(input_map_set_key(&mp, B_ZL, 1, KEY_NONE) == -1, "edit: clearing a key takes from no one");
     uint8_t ks[8];
-    CHECK(input_map_keys_of(&mp, B_ZL, ks, 8) == 1 && ks[0] == KEY_MOUSE_R, "edit: ZL keeps its first key only");
+    CHECK(input_map_keys_of(&mp, B_ZL, ks, 8) == 1 && ks[0] == KEY_LCTRL, "edit: ZL keeps its first key only");
     mp = input_map;
     CHECK(input_map_set_pad(&mp, B_X, PAD_LAYOUT_XBOX, PAD_SOUTH) == B_A, "edit: south swaps X with A (Xbox layout)");
     uint8_t ps[8];

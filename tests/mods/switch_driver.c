@@ -1,5 +1,7 @@
-// Mods turned on and off through the real mod thread (runtime/mods.c), started with none on: tests/mods/test_switch.py. argv: the mods folder.
+// Mods turned on and off through the real mod thread (runtime/mods.c), started with none on: tests/mods/test_switch.py. argv: the mods folder,
+// then "needed" for a start with a mod on whose library is not there yet and that another one needs.
 #include "mods.h"
+#include "mod_engine.h"
 #include "platform/platform.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -47,7 +49,38 @@ static int until(int starts, int stops, int ms) {
 }
 #define WANT(what) do { if (!(what)) return printf("FAIL line %d: %s (%d started, %d stopped)\n", __LINE__, #what, started, stopped), 1; } while (0)
 
+// An engine whose library (made: mod_engine.h) this test makes.
+static int made, opened, hello;
+static int e_made(const ModPackage *p) { (void)p; return __atomic_load_n(&made, __ATOMIC_SEQ_CST); }
+static void *e_open(const ModPackage *p, ModEngineAsk ask, void *mod, char *why, size_t cap) {
+    (void)p, (void)ask, (void)mod;
+    if (e_made(p) <= 0) return snprintf(why, cap, "no library"), NULL;
+    return opened++, &hello;
+}
+static int e_start(void *s, char *why, size_t cap) { (void)s, (void)why, (void)cap; return 1; }
+static int e_call(void *s, int on, const ModGameEvent *e, uint32_t seq, char *why, size_t cap) { (void)s, (void)on, (void)e, (void)seq, (void)why, (void)cap; return 1; }
+static int e_hears(void *s, int on) { (void)s, (void)on; return 0; }
+static int e_changed(void *s) { (void)s; return 0; }
+static size_t e_memory(void *s) { (void)s; return 0; }
+static void e_close(void *s) { (void)s; }
+
+static int needed(const char *root) {
+    static const ModEngine engine = {e_open, e_start, e_call, e_hears, e_changed, e_memory, e_close, e_made};
+    static const int before[] = {0, -1};   // being made, can't be made
+    mod_runtime_engine(&engine);
+    __atomic_store_n(&made, before[root[strlen(root) - 1] == '1'], __ATOMIC_SEQ_CST);
+    there(made ? 1 : -1);
+    rt_mods_start();
+    plat_sleep_ms(300);
+    WANT(!opened && until(0, 0, 1) >= 0);
+    __atomic_store_n(&made, 1, __ATOMIC_SEQ_CST), there(1), test_switched();   // as the maker says
+    WANT(until(1, 0, 3000) >= 0 && opened == 1);
+    rt_mods_shutdown();
+    return puts("switches ok"), 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[2], "needed") && !setenv("XCX_MOD_DIR", argv[1], 1)) return needed(argv[1]);
     if (argc != 2 || setenv("XCX_MOD_DIR", argv[1], 1)) return 2;
     rt_mods_start();
     on(argv[1], "a");

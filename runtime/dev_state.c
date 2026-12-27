@@ -29,9 +29,11 @@
 //                                GAME_DATA) itself, at that offset (below GAME_DATA_SIZE, a multiple of the width),
 //                                such as a character's level or a count the store does not hold; the value decimal
 //                                or 0x hex. data:<hex offset>:u8|=<value> (also u16|=, u32|=) sets those bits and
-//                                keeps the others. A plain write of memory: what reads the field later sees it,
-//                                nothing is told it changed. The 2.0.0 game only: on another build they are left
-//                                out (logged), as the object's address is that build's
+//                                keeps the others. data:<hex offset>:u8?=<value> (also u16?=, u32?=) writes only
+//                                where the field is 0 or, read as signed, negative, so what the save has there stays.
+//                                A plain write of memory: what reads the field later sees it, nothing is told it
+//                                changed. The 2.0.0 game only: on another build they are left out (logged), as the
+//                                object's address is that build's
 // xcx-db's tools/state_for.py writes such a file for a mission step, with each mission's index looked up.
 //
 // When: each time a save loads, by two callers:
@@ -76,8 +78,9 @@ extern const char rt_game_name[];
 #define QUEST_MANAGER 0x1DFC440u   // main + this: the quest manager's pointer (main+0xd4020 reads it)
 #define QM_SIZE 0x10000u
 
-#define DATA_BITS 100u   // Setting.bits for a data: line: this plus the width in bytes (plus DATA_OR for |=); index =
-#define DATA_OR 10u      // the offset
+#define DATA_BITS 100u   // Setting.bits for a data: line: this plus the width in bytes (plus DATA_OR for |=
+#define DATA_OR 10u      // or DATA_FILL for ?=); index = the offset
+#define DATA_FILL 20u
 
 typedef struct { uint32_t bits, index, value; } Setting;   // bits 0: accept mission <value>; above DATA_BITS: data:
 typedef struct { uint32_t bits, off, count; } Region;
@@ -175,7 +178,7 @@ static int parse(const char *path) {
                 continue;
             }
             end = NULL;
-        } else if (!strncmp(p, "data:", 5)) {   // data:<hex offset>:<type>[|]=<value>
+        } else if (!strncmp(p, "data:", 5)) {   // data:<hex offset>:<type>[|?]=<value>
             if (strcmp(rt_game_name, "2.0.0")) {
                 rt_log("dev_state: %s:%d: data lines need the 2.0.0 game, left out: %s", path, line_no, p);
                 bad++;
@@ -183,18 +186,18 @@ static int parse(const char *path) {
             }
             char *t = NULL;
             uint64_t off = hex_digit(p[5]) ? strtoull(p + 5, &t, 16) : ~0ull;
-            uint32_t w = 0, ored = 0;
+            uint32_t w = 0, how = 0;
             end = NULL;
             if (t && *t == ':') {
                 t++;
                 w = !strncmp(t, "u8", 2) ? 1 : !strncmp(t, "u16", 3) ? 2 : !strncmp(t, "u32", 3) ? 4 : 0;
                 char *eq = w ? t + (w == 1 ? 2 : 3) : NULL;
-                if (eq && eq[0] == '|' && eq[1] == '=') ored = 1, eq++;
+                if (eq && (*eq == '|' || *eq == '?') && eq[1] == '=') how = *eq++ == '|' ? DATA_OR : DATA_FILL;
                 uint64_t v = 0;
                 if (eq && *eq == '=' && value_of(eq + 1, &v, &end)) {
                     if ((w < 4 && v >> (w * 8)) || v >> 32 || off >= DUMP_SIZE || DUMP_SIZE - off < w || off % w)
                         end = NULL;
-                    else st = (Setting){DATA_BITS + (ored ? DATA_OR : 0) + w, (uint32_t)off, (uint32_t)v};
+                    else st = (Setting){DATA_BITS + how + w, (uint32_t)off, (uint32_t)v};
                 }
             }
             if (end && !*end) {
@@ -341,6 +344,25 @@ static int clear_accepted(uint64_t data, int at_copy) {
     return count > 0;
 }
 
+// data:<offset>:<type>?=<value>: writes the field at a (w bytes) only while it is 0 or, read as signed, negative, and
+// says whether it did; *was is what it held. A compare-and-swap, so a value the game stores there meanwhile stays.
+static int fill(uint64_t a, uint32_t w, uint32_t value, uint32_t *was) {
+    uint32_t sign = 1u << (w * 8 - 1);
+    int wrote = 0;
+#define FILL(T)                                                                                                       \
+    do {                                                                                                              \
+        T *f = (T *)(uintptr_t)a, old = __atomic_load_n(f, __ATOMIC_RELAXED);                                         \
+        while ((!old || (old & sign)) && !wrote)                                                                      \
+            wrote = __atomic_compare_exchange_n(f, &old, (T)value, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);            \
+        *was = old;                                                                                                   \
+    } while (0)
+    if (w == 1) FILL(uint8_t);
+    else if (w == 2) FILL(uint16_t);
+    else FILL(uint32_t);
+#undef FILL
+    return wrote;
+}
+
 static void apply(uint64_t store, int at_copy) {
     int changed = 0;
     uint64_t data = 0;
@@ -367,17 +389,23 @@ static void apply(uint64_t store, int at_copy) {
                 rt_log("dev_state: data %#x..%#x zeroed (%u bytes were set)", st->index, st->index + st->value, was);
             continue;
         }
-        if (st->bits > DATA_BITS) {   // data:<offset>:<type>[|]=<value>
-            uint32_t w = st->bits - DATA_BITS, was = 0, ored = w > DATA_OR;
-            if (ored) w -= DATA_OR;
+        if (st->bits > DATA_BITS) {   // data:<offset>:<type>[|?]=<value>
+            uint32_t w = (st->bits - DATA_BITS) % DATA_OR, how = st->bits - DATA_BITS - w, was = 0;
+            uint32_t ored = how == DATA_OR;
             uint64_t a = data + st->index;
             if (!data || !plat_mem_read(a, &was, w) || !writable(a) || !writable(a + w - 1)) {
                 rt_log("dev_state: data %#x cannot be written", st->index);
                 continue;
             }
+            if (how == DATA_FILL && !fill(a, w, st->value, &was)) {
+                if (!at_copy) rt_log("dev_state: data %#x (u%u) stays %u", st->index, w * 8, was);
+                continue;
+            }
             // |= in one atomic step, so a bit the game sets meanwhile is kept, as the flag writes' compare-and-swap does
-            if (w == 1) was = ored ? __atomic_fetch_or((uint8_t *)(uintptr_t)a, (uint8_t)st->value, __ATOMIC_SEQ_CST)
-                                   : __atomic_exchange_n((uint8_t *)(uintptr_t)a, (uint8_t)st->value, __ATOMIC_SEQ_CST);
+            if (how == DATA_FILL) {}   // written above
+            else if (w == 1)
+                was = ored ? __atomic_fetch_or((uint8_t *)(uintptr_t)a, (uint8_t)st->value, __ATOMIC_SEQ_CST)
+                           : __atomic_exchange_n((uint8_t *)(uintptr_t)a, (uint8_t)st->value, __ATOMIC_SEQ_CST);
             else if (w == 2)
                 was = ored ? __atomic_fetch_or((uint16_t *)(uintptr_t)a, (uint16_t)st->value, __ATOMIC_SEQ_CST)
                            : __atomic_exchange_n((uint16_t *)(uintptr_t)a, (uint16_t)st->value, __ATOMIC_SEQ_CST);

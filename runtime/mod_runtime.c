@@ -306,7 +306,7 @@ static int engine_start(ModState *m) {   // its script from the beginning, up to
     return engine->start(m->script,why,sizeof why)?engine_call(m,5):engine_failed(m,why);
 }
 static const char *host_ask(void *mod,const WasmModAsk *k,uint32_t *out);
-int mod_runtime_made(const ModPackage *p) { return !p->wasm || !engine || engine->made(p); }
+int mod_runtime_made(const ModPackage *p) { return p->wasm && engine ? engine->made(p) : 1; }
 static int engine_open(ModState *m) {
     char why[200]="this build does not run .wasm scripts"; m->phase=2;
     if (engine) m->script=engine->open(m->package,host_ask,m,why,sizeof why);

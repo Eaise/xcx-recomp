@@ -3,7 +3,8 @@
 // limit of mods with rules, when a logic starts counting, a full action queue, the line a broken mod.json gets in the
 // Mods tab, a mod.json's owner, and the proof: a chain of defeats written as rules gives the same count as a small C
 // model of it after every event of a long random run of defeats, fast travels, wipes, zone moves, city entries and
-// loads. Answers: tables, sums and the limit, loads, a mod off, updated or broken, two threads, and the example mod's file.
+// loads. Answers: tables, sums and the limit, loads, a mod off, updated or broken, two threads, and the example mod's file;
+// the sums a mod writes, against the same worked out in C, and what the game hands over when it asks.
 // No game files.
 #include <pthread.h>
 #include <sched.h>
@@ -41,7 +42,10 @@ static const char *owner_off;   // an owner the mod state has not read yet
 int mod_state_owner_on(const char *owner) { return !owner_off || strcmp(owner, owner_off); }
 int mod_state_on(void) { return 1; }
 static char caps[80];
-void mod_capability_set(const char *name, int on) { snprintf(caps, sizeof caps, "%s %d", name, on); }
+void mod_capability_set(const char *name, int on) {
+    const size_t o = strlen(caps);
+    snprintf(caps + o, sizeof caps - o, "%s%s %d", o ? ", " : "", name, on);
+}
 int rt_world_loaded(void) { return 1; }
 const char *test_key(const char *name) { (void)name; return NULL; }
 int dev_warp_available(void) { return 1; }
@@ -510,7 +514,7 @@ static void answers(void) {
     char err[300];
     WANT(mod_answer(BONUS) == 0 && mod_answer(-1) == 0 && mod_answer(MOD_QUESTIONS) == 0, "no mod: 0");
     mod_rules_capabilities(1);
-    WANT(!strcmp(caps, "answer-chest-bonus 1"), "its capability: %s", caps);
+    WANT(!strcmp(caps, "answer-chest-bonus 1, ask-chest-bonus 1"), "its capabilities: %s", caps);
     WANT(mod_question("chest-bonus") == BONUS && mod_question("chest") < 0 && mod_question("") < 0 && mod_question(NULL) < 0, "names");
     // through a table: every edge of its rows
     WANT(load("steps", "{\"values\": {\"n\": {}}, \"tables\": {\"t\": [[0, 1], [3, 5], [6, 0], [10, 20]]},"
@@ -626,8 +630,156 @@ static void answers_and_the_mods_tab(void) {
     WANT(mod_answer(BONUS) == 0, "%u", mod_answer(BONUS));
 }
 
+// ---- 2e. answers with a sum, worked out when the game asks ("ask.<input>")
+#define ASK(box, bonus) mod_ask(BONUS, (const uint32_t[]){box, bonus})
+static const char *sum_mod(char *out, size_t cap, const char *from) {
+    snprintf(out, cap, "{\"values\": {\"a\": {}, \"b-c\": {}}, \"tables\": {\"t\": [[0, 1], [10, 2], [50, 9]]},"
+             " \"answers\": {\"chest-bonus\": {\"from\": \"%s\"}},"
+             " \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"set a event.row\", \"set b-c event.family\"]}]}", from);
+    return out;
+}
+static uint32_t cut(int64_t v) { return v < 0 ? 0 : v > UINT32_MAX ? UINT32_MAX : (uint32_t)v; }
+static uint32_t whole(uint32_t box, uint32_t bonus) {   // reef's answer before the question's limit
+    const Logic *L = logics[logic_of("reef")];
+    return answer_of(L, &L->ans[BONUS], (const uint32_t[]){box, bonus});
+}
+static void sums(void) {
+    char err[300], json[900];
+    static const char *const from[] = {
+        "a", "ask.bonus", "a + ask.box * 2", "(a + ask.box) * 2", "a - b-c - ask.bonus", "a - (b-c - ask.bonus)", "50 - ask.bonus",
+        "a / ask.box", "a * 3 / 2 + b-c / 4", "(ask.box == 7) * 20 + (a>=b-c) * 5", "min(a, max(b-c, ask.box))", "a != b-c",
+        "min(a + 1, ask.bonus) <= 0x10", "a * a * a * a * a * a", "0 - a * a * a * a * a * a + 5", "ask.box<a", "a > b-c"};
+    enum { N = sizeof from / sizeof *from };
+    uint64_t rng = 12345;
+    for (int f = 0; f < N; f++) {
+        WANT(load("reef", sum_mod(json, sizeof json, from[f]), err), "%s: %s", from[f], err);
+        for (int i = 0; i < 4000; i++) {
+            uint32_t v[4];
+            for (int k = 0; k < 4; k++) rng = mix(rng), v[k] = i & 1 ? (uint32_t)(rng % 60) : i & 2 ? (uint32_t)rng : (uint32_t)(rng % 9);
+            fire(MOD_EV_ENEMY_DEFEATED, v[0], v[1], 0);
+            const int64_t a = v[0], b = v[1], box = v[2], bonus = v[3], m = b > box ? b : box;
+            __int128 six = 1;   // past an int64 for a large a: the sum stops there
+            for (int k = 0; k < 6; k++) six *= a, six = six > INT64_MAX ? INT64_MAX : six;
+            uint32_t want = 0;
+            switch (f) {
+            case 0: want = cut(a); break;
+            case 1: want = cut(bonus); break;
+            case 2: want = cut(a + box * 2); break;
+            case 3: want = cut((a + box) * 2); break;
+            case 4: want = cut(a - b - bonus); break;
+            case 5: want = cut(a - (b - bonus)); break;
+            case 6: want = cut(50 - bonus); break;
+            case 7: want = cut(box ? a / box : 0); break;
+            case 8: want = cut(a * 3 / 2 + b / 4); break;
+            case 9: want = cut((box == 7) * 20 + (a >= b) * 5); break;
+            case 10: want = cut(a < m ? a : m); break;
+            case 11: want = a != b; break;
+            case 12: want = (a + 1 < bonus ? a + 1 : bonus) <= 16; break;
+            case 13: want = cut((int64_t)six); break;
+            case 14: want = cut(-(int64_t)six + 5); break;
+            case 15: want = box < a; break;
+            case 16: want = a > b; break;
+            }
+            const uint32_t got = whole(v[2], v[3]), asks = ASK(v[2], v[3]);
+            if (got != want || asks != (want < 30 ? want : 30)) {
+                WANT(0, "%s with %u %u %u %u: %u and %u, not %u", from[f], v[0], v[1], v[2], v[3], got, asks, want);
+                break;
+            }
+        }
+    }
+    // at the ends of 64 bits, and below 0 on the way
+    static const struct { const char *from; uint32_t is; } edge[] = {
+        {"0xffffffff * 0xffffffff + ask.bonus + 1 > 0", 1}, {"0xffffffff * 0xffffffff - (0 - ask.bonus) > 0", 1},
+        {"0 - 0xffffffff * 0xffffffff - ask.bonus < 0", 1}, {"0 - 0xffffffff * 0xffffffff + (0 - ask.bonus) < 0", 1},
+        {"(0 - 0xffffffff) * 0xffffffff < 0", 1}, {"(0 - 0xffffffff) * (0 - 0xffffffff) > 0", 1},
+        {"(0 - 0x80000000) * 0x80000000 * 2 / (0 - 1) > 0", 1}, {"(0 - 7) / 2 + 4", 1}, {"7 / (0 - 2) + 4", 1}, {"(0 - 5) / 0 + 3", 3},
+        {"0xffffffff + 1", UINT32_MAX}, {"0 - 1", 0}};
+    for (int i = 0; i < (int)(sizeof edge / sizeof *edge); i++) {
+        WANT(load("reef", sum_mod(json, sizeof json, edge[i].from), err), "%s: %s", edge[i].from, err);
+        WANT(whole(0, 5) == edge[i].is, "%s: %u", edge[i].from, whole(0, 5));
+    }
+    // each of these loads (says NULL) or tells what is wrong
+    static const struct { const char *from, *says; } bad[] = {
+        {"a -b-c", NULL}, {"nope", "is no value of this mod (values: a, b-c)"}, {"a-1", "a space on both sides of the -"},
+        {"a +", "is missing"}, {"(a", "not closed"}, {"a b-c", "can't read it at \"b-c\""},
+        {"ask.rank", "gives no \"rank\" with this question (it gives: box, bonus)"}, {"ask.", "is no value"},
+        {"min(a)", "takes two"}, {"min", "takes two"}, {"max(a, 1, 2)", "takes two"}, {"a = 1", "can't read it"}, {"", "is missing"}, {"   ", "is missing"},
+        {"flag:badge", "is no value"}, {"event.row", "is no value"}, {"-1", "is missing"}, {"A", "is missing"}, {"a\\\\", "can't read it"},
+        {"((((((((a))))))))", NULL}, {"(((((((((a)))))))))", "more than 8 brackets"}, {"a % 2", "can't read it"},
+        {"1+1+1+1+1+1+1+1+1+1+1+1+1", "more than 24"}, {"1+1+1+1+1+1+1+1+1+1+1+1", NULL}, {"99999999999", "is no number from 0 to 4294967295"}, {"5-3", "a space on both sides of the -"},
+        {"ask.bonus-5", "a space on both sides of the -"}, {"a + -1", "write 0 - 1"}, {"min(a, 5", "a \")\" after them"},
+        {"min(1,min(1,min(1,min(1,min(1,min(1,min(1,min(1,min(1,1)))))))))", "more than 8 brackets"},
+        {"a < 1 < 2", "can't read it"}, {"0xffffffff + 1", NULL}};
+    for (int i = 0; i < (int)(sizeof bad / sizeof *bad); i++) {
+        const int ok = load("reef", sum_mod(json, sizeof json, bad[i].from), err) != 0;
+        WANT(ok == !bad[i].says && (ok || (strstr(err, "answer \"chest-bonus\": ") && strstr(err, bad[i].says))), "\"%s\": %s", bad[i].from, ok ? "loaded" : err);
+    }
+    // a mod with the most values, the longest names: the hint is still there
+    char *p = json + snprintf(json, sizeof json, "{\"values\": {");
+    for (int i = 0; i < 12; i++) p += snprintf(p, sizeof json - (size_t)(p - json), "%s\"a-value-with-quite-a-long-name-%d\": {}", i ? ", " : "", i);
+    snprintf(p, sizeof json - (size_t)(p - json), "}, \"answers\": {\"chest-bonus\": {\"from\": \"a-value-with-quite-a-long-name-3-1\"}}}");
+    WANT(!load("reef", json, err) && strstr(err, "a space on both sides of the -"), "%s", err);
+    // "from" twice: the last one alone counts, as before
+    WANT(load("reef", "{\"values\": {\"a\": {}}, \"answers\": {\"chest-bonus\": {\"from\": \"ask.bonus + 7\", \"from\": \"a + 3\"}}}", err), "%s", err);
+    WANT(ASK(0, 5) == 3 && mod_answer(BONUS) == 3, "the last \"from\": %u, ahead %u", ASK(0, 5), mod_answer(BONUS));
+    // numbers waiting for brackets in brackets, a value with the name of something else, a sum through a table
+    WANT(load("reef", sum_mod(json, sizeof json, "1+(1+(1+(1+(1+(1+(1+(1+1)))))))"), err) && ASK(0, 0) == 9, "9 deep: %s", err);
+    WANT(load("reef", "{\"values\": {\"min\": {}, \"ask.box\": {}}, \"answers\": {\"chest-bonus\": {\"from\": \"min + ask.box\"}}, \"rules\": ["
+                      "{\"on\": \"enemy.defeated\", \"do\": [\"set min 4\", \"set ask.box 5\"]}]}", err), "%s", err);
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
+    WANT(ASK(20, 20) == 9 && mod_answer(BONUS) == 9, "a value named min, one named ask.box: %u", ASK(20, 20));
+    WANT(load("reef", "{\"tables\": {\"t\": [[0, 1], [10, 2], [50, 9]]}, \"answers\": {\"chest-bonus\": {\"through\": \"t\", \"from\": \"ask.bonus * 5\"}}}", err), "%s", err);
+    WANT(ASK(0, 0) == 1 && ASK(0, 2) == 2 && ASK(0, 9) == 2 && ASK(0, 10) == 9, "through a table, with no value and no rule");
+    drop_logic("reef");
+}
+
+// Mods that answer ahead and mods that are asked, the limit on the whole, a load, a mod off, the sum the docs show.
+static void asked_now(void) {
+    char err[300], json[900];
+    WANT(ASK(1, 2) == 0 && mod_ask(-1, (const uint32_t[]){1, 2}) == 0 && mod_ask(MOD_QUESTIONS, (const uint32_t[]){1, 2}) == 0, "nobody answers, no question");
+    WANT(load("reef", sum_mod(json, sizeof json, "a"), err) && load("shoal", sum_mod(json, sizeof json, "20 - ask.bonus"), err), "%s", err);
+    fire(MOD_EV_ENEMY_DEFEATED, 7, 0, 0);
+    WANT(mod_answer(BONUS) == 7 && ASK(1, 5) == 22, "ahead %u, asked %u", mod_answer(BONUS), ASK(1, 5));
+    WANT(ASK(1, 90) == 7, "20 - 90 is 0, and takes nothing from the other mod: %u", ASK(1, 90));
+    fire(MOD_EV_ENEMY_DEFEATED, 25, 0, 0);
+    WANT(ASK(1, 0) == 30 && ASK(1, 19) == 26, "the limit is the whole's: %u %u", ASK(1, 0), ASK(1, 19));
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
+    WANT(mod_rules_script_answer("lua", "chest-bonus", 3) == 1 && ASK(1, 15) == 1 + 5 + 3, "with a script's: %u", ASK(1, 15));
+    mod_rules_script_drop("lua");
+    loads++;   // another save in place, its save.loaded not heard yet: the values are the last one's
+    WANT(ASK(1, 15) == 0, "just after a load: %u", ASK(1, 15));
+    mod_rules_update();
+    WANT(ASK(1, 15) == 5, "after it: %u", ASK(1, 15));
+    current = 0;
+    WANT(ASK(1, 15) == mod_answer(BONUS), "a load under way");
+    restamped = 1;
+    WANT(ASK(1, 15) == 5, "the game moved its own save time: the same play");
+    restamped = 0, current = 1;
+    WANT(load("shoal", sum_mod(json, sizeof json, "a * 2"), err) && !(atomic_load(&answer_now[BONUS]) & ASKS), "an update that no longer asks");
+    drop_logic("shoal");
+    // docs/mod-logic.md, "Sums": the chain's points, up to 30 together with the game's own bonus
+    WANT(load("reef", sum_mod(json, sizeof json, "min(a, max(30 - ask.bonus, 0))"), err), "%s", err);
+    fire(MOD_EV_ENEMY_DEFEATED, 12, 0, 0);
+    WANT(ASK(1, 0) == 12 && ASK(1, 25) == 5 && ASK(1, 40) == 0, "the docs' sum");
+    drop_logic("reef");
+    // the Mods tab: a mod that asks switched off, and its script with it
+    static const char ASKS[] = "{\"logic\": {\"answers\": {\"chest-bonus\": {\"from\": \"ask.box\"}}}}";
+    mods_on(2, (const char *const[]){"other", "asks"}, (const char *const[]){ASKS, ASKS});
+    WANT(mod_rules_script_answer("asks", "chest-bonus", 2) == 1 && ASK(6, 0) == 14, "both on: %u", ASK(6, 0));
+    mods_on(1, (const char *const[]){"other"}, (const char *const[]){ASKS});
+    WANT(ASK(6, 0) == 6, "off, with its script, while another asks: %u", ASK(6, 0));
+    mods_on(0, NULL, NULL);
+    WANT(ASK(6, 0) == 0 && !atomic_load(&answer_now[BONUS]), "none: %u", ASK(6, 0));
+    mod_rules_script_drop("asks");
+}
+
 // Off equals never: a second mod on for a stretch of a random run leaves no trace in the answers after it goes.
+// Every other run the second mod is one the game has to ask.
 static void off_is_never(void) {
+    static const char ASKS[] = ANSWERS_N "{\"on\": \"enemy.defeated\", \"do\": [\"add n 1\"]}]}";
+    char asks[sizeof ASKS + 40];
+    const char *const rest = strstr(ASKS, "\"n\"}}") + 2;
+    snprintf(asks, sizeof asks, "%.*s + ask.bonus%s", (int)(rest - ASKS), ASKS, rest);
     static uint32_t never[400], was[400];
     uint64_t seed = 99;
     int differ = 0, seen = 0;
@@ -640,12 +792,12 @@ static void off_is_never(void) {
             loads++, mod_events_update();
             WANT(load("one", ADD1, err), "%s", err);
             for (int i = 0; i < 400; i++) {
-                if (with && i == from) load("two", ADD1, err);
+                if (with && i == from) WANT(load("two", t & 1 ? asks : ADD1, err), "%s", err);
                 if (with && i == off) drop_logic("two");
                 r = mix(r);
                 if (r % 40 == 0) loads++, mod_events_update();
                 else fire(r % 5 ? MOD_EV_ENEMY_DEFEATED : MOD_EV_ZONE_MOVED, 1, 2, 3);
-                (with ? was : never)[i] = mod_answer(BONUS);
+                (with ? was : never)[i] = ASK(1, 2) << 8 | mod_answer(BONUS);
             }
             drop_logic("two"), drop_logic("one");
         }
@@ -657,16 +809,17 @@ static void off_is_never(void) {
     WANT(!differ && seen > 1000, "%d answers differ with the mod off, %d while it was on", differ, seen);
 }
 
-// One thread asks without a pause while the other turns a mod on and off: each answer is one of a whole list of mods, and
-// once a mod is off no ask that starts later has it.
-static struct { atomic_int stop, gone; uint32_t asks, wrong, late, with; } two;
+// One thread asks without a pause while the other turns a mod on and off, by turns one that answers ahead and one the game has
+// to ask: each answer is one of a whole list of mods, and once a mod is off no ask that starts later has it.
+static struct { atomic_int stop, gone, met, ahead, asked; uint32_t asks, wrong, late; } two;
 static void *asker(void *unused) {
     (void)unused;
     while (!atomic_load(&two.stop)) {
         const int before = atomic_load(&two.gone);
-        const uint32_t v = mod_answer(BONUS);
-        two.asks++, two.with += v == 25;
-        two.wrong += v != 5 && v != 25;
+        const uint32_t v = ASK(3, 4);
+        atomic_store(&two.met, 1);
+        two.asks++, two.ahead += v == 24, two.asked += v == 25;
+        two.wrong += v != 5 && v != 24 && v != 25;
         two.late += before && atomic_load(&two.gone) == before && v != 5;
     }
     return NULL;
@@ -676,11 +829,15 @@ static void two_threads(void) {
     WANT(mod_rules_script_answer("lua", "chest-bonus", 5) == 1, "set");
     pthread_t t;
     if (pthread_create(&t, NULL, asker, NULL)) { WANT(0, "no thread"); return; }
-    for (int i = 1; i <= 20000; i++) {
+    while (!atomic_load(&two.met)) sched_yield();
+    // on a busy PC the asker may get no turn while a mod is on: on until it has met both kinds
+    for (int i = 1; i <= 20000 || ((atomic_load(&two.ahead) <= 10 || atomic_load(&two.asked) <= 10) && i < 500000); i++) {
         atomic_store(&two.gone, 0);
-        load("reef", ANSWERS_N "{\"on\": \"enemy.defeated\", \"do\": [\"set n 20\"]}]}", err);
+        load("reef", i & 1 ? "{\"values\": {\"n\": {}}, \"answers\": {\"chest-bonus\": {\"from\": \"min(n, 16) + (n > 0) * ask.bonus\"}}, \"rules\": ["
+                             "{\"on\": \"enemy.defeated\", \"do\": [\"set n 20\"]}]}"
+                           : ANSWERS_N "{\"on\": \"enemy.defeated\", \"do\": [\"set n 19\"]}]}", err);
         fire(MOD_EV_ENEMY_DEFEATED, 5, 6, 7);
-        if (i % 64 == 0) sched_yield();
+        if (i % 63 == 0) sched_yield();   // of both kinds
         drop_logic("reef");
         atomic_store(&two.gone, i);
         if (i % 32 == 0) sched_yield();
@@ -688,8 +845,31 @@ static void two_threads(void) {
     atomic_store(&two.stop, 1);
     pthread_join(t, NULL);
     mod_rules_script_drop("lua");
-    WANT(two.asks > 1000 && two.with > 10, "the threads met: %u asks, %u with the mod on", two.asks, two.with);
+    WANT(two.asks > 1000 && two.ahead > 10 && two.asked > 10, "the threads met: %u asks, %d ahead, %d asked", two.asks, atomic_load(&two.ahead), atomic_load(&two.asked));
     WANT(!two.wrong && !two.late, "%u answers of no list of mods, %u of a mod that was off", two.wrong, two.late);
+}
+
+// The same with one mod updated in place, from an answer given ahead to one the game asks for and back: always the old or the
+// new one, here the same number.
+static struct { atomic_int stop, met; _Atomic uint32_t asks; uint32_t wrong; } swapped;
+static void *swap_asker(void *unused) {
+    (void)unused;
+    while (!atomic_load(&swapped.stop)) swapped.wrong += ASK(0, 5) != 20, swapped.asks++, atomic_store(&swapped.met, 1);
+    return NULL;
+}
+static void updated_in_place(void) {
+    char err[300];
+    static const char *const both[] = {"{\"answers\": {\"chest-bonus\": {\"from\": \"20\"}}}", "{\"answers\": {\"chest-bonus\": {\"from\": \"15 + ask.bonus\"}}}"};
+    WANT(load("reef", both[0], err), "%s", err);
+    pthread_t t;
+    if (pthread_create(&t, NULL, swap_asker, NULL)) { WANT(0, "no thread"); return; }
+    while (!atomic_load(&swapped.met)) sched_yield();
+    for (int i = 1; i <= 100000 || (swapped.asks <= 1000 && i < 500000); i++) load("reef", both[i & 1], err);
+    atomic_store(&swapped.stop, 1);
+    pthread_join(t, NULL);
+    drop_logic("reef");
+    WANT(swapped.asks > 1000, "the threads met: %u asks", swapped.asks);
+    WANT(!swapped.wrong, "%u of %u answers neither the old nor the new one", swapped.wrong, swapped.asks);
 }
 
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
@@ -870,6 +1050,7 @@ static void timed(const char *label, int n, void (*what)(int)) {
 static void ev_defeat(int i) { fire(MOD_EV_ENEMY_DEFEATED, 2000 + (uint32_t)(i & 7), 610, 610 + (uint32_t)((i >> 5) & 1)); }
 static volatile uint32_t asked;
 static void ev_ask(int i) { (void)i; asked = mod_answer(MOD_Q_CHEST_BONUS); }
+static void ev_ask_now(int i) { asked = ASK((uint32_t)i & 15, 5); }
 static void ev_flag(int i) { (void)i; mod_action_flag("reef", "badge", 1); }
 static void ev_drain(int i) {
     (void)i;
@@ -918,7 +1099,13 @@ static void bench(void) {
         snprintf(owner, sizeof owner, "big%02d", m);
         drop_logic(owner);
     }
-    timed("a question asked", n * 10, ev_ask);
+    timed("a question read ahead (mod_answer)", n * 10, ev_ask);
+    timed("a question asked, no mod answers", n * 10, ev_ask_now);
+    WANT(load("reef", "{\"values\": {\"a\": {}}, \"answers\": {\"chest-bonus\": {\"from\": \"a\"}}}", err), "%s", err);
+    timed("a question asked, one mod answers ahead", n * 10, ev_ask_now);
+    WANT(load("reef", "{\"values\": {\"a\": {}}, \"answers\": {\"chest-bonus\": {\"from\": \"min(a + ask.box * 2, 30 - ask.bonus)\"}}}", err), "%s", err);
+    timed("a question asked, one mod with a sum of 9 parts", n * 10, ev_ask_now);
+    drop_logic("reef");
     timed("a flag action queued (the queue full: refused)", n, ev_flag);
     timed("8 flag actions queued and one frame's drain", n / 8, ev_drain);
 }
@@ -1079,6 +1266,9 @@ int main(int argc, char **argv) {
     answers_and_the_mods_tab();
     off_is_never();
     two_threads();
+    updated_in_place();
+    sums();
+    asked_now();
     many();
     proof();
     state_calls();

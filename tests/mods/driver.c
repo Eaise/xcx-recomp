@@ -6,10 +6,10 @@
 static void report(const char *s) { puts(s); }
 static int cancel,step_now;
 static int cancelled(void) { return cancel; }
-static void mark(ModPlan *p) {   // as mods.c's; a folder with romfs-<n> in it has a part for the start from step n on
+static void mark(ModPlan *p,int start) {   // as mods.c's; a folder with romfs-<n> in it has a part for the start from step n on
     for (int i=0;i<p->count;++i) {
         ModPackage *m=&p->mods[i]; char part[4300]; snprintf(part,sizeof part,"%s/%s/romfs-%d",p->root,m->id,step_now); FILE *f=fopen(part,"rb"); if (f) fclose(f);
-        m->at_start=f || !m->json || m->api<2; m->in_play=!m->at_start && !mod_package_needed(p,i);
+        m->at_start=f || !m->json || m->api<2; m->in_play=!m->at_start && !(start && mod_package_needed(p,i));
     }
 }
 // MOD_TEST_SWITCH="a b;b;*200 b;a": the mods on at each step while the runtime goes on ("*200 b": off and on 200 times).
@@ -19,8 +19,8 @@ static void one_switch(ModRuntime *runtime,const char *root,const char *ids) {
     for (;*ids;++ids) fputc(*ids==' '?'\n':*ids,f);
     fclose(f);
     ModPlan *now=mod_packages_look(root,report); if (!now) exit(4);
-    mark(now); const int wait=getenv("MOD_TEST_WAIT")!=NULL,left=mod_runtime_switch(runtime,now,wait); mod_packages_free(now);
-    if (left) { printf("switch: %d waiting\n",left); now=mod_packages_look(root,report); mark(now); mod_runtime_switch(runtime,now,0); mod_packages_free(now); }
+    mark(now,0); const int wait=getenv("MOD_TEST_WAIT")!=NULL,left=mod_runtime_switch(runtime,now,wait); mod_packages_free(now);
+    if (left) { printf("switch: %d waiting\n",left); now=mod_packages_look(root,report); mark(now,0); mod_runtime_switch(runtime,now,0); mod_packages_free(now); }
 }
 static void views(void) {
     static ModSnapshot s; mod_ui_snapshot(&s);
@@ -48,7 +48,7 @@ int main(int argc,char **argv) {
     const char *steps=getenv("MOD_TEST_SWITCH");
     ModPlan *plan=mod_packages_read(argv[1],report);
     if (!plan && steps) { plan=calloc(1,sizeof *plan); if (!plan) return 3; snprintf(plan->root,sizeof plan->root,"%s",argv[1]); }   // as mods.c starts one
-    if (plan) mark(plan);
+    if (plan) mark(plan,1);
     if (!plan) { puts("no runtime"); return 0; }
     // Optional snapshot test: replace the file only after native validation has read it.
     if (argc==3) { FILE *f=fopen(argv[2],"wb"); if (!f) return 3; fputs("error('changed after validation')",f); fclose(f); }

@@ -54,15 +54,19 @@ enum { INPUT_BINDING_MAX = 96, INPUT_PAD_BINDING_MAX = 48 };
 
 typedef struct { uint8_t key; uint8_t action; } Binding;
 typedef struct { uint8_t pad; uint8_t action; } PadBinding;
+// The default keys: made for this game, or the ones the recomp had before (the setting XCX_KEY_LAYOUT).
+enum { KEY_LAYOUT_XCX = 0, KEY_LAYOUT_CLASSIC, KEY_LAYOUT_COUNT };
 // The keyboard and mouse table and one gamepad table per layout.
 typedef struct InputMap {
     Binding keys[INPUT_BINDING_MAX];
     int nkeys;
     PadBinding pads[PAD_LAYOUT_COUNT][INPUT_PAD_BINDING_MAX];
     int npads[PAD_LAYOUT_COUNT];
+    uint8_t key_layout;   // KEY_LAYOUT_*: whose defaults the keys start from
 } InputMap;
 
-// The tables in effect. Defaults are the layout in docs/controls.md; input_map_reset restores them.
+// The tables in effect. Defaults are the layouts in docs/controls.md; input_map_reset restores them, with the
+// XCX key layout.
 extern InputMap input_map;
 
 void input_map_reset(void);
@@ -80,9 +84,20 @@ int input_action_takes_pad(int action);
 // layout; pad:default keeps each layout's own button. Stick directions take keys only. Invalid entries are logged and
 // skipped; when none is valid the action keeps its bindings. 1 when applied.
 int input_map_bind(const char *button, const char *list);
-// Applies the XCX_BIND_<action> settings (cfg_get) over the defaults: at start, and again when one of them changes. The
-// screenshot's default key goes to a button that a line binds to it, unless SCREENSHOT has a line of its own.
+// Applies the XCX_BIND_<action> settings (cfg_get) over the defaults of the key layout: at start, and again when one of
+// them changes. XCX_KEY_LAYOUT names the layout; unset or auto is the XCX one, or the classic one when a line names a key
+// or leaves its keys out (input_bind_lines_change_keys). A default key goes to the button that a line binds to it, unless
+// its own action has a line too (in the classic layout only the screenshot's does).
 void input_map_configure(void);
+
+// KEY_LAYOUT_* for a XCX_KEY_LAYOUT value ("xcx" or "classic", any case), -1 for anything else; and back.
+int input_key_layout_named(const char *setting);
+const char *input_key_layout_name(int layout);
+// A bind line gives a game button or a stick direction other keys than its defaults: Automatic is then the classic layout.
+int input_bind_lines_change_keys(void);
+// The XCX_KEY_LAYOUT value to write along with bind lines made from m, so that they keep meaning the same; NULL when the
+// setting names a layout already.
+const char *input_key_layout_to_write(const InputMap *m);
 
 // The layout for a XCX_PAD_LAYOUT value: "nintendo" or "xbox" (any case); anything else ("auto", NULL) picks Nintendo
 // when the pad's east button is labelled A (a Switch Pro Controller, a GuliKit) and Xbox otherwise.
