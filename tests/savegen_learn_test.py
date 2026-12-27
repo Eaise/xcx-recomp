@@ -18,6 +18,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -191,6 +192,24 @@ class StateTest(LearnCase):
         flags, _, _, _ = self.made('--after', '5')
         self.assertEqual([n for n in FILES_SCENES if flags.get((1, self.story.seen[n]))],
                          ['xs03020000', 'xs04040100'] + PLAYED + ['xs99100100', 'xs99110100', 'xs99110110'])
+
+    def test_the_map_is_written_last_and_with_the_level_asked_for(self):
+        order, seen = [], []
+
+        def spy(name, real):
+            return mock.patch.object(getattr(savegen, name), 'apply',
+                                     lambda *a, **k: (order.append(name), real(*a, **k)))
+
+        def the_map(st, opts, tables):
+            order.append('world')
+            seen.append((st.flags.get((1, 501)), st.party_level))       # 501: a scene of this chapter writes it
+            st.flags[(1, 501)] = 0
+            return {}
+        with spy('rules', savegen.rules.apply), spy('relations', savegen.relations.apply), \
+                mock.patch.object(savegen.world, 'apply', the_map):
+            flags, _, _, _ = self.made('--after', '5', '--level', '20')
+        self.assertEqual((order, seen), (['rules', 'relations', 'world'], [(1, 20)]))
+        self.assertEqual(flags[1, 501], 0)
 
     def test_the_settings_and_items_are_grant_lines(self):
         _, _, grants, _ = self.made('--after', '5')

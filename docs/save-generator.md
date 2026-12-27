@@ -279,6 +279,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   ([above](#what-the-story-leaves)).
 - **Talks**: the ones the story and those missions have played, the people met in them, and the links of the Affinity
   Chart they set ([above](#talks-people-met-and-the-affinity-chart)).
+- **Map**: what the [map options](#the-map) ask for. Without them it is the base save's.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
@@ -287,7 +288,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   missions (next item).
 - What a condition asks for besides missions and the story is not written: the surveyed share, the party's level and
   members, probes, affinity (`--survey` and `--fn-sites` can set the share and the probes). The report lists those under
-  `bypassed`, and the choices the generator made under `notes`.
+  `bypassed`, also when these options set them, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
 - The map (without the options above), and side missions the state doesn't name, are the base save's. So are people met

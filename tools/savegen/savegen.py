@@ -137,6 +137,8 @@ class State:
         self.mission = None        # the mission in progress (missions.start) and the conditions of its offer
         self.mission_offer = ()
         self.mission_items = {}    # (item type, id) -> count granted for it
+        self.party_level = None    # the level the map goes by (set_levels): its characters', with 'keep' the recommended
+        self.map = {}              # the report's `map` (world.apply)
 
     def set_mission(self, mid, value, why):
         r = self.g.q[mid]
