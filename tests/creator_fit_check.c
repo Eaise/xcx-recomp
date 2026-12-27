@@ -85,6 +85,19 @@ int main(int argc, char **argv) {
               !put_facial(0, 1, 1, LIST, 151, 0) && creator_fit_changes() == was, "a female face, a style past the list or a size outside the limits was taken");
         CHECK(put_facial(6, 1, 8, LIST, 100, 0) && is_facial(6, 1, 8, LIST, 100, 0) && creator_fit_changes() == was + 1, "the unchanged beard keeps its line");
         creator_fit_flush();
+    } else if (!strcmp(name, "facial_read")) {   // the mustache and beard lines of a file are read, and kept at the next write
+        const struct { uint32_t face; int beard; uint32_t style; CreatorFit v; } want[] = {
+            {0, 0, 4, {150, 100, -100, 100, -50}}, {6, 1, 8, {90, -1, 2, -3, 4}}, {5, 1, 5, {100, 0, -7, 0, 0}}};
+        for (size_t i = 0; i < sizeof want / sizeof *want; i++) {
+            CreatorFit v;
+            CHECK(creator_fit_get_facial(want[i].face, want[i].beard, want[i].style, LIST, &v) && !memcmp(&v, &want[i].v, sizeof v),
+                  "line %zu not read: %d %d %d %d %d", i, v.size, v.x, v.y, v.z, v.tilt);
+        }
+        CHECK(creator_fit_changes() == 1 && !creator_fit_any(), "facial lines count as a hairstyle's, or reading them as no change");
+        creator_fit_flush();
+        CHECK(writes == 0, "a file only read was written");
+        put(0, 100, 130, 0, 0, 0, 0);
+        creator_fit_flush();
     } else if (!strcmp(name, "removed")) {
         CHECK(is(0, 100, 120, 1, -20, 30, 5), "the file's values not read");
         CHECK(creator_fit_any() && put(0, 100, 100, 0, 0, 0, 0) && unset(0, 100), "the unchanged hairstyle keeps a line");

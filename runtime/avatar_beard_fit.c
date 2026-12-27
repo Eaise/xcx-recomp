@@ -25,11 +25,12 @@
 #define SIZE_FORWARD 0.008f
 
 typedef struct { int moved; uint32_t bones, first, last; float m[4][4]; } Piece;   // m: four columns, the change in the model's space
-typedef struct { uint64_t ctl; uint32_t face, style[2]; Piece piece[2]; } Worn;     // piece[0] the Mustache, [1] the Beard
+typedef struct { uint64_t ctl; uint32_t face, style[2], fitted; Piece piece[2]; } Worn;   // piece[0] the Mustache, [1] the Beard;
+                                                                                       // fitted: its head's bones when they matched, 0 before
 
 // The models are kept newest first: the game may build a new one while a gone one's memory still names the same skin, and the
-// first that names it counts. models, n_models and heads[].piece are read and changed under fit_lock; heads[].skin is atomic,
-// so the hook takes the lock only for a bone of such a head.
+// first that names it counts, with values or without. models, n_models and heads[].piece are read and changed under
+// fit_lock; heads[].skin is atomic, so the hook takes the lock only for a bone of such a head.
 static PlatMutex fit_lock = PLAT_MUTEX_INIT;
 static Worn models[MODELS];
 static int n_models;
@@ -99,18 +100,29 @@ void avatar_beard_fit_present(void) {
     plat_mutex_lock(&fit_lock);
     if (again) moved = work_out();
     uint32_t n = 0;
+    int n_named = 0;
+    uint64_t named[MODELS];   // the head skins of the models, newest first
     for (int i = 0; i < n_models && moved; i++) {
-        const Worn *w = &models[i];
+        Worn *w = &models[i];
+        uint64_t skin = avatar_hair_head_skin(w->ctl);
+        int k = 0;
+        while (k < n_named && named[k] != skin) k++;
+        if (!skin || k < n_named) continue;   // no head yet, or a newer model's
+        named[n_named++] = skin;
         const Piece *any = w->piece[0].moved ? &w->piece[0] : &w->piece[1];
-        uint64_t skin = any->moved ? avatar_hair_head_skin(w->ctl) : 0;
-        if (!skin) continue;
+        if (!any->moved) continue;
         uint32_t bones = skin_bones(skin);
         if (bones != any->bones) {   // not the head the manifest speaks of: the mod was put in or built again since it was loaded
+            // A gone model's memory may name anything, so only the newest model with a head is reported, and not one whose
+            // head matched these bones before.
             static uint64_t said;
-            if (said != skin) rt_log("avatar beard: a head of %u bones, not face %u's %u: the player's own values are not shown on it", bones, w->face, any->bones);
-            said = skin;
+            if (n_named == 1 && bones && w->fitted != any->bones && said != skin) {
+                rt_log("avatar beard: a head of %u bones, not face %u's %u: the player's own values are not shown on it", bones, w->face, any->bones);
+                said = skin;
+            }
             continue;
         }
+        w->fitted = bones;
         memcpy(heads[n].piece, w->piece, sizeof w->piece);
         __atomic_store_n(&heads[n++].skin, skin, __ATOMIC_RELAXED);
     }

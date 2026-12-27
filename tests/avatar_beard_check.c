@@ -1212,7 +1212,7 @@ static void check_plan(void) {
 // The heads of faces 0 and 2 as tools/beard_mod.py writes them, with one style each.
 #define FITS "xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\n" \
              "fit fc111002 U1 69 35 53 0 1610 80\nfit fc111002 D2 69 54 68 0 1583 69\nfit fc121002 D2 68 53 67 0 1590 72\n"
-static _Alignas(16) uint8_t model_file[2][0x100], head_skin[2][0x140];
+static _Alignas(16) uint8_t model_file[3][0x100], head_skin[3][0x140];
 
 static uint64_t make_head(int i, uint32_t bones) {   // a skin and its "DMXM" model file, whose models start at 0x50
     put32(model_file[i], 0x4d584d44);
@@ -1311,15 +1311,39 @@ static void check_values(void) {
     avatar_beard_fit_present();
     CHECK(STAYS(skin, 35) && !lands(skin, 60, 0, 1.593, 0.069, 0, 1.593, 0.069), "the gone model's styles are moved on the new one");
 
-    // a head with another number of bones (the mod built anew while the model stood) is left alone, with one line in the log
-    make_head(0, 71);
+    // a newer model whose styles have no values claims the head too: the gone one's beard does not move on it
+    static _Alignas(16) uint8_t plain[0x300];
+    put32(plain + 0x2bc, 0xc);
+    answers[2].ctl = plain, answers[2].answer = PLAYER_MODEL_YES;
+    head_of[2].ctl = plain, head_of[2].skin = skin;
+    plan(facialhair_line, "2 0");
+    set_comp(plain, C_UA, 1.0f);
+    avatar_beard_fit_present();
+    CHECK(!avatar_beard_fit_heads && STAYS(skin, 35) && STAYS(skin, 60), "an older model moves the styles of a newer one without values");
+    head_of[2].skin = 0;   // its head is not in place: the next older model still counts
+    set_values(0, 1, 2, 100, 0, 0, 0, 31);
+    CHECK(avatar_beard_fit_heads == 1 && !STAYS(skin, 60), "%u heads with the newer model's head not in place", avatar_beard_fit_heads);
+    head_of[2].ctl = NULL;
+    plan(facialhair_line, "0 2");
+
+    // a gone model whose memory names something else is left alone, without a line in the log
+    make_head(0, 34);
+    logbuf[0] = 0;
+    avatar_beard_fit_present();
+    CHECK(!avatar_beard_fit_heads && STAYS(skin, 60) && !strstr(logbuf, "not shown on it"), "another skin was moved or named: %s", logbuf);
+    make_head(0, 69);
+    avatar_beard_fit_present();
+    CHECK(avatar_beard_fit_heads == 1, "the head is not back");
+
+    // the mod built anew while the model stood, so the manifest names another number of bones: one line in the log
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\nfit fc111002 U1 71 35 53 0 1610 80\nfit fc111002 D2 71 54 68 0 1583 69\n");
     logbuf[0] = 0;
     avatar_beard_fit_present();
     avatar_beard_fit_present();
     CHECK(!avatar_beard_fit_heads && STAYS(skin, 60) && occurrences(logbuf, "not shown on it") == 1, "another head was moved: %s", logbuf);
-    make_head(0, 69);
+    manifest(FITS);
     avatar_beard_fit_present();
-    CHECK(avatar_beard_fit_heads == 2, "the head is not back");
+    CHECK(avatar_beard_fit_heads == 1, "the head is not back");
 
     // ten more models: the oldest places are taken, the newest is moved
     static _Alignas(16) uint8_t more[10][0x300];
@@ -1329,8 +1353,12 @@ static void check_values(void) {
         set_comp(more[i], C_UA, 1.0f);
     }
     head_of[2].ctl = more[9], head_of[2].skin = other;
+    head_of[3].ctl = more[8], head_of[3].skin = make_head(2, 34);   // gone before its head was ever read
+    logbuf[0] = 0;
     avatar_beard_fit_present();
     CHECK(avatar_beard_fit_heads == 1 && !STAYS(other, 60) && STAYS(skin, 60), "%u heads after ten more models", avatar_beard_fit_heads);
+    CHECK(!strstr(logbuf, "not shown on it"), "a gone model behind the newest was named: %s", logbuf);
+    head_of[3].ctl = NULL;
 
     // the plan line sets the values of the style the avatar has now, and takes them out again
     plan(facialhair_line, "1 2");

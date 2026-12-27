@@ -15,12 +15,15 @@ from common import MSYS_BIN, compiler  # noqa: E402
 
 HEAD, HEAD_1 = 'xcx-creator-fit 2\n', 'xcx-creator-fit 1\n'
 LIST = 'cdf26da00f3223d9'   # a list of facial hair styles, as the head mod's manifest names it
+FACIAL = (f'mustache 0 4 150 100 -100 100 -50 {LIST}\nbeard 6 8 90 -1 2 -3 4 {LIST}\n'
+          f'beard 5 5 100 0 -7 0 0 {LIST}\n')
 # The case's name in tests/creator_fit_check.c, the file it starts with (None: none) and the file it must leave behind
 # (None: none; ...: the file it started with).
 CASES = [
     ('values', None, HEAD + 'hair 9 80 90 0 0 0 -50\nhair 0 100 120 1 -20 30 5\n'),
     ('facial', None, HEAD + f'hair 0 3 110 0 0 0 0\nmustache 0 3 120 0 0 0 0 {LIST}\nbeard 0 3 130 0 0 0 -5 {LIST}\n'
      'beard 0 3 140 0 0 0 0 0000000000000001\n'),
+    ('facial_read', HEAD + FACIAL, HEAD + FACIAL + 'hair 0 100 130 0 0 0 0\n'),
     # a version 1 file has hair lines only: read, and written as version 2 with the next change
     ('removed', HEAD_1 + 'hair 0 100 120 1 -20 30 5\nhair 1 100 110 0 0 0 0\n', HEAD + 'hair 1 100 110 0 0 0 0\n'),
     ('read', HEAD_1 + 'hair 0 100 120 1 -20 30 5\nhair 13 374 50 -100 100 -100 50\n', ...),

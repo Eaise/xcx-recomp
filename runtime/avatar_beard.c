@@ -204,7 +204,7 @@ static void manifest_probe(void) {
     if (!why && n_style[0] + n_style[1] && !memcmp(style_bones, none, sizeof none) && !said_no_bones) {
         said_no_bones = 1;
         rt_log("avatar beard: the facial hair mod was built by an older version of XCX Recomp (%s): its styles work, but your own size, "
-               "position and tilt for a mustache or beard are not shown until it is built again: run Setup, or tools/beard_mod.py", path);
+               "position and tilt for a mustache or beard are not shown until it is built again with tools/beard_mod.py", path);
     }
     if (n_style[0] == was[0] && n_style[1] == was[1] && styles_hash == was_hash && !why) return;
     if (why) rt_log("avatar beard: the head mod's %s %s: the Mustache and Beard grids are the game's", MANIFEST_NAME, why);
