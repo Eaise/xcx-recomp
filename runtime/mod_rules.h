@@ -62,6 +62,11 @@ uint32_t mod_rules_mods_generation(void);
 // mods change. A mod whose logic text is unchanged keeps its values; a mod turned off takes its rules with it; a logic
 // with a mistake is left out whole, with the reason in the log and a line under the mod's row in the F1 Mods tab.
 void mod_rules_update(void);
+// Whether the "logic" of the mod in mods/<folder> would load, on or off, without loading it: 1 it would, 0 it has none, -1 it is
+// left out, with the reason in why and the mistake's place in at ("logic.rules[2].do[0]": from 0, as the file's own lists; at most
+// MOD_RULES_AT bytes). Reads the folder's mod.json. Any thread with 256 KB of stack.
+enum { MOD_RULES_AT = 96 };
+int mod_rules_check(const char *folder, char *why, size_t cap, char *at);
 // A value of an owner's rules now; 0 when not found (found tells). Any thread (host.value, runtime/mod_game.c).
 uint32_t mod_rules_value(const char *owner, const char *name, int *found);
 

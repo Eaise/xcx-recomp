@@ -39,7 +39,7 @@ A folder with both `romfs` and a `script` is listed as a game-file mod, and its 
 
 ## mod.json
 
-At most 64 KiB when it names a `script`.
+At most 64 KiB when it names a `script`, else 1 MB: past that the rules and the settings page are left out.
 
 ### What it is
 
