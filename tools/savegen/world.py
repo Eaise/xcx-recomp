@@ -31,7 +31,7 @@ KEYS = {'landmarks': 'places found: comma list of all, zones, and kinds (landmar
         'collectopedia': 'collectibles registered: comma list of all, continents, and collectible ids'}
 
 CONTINENTS = {ZONES[z].lower(): z for z in (2, 4, 5, 7, 6)}
-NLA, NLA_SHOWN = (3, 10, 13, 14, 15, 16), 3002      # New LA's districts, and the story value that shows their hexes
+NLA = (3, 10, 13, 14, 15, 16)       # New LA's districts
 ZONE_NAMES = {**{name: (zone,) for name, zone in CONTINENTS.items()}, 'nla': NLA}
 HEX_TABLES = {2: 'SEG_Terminal1501', 4: 'SEG_Terminal1601', 5: 'SEG_Terminal1701', 6: 'SEG_Terminal2001',
               7: 'SEG_Terminal2201', 3: 'SEG_Terminal1101', 10: 'SEG_Terminal5000', 13: 'SEG_Terminal1001',
@@ -296,7 +296,7 @@ class World:
             for z in zones_of(word.lower(), HEX_TABLES) or unknown('zone', word, ZONE_NAMES, 'or a zone number'):
                 once(named, 'zone %d' % z, 'survey')
                 asked[z] = number('survey %s' % word, value, 0, 100)
-                if z in NLA and self.st.story < NLA_SHOWN:
+                if z in NLA and self.st.story < places.NEW_LA_SHOWN:
                     fail("survey %s: New LA's districts are on the map from the end of chapter 2 on" % word)
         for z, percent in asked.items():
             zone = self.zone(z)

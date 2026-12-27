@@ -215,8 +215,8 @@ when only one is close. The report names missions by id.
 the way on.
 
 - **Story**: `--after`, or else the earliest chapter end the mission is offered from; an earlier `--after` is an error.
-  The missions the offer asks for are done, and the report lists under `bypassed` what else the offer asks for and the
-  state doesn't check ([Limits](#limits)). Some missions, such as the small ones another mission's step hands out, have
+  The missions the offer asks for are done, and the report lists under `bypassed` what of the offer isn't met or isn't
+  checked ([Limits](#limits)). Some missions, such as the small ones another mission's step hands out, have
   no offer condition: `mission show` says so, and `--after` picks their story.
 - **Conflicts**: a mission that something else in the state needs done, such as the License for `--skells`, is an error.
 - **`--step`**: a number on the route, `r<row>`, `first` (default), `last`, `first talk` or `last talk`.
@@ -336,7 +336,6 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links asked for.
 - `classes.py`: what a class teaches by rank.
-- `places.py`: the places of the map and their regions.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
