@@ -1,10 +1,8 @@
 # WebAssembly mods
 
 A mod's script can be written in C, or another language that compiles to plain WebAssembly (`wasm32`). It hears the
-[game events](mod-logic.md#events) a Lua mod hears and asks the game for the same things. A mod ships only its `.wasm`, never native code: a library is
-made of it on the PC it runs on.
-
-**For now that is a step by hand**, with the command under [The builder](#the-builder), so this is for authors to try. The game will do it by itself.
+[game events](mod-logic.md#events) a Lua mod hears and asks the game for the same things. A mod ships only its `.wasm`, never native code: the game
+makes a library of it on the PC it runs on ([how](#on-the-players-pc)).
 
 `mod.json` names the module and says that it needs a game that runs it, so a build that can't run modules leaves the whole mod out (builds before 0.2.0 don't look at `requires`):
 
@@ -80,20 +78,36 @@ refused. On Linux the compiler needs `lld` beside it.
 3. **The library.** Clang compiles that C with `tools/wasm_mod/shim.c`, which answers the module's calls through one table
    (`runtime/wasm_mod.h`). The library exports one function, which gives that table.
 
-Both programs run in a folder that is removed afterwards, with two minutes and 2 GB each, low priority, no window and nothing of the game's
+The game does the same with the same code. Both programs run in a folder that is removed afterwards, with two minutes and 2 GB each, low priority, no window and nothing of the game's
 environment or open files (`runtime/platform/tool_run.c`). The result is the library and a note named after the SHA-256 of the `.wasm`, with the
 library's own hash and what made it.
 
-The game looks for both in the folder `mods-built/` beside it when it starts. To try a mod:
+## On the player's PC
 
-1. Put `mod.json` and `main.wasm` in `mods/<id>/` in the game's folder.
-2. Make its library with `--out <game folder>/mods-built`. Again after each change of the `.wasm` and after each update of the game.
-3. Turn the mod on in the Mods tab and start the game again.
+To try a mod, put `mod.json` and `main.wasm` in `mods/<id>/` in the game's folder, turn the mod on in the Mods tab and start the game again.
 
-Without a library the mod stays off, and its row on the Mods tab says why. The game loads a library only when its bytes match the note and the note
-names this version's builder. That finds damaged files and old builds. It does not prove who made the library, so **never ship `mods-built/` with a mod,
-and never unpack one you were given**: what is in it runs as part of the game, without any of the limits below. A library in a mod's own folder is never
-looked at.
+**When.** The game looks at a mod's `.wasm` when it decides whether the mod is let in: at the start and when it is turned on. One without a library that
+fits is made ready on a thread of low priority, one mod after another, in a few seconds. Until then the whole mod is left out, its data too, and its row on
+the Mods tab says that the game is making it ready, then that it is used from the next start. The game reads each data table and starts each script once, so
+a mod that came in halfway could have some of its tables and not the others. After a game update that changes how libraries are made, a mod needs
+that second start again.
+
+**With what.** `wasm2c` and Clang from XCX Setup, no others (`runtime/wasm_setup.c`). The game looks where `"setup"` in `xcx-install.json` says, then in the
+folder above the game, in the game's folder and in `update/`. A Setup without `wasm2c` is too old for this, and the mod's row says so.
+
+**What is kept.** The library and its note are in `mods-built/` beside the game, the newest 100 (and 100 of other users'). A version of the game that makes them another way makes its own, and so does
+another compiler of Setup's, while the mod goes on with the library it has. The folder can be deleted at any time.
+
+**When it fails**, the mod stays off and its row says why: what is wrong with the file, that XCX Setup is missing, too old or broken, that the disk is full, or
+that `mods-built/` or the folder of the key (below) can't be written to. The game tries again at the next start and when the mod is turned off and on in its Mods tab.
+
+**Which libraries load.** Only those this PC made. Each note is signed with a key of 32 random bytes that the game makes with its first library and
+keeps in the user's own folder, outside the game's (`runtime/wasm_key.c`): `%LOCALAPPDATA%\XCX Recomp\script-mods.key`, on Linux
+`~/.local/share/xcx-recomp/script-mods.key` or under `$XDG_DATA_HOME`. The library's
+bytes must match the note too, and the note this version's builder. So a `mods-built/` from another PC does nothing, and there is no point in shipping
+one: the game makes its own from the `.wasm`. Users and PCs that share a game folder each have their own notes and libraries in it, side by side. A library in a mod's own folder is never looked at. Without the key, or with a new one, the libraries are
+made again. `build_mod.py` signs with the same key, so what it makes on this PC loads on this PC. The key guards against libraries from elsewhere and nothing else.
+Whoever can change the game's files, or run a program on the PC, needs no library to do harm: unpack nothing over the game that you don't trust.
 
 | Of a module | At most |
 |---|---|
