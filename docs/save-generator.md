@@ -46,6 +46,32 @@ To make a save:
 
 The state is put in at each load, so start the game without the variables before you play the made save.
 
+## Checking a made save
+
+`tools/savegen/compare.py` reads the made save back and says whether it holds what the state asked for:
+
+1. Load the made save from the title without `XCX_DEV_STATE` and `XCX_DEV_GRANT`, but with `XCX_SAVE_META=1`
+   and `XCX_SAVE_META_DIR` set to a folder ([testing.md](testing.md#game-state)). Ten seconds after the party is in the
+   field, the game writes `gamedata-world-<time>-<n>.bin` there.
+2. Compare it with the state file:
+
+       python tools/savegen/compare.py --asked ch08.txt --dump <folder>/gamedata-world-<time>-<n>.bin
+
+The grant file is taken from beside the state file. If `--grant-out` put it elsewhere, name it with `--grants`; without
+one, items, gear and Skells are not checked, and the output says so. Each value that did not hold gets a line that
+starts with `mismatch`, and the last line counts them:
+
+    mismatch item 26 516 10: want at least 10, got 7
+    compare: 396 of 397 held, 1 mismatches, 0 unchecked
+
+The exit code is 0 when everything held, 1 with a mismatch, and 2 when a file can't be used or has nothing to check.
+`-v` also lists what a dump can't show, such as `fuel full`; for that, look for the grant's line in the log of the run
+that made the save.
+
+Items and Skells count as held when there are at least as many as asked. If the base save already had them, that says
+nothing about the grant. A character's EXP may be up to 100 higher than asked, because finding a place gives some, and
+`fuel` too, because a Skell that nobody rides fills up slowly.
+
 ## Options
 
 `savegen.py` takes `--game <game folder>`, or `--bdat <common.bdat>` for the 2.0.0 table file on its own, before the
@@ -92,9 +118,9 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--out`, `--grant-out`, `--report` | | the state file, the grant file, a JSON report |
 
 Item kinds are `material`, `collectible`, `probe`, `key` (or `important`), `precious` and `battle`, or a type number
-from 26 to 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's name or
-pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py skells`
-lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
+from 25 to 29 or 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's
+name or pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py
+skells` lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
 
     python tools/savegen/savegen.py --game <game folder> state --after 10 --flight --skells license --fuel full \
         --items material:516x10 --probes 2x5 --gear cross:armor:40,Elma:armor:45 --funds 500000 --miranium 30000 \
@@ -408,3 +434,5 @@ All are in `tools/savegen/`.
 - `enemies.py`: enemies by name, with their levels, hours and spawn points.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
+- `compare.py`: checks a made save against what was asked.
+- `readback.py`: reads the flags, missions, items, gear and Skells out of a game data dump.

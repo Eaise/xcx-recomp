@@ -43,8 +43,8 @@ enum {
     TYPE_TOPIC = 2,         // three u8: the session messages' value (coop_topic.h); repeated until its answer
     TYPE_TOPIC_HAVE = 3,    // the answer: the sequence of the value that was taken
 };
-// DOMAIN_WORLD: the owner's game sends these to each other game (coop_world.h, docs/sim-online/world.md); only the
-// answers go the other way, the lifts, which every game sends to every other, and a joined game's bosses.
+// DOMAIN_WORLD: the owner's game sends these to each other game (coop_world.h, coop_enemies.h, docs/sim-online/);
+// only the answers go the other way, the lifts, which every game sends to every other, and a joined game's bosses.
 enum {
     TYPE_WORLD = 1,         // u16 minute of the day, u16 weather type, then while the owner stands in the world its
                             // place, u32 zone and f32 x, y, z, then u8 how many times the owner's world has gone down
@@ -60,6 +60,8 @@ enum {
                             // answered
     TYPE_BOSSES = 7,        // to the owner: a joined game's bosses that wait for the owner's (coop_bosses.h,
                             // COOP_BOSS_REQUESTS records); how they are now, repeated, not answered
+    TYPE_FIGHTS = 8,        // 8 bytes per enemy of the owner's that is fighting, its object's id (coop_enemies.h,
+                            // COOP_ENEMIES_FIGHTING at most); how things are now, repeated, not answered
 };
 enum {
     STATUS_WORLD = 1,       // this game's player stands in the world
@@ -159,6 +161,11 @@ static struct {
     unsigned boss_bytes;
     uint64_t bosses_sent;
     uint32_t bosses_had[STATIONS + 1];
+    // the owner: the fighting enemies it told last and when; a joined game: the sequence of the last list taken
+    uint64_t fights[COOP_ENEMIES_FIGHTING];
+    unsigned fight_count;
+    uint64_t fights_sent;
+    uint32_t fights_had;
 } g;
 static atomic_int awake;                    // there is a room, or a session to end: what the update reads first
 static int registered;
@@ -305,9 +312,12 @@ void coop_game_message(const CoopPeer *from, unsigned kind, const uint8_t *bytes
 // ---- messages to the other games
 static void domain_send(unsigned station, unsigned domain, unsigned type, uint32_t sequence, const void *fields,
                         size_t size) {
-    // the longest fields: the lifts or a joined game's bosses
-    enum { LIFT_FIELDS = COOP_LIFTS * COOP_LIFT_BYTES, BOSS_FIELDS = COOP_BOSS_REQUESTS * COOP_BOSS_BYTES };
-    uint8_t m[HEADER + (LIFT_FIELDS > BOSS_FIELDS ? LIFT_FIELDS : BOSS_FIELDS)] = {(uint8_t)domain, (uint8_t)type};
+    // the longest fields: the lifts, a joined game's bosses or the owner's fights
+    enum {
+        LIFT_FIELDS = COOP_LIFTS * COOP_LIFT_BYTES, BOSS_FIELDS = COOP_BOSS_REQUESTS * COOP_BOSS_BYTES,
+        FIGHT_FIELDS = COOP_ENEMIES_FIGHTING * 8, MOST = LIFT_FIELDS > BOSS_FIELDS ? LIFT_FIELDS : BOSS_FIELDS,
+    };
+    uint8_t m[HEADER + (MOST > FIGHT_FIELDS ? MOST : FIGHT_FIELDS)] = {(uint8_t)domain, (uint8_t)type};
     if (size > sizeof m - HEADER) return;
     for (unsigned i = 0; i < 4; i++) m[4 + i] = (uint8_t)(sequence >> 8 * i);
     if (size) memcpy(m + HEADER, fields, size);
@@ -421,6 +431,7 @@ static void begin(Cpu *c, uint64_t controller, uint64_t now) {
     memset(g.lifts_had, 0, sizeof g.lifts_had);
     g.boss_bytes = 0, g.bosses_sent = 0;
     memset(g.bosses_had, 0, sizeof g.bosses_had);
+    g.fight_count = 0, g.fights_sent = 0, g.fights_had = 0;
     coop_lift_start(g.room.self, HOST);
     rt_log("coop: starting the game's play session as station %u (%s)", g.room.self, host ? "host" : "joining");
     if (!coop_start_begin(c, controller, host, g.provider)) {
@@ -459,7 +470,7 @@ static void stations(Cpu *c, uint64_t actor, uint64_t now) {
             g.seen[s] = arrival;
             coop_players_join(s);
             if (g.room.self == HOST) g.place_open |= 1u << s, g.place_sequence[s] = ++g.sequence, g.place_sent = 0;
-            g.lifts_sent = 0;
+            g.lifts_sent = 0, g.fights_sent = 0;
             if (g.value_sequence) g.value_open |= 1u << s, g.value_sent = 0;
         }
     }
@@ -490,12 +501,14 @@ static void topic_send(Cpu *c, uint64_t now) {
 static void travel_share(Cpu *c, uint64_t actor, uint64_t now);
 static void lifts_share(uint64_t now);
 static void bosses_share(uint64_t now);
+static void fights_share(uint64_t now);
 static void range_update(uint64_t actor, uint64_t now);
 static void range_restart(void);
 static void world_share(Cpu *c, uint64_t actor, uint64_t now) {
     travel_share(c, actor, now);
     lifts_share(now);
     bosses_share(now);
+    fights_share(now);
     if (g.room.self == HOST) {
         int down = !actor && g.stood;
         if (down && !g.down) g.downs++;
@@ -717,6 +730,23 @@ static void bosses_share(uint64_t now) {
     domain_send(HOST, DOMAIN_WORLD, TYPE_BOSSES, ++g.sequence, f, n);
 }
 
+// The owner's enemies that are fighting: told to each other game when they change and every WORLD_MS, also while there
+// are none, so a list that was lost cannot leave a fight standing.
+static void fights_share(uint64_t now) {
+    if (g.room.self != HOST) return;
+    uint64_t ids[COOP_ENEMIES_FIGHTING];
+    unsigned n = coop_enemies_fighting(ids, COOP_ENEMIES_FIGHTING);
+    int changed = n != g.fight_count || memcmp(ids, g.fights, n * sizeof *ids);
+    if (!changed && g.fights_sent && now - g.fights_sent < WORLD_MS) return;
+    memcpy(g.fights, ids, n * sizeof *ids);
+    g.fight_count = n;
+    g.fights_sent = now;
+    g.sequence++;
+    for (unsigned s = 1; s <= STATIONS; s++)
+        if (g.seen[s] && s != g.room.self)
+            domain_send(s, DOMAIN_WORLD, TYPE_FIGHTS, g.sequence, ids, n * sizeof *ids);
+}
+
 // One message from a member. 0: not yet, the game has not been shown its station or has not started the topic.
 static int take(Cpu *c, const Message *m) {
     unsigned s = m->station;
@@ -749,6 +779,13 @@ static int take(Cpu *c, const Message *m) {
             return 1;
         }
         if (s != HOST) return 1;        // the rest only from the owner, which a pair's own key proves (link.md)
+        if (m->bytes[1] == TYPE_FIGHTS) {
+            if (!g.fights_had || (int32_t)(sequence - g.fights_had) > 0) {
+                g.fights_had = sequence;
+                coop_enemies_fights_given(f, (m->size - HEADER) / 8);
+            }
+            return 1;
+        }
         if (m->bytes[1] == TYPE_PLACE && m->size >= HEADER + 20) {
             if (g.place_given && sequence == g.place_done) {
                 domain_send(HOST, DOMAIN_WORLD, TYPE_PLACE_HAVE, sequence, NULL, 0);   // made; the answer was lost
