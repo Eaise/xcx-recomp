@@ -15,7 +15,7 @@ What the game's tables say, checked against 54 real saves of 7 players:
 - A zone's survey rate is earned / possible points (SEG_ScorePoint per seg_type): a hex earns its Open points when shown
   and its Clear points when cleared, a site when it has a probe. The game works it out, but keeps which of the rewards
   (SEG_ExploreReward) it has paid.
-- A site's place (places.py) is found when it gets a probe.
+- A site's place (places.py) is found when it gets a probe. A player can also find it without one.
 """
 import places
 from didyoumean import fail, is_number, number, unknown

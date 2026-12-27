@@ -156,9 +156,10 @@ of this. It is also what `--bdat` does, which has no scripts to read.
 Reading the scripts takes a few seconds, about ten for the last chapters.
 
 Some values do not come from those scenes, yet nearly every save we have holds them by a given chapter. `held.py`
-lists 59 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
+lists 58 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
 
-- 27 places found, two regions and three opened treasure boxes.
+- 26 places found, two regions and three opened treasure boxes. What was in the boxes is not granted; the report lists
+  them under `bypassed`.
 - Eight flags the prologue sets, and two that chapter 7's script sets. Event points of that chapter wait for those two,
   so they come only once it is finished.
 - Three people the player has met by then, with 14 flags between them.

@@ -13,7 +13,7 @@ PROLOGUE = {
     0: [39450, 39451, 39452, 39453, 39454, 39455, 39456,    # the seen marks of its scenes (before SCENE_SEEN)
         35346],                                             # its script sets this one
 }
-PLACES = {      # found on the way: column flg of the place table
+PLACES = {      # found on the way: column flg of the place table. No FrontierNav sites: one is found with its probe
     4: [6527, 6528],
     5: [6595, 6596, 6628],
     6: [6550, 6551],
@@ -23,7 +23,7 @@ PLACES = {      # found on the way: column flg of the place table
     11: [6740, 6749, 6750, 6851],
     12: [6850, 6917],
     13.1: [6604, 6608],
-    13.2: [6470, 6516, 6593, 6618, 6688, 6748],
+    13.2: [6470, 6516, 6618, 6688, 6748],
 }
 REGIONS = {     # discovered regions (REGION_FLAG + zone) without a place that places.mark_regions could go by
     7: [6167],
@@ -80,10 +80,13 @@ def mark_members(st, game):
 
 def apply(st, game):
     """Add what the finished chapters' lists say, where the state says nothing yet, and what follows from the state."""
-    n = len(st.flags)
+    n, boxes = len(st.flags), 0
     for chapter in (0, *st.chapters_done):
+        boxes += sum((1, i) not in st.flags for i in BOXES.get(chapter, ()))
         for key, value in after(chapter).items():
             st.flags.setdefault(key, value)
+    if boxes:
+        st.bypassed.append(('real saves', 'treasure boxes opened, contents not granted: %d' % boxes))
     listed = len(st.flags) - n
     mark_members(st, game)
     places.show_new_la(st, game.t)
