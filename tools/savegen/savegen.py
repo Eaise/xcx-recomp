@@ -610,8 +610,8 @@ def make_state(game, a):
     if a.all_tips:
         all_tips_seen(game, st)
     rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
-    if st.story_rules and str(a.links).strip().lower() != 'off':
-        relations.apply(st)
+    if st.story_rules:
+        relations.apply(st, links=str(a.links).strip().lower() != 'off')
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -650,7 +650,8 @@ def build_parser():
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
     s.add_argument('--learned', choices=LEARNED,
-                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave')
+                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
+                        'and what the talks of the missions do')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '

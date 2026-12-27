@@ -94,14 +94,14 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
-| `--learned` | `learned` | `on` (default) or `off`: what the story's scenes leave ([below](#what-the-story-leaves)) |
+| `--learned` | `learned` | `on` (default) or `off`: what the story's scenes ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
 | `--affinity` | `affinity` | hearts per member, 0 to 5 in tenths, `Elma=3,Lin=2.5` |
 | `--party` | `party` | up to three after Cross, or `solo` |
 | `--class` | `class` | `cross=<1-16>`, `cross_rank=<n>`, `Lin=20`; what the class teaches by that rank is learned |
-| `--links` | `links` | Affinity Chart link rows to show besides those the state has ([below](#the-affinity-chart)), or `all`; `off`: only those the story's scenes set |
+| `--links` | `links` | Affinity Chart link rows to show besides those the state has ([below](#talks-people-met-and-the-affinity-chart)), or `all`; `off`: only those the story's scenes set |
 | `--skell`, `--skells` | `skell`, `skells` | `license`, `formula` or preset ids; the last is Cross's |
 | `--items` | `items` | `<kind or type>:<id>[x<count>]` |
 | `--key-items` | `key_items` | Important Items ids |
@@ -157,9 +157,9 @@ writes what the scenes up to that point do:
 - **Seen marks** of the scenes, and the flags they write.
 - **Flags of the chapter's field script**, from its functions that play one of those scenes. Flags that an event waits
   for are left out: they are the script's own switches.
-- **Named settings**, such as people met and achievements. The game's own setter makes them, through `status` lines in
-  the grant file. Links of the Affinity Chart go there too with `--links off`; else the state itself has them, as the
-  next section describes. The achievements show their messages in the boot that makes the save.
+- **Named settings**, such as achievements. The game's own setter makes them, through `status` lines in the grant file.
+  People met and links of the Affinity Chart that the next section covers are in the state itself; with `--links off`
+  the links are `status` lines too. The achievements show their messages in the boot that makes the save.
 - **Small missions** the scenes start: done when a scene also ends them, else under way.
 - **Items** the field script hands out.
 - **City scenes**: between chapters a player picks one of six. A state has them picked in order.
@@ -171,15 +171,16 @@ done. With `--at`, the scenes before the point count.
 
 The mission given with `--mission` stands where its own options say, whatever a scene does with it.
 
-The values are the ones the scenes write; only the links of the chart follow the side missions. In a player's save
-others have moved on since too, through side missions or by looking at things. `--learned off` writes none of this. It
-is also what `--bdat` does, which has no scripts to read.
+The values are the ones the scenes write; only people met and the links of the chart follow the side missions. In a
+player's save others have moved on since too, through side missions or by looking at things. `--learned off` writes none
+of this. It is also what `--bdat` does, which has no scripts to read.
 Reading the scripts takes a few seconds, about ten for the last chapters.
 
-## The Affinity Chart
+## Talks, people met and the Affinity Chart
 
-Two people on the chart are joined by a link, and which of the pair's texts it shows moves on as Cross does missions.
-`savegen.py` reads the scripts of the missions a state has done or under way, and writes the links they set:
+The talks of a mission leave more than its steps: the game marks each one as played, they make people known (name, face,
+job), and they move on the links of the Affinity Chart, which join two people and show one of the pair's texts.
+`savegen.py` reads the scripts of the missions a state has done or under way, and writes what these leave:
 
 - the talk that starts a mission, and the ones that end its steps, by the exit the choices take;
 - a script a mission plays by itself, such as at a spot on the map or when a step ends;
@@ -189,8 +190,8 @@ Two people on the chart are joined by a link, and which of the pair's texts it s
 They are replayed in the order a player can first do them: a mission when the story reaches what its offer asks for, or
 after the mission whose talk hands it out. A few that neither way gives a date come first, so a link that one of them
 and another mission both set can show the other's text. What a script checks is judged at that moment, so a talk that
-goes another way once some other mission is done does so here. The last one to set a link wins. The names of the people a
-link joins are known too.
+goes another way once some other mission is done does so here. The last one to set something wins: when a person turns
+out to be somebody else, the first one is unknown again. The names of the people a link joins are known too.
 
 Two things no script tells are chosen by what real saves have more often. When the answers of a talk set different
 texts, it is the highest. And neither a mission nor a scene sets a link that has moved on back to its first text.
@@ -198,13 +199,13 @@ texts, it is the highest. And neither a mission nor a scene sets a link that has
 When several talks can end the same objective, or a step needs only one of its objectives, the first one that can
 counts. For a mission in progress, an event on the map that waits for its active step hasn't happened yet.
 
-What people say when nothing asks for it is left out: a mission done doesn't tell whether the player heard it. On a
-chart from play some links will therefore be further on, or show where these don't. Missions done in another order can
-give another text as well.
+What people say when nothing asks for it is left out: a mission done doesn't tell whether the player heard it. In a
+player's save more people are therefore known, and on its chart some links are further on, or show where these don't.
+Missions done in another order can give another text as well.
 
 `--links` adds links: the rows it names, or `all`, show their first text unless a mission or scene set another.
-`--links off` leaves the missions out and doesn't read their scripts, which takes about five seconds and stops at a
-damaged one. So do `--learned off` and `--bdat`, which also leave the scenes out.
+`--links off` leaves the missions' links out. `--learned off` and `--bdat` leave out all of this section and the one
+before, and don't read the missions' scripts, which takes about five seconds and stops at a damaged one.
 
 ## Missions in progress
 
@@ -256,8 +257,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
 - **What the story's scenes leave**: seen marks, flags, named settings, small missions and items
   ([above](#what-the-story-leaves)).
-- **The Affinity Chart**: the links the story and those missions set, and the names of the people they join
-  ([above](#the-affinity-chart)).
+- **Talks**: the ones the story and those missions have played, the people met in them, and the links of the Affinity
+  Chart they set ([above](#talks-people-met-and-the-affinity-chart)).
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
@@ -268,7 +269,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   members, probes, affinity. The report lists those under `bypassed`, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map, and side missions the state doesn't name, are the base save's. So are people met by talking to them.
+- The map, and side missions the state doesn't name, are the base save's. So are people met only by talking to them.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
@@ -285,7 +286,7 @@ All are in `tools/savegen/`.
 - `rules.py`: what finished missions store.
 - `points.py`: the points inside a chapter.
 - `learn.py`: what the story's scenes leave.
-- `relations.py`: the links of the Affinity Chart.
+- `relations.py`: talks played, people met and the links of the Affinity Chart.
 - `missions.py`: mission names, offers and routes, and a mission in progress.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links asked for.

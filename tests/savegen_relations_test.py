@@ -1,4 +1,5 @@
-"""The links of the Affinity Chart (tools/savegen/relations.py) on made-up scripts and tables: no game, no game data.
+"""Talks played, people met and the Affinity Chart (tools/savegen/relations.py) on made-up scripts and
+tables: no game, no game data.
 
 The rules are tested on missions 500 (step 501 with two exits, then 502 or 503), 600 (needs 500) and 700 (from story
 4000, one step), with events given as script_events() makes them. The state tests run the command line on the chapter 5
@@ -164,13 +165,14 @@ class EventsTest(unittest.TestCase):
                                                       [done, ['if', bool(some), both, True], ['RELATE', 7, 1]]])
 
     def test_events_that_write_no_link(self):
-        got = events_of(event1=[], event1_1_exec=[sets('NPC_NAME', 3, 1), ('evt_quest.play', 600), ('return', 0)],
+        got = events_of(event1=[], event1_1_exec=[sets('MONEY', 3, 1), ('evt_quest.play', 600), ('return', 0)],
                         event2=[], event2_1_exec=[('return', 0)])
         self.assertEqual(got, [(1, [[]], [[['PLAY', 600, 0]]]), (2, [[]], [[]])])
 
     def test_settings_no_script_of_the_game_has(self):
         for body in ([sets('RELATE', 7, 16)], [sets('RELATE', 7, -1)], [sets('RELATE', 7, 'x')],
-                     [sets('RELATE', 'x', 1)], [('evt_status.set', 7, 'RELATE')],
+                     [sets('NPC_NAME', 7, 2)], [sets('NPC_FACE', 7, 2)], [sets('NPC_JOB', 7, 256)],
+                     [sets('NPC_CHARA', 'x', 1)], [sets('RELATE', 'x', 1)], [('evt_status.set', 7, 'RELATE')],
                      [('evt_status.set', 7, 'QUEST_COMP1')],
                      [('evt_quest.play', 'x')], [('evt_quest.play',)], [('return', 'x')],
                      [('if', check(('QUEST', 'x', 1)), [])], [('if', check((5, 501, 1)), [])]):
@@ -184,6 +186,11 @@ class EventsTest(unittest.TestCase):
             events_of(event1=[], **many, event1_5_exec=[('return', 0)])
         with unittest.mock.patch.object(R, 'MAX_PAGES', 3), self.assertRaisesRegex(ValueError, 'through event1'):
             events_of(event1=[], **{'event1_%d_exec' % k: [('return', k + 1)] for k in range(1, 5)})
+
+    def test_every_event_and_what_it_says_of_people(self):
+        got = events_of(event1=[], event1_1_exec=[sets('NPC_NAME', 3, 0), sets('NPC_JOB', 3, 2), ('return', 0)],
+                        event2=[], event2_1_exec=[sets('MONEY', 3, 1), ('return', 0)])
+        self.assertEqual(got, [(1, [[]], [[['NPC_NAME', 3, 0], ['NPC_JOB', 3, 2]]]), (2, [[]], [[]])])
 
     def test_a_script_with_many_texts(self):
         got = events_of(first=[('push', *('text %d' % k for k in range(300)))],
@@ -237,6 +244,8 @@ def spec():
         ('qev000110', 3, 501, 2, 3),        # once step 501 is done
         ('qev000111', 3, 501, 1, 1), ('qev000111', 3, 502, 1, 1)), 1)})
     sp['npc_relatelist'][1].update({i: {'flagname': 10 + i} for i in range(1, 10)})
+    sp['npc_union'][1].update({i: {R.UNION_NAME: 'uni%04d' % (100 + i)} for i in (1, 2, 3)})
+    sp['npc_union'][1].update({4: {R.UNION_NAME: 'uni'}, 5: {R.UNION_NAME: 'uni0104x'}})
     return sp
 
 
@@ -333,6 +342,11 @@ class RulesTest(unittest.TestCase):
         task = SimpleNamespace(objectives=lambda row: ({rules.ANY: 1}, []))
         with unittest.mock.patch.object(self.ms, 'rules', task):
             self.assertEqual(self.values(ev, {700: ''}), {1: 3, 2: 3})
+
+    def test_only_the_talk_that_ended_a_step_has_played(self):
+        ev = {'qev00080%d' % i: [event([('QUEST_COMP1', 701, 0)])] for i in (1, 2, 3)}
+        fired, _ = self.links(ev).fired({700: rules.MissionRules(self.game).route(700, '')}, 5000)
+        self.assertEqual([x[2] for x in fired], ['qev000801'])
 
     def test_a_mission_under_way_has_the_steps_behind_it(self):
         ev = {'qev000102': [event([('RELATE', 1, 3), ('QUEST_COMP1', 501, 0)])],
@@ -625,6 +639,45 @@ class RulesTest(unittest.TestCase):
               'qev000103': [event([('RELATE', 1, 2), ('QUEST_COMP1', 501, 0)])]}
         self.assertEqual(self.values(ev, {500: ''}), {1: 2})
 
+    def test_people_go_by_the_last_write(self):
+        ev = {'qev000101': [event([('NPC_JOB', 101, 3), ('NPC_NAME', 101, 1), ('QUEST_COMP1', 501, 0)],
+                                  [('NPC_JOB', 101, 2), ('QUEST_COMP1', 501, 0)])],
+              'qev000102': [event([('NPC_JOB', 101, 1), ('NPC_NAME', 101, 0), ('NPC_NAME', 999, 1),
+                                   ('NPC_NAME', 102, 1), ('QUEST_COMP1', 502, 0)])]}
+        self.assertEqual(self.values(ev, {}, under={500: ('', 1)}), {('NPC_JOB', 101): 3, ('NPC_NAME', 101): 1})
+        ev['qev000101'] = [event([('NPC_JOB', 101, 3), ('NPC_JOB', 101, 2), ('QUEST_COMP1', 501, 0)])]
+        self.assertEqual(self.values(ev, {}, under={500: ('', 1)}), {('NPC_JOB', 101): 2})
+        self.assertEqual(self.values(ev, {500: ''}),
+                         {('NPC_JOB', 101): 1, ('NPC_NAME', 101): 0, ('NPC_NAME', 102): 1})     # no 999 in the table
+
+    def test_a_person_with_the_number_of_a_step(self):
+        ev = {'qev000101': [event([('NPC_NAME', 502, 1), when('QUEST', 502, 0), ('RELATE', 1, 5),
+                                   ('QUEST_COMP1', 501, 0)])]}
+        self.assertEqual(self.values(ev, {500: ''}), {1: 5})
+        ev = {'qev000101': [event([('NPC_NAME', 502, 1), ('QUEST_COMP1', 501, 0)])]}
+        fired, _ = self.links(ev).fired({500: rules.MissionRules(self.game).route(500, '')}, 5000)
+        self.assertEqual(len(fired), 1)
+        links = self.links({'qev000801': [event([('PLAY', 800, 0), ('NPC_NAME', 500, 1)])]})
+        links.offers.pop(800, None)
+        self.assertEqual(links.order(800)[:2], (0, 0))
+
+    def test_the_flags(self):
+        self.assertEqual((R.PERSON, R.TALK_SEEN), (
+            {'NPC_NAME': (1, 1), 'NPC_FACE': (1, 2050), 'NPC_JOB': (8, 3551), 'NPC_CHARA': (8, 1502)}, 37399))
+        names = R.talk_files().values()
+        self.assertTrue({'qev000101', 'qev300271'} <= {*names})
+
+    def test_a_talk_that_sets_nothing_has_played_too(self):
+        ev = {'qev000101': [event([('QUEST_COMP1', 501, 0)])], 'qev000102': [event([('QUEST_COMP1', 502, 0)])],
+              'qev000103': [event([when('QUEST', 502, 1), ('QUEST_COMP1', 501, 0)])],       # it can't go that way
+              'qev000104': [], 'qev000801': [event([('QUEST_COMP1', 601, 0)])]}
+        links = self.links(ev)
+        fired, values = links.fired({500: rules.MissionRules(self.game).route(500, '')}, 5000)
+        self.assertEqual(([x[2] for x in fired], values), (['qev000101', 'qev000102'], {}))
+        self.assertEqual(links.seen, {'qev000101': R.TALK_SEEN, 'qev000102': R.TALK_SEEN + 1,
+                                      'qev000103': R.TALK_SEEN + 2, 'qev000104': R.TALK_SEEN + 3,
+                                      'qev000801': R.TALK_SEEN + 4})
+
     def test_a_talk_that_takes_two_missions_plays_once(self):
         both = [('RELATE', 1, 6), ('PLAY', 500, 0), ('PLAY', 800, 0)]
         ev = {'qev000801': [event(both)], 'qev000101': [event([('RELATE', 1, 3), ('QUEST_COMP1', 501, 0)])]}
@@ -657,16 +710,22 @@ class StateTest(LT.LearnCase):
         sp = F.with_chart(LT.spec())
         sp['npc_relatelist'][1].update({i: {'flagname': 600 + i, R.PEOPLE[0]: 20 + i, R.PEOPLE[1]: 40 * (i < 9)}
                                         for i in (5, 7, 8, 9)})
+        sp['npc_union'][1].update({i: {R.UNION_NAME: 'uni%04d' % n}
+                                   for i, n in ((22, 22), (29, 77), (30, 78))})
         F.cond(sp, 712, (1, 700), (2, 710))
         sp['FLD_BladeGuidePopList'][1][1] = {'name': 'OFFER_710', 'gameCondId': 712}
         sp['FLD_ConditionList_Scenario'][1][700] = {'S_FLG_MIN': 5010}      # 710 comes after those scenes
         files = {'script/jp/%s.sb' % n: b for n, b in {
-            'xs05010000': talk(sets('RELATE_HIDE', 8, 5), sets('RELATE_HIDE', 7, 1), sets('SCENARIO', 5005, 0),
-                               sets('QUEST_COMP1', 33, 0)),
+            'xs05010000': talk(sets('NPC_NAME', 22, 1), sets('NPC_NAME', 99, 1),
+                               sets('RELATE_HIDE', 8, 5), sets('RELATE_HIDE', 7, 1),
+                               sets('SCENARIO', 5005, 0), sets('QUEST_COMP1', 33, 0)),
             'xs05030100': talk(sets('RELATE_HIDE', 8, 6), sets('SCENARIO', 5008, 0), sets('QUEST_COMP1', 36, 0)),
             'xs05060000': LT.scene(5007, more=[sets('RELATE_HIDE', 5, 2)]),      # in no event of its own
-            'qev000101': talk(sets('RELATE', 9, 2), sets('QUEST_COMP1', 701, 0)),
-            'qev000102': talk(sets('RELATE', 9, 3), sets('RELATE_HIDE', 7, 0), sets('QUEST_COMP1', 702, 0)),
+            'qev000001': talk(sets('RELATE', 9, 7)),      # nothing asks for it
+            'qev000101': talk(sets('RELATE', 9, 2), sets('NPC_NAME', 78, 1), sets('NPC_JOB', 77, 3),
+                              sets('QUEST_COMP1', 701, 0)),
+            'qev000102': talk(sets('RELATE', 9, 3), sets('NPC_NAME', 77, 0),
+                              sets('RELATE_HIDE', 7, 0), sets('QUEST_COMP1', 702, 0)),
             'qev000103': talk(sets('RELATE', 9, 4), sets('QUEST_COMP2', 703, 0)),
             'qev000104': talk(sets('RELATE', 8, 7), sets('RELATE_HIDE', 7, 0), sets('QUEST_COMP1', 711, 0))}.items()}
         cls.sp, cls.files = sp, {'bdat/us/common_ms.bdat': MT.text(MT.NAMES), **LT.FILES, **files}
@@ -680,14 +739,24 @@ class StateTest(LT.LearnCase):
         links, grants, flags = self.shown('--after', '5', '--missions', '700')
         self.assertEqual((links, grants), ({7: 1, 8: 6, 9: 3}, ['status RELATE_HIDE 5 2']))
         self.assertEqual({k for k in flags if k[0] == 1 and k[1] in range(21, 60)},
-                         {(1, 1 + r) for r in (27, 28, 29, 40)})
+                         {(1, 1 + r) for r in (22, 27, 28, 29, 30, 40)})
         self.assertNotIn((1, 1), flags)         # pair 9 has one person
+
+    def test_talks_and_people(self):
+        for off in ((), ('--links', 'off')):
+            _, _, flags = self.shown('--after', '5', '--missions', '700', *off)
+            self.assertEqual({k[1] - R.TALK_SEEN for k in flags if k[0] == 1 and 0 <= k[1] - R.TALK_SEEN < 5}, {1, 2})
+            self.assertEqual([flags.get((1, 1 + r)) for r in (22, 30)], [1, 1])
+            self.assertEqual(flags.get((8, R.PERSON['NPC_JOB'][1] + 29)), 3)
+            self.assertFalse(flags.get((1, 1 + 29)))        # pair 9 joins them, but they turned out to be somebody else
+        grants = self.made('--after', '5', '--missions', '700')[2]
+        self.assertEqual([x for x in grants if 'NPC_' in x], ['status NPC_NAME 99 1'])     # not one of the table
 
     def test_off_leaves_the_scenes_own(self):
         links, grants, flags = self.shown('--after', '5', '--missions', '700', '--links', 'off')
         self.assertEqual(links, {7: None, 8: None, 9: None})
         self.assertEqual(sorted(grants), ['status RELATE_HIDE 5 2', 'status RELATE_HIDE 7 1', 'status RELATE_HIDE 8 6'])
-        self.assertNotIn((1, 41), flags)
+        self.assertNotIn((1, 41), flags)         # nobody but those the talks name
 
     def test_a_mission_moves_a_scenes_link_on(self):
         self.assertEqual(self.shown('--after', '5', '--missions', '710')[0][8], 7)
@@ -716,7 +785,7 @@ class StateTest(LT.LearnCase):
             type(self).folder = F.fake_game(self.dir / ('chart-damaged%d' % k), self.sp, {
                 **self.files, path: talk(*body)})
             self.assertIn(path + ' in the game files is damaged', self.refused('--after', '4'))
-        self.made('--after', '4', '--links', 'off')
+        self.made('--after', '4', '--learned', 'off')
 
     def test_only_its_own_scenes_are_read(self):
         asked = []
@@ -728,7 +797,8 @@ class StateTest(LT.LearnCase):
 
     def test_the_note(self):
         notes = self.made('--after', '5', '--missions', '700')[3]
-        self.assertIn('3 links shown; 2 of the named settings of the story scenes are links', str(notes))
+        self.assertIn('2 mission talks played, 2 people known from talks and scenes, 3 links shown on the '
+                      'Affinity Chart; 3 of the named settings of the story scenes are in these', str(notes))
 
     def test_no_scripts_no_links(self):
         self.assertEqual(self.shown('--after', '5', '--missions', '700', '--learned', 'off')[0][9], None)

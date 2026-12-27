@@ -1,9 +1,12 @@
-"""The links of the Affinity Chart that the missions and the story of a state have set (savegen.py state): one 4-bit
-value per pair of people (npc_relatelist.flagname), 0 not shown, 1 to 7 which of the pair's texts is shown.
+"""What the talks of the missions and the story of a state have left (savegen.py state): that they have played, the
+people met in them (PERSON), and the links of the Affinity Chart, one 4-bit value per pair of people
+(npc_relatelist.flagname), 0 not shown, 1 to 7 which of the pair's texts is shown.
 
-Read from the player's own scripts; nothing is listed here. The scripts write a value with
+Read from the player's own scripts; nothing is listed here. The scripts write a link with
 evt_status.set(value, pair, RELATE | RELATE_TO | RELATE_HIDE). All three end in the same store (main+0x2e99bc), so the
-last write wins. A write counts when the state could not have come about without it:
+last write wins. So it does for what is known of a person: a 0 clears it when that person turns out to be somebody
+else. A talk's mark is a flag of its own, at the talk's place among those the game has. A talk or scene counts when the
+state could not have come about without it:
 - accept: the talk that starts a mission (evt_quest.play);
 - step: the talk that ends a step (QUEST_COMP1 its first exit, QUEST_COMP2 its second), by the exit the route takes; one
   talk per objective, or one for all of them when the step needs only one (rules.ANY);
@@ -21,11 +24,13 @@ one: it would only when missions were done in an unusual order. Both were compar
 often than the other way round. And when several events can end the same objective, the first by name plays; another one
 of its script whose checks hold only later plays too, when the player comes back to the step.
 
-Left out: what people say when nothing asks for it (the tev scripts). A mission done does not tell whether the player
-heard it.
+Left out: what people say when nothing asks for it (the tev scripts), and the people met only that way. A mission done
+does not tell whether the player heard it.
 """
+import functools
 import itertools
 import math
+import re
 
 import points
 import rules
@@ -39,7 +44,11 @@ TALK = ('051E98F3', '6D1D731F', '98768BE1', 'D7F1DC75', 'BF6CEA56')
 QUEST_CHECK = 3
 OFFERED, BEGIN = -2, -1              # places in a mission before its first step, 0
 PEOPLE = ('46F70DBF', '9C057C2E')    # npc_relatelist: the pair's npc_union rows
-MET = 1                              # 1-bit: MET + npc_union row, the person's name is known (setting NPC_NAME)
+# the named settings about a person: (width, first flag), a flag is that + the person's npc_union row. 0 clears one, as
+# when a person turns out to be somebody else
+PERSON = {'NPC_NAME': (1, 1), 'NPC_FACE': (1, 2050), 'NPC_JOB': (8, 3551), 'NPC_CHARA': (8, 1502)}
+UNION_NAME = '539B57F0'              # npc_union: 'uni' + the number the settings know the person by
+TALK_SEEN = 37399                    # 1-bit: a mission talk has played, + its place among the talks the game has
 MAX_PATHS = 4000                     # ways through one function or event; the game has up to 1088
 MAX_PAGES = 40000                    # pages followed on them
 
@@ -212,6 +221,8 @@ def _said(calls, tests):
             out.append((k, _written([0, *args, 'PLAY'])))
         elif native == 'evt_status.set' and args[-1:] and args[-1] in WRITES:
             out.append((k, _written(args, 0, 15)))
+        elif native == 'evt_status.set' and args[-1:] and args[-1] in PERSON:
+            out.append((k, _written(args, 0, (1 << PERSON[args[-1]][0]) - 1)))
         elif native == 'evt_status.set' and str(args[-1:]).startswith("['QUEST_COMP"):
             out.append((k, _written(args)))
     return [x for _, x in sorted(out, key=lambda x: x[0])]
@@ -257,10 +268,16 @@ def script_events(data):
     return out
 
 
+@functools.cache
+def talk_files():
+    """{file hash: talk} of every mission talk's name: four digits of the mission's number, two of the talk's."""
+    names = ('qev%06d' % n for n in range(310000))       # the last the game has is of 3002
+    return {points.xxh64(('/script/jp/%s.sb' % n).encode()): n for n in names}
+
+
 def read_events(ms, scenes):
-    """{script: script_events()} of the game's mission talks and of these story scenes. A talk is named by four digits
-    of its mission and two of its own; no mission past the 999th has one that writes a link."""
-    talks = ['qev%04d%02d' % (m, n) for m in range(1000) for n in range(1, 16)]
+    """{script: script_events()} of the game's mission talks, in order, and of these story scenes."""
+    talks = sorted(n for h, n in talk_files().items() if h in ms.archive.files)
     return {n: points.read_script(ms, n, script_events) or [] for n in (*talks, *scenes)}
 
 
@@ -278,18 +295,21 @@ class Links:
         self.plays, self.offers, self.asks = {}, {}, {}
         self._tables()
         self._order = {}
-        self.events = []             # those that write a link or end a step
+        self.person = {}             # {the number the settings know a person by: npc_union row}
+        for r in self.g.t.rows('npc_union', [UNION_NAME]):
+            if re.fullmatch(r'uni\d+', str(r[UNION_NAME])):
+                self.person.setdefault(int(r[UNION_NAME][3:]), r['_id'])
+        self.events = []
         self.given = {}              # {mission: [the missions one way through a talk that starts it is about]}
         found = read_events(ms, scenes) if events is None else events
+        self.seen = {n: TALK_SEEN + i for i, n in enumerate(sorted(n for n in found if n[:2] != 'xs'))}
         for script, evs in sorted(found.items()):
             for n, triggers, paths in evs:
                 for p in paths:
-                    about = {(x[0], self._mission(x[1])) for x in p if x[0] not in ('if', *WRITES)}
+                    about = {(x[0], self._mission(x[1])) for x in p if x[0] not in ('if', *WRITES, *PERSON)}
                     for what, mid in about:
                         if what == 'PLAY':
                             self.given.setdefault(mid, []).append({m for _, m in about} - {None})
-                if not any(x[0] in WRITES or x[0][:10] == 'QUEST_COMP' for p in paths for x in p):
-                    continue
                 self.events.append((script, n, *([[self._ready(x) for x in p] for p in some]
                                                  for some in (triggers, paths))))
 
@@ -408,9 +428,9 @@ class Links:
     # one way through a script at a moment
 
     def _run(self, path, when, until, times, links):
-        """{pair: value} a path writes when it runs at a moment, or None when one of its checks can't come out as it did
-        there. The story stands between when[0] and `until`; times: what _times gives; links: {pair: value} so far. A
-        check sees what the path did before it, and one that is not known rules nothing out."""
+        """{pair, or (setting, person): value} a path writes when it runs at a moment, or None when one of its checks
+        can't come out as it did there. The story stands between when[0] and `until`; times: what _times gives; links:
+        {pair: value} so far. A check sees what the path did before it, and one that is not known rules nothing out."""
         now, wrote = {}, {}                                  # rows of missions and steps, pairs
 
         def state(row):
@@ -450,6 +470,9 @@ class Links:
             elif what in WRITES:
                 if i in self.flag:
                     wrote[i] = v
+            elif what in PERSON:
+                if i in self.person:
+                    wrote[what, i] = v
             elif i in times:
                 start, end, value = times[i]
                 now[i] = 1 if what == 'PLAY' else value
@@ -461,12 +484,12 @@ class Links:
         return wrote
 
     def fired(self, walked, story, scenes=()):
-        """What the talks and scenes write: ([(when, kind, script, event, {pair: value})], in order, {pair: value} after
-        all of them). walked: {mission: ([(step row passed, 2 or 3)], the mission's state)}; scenes: [(moment, scene)]
-        of the story."""
+        """The talks and scenes that have played: ([(when, kind, script, event, what _run gives)], in order, {pair, or
+        (setting, person): value} after all of them). walked: {mission: ([(step row passed, 2 or 3)], the mission's
+        state)}; scenes: [(moment, scene)] of the story."""
         times, plan, moment = self._times(walked), [], {n: t for t, n in scenes}
         for script, n, triggers, paths in self.events:
-            did = {(x[0], x[1]) for p in paths for x in p if x[0] not in ('if', *WRITES)}
+            did = {(x[0], x[1]) for p in paths for x in p if x[0] not in ('if', *WRITES, *PERSON)}
             ends = sorted((k, i) for k, i in did if k != 'PLAY' and i in self.q)
             takes = sorted(i for k, i in did if k == 'PLAY' and i in times)
 
@@ -520,10 +543,10 @@ class Links:
             for way in ways:
                 for i, v in (way or {}).items():
                     vals[i] = max(v, vals.get(i, 0))
-            if vals:
+            if any(way is not None for way in ways):
                 had.add((script, n))
                 out.append((when, kind, script, n, vals))
-                links.update({i: v for i, v in vals.items() if v != 1 or not links.get(i)})
+                links.update({i: v for i, v in vals.items() if v != 1 or not links.get(i) or isinstance(i, tuple)})
         return out, links
 
     def _first_play(self, script, triggers, story, times):
@@ -575,22 +598,36 @@ def moments(story, played):
     return out
 
 
-def apply(st):
-    """Write the links into a State, and that the people they show are known. The grant lines the scenes' own links got
+def apply(st, links=True):
+    """Write what the talks leave into a State: that they have played, the people met in them, and (`links`) the links
+    of the Affinity Chart with the names of the people they join. The grant lines the scenes' own settings of these got
     (learn.py) go: the game makes those after it has loaded the state, and would set back what a mission moved on."""
     story = st.story_rules
-    links = Links(story.ms, [n for _, names in st.scenes for n in names])
-    fired, values = links.fired(walked(st), st.story, moments(story, st.scenes))
+    rules_ = Links(story.ms, [n for _, names in st.scenes for n in names])
+    fired, found = rules_.fired(walked(st), st.story, moments(story, st.scenes))
+    people = {i: v for i, v in found.items() if isinstance(i, tuple)}
+    chart = {i: v for i, v in found.items() if links and i not in people}
+
+    def decided(line):
+        name, *i = line.split()[1:3]
+        return name in WRITES and int(i[0]) in chart or name in PERSON and (name, int(i[0])) in people
     before = len(st.grants)
-    st.grants = [x for x in st.grants if not (x.split()[1] in WRITES and int(x.split()[2]) in values)]
-    for i, v in values.items():
+    st.grants = [x for x in st.grants if not decided(x)]
+    for i, v in chart.items():
         if v:
-            st.flags[4, links.flag[i]] = v
+            st.flags[4, rules_.flag[i]] = v
         else:
-            st.flags.setdefault((4, links.flag[i]), 0)       # hidden again, unless --links asks for it
+            st.flags.setdefault((4, rules_.flag[i]), 0)      # hidden again, unless --links asks for it
     for r in st.g.t.rows('npc_relatelist', ['flagname']):
         if st.flags.get((4, r['flagname'])):
-            st.flags.update({(1, MET + r[c]): 1 for c in PEOPLE if r[c]})
-    st.notes.append('Affinity Chart (tools/savegen/relations.py): %d links shown; %d of the named settings of the '
-                    'story scenes are links, and are in these instead of the grant file' % (
-                        sum(map(bool, values.values())), before - len(st.grants)))
+            st.flags.update({(1, PERSON['NPC_NAME'][1] + r[c]): 1 for c in PEOPLE if r[c]})
+    for (name, i), v in people.items():
+        width, first = PERSON[name]
+        st.flags[width, first + rules_.person[i]] = v
+    talks = {script for _, _, script, _, _ in fired if script in rules_.seen}
+    st.flags.update({(1, rules_.seen[n]): 1 for n in talks})
+    st.notes.append('the talks (tools/savegen/relations.py): %d mission talks played, %d people known from talks and '
+                    'scenes, %d links shown on the Affinity Chart; %d of the named settings of the story scenes are in '
+                    'these instead of the grant file' % (
+                        len(talks), sum(v for (name, _), v in people.items() if name == 'NPC_NAME'),
+                        sum(map(bool, chart.values())), before - len(st.grants)))
