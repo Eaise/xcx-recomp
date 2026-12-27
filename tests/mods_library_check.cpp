@@ -20,7 +20,8 @@ __attribute__((weak)) int test_key_set(const char *) { return 0; }
 __attribute__((weak)) void rt_log(const char *, ...) {}
 static int installs;
 __attribute__((weak)) void modlib_install(const char *) { installs++; }
-__attribute__((weak)) void modlib_remove(const char *) {}
+static int removals;
+__attribute__((weak)) void modlib_remove(const char *) { removals++; }
 static char switched[65];   // the last modlib_set_enabled, as "<id> <on>"
 __attribute__((weak)) int modlib_set_enabled(const char *id, int on) { return snprintf(switched, sizeof switched, "%s %d", id, on) > 0; }
 static ModLibAsk test_ask;   // the question an install left
@@ -382,6 +383,80 @@ int main() {
     step(ImGuiKey_GamepadDpadLeft);
     verify(GImGui->NavId != lib_on_id && GImGui->NavWindow && strstr(GImGui->NavWindow->Name, "library_rows"),
            "Left goes back to the list");
+    // a button that goes away under the controller's cursor: the cursor goes to what is there then, not to nothing
+    auto cursor = [&](ImVec2 low, ImVec2 high) {   // on the button drawn there
+        const ImRect r = GImGui->NavWindow ? ImGui::WindowRectRelToAbs(GImGui->NavWindow, GImGui->NavWindow->NavRectRel[0]) : ImRect();
+        return GImGui->NavCursorVisible && GImGui->NavIdIsAlive && ImRect(low, high).Contains(r.GetCenter());
+    };
+    auto settle = [&] { for (int k = 0; k < 4; k++) frame(); };
+    const ModLibRow before = test_view.rows[0];
+    test_view.rows[0].in_library = test_view.rows[0].update = 1;
+    settle();
+    step(ImGuiKey_GamepadDpadRight);
+    installs = 0;
+    step(ImGuiKey_GamepadFaceDown);
+    verify(installs == 1, "A on Update");
+    test_view.state = MODLIB_WORKING;   // the buttons are gray while it reads the folder
+    settle();
+    test_view.state = MODLIB_IDLE;
+    test_ask.why = MODLIB_ASK_CHANGED;
+    settle();
+    verify(cursor(lib_ask_low[1], lib_ask_high[1]), "the question comes up with the cursor on Cancel");
+    answered = -1;
+    step(ImGuiKey_GamepadFaceDown);
+    verify(answered == 0, "so A at once is Cancel");
+    test_ask.why = MODLIB_ASK_NONE;
+    settle();
+    verify(cursor(lib_install_low, lib_install_high), "after the answer the cursor is on Update");
+    step(ImGuiKey_GamepadFaceDown);
+    test_ask.why = MODLIB_ASK_CHANGED;
+    settle();
+    step(ImGuiKey_GamepadDpadLeft);
+    verify(cursor(lib_ask_low[0], lib_ask_high[0]), "Left goes to Replace");
+    step(ImGuiKey_GamepadDpadRight);
+    verify(cursor(lib_ask_low[1], lib_ask_high[1]), "and Right back to Cancel");
+    step(ImGuiKey_GamepadDpadLeft);
+    step(ImGuiKey_GamepadFaceDown);
+    verify(answered == 1, "A on Replace replaces");
+    test_ask.why = MODLIB_ASK_NONE;
+    test_view.rows[0].update = 0;   // the update is in: its button is gone too
+    settle();
+    verify(GImGui->NavId == lib_on_id && GImGui->NavCursorVisible, "updated, the cursor is on the On box");
+    step(ImGuiKey_GamepadDpadRight);
+    removals = 0;
+    step(ImGuiKey_GamepadFaceDown);
+    settle();
+    verify(!removals, "Remove asks to press again");
+    step(ImGuiKey_GamepadFaceDown);
+    verify(removals == 1, "and A does, with the cursor still on it");
+    test_view.rows[0].installed = 0;
+    settle();
+    verify(cursor(lib_install_low, lib_install_high), "removed, the cursor is on Install");
+    step(ImGuiKey_GamepadFaceDown);
+    test_ask.why = MODLIB_ASK_HAND;   // and with the mouse: no cursor appears
+    settle();
+    click(lib_ask_low[1], lib_ask_high[1]);
+    test_ask.why = MODLIB_ASK_NONE;
+    settle();
+    verify(!GImGui->NavCursorVisible, "a click brings no cursor");
+    test_view.rows[0] = before;
+    frame(true);
+    frame();
+    frame();
+    // the mod is gone from the list, as a removed one the library doesn't have: the row picked in its place has the cursor
+    step(ImGuiKey_GamepadDpadRight);
+    static ModLibView whole;   // too large for the stack
+    whole = test_view;
+    test_view.count--;
+    memmove(&test_view.rows[0], &test_view.rows[1], sizeof test_view.rows[0] * (size_t)test_view.count);
+    test_view.generation++;
+    settle();
+    verify(GImGui->NavIdIsAlive && GImGui->NavCursorVisible && GImGui->NavWindow && strstr(GImGui->NavWindow->Name, "library_rows"),
+           "the mod is gone: the cursor is in the list");
+    test_view = whole;
+    test_view.generation++;
+    frame();
+    for (int k = 0; k < 60 && strcmp(lib_pane_mod, "alpha"); k++) step(ImGuiKey_GamepadDpadUp);
     step(ImGuiKey_GamepadDpadDown);   // the Tweaks entry's row
     step(ImGuiKey_GamepadDpadDown);   // Beta
     switched[0] = 0;

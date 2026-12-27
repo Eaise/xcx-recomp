@@ -95,6 +95,7 @@ static int nlist,nlist_last,list_focused_frame=-9;
 // move from the On box would end on a list row in the next column, which lies nearer than the settings rows below.
 static ImGuiID pane_rows[64],pane_rows_last[64],want_pane;static float pane_top[64],pane_bottom[64],pane_top_last[64],pane_bottom_last[64];
 static int npane,npane_last,pane_any_frame=-9;static ImGuiID pane_focused;
+static bool pane_kept;   // the focused pane item was drawn this frame
 static bool nav_pressed(bool right) {
     return right?ImGui::IsKeyPressed(ImGuiKey_RightArrow,false)||ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight,false)||
                  ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight,false)
@@ -145,7 +146,19 @@ static void pane_item(bool lr=true) {
     if(npane<64){pane_rows[npane]=id;pane_top[npane]=ImGui::GetItemRectMin().y;pane_bottom[npane++]=ImGui::GetItemRectMax().y;}
     if(detail_focus){focus_here();detail_focus=false;}
     if(want_pane==id){focus_here();want_pane=0;}
-    if(ImGui::IsItemFocused()){pane_focused=id;pane_any_frame=ImGui::GetFrameCount();if(lr)pane_focused_frame=pane_any_frame;}
+    pane_kept|=pane_focused==id;
+    if(ImGui::IsItemFocused()){pane_kept=true;pane_focused=id;pane_any_frame=ImGui::GetFrameCount();if(lr)pane_focused_frame=pane_any_frame;}
+}
+// At the end of mod id's pane: a button that goes away under the cursor (Update, when the question takes its place;
+// Replace, once answered) would leave a controller with no cursor at all. The next frame puts it on the pane's first
+// item then, or on the picked row when the pane has none or shows another mod (the removed one left the list). Not
+// after a click: no cursor shows then.
+static void pane_end(const char *id) {
+    static char had[65];   // the mod whose pane had the cursor
+    if(pane_any_frame==ImGui::GetFrameCount())snprintf(had,sizeof had,"%s",id);
+    else if(!pane_kept&&pane_focused&&GImGui->NavId==pane_focused&&GImGui->NavCursorVisible)
+        (npane&&!strcmp(had,id)?detail_focus:list_focus)=true;
+    pane_kept=false;
 }
 static void focus_last() { focus_here();list_focus=false; }   // back in the list, on the picked row
 // After each of the list's rows (a mod's, or an entry's): kept in the drawn order, focused when Up or Down asked for
@@ -623,6 +636,7 @@ static void replace_question(const ModLibAsk &q,bool update) {
 #ifdef XCX_MOD_UI_TESTING
     snprintf(lib_ask,sizeof lib_ask,"%s",line);
 #endif
+    const bool arrive=detail_focus;detail_focus=false;   // the cursor comes to Cancel, the answer that changes nothing
     if(ImGui::Button(menu_text(UI_CAT_COPY_REPLACE)))modlib_answer(1);
 #ifdef XCX_MOD_UI_TESTING
     lib_ask_low[0]=ImGui::GetItemRectMin();lib_ask_high[0]=ImGui::GetItemRectMax();
@@ -633,7 +647,8 @@ static void replace_question(const ModLibAsk &q,bool update) {
 #ifdef XCX_MOD_UI_TESTING
     lib_ask_low[1]=ImGui::GetItemRectMin();lib_ask_high[1]=ImGui::GetItemRectMax();
 #endif
-    pane_item();
+    detail_focus=arrive;
+    pane_item(false);   // Left from it goes to Replace
 }
 
 static bool lib_focusable;   // the library drew something the tab's first focus can take: a row, or Refresh enabled
@@ -808,7 +823,9 @@ static bool library(float scale,bool focus_first) {
             ImGui::SameLine(0,24*scale);
             bool sure=!strcmp(confirm_remove,r.id);
             ImGui::BeginDisabled(r.builtin!=0);   // shipped with the build: turned off, never removed
-            if(ImGui::Button(menu_text(sure?UI_MODS_REMOVE_CONFIRM:UI_MODS_REMOVE))){
+            char remove[120];   // one id for both texts, so the cursor stays on it
+            snprintf(remove,sizeof remove,"%s###remove",menu_text(sure?UI_MODS_REMOVE_CONFIRM:UI_MODS_REMOVE));
+            if(ImGui::Button(remove)){
                 if(sure){modlib_remove(r.id);confirm_remove[0]=0;}else snprintf(confirm_remove,sizeof confirm_remove,"%s",r.id);
             }
             ImGui::EndDisabled();
@@ -818,6 +835,7 @@ static bool library(float scale,bool focus_first) {
         ImGui::EndDisabled();
         if(r.installed)data_page(r);   // a Lua mod may carry a mod.json page too (its register is then refused)
         detail_focus=false;   // nothing to focus (busy, or no button): dropped
+        pane_end(r.id);
         if(strcmp(confirm_remove,r.id))confirm_remove[0]=0;   // another mod picked: the second press starts over
         ImGui::PopID();ImGui::EndTable();
     }
