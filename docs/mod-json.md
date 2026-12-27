@@ -83,9 +83,10 @@ More: [All or nothing](mod-all-or-nothing.md) and [Mod state](mod-state.md), "Mo
 | Key | Takes | When it's wrong | More |
 |---|---|---|---|
 | `settings` | a settings page | the page is turned off; the mod still loads | [Settings pages](mod-settings.md) |
+| `was` | old names of its settings and their options, so that players keep their choices | that entry is left out | [Settings pages](mod-settings.md), "Renaming a setting" |
 | `logic` | `values`, `tables`, `texts`, `answers` and `rules` | one mistake leaves out all of it; the rest of the mod loads | [Mod logic](mod-logic.md) |
-| `script` | the script's file name: lower case letters, digits, `_` and `-`, ending in `.lua` | the mod isn't started; without `.lua` at the end it is no Lua mod | [Lua mods](lua-mods.md) |
-| `api` | `1` or `2`, for a mod with a `script`; `2` without it | the mod isn't started | [Lua mods](lua-mods.md) |
+| `script` | the script's file name: lower case letters, digits, `_` and `-`, ending in `.lua` or `.wasm`; a `.wasm` one needs `"wasm-mods"` in `requires` | the mod isn't started; with any other ending it has no script | [Lua mods](lua-mods.md), [WebAssembly mods](wasm-mods.md) |
+| `api` | `1` or `2`, for a mod with a `script`; `2` without it, and always `2` for a `.wasm` one | the mod isn't started | [Lua mods](lua-mods.md) |
 | `features` | up to 8 built-in features the mod turns on, each an id of 63 bytes at most | one that is no id has the same effect as a wrong `id`; those past 8 are left out | [Answered flags and options](mod-flag-answers.md) |
 | `options` | numbers it gives those features, up to 32 | that option is left out | the same page |
 | `variants` | up to 8 sets of files a setting picks from | the whole mod is left out | [Settings pages](mod-settings.md) |
@@ -173,7 +174,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
 | `card/` | the card's pictures | not yet |
-| `main.lua`, or the file `script` names | the script, at most 64 KiB | no: a zip never brings a script |
+| `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things
 

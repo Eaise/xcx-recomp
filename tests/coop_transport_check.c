@@ -797,7 +797,7 @@ static void test_end(void) {
 
 // ---- the dtls backend: what stands between two computers is a relay, a joiner's `port` points at it
 
-enum { RELAYS = 2, KEPT = 4096 };
+enum { RELAYS = 3, KEPT = 4096 };
 
 typedef struct {
     PlatUdp *near, *far;            // the joiner's side, the hub's side
@@ -1265,6 +1265,57 @@ static void test_cut(void) {
           "joining needs an address");
 }
 
+// The creator falls silent: killed, or its network gone. Nobody is told anything, and each link would run out on its own
+// clock. Every joiner must end with no answer and every member still in the room, so that all of them name the same
+// next creator. With games that only keep their links alive, and with games that send every 33 ms.
+static int silent_joiners;
+static int all_see_all(void) {
+    for (int i = 0; i <= silent_joiners; i++)
+        if (count(&games[i], COOP_TP_PEER_JOINED, 0) != silent_joiners) return 0;
+    return 1;
+}
+static int all_ended(void) {
+    for (int i = 1; i <= silent_joiners; i++)
+        if (!count(&games[i], COOP_TP_ENDED, 0)) return 0;
+    return 1;
+}
+static void send_around(void) {
+    for (int i = 1; i <= silent_joiners; i++)
+        for (unsigned id = 1; id <= (unsigned)silent_joiners + 1; id++)
+            if (id != coop_tp_self(games[i].tp)) coop_tp_send(games[i].tp, id, COOP_WIRE_CARRIER, message(8100, 40), 40);
+}
+static void test_creator_silent(void) {
+    for (int traffic = 0; traffic < 2; traffic++) {
+        for (silent_joiners = 2; silent_joiners <= 3; silent_joiners++) {
+            open_room(1200);
+            for (int i = 0; i < silent_joiners; i++) {
+                relay_open(i);
+                games[1 + i].tp = coop_tp_open(&(CoopTpConfig){ROOM, .port = (uint16_t)plat_udp_port(relays[i].near),
+                                                               .alive_ms = 100, .loss_ms = 1200});
+            }
+            CHECK(until(all_see_all), "%d games, every link up", silent_joiners + 1);
+            for (int k = 0; k < 10; k++) {
+                if (traffic) send_around();
+                quiet(33);
+            }
+            for (int i = 0; i < silent_joiners; i++) relays[i].cut = 1;
+            uint64_t t0 = plat_now_ms();
+            while (!all_ended() && plat_now_ms() - t0 < 5000) {
+                if (traffic) send_around();
+                quiet(33);
+            }
+            for (int i = 1; i <= silent_joiners; i++) {
+                const Seen *end = last(&games[i], COOP_TP_ENDED);
+                CHECK(end && end->reason == COOP_TP_NO_ANSWER && !count(&games[i], COOP_TP_PEER_LEFT, 0),
+                      "%d games%s, game %d: ends with no answer (%d) and lost no member first (%d)",
+                      silent_joiners + 1, traffic ? ", sending" : "", i, end ? end->reason : -1,
+                      count(&games[i], COOP_TP_PEER_LEFT, 0));
+            }
+            close_room();
+        }
+    }
+}
+
 // A joiner that was given several addresses: nobody at the first, someone who is no hub at the second, the room at the
 // third. And the same with nobody anywhere.
 static void test_addresses(void) {
@@ -1354,6 +1405,7 @@ int main(int argc, char **argv) {
     RUN(dtls, test_on_the_way);
     RUN(dtls, test_bad_network);
     RUN(dtls, test_cut);
+    RUN(dtls, test_creator_silent);
     step = "closing";
     plat_udp_close(fake.socket);
     for (int i = 0; i < GAMES + 2; i++) coop_tp_close(games[i].tp);

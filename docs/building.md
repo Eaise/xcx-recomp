@@ -177,8 +177,7 @@ One build at a time per work folder; a second one waits.
   the dev build; its `exe_sha256` no longer matches either).
 
 `--force-lift` lifts every chunk even when nothing looks changed, `--cpu x86-64-v2` builds for CPUs without AVX2 (the
-installer picks it by itself), and `--no-pgo` builds without the execution profile. `--avatar-hair-hook` lifts with the
-character creator's hooks ([character-creator.md](character-creator.md)), which release builds leave out. For a cold
+installer picks it by itself), and `--no-pgo` builds without the execution profile. For a cold
 build, delete `generated\upd` and `build\upd` (checkout) or the work folder (`--game`). On Linux the same commands, with
 `.venv/bin/python` and POSIX paths, build `xcx` with the system's clang, lld and Ninja, or with `--setup` the Linux
 release's toolchain and sysroot.
@@ -254,7 +253,10 @@ Requirements:
 
 The steps are the Windows ones with POSIX paths: `.venv/bin/python` in place of `.venv\Scripts\python`, and `xcx` in
 place of `xcx.exe`. `build_game.py` takes clang, lld and Ninja from PATH (or the ones in `<dir>/bin` with
-`--toolchain <dir>`) and links against the system libraries, with `libstdc++` static and an `$ORIGIN` rpath;
+`--toolchain <dir>`) and links against the system libraries, with `libstdc++` static. A host build uses
+the system SDL3 even when installed in a game folder that has its own `libSDL3.so.0`. Builds with `--deps` or
+`--sysroot` keep the `$ORIGIN` rpath so the portable game finds the SDL3 beside it.
+
 `build_hactool.py` builds `hactool` with make. `tools/prepare_shaders.py` needs no shader list for XCX (the census is
 the seed); when `refs/MacNativeGames` is there, it reads that list at `origin/HEAD`, which must then be the pinned
 commit with its history (the list format changed later).
@@ -266,9 +268,6 @@ host-visible copy (shadow storage, `runtime/vk_memory.c`): the pages the CPU wro
 writes come back at its fence. In play that costs about 0.2 ms a frame and doubles the memory of those pools (about
 1.1 GB). `XCX_SHADOW=1` turns it on under Windows too. The Steam Deck's RADV has `VK_EXT_external_memory_host` as
 well: the shadow copies are chosen for the measured cost above, not for a missing extension.
-
-The Deck's GPU (Van Gogh) has no native ASTC, so its textures go through the compute decoder (`runtime/vk_astc.c`,
-`XCX_ASTC`) as on desktop AMD GPUs without it; frame times measured there include it.
 
 ### FSR 3.1 library for Linux
 
