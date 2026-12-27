@@ -1,6 +1,6 @@
 # WebAssembly mods
 
-A mod's script, and a box it draws on the field, can be written in C, or another language that compiles to plain WebAssembly (`wasm32`). It hears the
+A mod's script, a box it draws on the field and [a page in the game's menu](mod-screens.md) can be written in C, or another language that compiles to plain WebAssembly (`wasm32`). It hears the
 [game events](mod-logic.md#events) a Lua mod hears and asks the game for the same things. A mod ships only its `.wasm`, never native code: the game
 makes a library of it on the PC it runs on ([how](#on-the-players-pc)).
 
@@ -75,10 +75,10 @@ shared("chain", &chain, sizeof chain);     // in draw: how many bytes came
   two things.
 - While the mod is off, or its folder is gone, what it kept stays in the save. No other mod can read it.
 - Without a save in play, as in `init` when the game starts or at the title screen, a get gives its second argument and a set is refused.
-- **Shared blocks** are for the two parts of a mod, the script and `draw`, which have a memory each. Either gives bytes a name with `share`, and either
+- **Shared blocks** are for the parts of a mod, the script, `draw` and the [page](mod-screens.md), which have a memory each. Each gives bytes a name with `share`, and each
   reads them with `shared`. They are never saved, and gone when a save loads, so share again in `on_save_loaded`. Bytes other than the last wake a `draw` that
   returned 0, unless `draw` shared them itself. `share` with 0 bytes frees the name. `show` and `state` are the same for one block of 256 bytes.
-- `draw` can share but not use the store: `store_get` or `store_set` there stops it.
+- `draw` can share but not use the store: `store_get` or `store_set` there stops it. A page can do both.
 - **Limits:** 2,048 keys and 8 blocks of 4,096 bytes a mod; a name has 1 to 48 bytes of a-z, 0-9, `.`, `_`, `-` and `/`. Past them a set or a share gives 0, and the log
   says why, once. A key can't be taken out again, so don't make keys from numbers without an end. A call takes 32 steps, one for each byte of the name and one for every
   64 bytes shared or of the room to read into.

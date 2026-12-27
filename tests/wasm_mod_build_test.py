@@ -861,6 +861,68 @@ class Build(unittest.TestCase):
         self.page(api, 2, 5016)
         self.assertEqual((api.missed(SCREEN), api.missed(DRAWS)), (b'{a}', None))
 
+    def test_the_field_goals(self):
+        """examples/mods/field-goals, built and used with a made-up store: what its script counts, its list, its popup, and its texts in every language."""
+        from mod_wasm_test import to_wasm
+        folder = Path(__file__).resolve().parents[1] / 'examples' / 'mods' / 'field-goals'
+        wasm = self.dir / 'field-goals.wasm'
+        to_wasm(folder / 'main.c', wasm, dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH']))
+        pad = {name[4:]: n for g in TABLE['constants'] for name, n in g[1].items() if name.startswith('PAD_')}
+        store = {'defeats': 9, 'zones': 100, 'page.at': 1}
+
+        def keep(mod, ask, out):   # 16 and 17: a number read, a number set (WASM_ASK_... in runtime/wasm_mod.h)
+            k = ask.contents
+            name = ctypes.string_at(k.name, k.len).decode()
+            if k.what == 17:
+                store[name] = k.value
+            out[0] = store.get(name, k.value) if k.what == 16 else 1
+
+        @MEASURE
+        def measure(user, what, words, n, size, w, line):
+            return 48.0
+        host, api = KEEP(keep), self.load(wasm.read_bytes())
+        for side in (SCRIPT, SCREEN):
+            api.keep_host(side, host, 7)
+        api.screen_host(measure, 77)
+        self.assertEqual(api.start(1000), OK)
+        for event in ('on_enemy_defeated', 'on_enemy_defeated', 'on_city_entered', 'on_zone_entered'):
+            at = next(i for i in range(20) if api.handlers[i] == event.encode())
+            self.assertEqual(api.call(at, (U * 7)(), 1000), OK)
+        self.assertEqual(store, {'defeats': 11, 'zones': 100, 'page.at': 1, 'city': 1})   # the zone of a load is no area entered: from 0
+        fields = (U * 7)()
+        fields[next(n for g in TABLE['constants'] for name, n in g[1].items() if name == 'EVENT_FROM')] = 1501
+        store['zones'] = 99
+        self.assertEqual((api.call(next(i for i in range(20) if api.handlers[i] == b'on_zone_entered'), fields, 1000), store['zones']), (OK, 100))
+        self.assertEqual(api.start_side(SCREEN, 100000), OK)
+        said = set()
+
+        def press(*pads):
+            for p in pads:
+                code, close, _ = self.page(api, 1, pad[p])
+                self.assertEqual(code, OK)
+            code, _, shapes = self.page(api, 2, 16)
+            self.assertEqual(code, OK)
+            words = [s[5].decode() for s in shapes]
+            said.update(words)
+            cursor = [round((s[4][1] - 150) / 100) for s in shapes if s[0] == 8 and s[1] == 2]   # PIECE_CURSOR
+            return close if pads else 0, cursor, words
+        self.assertEqual(self.page(api, 0)[0], OK)
+        _, cursor, words = press()
+        self.assertEqual(cursor, [1])   # where it was left the last time
+        self.assertTrue({'{of|11|50}', '{all-done}', '{of|0|5}', '{of|1|3}'} <= set(words), words)
+        self.assertEqual([press('DOWN')[1], press('DOWN', 'DOWN')[1], press('UP')[1]], [[2], [0], [3]])
+        self.assertIn('{city.about}', press('A')[2])
+        self.assertEqual(press('DOWN')[1], [3])          # the list stands still under the popup
+        self.assertEqual((press('B')[0], press('B')[0], store['page.at']), (0, 1, 3))   # B closes the popup, then the page
+        used = set(re.findall(r'\{([a-z][a-z.-]*)(?:\||\})', (folder / 'main.c').read_text(encoding='utf-8')))
+        texts = {f.stem: json.loads(f.read_text(encoding='utf-8'))['texts'] for f in (folder / 'text').iterdir()}
+        self.assertGreater(len(texts), 1)
+        for lang, t in texts.items():
+            self.assertEqual(set(t), used, lang)
+            for key, words in t.items():
+                self.assertEqual(re.findall('%.', words), re.findall('%.', texts['en'][key]), (lang, key))
+        self.assertTrue({m[1] for w in said for m in re.finditer(r'\{([a-z][a-z.-]*)', w)} <= used)
+
     def test_what_stops_a_page(self):
         line, long = ('line', 0.0, 0.0, 0.0, 0.0, 5, 1.0), ('crumb', 0, 65535)
         for draw, code in ((self.shape_calls(line) * 1024, OK), (self.shape_calls(line) * 1025, TOO_MANY_SHAPES), (self.shape_calls(('crumb', 0, 32768)), OK),
