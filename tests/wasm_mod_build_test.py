@@ -6,6 +6,7 @@ what it refuses, what it builds, its tools' limits, and that a built mod is stop
 """
 import ctypes
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -38,6 +39,25 @@ TABLE = json.loads((ROOT / 'tools' / 'data' / 'mod_calls.json').read_text(encodi
 OK, OUT_OF_STEPS, BAD_POINTER, NO_STACK, NOT_LIVE, REFUSED, NO_MEMORY = 0, 100, 101, 102, 103, 104, 105   # runtime/wasm_mod.h's
 LOG, HAS_, LIMIT, FLAG, VALUE, SETTING, SET_FLAG, GIVE, TOAST = range(1, 10)
 U, ptr = ctypes.c_uint32, ctypes.POINTER
+
+
+def own_key(cls):
+    """A folder for this PC's key (runtime/wasm_key.c) that goes with the test class, so the user's own stays out of it."""
+    t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    name = 'LOCALAPPDATA' if os.name == 'nt' else 'XDG_DATA_HOME'
+    was = os.environ.get(name)
+    cls.addClassCleanup(t.cleanup)
+    cls.addClassCleanup(lambda: os.environ.pop(name, None) if was is None else os.environ.update({name: was}))
+    os.environ[name] = t.name
+    return Path(t.name) / ('XCX Recomp' if os.name == 'nt' else 'xcx-recomp') / 'script-mods.key'
+
+
+def signed(note, key, **change):
+    """The text of this note file with these changes, signed as the builder signs it."""
+    what = {**json.loads(note.read_text()), **change}
+    what.pop('signature')
+    body = json.dumps(what)[:-1]
+    return f'{body}, "signature": "{hmac.new(key, note.name[:64].encode() + body.encode(), "sha256").hexdigest()}"}}'
 
 
 class Ask(ctypes.Structure):
@@ -403,6 +423,7 @@ class Limits(unittest.TestCase):
 class Build(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.key = own_key(cls)
         t = tempfile.TemporaryDirectory()
         cls.addClassCleanup(t.cleanup)
         cls.wasm2c = os.environ.get('XCX_WASM2C') or W.build(Path(CC).with_name('clang++' + W.EXE), Path(t.name) / ('wasm2c' + W.EXE))
@@ -416,6 +437,10 @@ class Build(unittest.TestCase):
         f = self.dir / 'm.wasm'
         f.write_bytes(data)
         return B.build(f, self.dir / 'out', CC, self.wasm2c, os.environ.get('XCX_SYSROOT'))
+
+    @staticmethod
+    def note(lib, data):
+        return next(lib.parent.glob(f'{hashlib.sha256(data).hexdigest()}-*{lib.suffix}.json'))
 
     def test_it_needs_windows_alone(self):
         """Not a DLL that is only in the compiler's folder. Loading it from here would not always tell."""
@@ -556,7 +581,7 @@ class Build(unittest.TestCase):
     def test_a_note_that_is_being_read(self):
         """Windows replaces no file another program has open: the builder waits for it."""
         lib = self.build(module())
-        note = lib.with_name(f'{hashlib.sha256(module()).hexdigest()}{lib.suffix}.json')
+        note = self.note(lib, module())
         good = note.read_text()
         note.write_text('{}')
         f, built = open(note), threading.Event()
@@ -606,11 +631,51 @@ class Build(unittest.TestCase):
         # by the hash of the .wasm as its author made it
         for data in (module(), module(custom=sec(0, text('note'))), module(WORK)):
             lib = self.build(data)
-            found = json.loads((lib.parent / f'{hashlib.sha256(data).hexdigest()}{lib.suffix}.json').read_text())
+            found = json.loads(self.note(lib, data).read_text())
+            note = self.note(lib, data)
+            self.assertEqual(note.name[64:], f'-{hmac.new(self.key.read_bytes(), b"name", "sha256").hexdigest()[:16]}{lib.suffix}.json')
+            self.assertEqual(note.read_text(), signed(note, self.key.read_bytes()))   # HMAC-SHA256, by another program than ours
             self.assertEqual((found['library'], found['sha256']), (lib.name, hashlib.sha256(lib.read_bytes()).hexdigest()))
         self.assertEqual(len(list(lib.parent.iterdir())), 6)   # three of each, and nothing left of the work
         ctypes.CDLL(str(lib))
         self.assertEqual(self.build(module(WORK)), lib)       # again, while it is loaded
+
+    def test_the_key(self):
+        """One is made with the first library, for this user alone, by however many builds at once; a damaged one is replaced."""
+        for damaged in (None, b'', b'x' * 31):
+            shutil.rmtree(self.key.parent, ignore_errors=True)
+            if damaged is not None:
+                self.key.parent.mkdir(parents=True), self.key.write_bytes(damaged)
+            (self.dir / 'm.wasm').write_bytes(module())
+            run = [sys.executable, ROOT / 'tools' / 'wasm_mod' / 'build_mod.py', self.dir / 'm.wasm', '--clang', CC, '--wasm2c', self.wasm2c, '--out']
+            if os.environ.get('XCX_SYSROOT'):
+                run[-1:-1] = ['--sysroot', os.environ['XCX_SYSROOT']]
+            for i in range(3):
+                shutil.rmtree(self.dir / f'o{i}', ignore_errors=True)
+            at_once = [subprocess.Popen([*map(str, run), str(self.dir / f'o{i}')], stdout=subprocess.PIPE) for i in range(3)]
+            said = [(p.communicate()[0], p.returncode) for p in at_once]
+            self.assertEqual([code for _, code in said], [0] * 3, said)
+            self.assertEqual([p.name for p in self.key.parent.iterdir()], [self.key.name])
+            key = self.key.read_bytes()
+            self.assertEqual(len(key), 32)
+            for i in range(3):   # the first one there counts for all of them
+                for note in (self.dir / f'o{i}').glob(f'*-{hmac.new(key, b"name", "sha256").hexdigest()[:16]}.*'):
+                    self.assertEqual(note.read_text(), signed(note, key))
+                    break
+                else:
+                    self.fail('no note of this key')
+            if os.name != 'nt':
+                self.assertEqual(self.key.stat().st_mode & 0o777, 0o600)
+
+    def test_no_place_for_the_key(self):
+        shutil.rmtree(self.key.parent, ignore_errors=True)
+        self.key.parent.write_bytes(b'')   # a file where its folder goes
+        try:
+            with self.assertRaisesRegex(B.Refused, "can't keep its key"):
+                self.build(module())
+            self.assertEqual(list((self.dir / 'out').glob('*')), [])
+        finally:
+            self.key.parent.unlink()
 
     def test_function_pointers_and_bulk_calls(self):
         """The table's number in five bytes is how clang writes a call through a pointer since version 20."""

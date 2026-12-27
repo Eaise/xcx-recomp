@@ -25,7 +25,9 @@ The hooks after an instruction:
   main+0x317a60  `str s0, [sp, #0xb8]` in the pose feed main+0x3177a0 (x0 the skin's wrapper, x19 the character): the
                  creator's male and female skeletons are kept (avatar_hair_pose)
   main+0x9bca1c  `ldur q6, [x9, #104]`, the palette builder's last load of a bone's inverse bind (skin in x19, bone element
-                 in x9, the matrix in v2, v3, v4, v6): a hair cut for the other gender takes the wearer's (avatar_hair_ibind)
+                 in x9, the matrix in v2, v3, v4, v6; x23 the skin's poses of 64 bytes and x10 this bone's, so
+                 their distance gives the bone's number): a hair cut for the other gender takes the wearer's, and
+                 the hair and facial hair of the player's avatar take the player's values (avatar_hair_ibind)
 """
 
 BUILD = 'ec4ed46bbc4a9ebbe7ce0af7a4a8ebbc09e5724a'
@@ -50,7 +52,7 @@ AFTER = {ITEMS_DONE: 'c->x[1] = avatar_hair_items(c->x[19], c->x[1]);',
          # runs for every bone of every skinned model. It names the four registers and never passes c: a call that takes
          # the Cpu would keep every V register of this loop in memory (vlocals.py foreign)
          IBIND: 'if (avatar_hair_binds()) { u128 m_[4] = {c->v[2], c->v[3], c->v[4], c->v[6]}; '
-                'avatar_hair_ibind(m_, c->x[19], c->x[9]); '
+                'avatar_hair_ibind(m_, c->x[19], c->x[9], (uint32_t)((c->x[10] - c->x[23]) >> 6)); '
                 'c->v[2] = m_[0]; c->v[3] = m_[1]; c->v[4] = m_[2]; c->v[6] = m_[3]; }'}
 WORDS = {AVT_READER: 0xb9400008,     # ldr w8, [x0]: the row id of the handle in x0
          SET_CURSOR: 0xa9bd7bfd,     # stp x29, x30, [sp, #-48]!

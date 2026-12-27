@@ -74,11 +74,14 @@ __attribute__((weak)) int rt_mods_ui_intent(const struct ModIntent *) { return 0
 __attribute__((weak)) int rt_mods_author_on(void) { return 0; }
 __attribute__((weak)) int romfs_mods_priority(char (*)[65], int) { return 0; }
 __attribute__((weak)) int romfs_mods_move(const char *, int) { return 0; }
-__attribute__((weak)) int romfs_mods_unmet(const char *, char *why, size_t cap) {
-    if (why && cap) why[0] = 0;
-    return 0;
+static uint32_t mods_generation = 1;
+static bool broken, late;   // the mod "alpha" has a .wasm the game can't use; or its library was made in this run
+__attribute__((weak)) int romfs_mods_unmet(const char *id, char *why, size_t cap) {
+    const bool is = broken && !strcmp(id, "alpha");
+    if (why && cap) snprintf(why, cap, "%s", is ? "the file is damaged: it ends too early" : "");
+    return is ? ROMFS_MOD_UNBUILT : late && !strcmp(id, "alpha") ? ROMFS_MOD_READY : 0;
 }
-__attribute__((weak)) uint32_t romfs_mods_generation(void) { return 1; }
+__attribute__((weak)) uint32_t romfs_mods_generation(void) { return mods_generation; }
 __attribute__((weak)) int romfs_mods_tables_changed(void) { return 0; }
 __attribute__((weak)) int bdat_merge_status(int, char *, size_t, int *) { return 0; }
 // runtime/mod_status.c's lines: one for alpha and one for beta (which is off) while status_shown
@@ -253,6 +256,17 @@ int main() {
     status_shown = false;
     frame();
     verify(lib_status_count == 0 && !lib_pane_status[0], "a line taken away leaves the row");
+    // why a mod is not used: its pane has the whole reason, which the narrow list may cut
+    verify(!lib_pane_needs[0], "a reason with nothing wrong");
+    broken = true, mods_generation++;
+    frame();
+    verify(!strcmp(lib_pane_mod, "alpha") && strstr(lib_pane_needs, "it ends too early"), "the picked mod's pane does not say why it is not used");
+    broken = false, late = true, mods_generation++;
+    frame();
+    verify(strstr(lib_pane_needs, "next start"), "nothing says that a mod made ready in this run needs a restart");
+    late = false, mods_generation++;
+    frame();
+    verify(!lib_pane_needs[0], "the reason stays after it is gone");
 
     click(lib_group_low[0], lib_group_high[0]);
     verify(lib_row_count == 9, "a click opens the entry on its six parts");

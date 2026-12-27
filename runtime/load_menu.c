@@ -19,6 +19,7 @@
 #include "host.h"
 #include "mod_state.h"
 #include "test_hooks.h"
+#include "ui_widgets.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -32,8 +33,6 @@ extern const char rt_game_name[];
 #define SAVE_MESSAGE 0x3ca        // the Save row's own label
 #define LOAD_MESSAGE 0x120f       // marks the Load row (the game's message for the title's Load Game; our label replaces its text)
 #define PARENT_MESSAGE 0x60d      // marks the Data row (the game's message for a combined save and load title; our label replaces its text)
-#define F_SHOW_ROW (MAIN + 0x560464)           // (row widget, shown): shows or hides a label row of the menu's list
-#define F_SET_TEXT (MAIN + 0x91720c)           // (text pane, UTF-8): sets a text pane's text through the game's layouter
 #define ROW_STRIDE 0xb8                        // the label rows of a list are 0xb8 bytes apart in the menu's view
 #define MAIN_LIST_ROWS 0xb8                    // offset of the main list's first row in the view, and of the sub-list's:
 #define SUB_LIST_ROWS 0x680
@@ -185,12 +184,10 @@ int rt_load_menu_label(Cpu *c) {
     else return 0;
     uint64_t row = view + (level ? SUB_LIST_ROWS : MAIN_LIST_ROWS) + (uint64_t)index * ROW_STRIDE;
     if (!readable(row, ROW_STRIDE)) return 0;
-    uint64_t saved[19], lr = c->x[30];
-    memcpy(saved, c->x, sizeof saved);
-    rt_call(c, F_SHOW_ROW, 2, row, 1ull);
-    rt_call(c, F_SET_TEXT, 2, LD64(row + 0x10), text);
+    uint64_t pane = LD64(row + 0x10);
+    if (!pane) return 1;   // consume without falling through to the game's null-dereferencing message setter
+    ui_handle_set_visible(c, row, 1);
+    ui_text_set(c, pane, (const char *)(uintptr_t)text);
     if (TEST_HOOKS_ON()) game_menu_label_text(level, index, (const char *)(uintptr_t)text);
-    memcpy(c->x, saved, sizeof saved);
-    c->x[30] = lr;
     return 1;
 }

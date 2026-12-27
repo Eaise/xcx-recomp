@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classes  # noqa: E402
 from didyoumean import fail, is_number, number, unknown  # noqa: E402
-from gameconst import CHAR_NAME_BASE, CHAR_SIZE  # noqa: E402
+from gameconst import CHAR_NAME_BASE, CHAR_SIZE, JOINED_FLAGS, JOINING_MISSIONS  # noqa: E402
 
 CLASS, RANK, CLASS_EXP = 0x2F0, 0x2F4, 0x2F6
 AFF_POINTS, AFF_LEVEL, ROSTER_STATE = 0x7B0, 0x7B2, 0x7F4
@@ -105,6 +105,27 @@ def class_path(rows, target):
     if path[0] != 1:
         fail('class %d is not reached from Drifter by promotions' % target)
     return path
+
+
+def has_joined(st, pc):
+    """Whether a member has joined by this state: recruited in it, their joining mission finished, or kept by the story
+    value (Lin; Lao, whose flag stays after he leaves)."""
+    return pc in st.roster or JOINING_MISSIONS.get(pc) in st.done or any(
+        ty == 1 and isinstance(sub, dict) and sub['S_FLG_MIN'] <= st.story
+        for ty, sub in st.g.parts(st.g.members[pc]['in_cond']))
+
+
+def joined_flags(st, names):
+    """The flags that free the item box's places for members who joined. The three who share a scene get theirs
+    together, unless the state has them already."""
+    joined = {pc for pc in st.g.members if has_joined(st, pc)}
+    for pcs, flags in JOINED_FLAGS.items():
+        if joined.issuperset(pcs):
+            st.flags.update(((1, f), 1) for f in flags)
+        elif joined.intersection(pcs) and not all(st.flags.get((1, f)) for f in flags):
+            st.notes.append('%s: the item box still holds places back for them, as they join in one scene with %s' % (
+                ', '.join(names[pc] for pc in pcs if pc in joined),
+                ', '.join(names[pc] for pc in pcs if pc not in joined)))
 
 
 def apply(st, opts, names, tables):

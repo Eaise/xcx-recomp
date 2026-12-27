@@ -533,7 +533,7 @@ class ModsTest(unittest.TestCase):
         run = lambda **env: subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(game), **env),
                                            capture_output=True, text=True, encoding='utf-8', check=True).stdout
         out = run(XCX_MOD_SCAN_ON='lua64')
-        self.assertIn('message 1 lua64 stays off: only 64 Lua mods can be on at once', out)
+        self.assertIn('message 1 lua64 stays off: only 64 script mods can be on at once', out)
         self.assertNotIn('lua64', (game / 'enabled.txt').read_text())
         # a list edited by hand past 64: the last two named, in both
         for d in (mods_dir, game):
@@ -542,19 +542,19 @@ class ModsTest(unittest.TestCase):
         mods.installed(self.dest, notes)
         self.assertIn(('mods.lua_over_limit', {'mods': 'lua64, lua65', 'max': 64}), notes)
         out = run().splitlines()
-        self.assertTrue(any(line.startswith('note 1 Only 64 Lua mods run at once') and 'lua64, lua65 stay off' in line
+        self.assertTrue(any(line.startswith('note 1 Only 64 script mods run at once') and 'lua64, lua65 stay off' in line
                             for line in out))
         self.assertEqual([line for line in out if line.startswith('over ')], ['over lua64', 'over lua65'])   # their rows say so
         # one over: "stays"; far over: the note names what fits and counts the rest ("and N more"), never cut mid-name
         (game / 'enabled.txt').write_text(''.join(f'lua{i:02d}\n' for i in range(65)), encoding='utf-8')
-        self.assertTrue(any(line.startswith('note 1 Only 64 Lua mods') and 'lua64 stays off' in line for line in run().splitlines()))
+        self.assertTrue(any(line.startswith('note 1 Only 64 script mods') and 'lua64 stays off' in line for line in run().splitlines()))
         for i in range(66, 110):
             (game / f'lua{i:03d}').mkdir()
             (game / f'lua{i:03d}' / 'mod.ini').write_text(f'id=lua{i:03d}\napi=2\n', encoding='utf-8')
             (game / f'lua{i:03d}' / 'main.lua').write_text('return {}', encoding='utf-8')
         (game / 'enabled.txt').write_text(''.join(f'lua{i:02d}\n' for i in range(66)) + ''.join(f'lua{i:03d}\n' for i in range(66, 110)),
                                           encoding='utf-8')
-        note = [line for line in run().splitlines() if line.startswith('note 1 Only 64 Lua mods')]
+        note = [line for line in run().splitlines() if line.startswith('note 1 Only 64 script mods')]
         self.assertEqual(len(note), 1)
         self.assertRegex(note[0], r'lua\d+ and \d+ more stay off')
 
