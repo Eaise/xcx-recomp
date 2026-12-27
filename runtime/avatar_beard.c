@@ -9,8 +9,8 @@
 //     being edited (avatar_beard_icons.c; without the pictures the extra items show the game's icon of the second item),
 //   - keeps the picked item and the item under the cursor (the game keeps only on or off),
 //   - switches on exactly the components of those items on the creator's avatar,
-//   - keeps the picks in <profile>/facial-hair.txt, keyed by a hash of the avatar record, so a saved avatar loaded in
-//     the creator gets its styles back.
+//   - keeps the picks in <profile>/facial-hair.txt, keyed by a hash of the look in the avatar record, so a saved avatar
+//     loaded in the creator gets its styles back.
 //   - in the field, gives the player's own avatar the styles of its record's line in that file (player_model.c says
 //     which model is the player's).
 //   - says which model draws which styles, so that runtime/avatar_beard_fit.c moves them by the player's own values.
@@ -46,8 +46,7 @@
 #define GRID_CURSOR 0xc       // u32 of the grid widget (creator_ui.h CREATOR_UI_GRID)
 #define GRID_ITEMS 0x850      // u64 begin and end of the grid's 12-byte items
 #define CTL_DIRTY 0x2c0       // u32 of the model controller: bit 2 runs its facial-hair loop again
-#define RECORD_BYTES 0x94
-#define RECORD_FLAGS 0x57     // bit 5 Mustache on, bit 6 Beard on
+#define LOOK_FLAGS (0x57 - RECORD_LOOK)   // the look's byte with bit 5 Mustache on, bit 6 Beard on
 #define KIND_MUSTACHE 8       // the category list's kinds
 #define KIND_BEARD 9
 #define GRID_BEARD 8          // the grid item loop's kind of the Beard grid (7 is the Mustache's; recomp/avatar_beard.py)
@@ -59,7 +58,7 @@
 #define COMP_STRIDE 0xb0
 #define COMP_VALUE 0xa4       // the float of an entry
 #define COMP_MAX 256
-#define EDIT_BYTES 6          // a loaded record that differs from the last in at most this many bytes is the player's edit
+#define EDIT_BYTES 6          // a loaded record whose look differs from the last in at most this many bytes is the player's edit
                               // (a slider step changes one or two); more is another avatar or a preset
 
 // XCX_BEARD_TRACE (runtime/cfg_rows/test_avatar_beard.inc): log what the hooks see.
@@ -442,11 +441,13 @@ static void side_put(uint64_t key, unsigned up, unsigned low, uint64_t prev, int
     if (verbose()) rt_log("avatar beard: %s %016llx -> Mustache %u, Beard %u (%d lines)", SIDE_NAME, (unsigned long long)key, up, low, side_n);
 }
 
-static uint64_t record_key(uint64_t rec) {   // FNV-1a of the record without its two on/off bits
+// FNV-1a of the record's look without its two on/off bits. The name stays out: it is empty in a new game's creator and
+// typed later. So does what follows the look: the level and the EXP change in play.
+static uint64_t record_key(uint64_t rec) {
     uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < RECORD_BYTES; i++) {
-        uint8_t b = (uint8_t)LD8(rec + i);
-        if (i == RECORD_FLAGS) b &= (uint8_t)~0x60;
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) {
+        uint8_t b = (uint8_t)LD8(rec + RECORD_LOOK + i);
+        if (i == LOOK_FLAGS) b &= (uint8_t)~0x60;
         h = (h ^ b) * 1099511628211ull;
     }
     return h;
@@ -457,7 +458,7 @@ static uint64_t record_key(uint64_t rec) {   // FNV-1a of the record without its
 static uint32_t st[2];                   // the picked items: [0] Mustache, [1] Beard (0 none; item n is style n)
 static int hov[2] = {-1, -1};            // the item under a grid's cursor while that grid has the focus, else -1
 static uint32_t shown[2] = {~0u, ~0u};   // the items the creator's avatar was last told to draw
-static uint8_t last_rec[RECORD_BYTES];   // the record the picks belong to
+static uint8_t last_look[RECORD_LOOK_BYTES];   // the look the picks belong to
 static int have_rec;
 static int preset_pending = 1;           // the base selection was up and no avatar was loaded since: the next record
                                          // that differs from the base's is the preset the player chose
@@ -535,12 +536,12 @@ void avatar_beard_loaded(uint64_t ui, uint64_t rec) {
     uint32_t face = face_of(ui);
     if (!feature_on() || face >= MALE_FACES) return;
     plat_mutex_lock(&side_lock);
-    uint8_t flags = (uint8_t)LD8(rec + RECORD_FLAGS);
-    uint8_t cur[RECORD_BYTES];
-    for (int i = 0; i < RECORD_BYTES; i++) cur[i] = (uint8_t)LD8(rec + i);
+    uint8_t cur[RECORD_LOOK_BYTES];
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) cur[i] = (uint8_t)LD8(rec + RECORD_LOOK + i);
+    uint8_t flags = cur[LOOK_FLAGS];
     int diff = 0;
     if (have_rec)
-        for (int i = 0; i < RECORD_BYTES; i++) diff += cur[i] != last_rec[i] && i != RECORD_FLAGS;
+        for (int i = 0; i < RECORD_LOOK_BYTES; i++) diff += cur[i] != last_look[i] && i != LOOK_FLAGS;
     uint64_t key = record_key(rec);
     uint32_t tab = LD16(ui + UI_TAB);
     // A record that differs in a few bytes is the player editing. One loaded at the base selection, or the first after
@@ -584,7 +585,7 @@ void avatar_beard_loaded(uint64_t ui, uint64_t rec) {
             rt_log("avatar beard: record %016llx loaded (%d bytes differ): %s, Mustache %u, Beard %u", (unsigned long long)key, diff,
                    k >= 0 ? "its picks were kept" : keep ? "the same avatar" : "a preset", st[0], st[1]);
     }
-    memcpy(last_rec, cur, sizeof cur);
+    memcpy(last_look, cur, sizeof cur);
     have_rec = 1;
     last_key = key;
     for (int i = 0; i < 2; i++) {
