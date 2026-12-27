@@ -90,6 +90,7 @@ def spec():
     sp['FLD_TargetList'] = (['posX1', 'posY1', 'posZ1', 'rad1', 'zone1'], {
         5: {'posX1': 10, 'posY1': 20, 'posZ1': 30, 'rad1': 4, 'zone1': 2},
         6: {'posX1': 11, 'posY1': 21, 'posZ1': 31, 'rad1': 5, 'zone1': 99}})
+    sp['FLD_EventPopList'] = (['script_name', 'script_start_id', 'gameCondId'], {1: {'script_name': ''}})
     return sp
 
 

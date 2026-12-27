@@ -30,7 +30,7 @@ The runtime also checks the live node type/vtable, 24-record count, resource pre
 
 The Appendage chord is virtual R held with Y or A for previous/next appendage. The inspected input dispatcher connects the R shift state with Func66/Y and Func67/A on the controlled actor. Artwork lookup is separate from action consumption and physical binding translation.
 
-`input_glyphs.c` translates `B_R`, `B_Y`, `B_A` through a copied current InputMap at each eligible draw bind. Each action needs exactly one supported binding with no other action sharing that physical input. Multiple, shared, unbound or unsupported mappings retain original virtual Switch labels for the entire chord and explain the reason in Controls. Original fallback is a truthful virtual label, not a claim that the host button has that lettering.
+`input_glyphs.c` translates `B_R`, `B_Y`, `B_A` through a copied current InputMap at each eligible draw bind. Each action needs a supported binding with no other action sharing that physical input: one controller button, or for the keyboard at least one key, the first of which is shown. Shared, unbound or unsupported mappings, and several controller buttons on one action, retain original virtual Switch labels for the entire chord and explain the reason in Controls. Original fallback is a truthful virtual label, not a claim that the host button has that lettering.
 
 Manual styles change artwork only. They do not change physical mappings, emitted input or the existing rebinding editor. Standard face/shoulder/trigger buttons are supported for PlayStation, Xbox and Steam Controller artwork. Keyboard/Mouse supports current unshifted letters, digits, Space and left/right mouse; unsupported labels fall back. Steam styling covers exposed standard controls, not arbitrary paddles or touch regions.
 
@@ -38,7 +38,7 @@ Automatic uses copied physical activity before keyboard/pad merge and scripted i
 
 Family detection uses SDL's exposed gamepad type. Steam Input presenting an Xbox interface is treated as Xbox; hidden hardware is not inferred. Nintendo family selects Original/native artwork. Unknown family and no intentional source use original labels. Intent remains tracked in manual mode so returning to Automatic uses the last intentional source.
 
-The weapon guide translates virtual X (Change Weapon, Func7); the field guide translates virtual A. These use the same current-binding policy individually, so an unsupported remap falls back for that guide without disabling an otherwise supported Appendage chord. Space is included for the default X keyboard binding. Controls reports binding fallback by guide.
+The weapon guide translates virtual X (Change Weapon, Func7); the field guide translates virtual A. These use the same current-binding policy individually, so an unsupported remap falls back for that guide without disabling an otherwise supported Appendage chord. Controls reports binding fallback by guide.
 
 The preference `glyph_style = original|auto|playstation|xbox|steam|keyboard` is persisted independently from `pad_layout` and `bind_*`. No Lua loader/provider or external API is required.
 
