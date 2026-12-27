@@ -914,7 +914,7 @@ def unpack_romfs(path, folder, dest=None, plan=None, layout=None):
         count = archive.extract(path, layout, picks, Path(folder), UNPACK_LIMIT)
     except archive.ArchiveError as e:
         raise ModError(e.id, **e.params) from e
-    if p.how == 'data' and not data_only(Path(folder)):   # its mod.json names a script, which only the library brings
+    if p.how == 'data' and (not data_only(Path(folder)) or card_has_program((Path(folder) / 'mod.json').read_bytes())):   # it names a program, which only the library brings
         raise ModError('mods.zip_no_romfs')
     return count
 

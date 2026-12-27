@@ -50,7 +50,9 @@ int mod_wasm_shown(const char *id, uint32_t *version, uint8_t bytes[WASM_MOD_STA
 }
 
 // The files, as the platform reads them.
+static int files_read;
 uint8_t *plat_file_read(const char *path, uint64_t *size) {
+    files_read++;
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     uint8_t *b = calloc(1, 1 << 21);
@@ -80,11 +82,13 @@ static int play(int w, uint32_t ms, int *stay) {
     f->draws++, f->ms = ms;
     if (f->dead) return WASM_MOD_NOT_LIVE;
     if (w == 'l') return f->dead = 1, WASM_MOD_OUT_OF_STEPS;
-    f->missed = f->feed.settings[0] == 3 ? "small" : NULL;
+    static char made_up[16];
+    f->missed = f->feed.settings[0] == 3 ? "small" : f->feed.settings[0] == 4 ? (snprintf(made_up, sizeof made_up, "n%u", ms), made_up) : NULL;
     *stay = f->feed.nvalues && f->feed.values[0] > 0;
     return 0;
 }
-static int shapes_of(const WasmBox **b, const WasmShape **s) { *b = &box, *s = &shape; return 1; }
+static int no_box;
+static int shapes_of(const WasmBox **b, const WasmShape **s) { *b = no_box ? NULL : &box, *s = &shape; return 1; }
 static uint32_t steps_of(int side) { (void)side; return 77; }
 #define MODULE(w, ABI) \
     static int start_##w(int side, uint32_t steps) { (void)steps; fake[(int)*#w].starts++, fake[(int)*#w].dead = 0; return side != WASM_MOD_DRAWS; } \
@@ -158,12 +162,22 @@ int main(int argc, char **argv) {
     big = 3, pages_v++, mod_draw_wants();
     WANT(frame(0, 11) && fake['a'].feed.settings[0] == 3 && !strcmp(fake['a'].feed.setting_names[0], "big") && heard("asks for \"small\""), "a setting");
     WANT(frame(0, 12) && !heard("asks for"), "said twice");
+    big = 4, pages_v++, mod_draw_wants();
+    for (uint64_t ms = 100; ms < 200; ms++) WANT(frame(0, ms), "a new name each frame");
+    int said_lines = 0;
+    for (const char *c = said; *c; c++) said_lines += *c == '\n';
+    WANT(said_lines == 8 && heard("asks for more names"), "100 names, %d lines", said_lines);   // 7 after "small", and that there are more
+    big = 3, pages_v++, mod_draw_wants(), no_box = 1;
+    WANT(!frame(0, 200) && !frame(0, 201) && !strcmp(said, "mod draw: a: left out of its box: all of it: draw returned 1 without a call of box()\n"), "no box: %s", said);
+    no_box = 0, said[0] = 0, pages_v++, mod_draw_wants();
     int i0 = 0, i2 = 2;
     WANT(!strcmp(mod_draw_text("label", &i0), "a's label") && !strcmp(mod_draw_text("label", &i2), "b's label") && !mod_draw_text("x", &i0), "texts");
     // a load: the stopped one starts again, the others go on as they are
     loads++;
     WANT(mod_draw_wants() && fake['l'].starts == 2 && fake['a'].starts == 1 && !frame(1, 13) && heard("loops: stopped"), "a load");
+    const int read = files_read;
     lines = 0, switches++, mod_draw_wants();
+    WANT(files_read == read, "%d files read again for a line", files_read - read);
     WANT(lines == 1 && fake['l'].starts == 2, "another mod switched: %d lines for the one that is stopped", lines);
     // off and on again
     on[1] = NULL, gen++, mod_draw_wants();
@@ -193,6 +207,9 @@ int main(int argc, char **argv) {
     WANT(mod_draw_wants() && frame(0, 18), "the new save's values came");
     on[0] = NULL, gen++, mod_draw_wants();
 
+    char buf[80];
+    WANT(!strcmp(wasm_stop_text(WASM_MOD_TOO_MANY_SHAPES, buf, sizeof buf), "drew more than 64 shapes") && WASM_MOD_SHAPES == 64 && WASM_MOD_STATE == 256 &&
+         !strcmp(wasm_stop_text(WASM_MOD_SHOWS_TOO_MUCH, buf, sizeof buf), "gave show more than 256 bytes"), "a stop without its reason");
     float top = MOD_DRAW_TOP;
     WANT(mod_draw_place(&top, 24) && top == 336 && mod_draw_place(&top, 180) && top == 526 && !mod_draw_place(&top, 40) && top == 526 && mod_draw_place(&top, 30),
          "places: %g", top);

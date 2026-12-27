@@ -65,7 +65,10 @@ def save(dest, data):
 
 def note_setup(dest, setup):
     """Records the Setup that starts the game in dest, when it is another than the last one. Never raises: the game starts without it.
-    No lock: another Setup changing the same record in these milliseconds is as unlikely as with the build's own saves."""
+    No lock: another Setup changing the same record in these milliseconds is as unlikely as with the build's own saves.
+    Not while a swap cut short waits to be undone (update/swap.json, installer/update.py recover): it knows its install by this record."""
+    if os.path.lexists(Path(dest) / 'update' / 'swap.json'):
+        return
     try:
         data = load(dest)
         if setup and data and data.get('setup') != str(setup):
