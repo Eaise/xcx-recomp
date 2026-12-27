@@ -82,6 +82,7 @@ A version 2 page with a key this build doesn't know is refused whole, with the k
 fields[1]: unknown key "colour""), so that an older build never shows a page whose meaning it would get wrong. Keys
 starting with `x-` are free for the author's own notes, anywhere on the page. A refused page shows its reason in red
 in the Mods tab and in the log; the mod itself still loads, and `@setting:` options of it are not given.
+[`--check-mod`](mods/06-test-your-mod.md#check-the-files) finds such a key, with its line, without starting the game.
 
 Version 1 pages (the Lua format since the first Lua mods) stay accepted, in `mod.json` too: they have no descriptions,
 sections, translations, `applies` or `shown_when`, and they ignore keys they don't know.

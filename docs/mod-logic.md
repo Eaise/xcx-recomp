@@ -139,7 +139,8 @@ off: rule 1 in its mod.json has an error"), a status line (`docs/mod-status.md`)
 turned off; the line points to the log for the details. The rules are read again whenever the enabled mods change
 (each enabled mod's `mod.json` read whole, on the present thread, at that change only); a mod whose `"logic"` is
 unchanged keeps its values and its rolls, so switching another mod resets nothing. A mod turned on while a save is up
-starts counting once the mod state has its values for that save, from the save's kept values.
+starts counting once the mod state has its values for that save, from the save's kept values. [`xcx.exe --check-mod`](mods/06-test-your-mod.md#check-the-files)
+gives the line and column too, without starting the game.
 
 The rules listen only to the events a loaded mod's rules name (and `save.loaded`), so with no rules the game watch
 stays idle; an event a mod's rules once named stays listened to until the next start, even after that mod is turned

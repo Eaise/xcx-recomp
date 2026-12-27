@@ -1,7 +1,8 @@
 # mod.json, field by field
 
 Every file a mod can describe itself with, and every key in them: what it takes, what happens without it, and what happens
-when it's wrong. This page is for looking things up.
+when it's wrong. This page is for looking things up. [`xcx.exe --check-mod`](mods/06-test-your-mod.md#check-the-files) finds the mistakes in
+a mod's files.
 
 | File | For |
 |---|---|
@@ -25,6 +26,8 @@ versions leave out such a mod's features, flags, regions and rules. A `mod.ini` 
 - in `mod.ini`, it rejects the mod.
 
 In `"variants"` and a version 2 `"settings"`, keys that start with `x-` are yours, for notes.
+
+**Write keys and ids as they are**, not with a `\u` escape in them: most of the game's readers compare them as written.
 
 ## What makes a folder a mod
 

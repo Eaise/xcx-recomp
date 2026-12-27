@@ -4,6 +4,8 @@ You can make a mod with two text files and no compiler. It can have its own sett
 
 Start with [01 · Start Here](01-start-here.md), which leads you to a small working example.
 
+For a mod of rules, with no Lua, [copy the starter mod](01-start-here.md#start-from-the-starter-mod) and change one thing at a time.
+
 ## What a Lua mod can do
 
 In release 0.2.0 and later:
@@ -20,7 +22,7 @@ In builds newer than release 0.2.0, for a mod that sets `api=2` in its `mod.ini`
 
 Release 0.2.0 refuses a mod with `api=2`, so tell your players which build they need. The Online menu shortcut, the squad screen, and the game events and actions need game version 2.0.0.
 
-If you only need to count something, reward it, show a notice or make chests better for a while, a newer build can also do that from rules in a `mod.json` file, with no Lua: see [Mod logic](../mod-logic.md). `examples/mods/kill-chain-rules` is a small one to copy.
+If you only need to count something, reward it, show a notice or make chests better for a while, a newer build can also do that from rules in a `mod.json` file, with no Lua: see [Mod logic](../mod-logic.md). `examples/mods/kill-chain-rules` is a small one, and `examples/mods/template` is made to be copied.
 
 ## What it can't do
 
@@ -35,4 +37,5 @@ Lua can't read or change characters, enemies or their stats, move anything in th
 - [Online menu shortcut](03-menu-registration.md)
 - [The game's Online screens](05-native-ui-hooks.md)
 - [Compatibility and troubleshooting](04-compatibility.md)
+- [Test your mod](06-test-your-mod.md), with a check that finds the mistakes in its files
 - [Native libraries](../native-providers.md), for a mod that needs compiled code. Try the Lua example first. The player has to turn the library on separately, and you need a build of it for each system.
