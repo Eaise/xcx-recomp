@@ -128,7 +128,7 @@ The head mod's `mod.json` names the feature `creator-facial-hair` ([mod-state.md
 
 - **On** while an enabled mod names the feature and the served head files have the manifest beside them: the rows, the grids, the pictures, the picks and the field.
 - **Off** otherwise: the creator and the field show the game's own facial hair, and the picks file is neither read for the field nor written. The picks come back with the mod.
-- **A mod switched while the game runs** counts at the next look, within half a second. A head model that is already loaded keeps its file until the game loads it again, with the numbered components off while the feature is off. Switched off in the Mods tab, the game's own heads are read from then on.
+- **A mod switched while the game runs** counts within half a second of the runtime reading the changed list. A head model that is already loaded keeps its file and the styles it shows until the game sets its facial hair again, as when it builds the model again after a warp; the player's own size, position and tilt go at once and come back with the mod. Switched off in the Mods tab, the game's own heads are read from then on.
 - **A build without the hooks** (any `main` but the 2.0.0 one) has the capability off, so the whole mod is left out, as any mod whose `requires` the build lacks ([mod-state.md](mod-state.md), "Mods that need a capability"). The numbered components start visible, so without the hooks the mod's heads would show every style at once.
 - With `XCX_MOD_STATE=0` no feature is on: the rows are the game's.
 - A head mod built before `mod.json` was written has no rows: build it again with `tools/beard_mod.py`.
