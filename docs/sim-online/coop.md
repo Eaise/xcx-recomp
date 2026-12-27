@@ -9,7 +9,13 @@ collide.
 
 ## The four modes
 
-One row in the F1 menu, **Game > Online > Online mode**, read at start:
+One row in the F1 menu, **Game > Online > Online mode**, also set by the online prompt at a save's load
+([settings.md](settings.md)). From Off, a change applies at once, in the world too, and at the title screen every
+change does. In the world in Simulated, Co-op or Hybrid the game holds itself logged in through that mode, squad or
+not, so a change waits for the title screen ("Applies at the title screen" under the row): a squad is never half one
+mode and half the other. The online prompt at a load comes before that load connects, so its choice applies there.
+Once the game has used one of simulated online's stand-in sessions, a change that turns simulated online off (to Off,
+or to Co-op with an add-on that serves all of its options) applies at the next start ("Applies at the next start").
 
 | Mode | What the player gets |
 |---|---|
@@ -20,9 +26,15 @@ One row in the F1 menu, **Game > Online > Online mode**, read at start:
 
 In Co-op and Hybrid the connect entry of the Online menu can be chosen before the story allows it. The entry hook in
 `recomp/native_ui.py` answers the story question of the entry's enabled check with yes, from that one call site and
-only in a run started in Co-op or Hybrid. In Off and Simulated, and in Co-op or Hybrid without an add-on
+only while the Online mode in force is Co-op or Hybrid. In Off and Simulated, and in Co-op or Hybrid without an add-on
 (`online_mode()` is Simulated then), the game keeps its story gate. Nothing is written to the save. That also opens
 the `connect` option, which is simulated online's in Hybrid, and in Co-op while the add-on doesn't serve it.
+
+In Co-op the squad screen opens with the cursor on the first card the add-on serves with a handler (Play with Friends,
+else Create Private Squad, else Play in Private Squad), so Confirm goes straight to the add-on: Create Private Squad
+with the built-in one. Without such a card, and in every other mode, it opens on the first card as the game's
+does (`rt_native_ui_first_card` in `runtime/native_ui_adapter.c`, called from the screen's constructor; set `coop_card`
+in [hooks.md](hooks.md)).
 
 To pick a mode for testing:
 
@@ -46,7 +58,7 @@ sim online: online mode simulated: connect=sim quick=sim friends=game create=gam
 
 The mode fills one table that routes each Online option to `game` (the shipped offline answer), `sim` (simulated
 online) or `ext` (an add-on such as co-op). The code calls it the owner table (`online_route_apply`, `online_owner` in
-`runtime/online_route.c`, called at start by `online_owners_init` in `runtime/sim_online.c`; `sim_owns` in
+`runtime/online_route.c`, called at start and on each change of the mode by `online_owners_init` in `runtime/sim_online.c`; `sim_owns` in
 `runtime/sim_online.c`; the options `OPT_*` in `runtime/host.h`).
 
 `ext` in the Co-op and Hybrid columns means: when the add-on registered that option. An option it didn't register
@@ -246,8 +258,8 @@ int party_slot_listen(void (*fn)(int slot, int reserved));   // told of each ent
 ## Wording
 
 Our wording applies only to what simulated online serves (`runtime/sim_text.c`), in all nine of the game's languages.
-While simulated online's patch set is off, the game's own online wording stays everywhere. In Simulated, Co-op and
-Hybrid, a line follows who serves the cards it talks about:
+While simulated online's patch set is off, the game's own online wording stays everywhere (but for the load's prompt).
+In Simulated, Co-op and Hybrid, a line follows who serves the cards it talks about:
 
 - **Lines about a squad being simulated** (the squad screen's "your squad and its members are simulated, nothing is
   uploaded" message, and the "simulated on this system, no internet connection is needed" lines in Intro to Squads and
@@ -263,7 +275,9 @@ Hybrid, a line follows who serves the cards it talks about:
 - The Intro to Squads title is always ours.
 
 A card routed to co-op never says "simulated", and no line says "no internet connection is needed" while an add-on
-serves a squad. The log line at start says how many lines were left as the game has them.
+serves a squad. The load's online prompt has rows of its own, ours in every mode ([settings.md](settings.md)). The log line at start
+says how many lines were left as the game has them; a change of the mode in the run points the rows at the wording it
+wants.
 
 ## The registration call
 
@@ -293,7 +307,8 @@ int  online_ext_on(void);                              // 1 while the add-on's s
 
 What it does:
 
-1. **When.** The Online mode is applied once, in `sim_online_init` (`rt_boot`). An add-on registers before that: from
+1. **When.** The Online mode is first applied in `sim_online_init` (`rt_boot`), and again when it changes in the run.
+   An add-on registers before the first: from
    its mod's load (`main` starts the mods and waits for them before `rt_boot`; a timed run with `--seconds` or `--shot`
    starts no mods) or from native code before `rt_boot`.
    A call after the mode applied is logged (`online: <name> registered after the Online mode applied: ignored`) and
@@ -372,7 +387,8 @@ not in the tree yet stay guarded. It fails when a `sim_online` site is a hooked 
 
 It also checks the text rows, one owner per row. The card hooks (#420, `runtime/message_text.h`) borrow four rows of the
 game's text in memory: the main message table (`0xD4EE20D2`) rows `0x12ea`-`0x12ec`, and the notice table
-(`0x65CE551F`) row `0x23e`; the details screen (#421) borrows a fifth, main table row `0x12f1`. Simulated online rewrites a few rows at start (`runtime/sim_text.c`). The test fails when a
+(`0x65CE551F`) row `0x23e`; the details screen (#421) borrows a fifth, main table row `0x12f1`. Simulated online rewrites a few rows (`runtime/sim_text.c`: its own wording, and the load prompt's message and
+choices). The test fails when a
 `sim_text.c` line lands on a borrowed row. `sim_text.c` keys rows by their id hash and the card hooks by row id, so the
 test records the id of each of our lines (in `ROW_IDS`, read once from the game's English text file); a line it has no
 id for fails until its id is added. No game files needed:

@@ -531,8 +531,7 @@ void rt_boot(void) {
     rt_patches_init();
     rt_dawn_dusk_init();
     builtin_mods_install();   // the mods that come with the build into the mods folder, before any game-file mod is read
-    sim_online_init();   // host functions on the patch page before the seal below (sim_online.c)
-    rt_native_ui_route_fixed();   // the Online mode is applied: who owns the squad screen cards is fixed (native_ui_adapter.c)
+    sim_online_init();   // host functions on the patch page before the seal below; the Online mode applied (sim_online.c)
     rt_aniso_init();
     frame_step_init();
     res_init();
