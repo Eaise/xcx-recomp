@@ -843,8 +843,8 @@ class ZipExtractTest(unittest.TestCase):
 
 
 class IndexTest(unittest.TestCase):
-    """The two lists the library publishes (index.json, format 2; index-3.json, format 3) and what --mods-index
-    takes."""
+    """The lists the library publishes (index.json, format 2; index-3.json, format 3; index-4.json, format 4) and what
+    --mods-index takes."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -861,11 +861,11 @@ class IndexTest(unittest.TestCase):
         return str(path)
 
     def test_both_formats_and_the_default(self):
-        self.assertEqual(mods.INDEX_FILE, 'index-3.json')
-        for fmt in (2, 3):
+        self.assertEqual(mods.INDEX_FILE, 'index-4.json')
+        for fmt in (2, 3, 4):
             self.assertEqual([e['id'] for e in mods.fetch_index(self.index({'format': fmt, 'mods': [self.entry]}))],
                              ['plain'])
-        for data in ({'format': 4, 'mods': []}, {'format': 3},
+        for data in ({'format': 5, 'mods': []}, {'format': 3},
                      {'format': 3, 'mods': [self.entry] * (mods.INDEX_MAX_ENTRIES + 1)}):
             with self.assertRaises(mods.ModError) as e:
                 mods.fetch_index(self.index(data))
@@ -907,14 +907,14 @@ class IndexTest(unittest.TestCase):
         got = mods.fetch_index(self.index({'format': 3, 'mods': [foo, other, self.entry, again]}))
         self.assertEqual([e['id'] for e in got], ['foo', 'plain'])
 
-    def test_the_default_library_falls_back_to_index_json(self):
-        # a library that has no index-3.json yet: Setup reads index.json, which every library has
+    def test_the_default_library_falls_back_to_the_older_lists(self):
+        # a library that has no index-4.json yet: Setup reads index-3.json, or index.json, which every library has
         import urllib.error
         asked = []
 
         def read(url):
             asked.append(url.rsplit('/', 1)[1])
-            if url.endswith(mods.INDEX_FILE):
+            if not url.endswith('/index.json'):
                 raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
             return io.BytesIO(json.dumps({'format': 2, 'mods': [self.entry]}).encode())
         real = mods.opener
@@ -923,7 +923,7 @@ class IndexTest(unittest.TestCase):
             got = mods.fetch_index()
         finally:
             mods.opener = real
-        self.assertEqual((asked, [e['id'] for e in got]), (['index-3.json', 'index.json'], ['plain']))
+        self.assertEqual((asked, [e['id'] for e in got]), (['index-4.json', 'index-3.json', 'index.json'], ['plain']))
 
     def test_a_redirect_to_plain_http_is_refused(self):
         class Answer(io.BytesIO):

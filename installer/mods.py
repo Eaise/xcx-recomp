@@ -6,9 +6,10 @@
     python -m installer.mods --dest DIR add FILE [--id ID] [--top FOLDER] [--yes]   a mod archive downloaded by hand
     python -m installer.mods --dest DIR remove|enable|disable ID
 
-Two kinds of mod, as the library's index-3.json lists them (INDEX_FILE):
+Two kinds of mod, as the library's index-4.json lists them (INDEX_FILE):
   lua    mods/<id>/ with mod.ini and main.lua, run by runtime/mods.c. On when listed in mods/enabled.txt; installed
          ones are also listed in mods/catalog.txt so the game's Mods page shows them while off. Read at start-up.
+         A mod whose mod.json names the script switches in both lists.
   romfs  mods/<id>/romfs/<game path>, files in place of the game's own (runtime/romfs_mods.c). On when listed in
          mods/romfs-enabled.txt, which the game reads again twice a second, so they switch while it runs. Earlier
          lines win when two mods have the same file (the game merges data tables, bdat/*.bdat, paints the world's
@@ -49,6 +50,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -61,18 +63,26 @@ from .mod_folders import is_link, valid_id
 
 LIBRARY = 'https://raw.githubusercontent.com/jmars125/xcx-recomp-mods/main/'
 # The library publishes three lists. index.json (format 2) holds only what every released manager installs: Lua mods and
-# game-file mods downloaded as one zip; releases up to 0.1.21 read it. index-3.json (format 3) also holds those
-# downloaded from their own page ("download": "manual"), in parts, or as RAR ("archive": "rar"); this manager reads it.
-# The game's own library list (runtime/mod_library.c) reads index-4.json, and the other two without it. An index given by --mods-index may be
-# either format.
-INDEX_FILE = 'index-3.json'
-INDEX_FALLBACK = 'index.json'    # read when the library has no index-3.json yet (it lists Lua and zip entries only)
-INDEX_FORMAT = 3
-INDEX_FORMATS = (2, 3)
+# game-file mods downloaded as one zip. index-3.json (format 3) also holds those downloaded from their own page
+# ("download": "manual"), in parts, or as RAR ("archive": "rar"). index-4.json (format 4) holds every entry, with its
+# catalog page ("about"), the files a hosted mod brings in folders, what it needs from the game ("needs") and the way it
+# is installed ("install", up to INSTALL_WAYS here). This manager and the game read the last one, and an older one of a library
+# without it. An index given by --mods-index may be any of them.
+INDEX_FILE = 'index-4.json'
+INDEX_FALLBACKS = ('index-3.json', 'index.json')
+INDEX_FORMATS = (2, 3, 4)
+INSTALL_WAYS = 1
 INDEX_MAX_ENTRIES = 5000
+INDEX_MAX = 64 << 20             # bytes of a list. runtime/mod_library.c, INDEX_MAX
 AGENT = 'XCX-Setup-mods'
 UNPACK_LIMIT = 16 << 30          # bytes a game-file mod may unpack to
-LUA_FILES = {'mod.ini', 'main.lua', 'info.ini', 'README.md', 'LICENSE', 'LICENSE.txt'}
+# What a mod hosted in the library may bring (package_name, package_ok)
+PACKAGE_FILES = 64
+PACKAGE_MAX = 16 << 20           # bytes together
+PACKAGE_WHOLE = {'mod.ini', 'mod.json', 'main.lua', 'info.ini', 'LICENSE', 'LICENSE.txt'}
+PACKAGE_DOCS = ('README.md', 'README.*.md', 'CHANGELOG.md', 'CHANGELOG.*.md')
+PACKAGE_PICTURE = re.compile(r'(?:pictures|card)(?:/[a-z0-9_-][a-z0-9_.-]*)+\.(?:png|jpg)\Z')
+PACKAGE_COLLECTION = re.compile(r'collections/[a-z0-9_-][a-z0-9_.-]*\.json\Z')
 CHUNK = 1 << 20
 
 
@@ -604,7 +614,7 @@ def installed(dest, notes=None):
             notes.append(('mods.lua_over_limit', {'mods': ', '.join(lua[LUA_ON_MAX:]), 'max': LUA_ON_MAX}))
     record = load_record(root)
     on = {k: set(read_list(root / f)) for k, f in LISTS.items()}
-    caps = read_capabilities(root, Path(dest) / GAME_EXE if (Path(dest) / GAME_EXE).is_file() else None)
+    caps = game_capabilities(dest)
     shipped = builtin_ids(root)
     last = last_status(root)
     out = []
@@ -613,7 +623,7 @@ def installed(dest, notes=None):
         if not kind:
             continue
         rec = dict(record.get(folder.name, {}), **read_info(folder))   # library.ini is the newer word
-        row = {'id': folder.name, 'kind': kind, 'version': rec.get('version', ''),
+        row = {'id': folder.name, 'kind': kind, 'version': rec.get('version') or manifest_says(folder)['version'],
                'name': rec.get('name') or folder.name, 'enabled': folder.name in on.get(kind, ()),
                'builtin': folder.name in shipped, 'descriptions': local_descriptions(rec),
                'author': rec.get('author', '')}
@@ -709,6 +719,8 @@ def needs_of(folder, caps):
 
 def opener(url):
     """An https URL opened; a redirect to anything but https is refused before anything is read from it."""
+    if url.startswith('file:') and os.environ.get('XCX_MOD_TEST_FILES'):   # tests install from disk
+        return open(url[5:], 'rb')
     if not url.startswith('https://'):
         raise ModError('mods.bad_link', url=url)
     r = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': AGENT}), timeout=60)
@@ -718,6 +730,14 @@ def opener(url):
     return r
 
 
+def library_base(source=None):
+    """Where the library's own files are: GitHub, or for a test (XCX_MOD_TEST_FILES=1, as in runtime/mod_library.c) the
+    folder a local index is in."""
+    if source and '://' not in source and os.environ.get('XCX_MOD_TEST_FILES'):
+        return f'file:{Path(source).resolve().parent.as_posix()}/'
+    return LIBRARY
+
+
 def fetch_index(source=None):
     """The library's entries. source: an https URL or a local index file (--mods-index, tests); default the library
     on GitHub. An http:// or other link is refused (a plain link could be changed on the way)."""
@@ -725,19 +745,23 @@ def fetch_index(source=None):
         raise ModError('mods.index_https', url=source)
     def read(url):
         with opener(url) as r:
-            return json.loads(r.read(8 << 20).decode('utf-8'))
+            data = r.read(INDEX_MAX + 1)
+        if len(data) > INDEX_MAX:
+            raise ValueError(f'the list is larger than {INDEX_MAX >> 20} MB')
+        return json.loads(data.decode('utf-8'))
     try:
         if source and not source.startswith('https://'):
             data = json.loads(Path(source).read_text(encoding='utf-8'))
         elif source:
             data = read(source)
         else:
-            try:
-                data = read(LIBRARY + INDEX_FILE)
-            except urllib.error.HTTPError as e:
-                if e.code != 404:
-                    raise
-                data = read(LIBRARY + INDEX_FALLBACK)   # a library from before index-3.json
+            for name in (INDEX_FILE, *INDEX_FALLBACKS):   # a library from before index-4.json has the older ones
+                try:
+                    data = read(LIBRARY + name)
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code != 404 or name == INDEX_FALLBACKS[-1]:
+                        raise
     except (OSError, ValueError) as e:
         raise ModError('mods.index_failed', detail=str(e)) from e
     if (not isinstance(data, dict) or data.get('format') not in INDEX_FORMATS or not isinstance(data.get('mods'), list)
@@ -745,14 +769,97 @@ def fetch_index(source=None):
         raise ModError('mods.index_format')
     out, taken = [], set()
     for m in data['mods']:
+        if data['format'] == 4 and isinstance(m, dict) and valid_id(m.get('id')) and later(m):
+            if m['id'] not in taken:
+                taken.add(m['id'])
+                out.append(later_entry(m))
+            continue
         if not (isinstance(m, dict) and valid_id(m.get('id')) and m.get('kind') in LISTS and usable_parts(m)):
             continue
         ids = {m['id']} | ({p['mid'] for p in parts_of(m)} if m['kind'] == 'romfs' else set())
         if ids & taken:   # an id an earlier entry or its parts have: one mod folder can't be two entries
             continue
         taken |= ids
-        out.append(m)
+        out.append(index_entry(m, library_base(source)))
     return out
+
+
+def later(m):
+    """Whether only a newer manager can install an entry of index-4.json. Asked before its kind and files, which a later
+    way may spell differently. runtime/mod_library.c, entry, is the same."""
+    way = m.get('install', 1)
+    return type(way) is not int or not 0 <= way <= INSTALL_WAYS
+
+
+def later_entry(m):
+    """Such an entry as the manager keeps it: what the window shows, and "wants" None (lacking: a newer version). Its kind
+    is one the window knows; its files, parts and links are left out."""
+    texts = ('id', 'name', 'version', 'author', 'description', 'notes', 'homepage')
+    out = {k: m[k] for k in texts if isinstance(m.get(k), str)}
+    about = m.get('about') if isinstance(m.get('about'), dict) else None
+    return index_entry(dict(out, kind=m['kind'] if m.get('kind') in ('lua', 'romfs') else 'romfs', install=None, about=about), LIBRARY)
+
+
+def index_entry(m, base):
+    """An entry as the manager keeps it: "wants", the capabilities it needs from the game (None for one this manager
+    can't install: a later way, or needs it can't read), "base", where a hosted mod's files are, and "descriptions",
+    its page's one-line text by language."""
+    out = {k: v for k, v in m.items() if k not in ('needs', 'about', 'pictures')}
+    needs, way = m.get('needs', []), m.get('install', 1)
+    good = isinstance(needs, list) and all(isinstance(n, str) and n for n in needs) and type(way) is int
+    out.update(wants=needs if good and way <= INSTALL_WAYS else None, base=base, descriptions={})
+    card = m['about'].get('card') if isinstance(m.get('about'), dict) else None
+    text = card.get('text') if isinstance(card, dict) else None
+    for lang, t in (text.items() if isinstance(text, dict) else ()):
+        line = t.get('tagline') if isinstance(t, dict) else None
+        if isinstance(line, str) and line.strip():
+            out['descriptions'][lang] = ' '.join(line.split())
+    return out
+
+
+def game_capabilities(dest):
+    """What the game in dest said it has at its last start (read_capabilities), None when that isn't known."""
+    exe = Path(dest) / GAME_EXE
+    return read_capabilities(mods_dir(dest), exe if exe.is_file() else None)
+
+
+def lacking(dest, entry, caps=None):
+    """What an entry needs that the game in dest is known not to have: names, or ['?'] for one that only a newer Setup
+    installs. [] when nothing is, or when the game never said what it has (read_capabilities)."""
+    wants = entry.get('wants', [])
+    if wants is None:
+        return ['?']
+    if wants and caps is None:
+        caps = game_capabilities(dest)
+    return [n for n in wants if caps is not None and not caps.get(n)]
+
+
+def package_name(name):
+    """Whether a mod hosted in the library may bring a file of this name: its manifest, its script and what its catalog
+    page uses, in the one spelling the game opens. runtime/mod_library.c, package_name, is the same."""
+    if not isinstance(name, str) or len(name) > 96:
+        return False
+    if name in PACKAGE_WHOLE or any(mod_layout.root_name(entry, name) == name for entry in PACKAGE_DOCS):
+        return True
+    return bool(PACKAGE_PICTURE.match(name) or PACKAGE_COLLECTION.match(name))
+
+
+def package_ok(entry):
+    """Whether the files of a hosted mod are ones it may bring, and make a mod: main.lua for a script mod only (kind
+    "lua"). runtime/mod_library.c, package_ok, is the same."""
+    files = entry.get('files')
+    if entry.get('path') != 'mods/' + entry['id'] or not isinstance(files, list) or not 0 < len(files) <= PACKAGE_FILES:
+        return False
+    for f in files:
+        if not (isinstance(f, dict) and package_name(f.get('name')) and type(f.get('size')) is int and f['size'] >= 0
+                and isinstance(f.get('sha256'), str) and SHA256.match(f['sha256'])):
+            return False
+    names = {f['name'] for f in files}
+    if len(names) != len(files) or sum(f['size'] for f in files) > PACKAGE_MAX:
+        return False
+    if entry['kind'] == 'lua':
+        return 'main.lua' in names and bool(names & {'mod.ini', 'mod.json'})
+    return 'mod.json' in names and not names & {'mod.ini', 'main.lua'}
 
 
 PART_ID = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')   # the library's rule for part ids (xcx-recomp-mods, its tools)
@@ -766,6 +873,8 @@ def usable_parts(entry):
     the game's library list refuses them. Lua entries and plain ones pass as before when their size is a number."""
     if entry.get('kind') != 'romfs':
         return True
+    if entry.get('files'):   # hosted in the library: a mod of only a mod.json
+        return not entry.get('url') and package_ok(entry)
     size_ok = lambda v: type(v) is int and v > 0
     if entry.get('download') not in (None, 'manual') or 'size' in entry and not size_ok(entry['size']):
         return False
@@ -799,6 +908,15 @@ def parts_of(entry):
     return [{'id': '', 'mid': entry['id'], 'name': entry.get('name', entry['id']), 'description': '',
              'file': entry.get('file'), 'page': entry.get('page'), 'url': entry.get('url'),
              'sha256': low(entry.get('sha256')), 'size': entry.get('size'), 'includes': [], '_includes': []}]
+
+
+def site_of(address):
+    """The site of an address, without "www.", as the window names it; '' for one that can't be read."""
+    try:
+        site = urllib.parse.urlparse(address or '').hostname or ''
+    except ValueError:
+        return ''
+    return site[4:] if site.startswith('www.') else site
 
 
 def is_manual(entry):
@@ -913,7 +1031,7 @@ def preview(dest, path, top=None, layout=None):
 
 def unpack_romfs(path, folder, dest=None, plan=None, layout=None):
     """Unpacks an archive's game files into folder/romfs/ by plan (default: preview's against dest), and the files the
-    game reads from the mod's own folder (mod.json, cheats/, minimap/, mapscreen/, collectopedia/) into folder; folder
+    game reads from the mod's own folder (mod_layout.MOD_ROOT) into folder; folder
     exists and is empty. Returns the number of files."""
     p = plan or preview(dest or folder, path, layout=layout)
     picks = {name: 'romfs/' + g for name, g in p.files.items()}
@@ -966,6 +1084,70 @@ def read_info(folder):
     return out
 
 
+# ---- versions
+# runtime/mod_version.h, version_newer, is the same, and says the rule in words; tests/mod_library_keep_test.py holds both to one table.
+VERSION = re.compile(r'v?([0-9]+(?:[._-][0-9]+)*)(.*)\Z', re.S)
+VERSION_SUFFIX = re.compile(r'[ ._-]*([a-z]+)[ ._-]*([0-9]*)(?:\+.*)?\Z', re.S)
+VERSION_WORDS = {'dev': 0, 'alpha': 1, 'beta': 2, 'pre': 3, 'preview': 3, 'rc': 4}   # before a release (5); a letter after it: 6
+
+
+def cut(text, room):
+    """text as a field of the game's of room bytes keeps it, the closing 0 aside (ModLibRow)."""
+    return str(text).encode('utf-8', 'replace')[:room - 1].decode('utf-8', 'ignore')
+
+
+def version_key(text):
+    """((numbers), rank, letter, number) of a version; rank None for a suffix nobody can order; None for no version."""
+    text = cut(text, 32).strip(' ')
+    m = VERSION.match(''.join(c.lower() if c.isascii() else c for c in text))
+    if not m:
+        return None
+    numbers = [int(n) for n in re.split('[._-]', m[1])]
+    while numbers and not numbers[-1]:
+        numbers.pop()
+    if not m[2] or m[2][0] == '+':
+        return tuple(numbers), 5, '', 0
+    s = VERSION_SUFFIX.match(m[2])
+    word, number = (s[1], s[2]) if s else ('', '')
+    if len(word) == 1 and not number:
+        return tuple(numbers), 6, word, 0
+    return tuple(numbers), {'a': 1, 'b': 2}.get(word, VERSION_WORDS.get(word)), '', int(number or 0)
+
+
+def newer(a, b):
+    """Whether version a is newer than version b: Update is offered then."""
+    a, b = version_key(a), version_key(b)
+    if a is None or b is None:
+        return False
+    return a[0] > b[0] if a[0] != b[0] else None not in (a[1], b[1]) and a[1:] > b[1:]
+
+
+def manifest_says(folder):
+    """The name, author and version a mod's own mod.json gives (the author: also its card's), else its mod.ini's."""
+    out = dict.fromkeys(('name', 'author', 'version'), '')
+    text = read_regular(Path(folder) / 'mod.json', (1 << 20) + 1)
+    if text is None:
+        text = read_regular(Path(folder) / 'mod.ini', 65536 + 1) or b''
+        try:
+            for line in text.decode('utf-8').splitlines():
+                key, eq, value = line.partition('=')
+                if eq and key.strip() in out:
+                    out[key.strip()] = value.strip()
+        except UnicodeDecodeError:
+            pass
+        return out
+    try:
+        data = json.loads(text.decode('utf-8'))
+        card = data.get('card') if isinstance(data, dict) else None
+        for where in (data, {'author': card.get('author')} if isinstance(card, dict) else {}):
+            for key in out:
+                if isinstance(where, dict) and not out[key] and isinstance(where.get(key), str):
+                    out[key] = where[key]
+    except (ValueError, RecursionError):
+        pass
+    return out
+
+
 def place(root, mid, staged):
     """Moves a staged mod folder to mods/<id>, in place of an older copy."""
     if mid in reserved_ids(root):   # ours: Setup's next run would only find a stranger there
@@ -987,7 +1169,33 @@ def part_name(entry, part):
     return f"{name}: {part['name']}" if part.get('id') else name
 
 
-def install(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None):
+def install(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None,
+            refetch=None):
+    """Installs or updates a library entry (install_now has the rest). When a file is not the one the entry lists, or is
+    gone, the library may have moved on since its list was read: refetch(), which reads it, is asked once and the install tried
+    again with the entry as it is now. What the fresh list says is checked the same."""
+    try:
+        return install_now(dest, entry, progress, file, layout, files, parts, plans, matched)
+    except (ModError, urllib.error.HTTPError, FileNotFoundError) as e:
+        stale = e.id in ('mods.download_mismatch', 'mods.file_mismatch') if isinstance(e, ModError) else getattr(e, 'code', 404) == 404
+        if not stale or not refetch:
+            raise
+        fresh = next((m for m in refetch() if m['id'] == entry['id']), None)
+        if fresh is None:
+            raise ModError('mods.not_in_library', id=entry['id']) from e
+        if same_files(fresh, entry):
+            raise
+    return install_now(dest, fresh, progress, file, layout, files, parts)
+
+
+def same_files(a, b):
+    """Whether two readings of an entry list the same files."""
+    listed = lambda e: ([(f['name'], f['sha256']) for f in e.get('files') or ()],
+                        [(p['mid'], p.get('url'), p['sha256']) for p in parts_of(e)])
+    return listed(a) == listed(b)
+
+
+def install_now(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None):
     """Installs or updates a library entry. A mod that was on stays on; a new one starts off.
     A manual entry (is_manual) installs from the player's downloads: file, or files, each matched to a part by
     SHA-256 (ModError 'mods.file_mismatch' when none is a part). Other entries download: every part, or the part
@@ -998,8 +1206,13 @@ def install(dest, entry, progress=None, file=None, layout=None, files=None, part
     mid, kind = entry['id'], entry['kind']
     root = mods_dir(dest)
     root.mkdir(parents=True, exist_ok=True)
-    if kind != 'romfs':
-        install_lua(dest, entry, progress)
+    lacks = lacking(dest, entry)
+    if lacks == ['?']:
+        raise ModError('mods.needs_newer', name=entry.get('name', mid))
+    if lacks:
+        raise ModError('mods.lacks', name=entry.get('name', mid), names=', '.join(lacks))
+    if kind != 'romfs' or entry.get('files'):
+        install_hosted(dest, entry, progress)
         return {'installed': [mid], 'unknown': []}
     unknown = []
     if is_manual(entry):
@@ -1013,6 +1226,9 @@ def install(dest, entry, progress=None, file=None, layout=None, files=None, part
         todo = [(part, path) for part, path in matched.values()]
     else:
         todo = [(p, None) for p in parts_of(entry) if parts is None or p['id'] in parts]
+        gone = [i for i in parts or () if i not in [p['id'] for p, _ in todo]]
+        if gone or not todo:   # the library lists other parts by now
+            raise ModError('mods.not_in_library', id=', '.join(f'{mid}.{i}' for i in gone) or mid)
     done = []
     for part, path in todo:
         install_part(dest, entry, part, path, progress, layout, (plans or {}).get(part['mid']))
@@ -1057,20 +1273,25 @@ def install_part(dest, entry, part, path=None, progress=None, layout=None, plan=
     save_record(root, record)
 
 
-def install_lua(dest, entry, progress=None):
-    """Installs or updates a Lua library entry: its files, each checked against the index."""
+def install_hosted(dest, entry, progress=None):
+    """Installs or updates a mod hosted in the library: its files, each checked against the index."""
     mid, kind = entry['id'], entry['kind']
     root = mods_dir(dest)
     with tempfile.TemporaryDirectory(dir=root, prefix='.install-') as tmp:
         staged = Path(tmp) / mid
         staged.mkdir()
-        files = entry.get('files') or []
-        if not files or any(f.get('name') not in LUA_FILES for f in files):
+        if not package_ok(entry):
             raise ModError('mods.index_format')
+        files = entry['files']
         for i, f in enumerate(files):
-            download(LIBRARY + entry['path'] + '/' + f['name'], int(f['size']), f['sha256'], staged / f['name'])
+            out = staged / f['name']
+            out.parent.mkdir(parents=True, exist_ok=True)
+            download(entry.get('base', LIBRARY) + entry['path'] + '/' + f['name'], f['size'], f['sha256'].lower(), out)
             if progress:
                 progress(i + 1, len(files))
+        # the manifest is what makes it the kind the list says: the switch writes other lists for each
+        if not (data_only(staged) if kind == 'romfs' else (staged / 'mod.ini').is_file() or script_mod(staged)):
+            raise ModError('mods.index_format')
         write_info(staged, kind, entry.get('name', mid), entry.get('author', ''), entry.get('version', ''),
                    entry.get('homepage') or 'library')
         place(root, mid, staged)
@@ -1078,8 +1299,17 @@ def install_lua(dest, entry, progress=None):
     record[mid] = {'kind': kind, 'version': entry.get('version', ''), 'name': entry.get('name', mid),
                    'source': entry.get('homepage') or 'library'}
     save_record(root, record)
+    # an update may bring the mod in another form (a script named in mod.json, or none any more), which is switched in
+    # other lists: on stays on. runtime/mod_library.c, install, does the same.
+    on = {k: read_list(root / name) for k, name in LISTS.items()}
+    if any(mid in ids for ids in on.values()):
+        folder = root / mid
+        want = {'lua', 'romfs'} if script_mod(folder) else {'romfs'} if data_only(folder) else {'lua'}
+        for k, name in LISTS.items():
+            if (mid in on[k]) != (k in want):
+                write_list(root / name, on[k] + [mid] if k in want else [i for i in on[k] if i != mid])
     catalog = read_list(root / 'catalog.txt')
-    if mid not in catalog:
+    if kind == 'lua' and mid not in catalog:
         write_list(root / 'catalog.txt', catalog + [mid])
 
 
@@ -1178,16 +1408,19 @@ def status(dest, index, notes=None):
     """The library entries joined with what is installed: [{...entry, installed, enabled, update}] plus mods that are
     installed but not in the library. notes, a list, gets the lines of normalise."""
     have = {m['id']: m for m in installed(dest, notes)}
+    caps = game_capabilities(dest)
     out = []
     for e in index:
-        rows = []
+        rows, lacks = [], lacking(dest, e, caps)   # "needs" is what the installed copy lacks, "lacks" what the library's does
         for p in parts_of(e):
             m = have.pop(p['mid'], None)
             rows.append(dict(p, installed=bool(m), enabled=bool(m and m['enabled']),
-                             update=bool(m and m['version'] != e.get('version', '')), needs=m and m.get('needs'),
-                             unfit=m and m.get('unfit'), builtin=bool(m and m['builtin'])))
+                             update=bool(m and not m['builtin'] and newer(e.get('version', ''), m['version'])), needs=m and m.get('needs'),
+                             unfit=m and m.get('unfit'), builtin=bool(m and m['builtin']), lacks=lacks))
         row = dict(e, installed=any(r['installed'] for r in rows), enabled=any(r['enabled'] for r in rows),
-                   update=any(r['update'] for r in rows), builtin=bool(rows) and all(r['builtin'] for r in rows))
+                   update=any(r['update'] for r in rows),
+                   builtin=bool(rows) and all(r['builtin'] for r in rows))
+        row['lacks'] = lacks
         if e.get('parts'):
             row['parts'] = rows   # each part says what it needs on its own row
         else:
@@ -1201,27 +1434,41 @@ def status(dest, index, notes=None):
     return out
 
 
+def with_lacks(cat, state, lacks):
+    """A state and why the library's version can't be installed (lacking), if it can't."""
+    if not lacks:
+        return state
+    return cat('mods.state_and_newer', state=state) if lacks == ['?'] else \
+        cat('mods.state_and_needs', state=state, names=', '.join(lacks))
+
+
 def state_text(cat, row):
     """A row's state on the Mods page (installer/gui_mods.py); cat looks a text up by its key."""
+    lacks = row.get('lacks') or []
     if not row['installed']:
-        return cat('mods.state_available')
+        return with_lacks(cat, cat('mods.state_available'), lacks)
     state = cat('mods.state_update' if row.get('update') else 'mods.state_on' if row['enabled'] else 'mods.state_off')
     if row['enabled'] and row.get('unfit') and not row.get('needs'):
         # all or nothing, or another game version: what the game said at its last start (mods/mod-status.txt)
         text = cat('mods.state_not_applied', why=row['unfit'])
         return cat('mods.state_two', first=text, second=state) if row.get('update') else text
     needs = row.get('needs')   # mods.needs_of: a requirement the build lacks (mod.json "requires")
+    names = needs['names'] if needs else ''
+    if row.get('update') and lacks:   # an update that can't be installed says why, once when the copy here lacks the same
+        state = with_lacks(cat, state, lacks)
+        if names == ', '.join(lacks) and not row['enabled']:
+            return state
     if not needs:
         return state
     if row['enabled'] and needs['known']:
         # on, but the game leaves it out, in the words of its Mods tab; an update pending after it (it may drop
         # the requirement)
-        text = cat('mods.state_needs_bad') if needs['bad'] else cat('mods.state_needs', names=needs['names'])
+        text = cat('mods.state_needs_bad') if needs['bad'] else cat('mods.state_needs', names=names)
         return cat('mods.state_two', first=text, second=state) if row.get('update') else text
     # off, or the game never wrote what it has (never run, or a build from before capabilities.txt): what it needs
     if needs['bad']:
         return cat('mods.state_and_needs_bad', state=state)
-    return cat('mods.state_and_needs', state=state, names=needs['names'])
+    return cat('mods.state_and_needs', state=state, names=names)
 
 
 def overlaps(entry, mid):
@@ -1246,7 +1493,7 @@ def english_catalog():
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m installer.mods', description=__doc__.splitlines()[0])
     ap.add_argument('--dest', type=Path, required=True, help='install folder (the one with xcx.exe)')
-    ap.add_argument('--index', help='library index (format 2 or 3), an https URL or a file '
+    ap.add_argument('--index', help='library index (format 2, 3 or 4), an https URL or a file '
                                     '(default: the library on GitHub)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('list')
@@ -1272,7 +1519,8 @@ def main(argv=None):
             entry = next((e for e in fetch_index(args.index) if e['id'] == args.id), None)
             if not entry:
                 raise ModError('mods.not_in_library', id=args.id)
-            result = install(args.dest, entry, files=args.file, parts=args.part)
+            result = install(args.dest, entry, files=args.file, parts=args.part,
+                             refetch=lambda: fetch_index(args.index))
             print('installed ' + ', '.join(result['installed']))
             for path in result['unknown']:
                 print(f'not a file of {args.id}: {path}', file=sys.stderr)

@@ -623,6 +623,24 @@ class WindowTest(unittest.TestCase):
         page.take_results()
         self.assertEqual(page.buttons['toggle'].text, 'Turn off')
 
+    def test_what_the_game_lacks_grays_install_and_says_why(self):
+        said = 'Needs: globe'
+        have = dict(self.mod('set.one'), id='one', mid='set.one', update=True, lacks=['globe'], size=1)
+        entry = dict(self.mod('set'), update=True, lacks=['globe'], parts=[have, dict(
+            have, id='two', mid='set.two', name='set.two', installed=False, update=False)])
+        single = dict(self.mod('old'), update=True, lacks=['globe'], url='https://example.invalid/x.zip')
+        fits = dict(single, id='fits', name='fits', lacks=[])
+        page = self.mods_page(self.folder('a'), [entry, single, fits])
+        page.open_entry('set', True)
+        for iid, on in (('set', False), ('set.one', False), ('set.two', False), ('old', False), ('fits', True)):
+            with self.subTest(iid):
+                page.picked = iid
+                page.refresh_selection()
+                self.assertEqual(page.buttons['install'].enabled, on)
+                self.assertEqual(said in page.detail.text, not on)
+        self.assertEqual(page.entry_state(entry), '0 of 1 parts on. Needs: globe')
+        self.assertEqual([sorted(p) for p in page.bare(entry)['parts']], [['id', 'kind', 'name', 'size']] * 2)
+
     def test_enter_on_a_mod_goes_to_its_buttons(self):
         page = self.mods_page(self.folder('a'), [self.mod(n) for n in ('one', 'two', 'three', 'four')])
         row = page.shown['two']

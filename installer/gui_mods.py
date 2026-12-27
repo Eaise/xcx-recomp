@@ -15,7 +15,6 @@ import threading
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog
-from urllib.parse import urlparse
 
 from . import mod_layout, mods, theme
 from . import widgets as ui
@@ -40,6 +39,7 @@ class ModsPage:
         self.root = app.root
         self.entries = []
         self.notes = []          # normalise's lines for the list on its way
+        self.fresh = None        # the library's list, read again by an install (refetch)
         self.busy = self.changing = False
         self.fetched = False     # the library was read: opening the page again reads only the folder
         self.results = queue.Queue()
@@ -221,6 +221,15 @@ class ModsPage:
     def state_text(self, row):
         return mods.state_text(self.cat, row)
 
+    def entry_state(self, e):
+        """The state of an entry's own row: for one with parts installed, how many of them are on, of those installed, as
+        the game's Mods tab counts them (it knows only the installed ones)."""
+        have = [p for p in e.get('parts') or () if p['installed']]
+        if not have:
+            return self.state_text(e)
+        state = self.cat('mods.state_parts', on=sum(1 for p in have if p['enabled']), installed=len(have), total=len(have))
+        return mods.with_lacks(self.cat, state, e.get('lacks'))
+
     def tone(self, row):
         """Green for on, the warning colour for on but left out by the game, else dim."""
         if not row['installed'] or not row['enabled']:
@@ -234,12 +243,7 @@ class ModsPage:
         looks = []   # (row id, what its ListRow shows)
         for e in self.entries:
             parts = e.get('parts') or []
-            state = self.state_text(e)
-            if parts:
-                n_on = sum(1 for p in parts if p['enabled'])
-                n_in = sum(1 for p in parts if p['installed'])
-                # of the parts installed, as the game's Mods tab counts them (it knows only the installed ones)
-                state = self.cat('mods.state_parts', on=n_on, installed=n_in, total=n_in) if n_in else state
+            state = self.entry_state(e)
             # an entry with parts starts shut, so one with many optional pieces takes a row; the player's opening or
             # shutting it lasts while the page is there
             # a row's id is its mod id, made unique when two rows have one (mods/<entry> left from before the entry
@@ -331,13 +335,14 @@ class ModsPage:
         many = bool(e and e.get('parts')) and part is None
         if many:   # an entry with parts: Install adds parts, switching and removing are per part
             b['install'].set(text=self.cat('mods.install_parts'))
-            b['install'].set(enabled=usable(in_library))
+            b['install'].set(enabled=usable(in_library and not e.get('lacks')))
             b['toggle'].set(text=self.cat('mods.turn_on'))
             b['toggle'].set(enabled=usable(False))
             b['remove'].set(enabled=usable(False))
         else:
             b['install'].set(text=self.cat('mods.update' if target and target['installed'] else 'mods.install'))
-            b['install'].set(enabled=usable(target and in_library and (not target['installed'] or target.get('update'))))
+            b['install'].set(enabled=usable(target and in_library and (not target['installed'] or target.get('update'))
+                                            and not e.get('lacks')))
             b['toggle'].set(text=self.cat('mods.turn_off' if target and target['enabled'] else 'mods.turn_on'))
             b['toggle'].set(enabled=usable(target and target['installed']))
             b['remove'].set(enabled=usable(target and target['installed'] and not target.get('builtin')))
@@ -363,8 +368,11 @@ class ModsPage:
             text += '\n' + self.cat('mods.lua_restart')
         if target and target.get('builtin'):
             text += '\n' + self.cat('mods.builtin_note')
-        if not many and (target.get('needs') or target.get('unfit')):   # the whole line: State may cut it short
-            text += ('\n' if text else '') + self.state_text(target)
+        lacks = target.get('lacks')
+        if many and lacks:
+            text += '\n' + self.entry_state(e)
+        elif not many and (target.get('needs') or target.get('unfit') or lacks and (not target['installed'] or target.get('update'))):
+            text += ('\n' if text else '') + self.state_text(target)   # the whole line: State may cut it short
         self.title.set(text=target.get('name') or e['id'])
         self.detail.set(text=text)
         b['page'].set(enabled=str(e.get('homepage', '')).startswith('https://'))
@@ -380,14 +388,20 @@ class ModsPage:
     def set_status(self, text, error=False):
         self.status.set(text=text, tone=theme.CAUTION if error else theme.TEXT)
 
+    def refetch(self):
+        """The library's list read again, on the worker thread: the page shows it once the job is done."""
+        self.fresh = mods.fetch_index(self.index_source)
+        return self.fresh
+
     # ---- buttons -------------------------------------------------------------------------------------------------
 
     @staticmethod
     def bare(e):
         """A library entry as the index lists it, without the window's state."""
-        out = {k: v for k, v in e.items() if k not in ('installed', 'enabled', 'update', 'needs', 'unfit')}
+        out = {k: v for k, v in e.items() if k not in ('installed', 'enabled', 'update', 'needs', 'unfit', 'lacks')}
         if out.get('parts'):
-            out['parts'] = [{k: v for k, v in p.items() if k not in ('installed', 'enabled', 'update', 'needs', 'unfit', 'mid')}
+            state = ('installed', 'enabled', 'update', 'needs', 'unfit', 'lacks', 'mid')
+            out['parts'] = [{k: v for k, v in p.items() if k not in state}
                             for p in out['parts']]
         return out
 
@@ -409,26 +423,31 @@ class ModsPage:
                 parts = parts_dialog(self, e)
                 if not parts:
                     return
-        size = sum(int(p['size']) for p in mods.parts_of(entry) if parts is None or p['id'] in parts)
-        if e['kind'] == 'romfs' and not self.ask('mods.download', name=e['name'], url=e['homepage'],
-                                                 size=size_text(self.cat, size)):
+        size = sum(int(p['size'] or 0) for p in mods.parts_of(entry) if parts is None or p['id'] in parts)
+        if e['kind'] == 'romfs' and not e.get('files') and not self.ask(
+                'mods.download', name=e['name'], url=e['homepage'], size=size_text(self.cat, size)):
             return
         self.run(self.cat('mods.installing', name=e['name']),
-                 lambda: (mods.install(self.dest, entry, self.progress, parts=parts), self.reload_now())[1])
+                 lambda: (mods.install(self.dest, entry, self.progress, parts=parts, refetch=self.refetch),
+                          self.reload_now())[1])
 
     def check_manual(self, entry, paths):
         """A manual library entry's downloads: each matched to a part by SHA-256 and read, then installed as the
         library lists them, after a look at the layout only when mod_layout could not check it against the game's
         files. Picked files that are no part of the entry can be added as mods of their own."""
         def work():
-            matched, unknown = mods.match_files(entry, paths)
+            now = entry
+            matched, unknown = mods.match_files(now, paths)
+            if not matched:   # a new version of the mod, and the list is from before it?
+                now = next((m for m in self.refetch() if m['id'] == entry['id'] and mods.is_manual(m)), entry)
+                matched, unknown = mods.match_files(now, paths)
             if not matched:
-                raise mods.mismatch(paths[0], entry)
+                raise mods.mismatch(paths[0], now)
             plans = {mid: mods.preview(self.dest, path) for mid, (_, path) in matched.items()}
-            return matched, unknown, plans
+            return now, matched, unknown, plans
 
         def then(value):
-            matched, unknown, plans = value
+            entry, matched, unknown, plans = value
             for mid, plan in plans.items():
                 if not plan.sure and not self.confirm_layout(plan):
                     return
@@ -528,8 +547,9 @@ class ModsPage:
 
     def reload_now(self):
         """The list after a change, on the worker thread (the library entries stay as they were)."""
-        index = [self.bare(e) for e in self.entries
-                 if e.get('url') or e.get('files') or e.get('parts') or mods.is_manual(e)]
+        fresh, self.fresh = self.fresh, None   # an install read the list again (refetch)
+        index = fresh or [self.bare(e) for e in self.entries
+                          if e.get('url') or e.get('files') or e.get('parts') or mods.is_manual(e)]
         return self.listed(index)
 
     def listed(self, index):
@@ -548,8 +568,7 @@ def manual_dialog(owner, entry, part=None):
     cat = owner.cat
     parts = [p for p in mods.parts_of(entry) if part is None or p['mid'] == part['mid']]
     pages = [p.get('page') for p in parts if str(p.get('page') or '').startswith('https://')]
-    site = urlparse(pages[0] if pages else entry.get('homepage') or '').hostname or ''
-    site = site[4:] if site.startswith('www.') else site
+    site = mods.site_of(pages[0] if pages else entry.get('homepage'))
 
     def size(p):
         return size_text(cat, int(p['size']))
