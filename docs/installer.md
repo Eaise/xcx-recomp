@@ -188,8 +188,12 @@ what is in `mods/`:
   SHA-256, then compares every pinned file byte for byte. The mod tests workflow runs it. `--update VERSION --sha256
   HASH` moves to another release: it copies the same files from it and writes `pins.json` again. Take that hash from
   what libarchive publishes for the release (its release page or the signed `.asc`), never from the downloaded file,
-  since it is the one value the script trusts; the reviewer compares it with libarchive's.
-- An archive without a `romfs/` folder is read by `installer/mod_layout.py`: with the install's game files at hand
+  since it is the one value the script trusts; the reviewer compares it with libarchive's. `tools/xz_units.py` does the
+  same for the liblzma files in `deps/xz/`, and `tools/libarchive_units.py` lists what the game's own archive reader is
+  built from (both libraries).
+- An archive with one `mod.json` and no game files (a mod of settings or rules) goes to `mods/<id>/` as it is. Texts and
+  pictures beside it are left out; anything else beside it, or a `mod.json` that names a script, stops the install.
+- Any other archive without a `romfs/` folder is read by `installer/mod_layout.py`: with the install's game files at hand
   (`installer/game_paths.py`: the loose files of `romfs/index.json` and the path hashes of `sts.arh`, XXH64 of
   `/<path>` as the runtime looks them up), it tries each folder of the archive as the top of the game's folders and
   keeps the one under which most files are the game's ("tweaks mod/bdat/common.bdat" becomes `bdat/common.bdat`).
@@ -206,9 +210,8 @@ what is in `mods/`:
   to `mods/<id>/` first, never over a name already there; when that fails, the `romfs` folder stays where it was (a
   folder named after the mod also keeps its name), the line says so, and the next listing tries again. A mod already in
   `mods/<id>/romfs/` is left as it is, and so is a mod with a `mod.json` alone (data or rules, no game files;
-  [mod-logic.md](mod-logic.md)), which is copied into `mods/` by hand: Add archive needs game files. In both the names
-  must be spelled as the game opens them on Linux; a mod an older Setup or game moved keeps its `mod.json` where that
-  left it (`mods/<id>/<folder>/mod.json`): move it up by hand.
+  [mod-logic.md](mod-logic.md)). In both the names must be spelled as the game opens them on Linux; a mod an older
+  Setup or game moved keeps its `mod.json` where that left it (`mods/<id>/<folder>/mod.json`): move it up by hand.
   A folder neither manager can use (no `romfs` folder, `mod.json` or `mod.ini`, two `romfs` folders, another game's
   title ID, a Lua or `mod.json` mod with a folder name that is not an id, a zip) gets a line saying why, in the F1
   Mods tab and in Setup's Mods page.
@@ -263,12 +266,14 @@ Setup's look is described in "The window's look" above.
    failure is one clear message. Without AVX2 (x86-64-v3) there is a warning instead: the game is then built for
    x86-64-v2 and runs slower. When any step below is going to change the install folder and that folder's game runs,
    the run stops first with "close the game" (`steps.py`, `Check.game_closed`), on Linux too, where nothing locks a
-   running exe; a run with nothing to change goes on.
+   running exe; a run with nothing to change goes on. A first install needs an empty folder, or one that holds only
+   `mods/`, `logs/` and `profile/` (`Check.dest_ready`): RecompLauncher's folder buttons can make them before the setup
+   has run, and what is in them stays.
 2. **Extract** ExeFS and RomFS into the install folder and verify the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-upd.txt`) into a temp folder next
    to the installer.
-4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `ov_zstd.c` (they bake the per-install layout, RomFS
-   hashes and the game version's patch page) and link
+4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `mod_menu_adapter.c` (they bake the per-install layout, RomFS
+   hashes, patch page and mod menu capabilities) and link
    them with the prebuilt runtime library into `xcx.exe` (`build_game.py --runtime-lib`; about 3 min on 24 cores).
 5. **Prepare** the shaders in the install folder. The translator goes next to `xcx.exe`; then one of the window's
    three choices (`--prepare-shaders now|background|off`):
@@ -345,7 +350,9 @@ Setup's look is described in "The window's look" above.
    step 7, a library there that neither this release nor the last run put there is the player's and is kept, with a
    warning, and a failed copy warns and is tried again on the next run. A deleted library comes back. Windows has no
    such step (step 7's DLLs hold FSR 3.1), and a repository has no library to copy.
-9. **Clean up** the temp folder (generated C and objects, about 1.3 GB).
+9. **Clean up** the temp folder (generated C and objects, about 1.3 GB). Every run also writes the language into
+   `xcx.ini` and leaves one line each of `lang`, `fps_limit` and `upscaler` there, with the value of the last one: the
+   game uses the last line, RecompLauncher edits the first (`installer/ini.py`).
 
 A canceled or failed setup resumes from the last finished step (`xcx-install.json`).
 

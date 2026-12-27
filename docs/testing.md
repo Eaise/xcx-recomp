@@ -22,7 +22,7 @@ test hooks: on (XCX_FAKE_PAD XCX_MENU_TEST_CAL)
 | Key | What it does |
 |---|---|
 | `XCX_INI=<file>` | Read and write that file instead of `xcx.ini` next to `xcx.exe`, so a test that changes settings leaves the player's file alone. Without it, a run with the test hooks on writes no settings file at all: whatever changes a setting (a plan line, a menu row, F11's window size), the change holds for that run only, and the log says so once. |
-| `XCX_FAKE_PAD=1` | An SDL virtual gamepad stands in for a controller. Real controllers are ignored, and so are the keyboard and the mouse, by the game's controls and by the menu (F1, Esc, F10, F2, F3, F5 and F6 do nothing), so a person at the machine does not steer the run. F11 still switches the window mode, typing still reaches the game's own text entry, and with `XCX_DUMP_HOTKEY` Ctrl+F12 still starts a capture. Its sticks rest until the plan moves them. Its presses and stick moves reach the game without the window focus; the button prompts and the menu's text entry still need the focus. |
+| `XCX_FAKE_PAD=1` | An SDL virtual gamepad stands in for a controller. Real controllers are ignored, and so are the keyboard and the mouse, by the game's controls and by the menu (F1, Esc, F10, F2, F3, F5, F6 and F12 do nothing), so a person at the machine does not steer the run. F11 still switches the window mode, typing still reaches the game's own text entry, and with `XCX_DUMP_HOTKEY` Ctrl+F12 still starts a capture. Its sticks rest until the plan moves them. Its presses and stick moves reach the game without the window focus; the button prompts and the menu's text entry still need the focus. |
 | `XCX_FAKE_PAD=<file>` | The same, with stick positions from a file: lines `<frame> <lx> <ly> <rx> <ry>` (raw SDL axes, -32768..32767, y down), each from that presented frame on, in any order. |
 | `XCX_MENU_TEST_CAL=<file>` | A test plan (below). |
 | `XCX_MENU_TEST_CAL_AT=<frame>` | The presented frame the plan starts at (default 600). |
@@ -32,7 +32,7 @@ test hooks: on (XCX_FAKE_PAD XCX_MENU_TEST_CAL)
 | `XCX_HIDE_UI=1` | Skip the game's UI draws (HUD, minimap, prompts) and the plan's box, for clean pictures. |
 | `XCX_TIME_OF_DAY=HH:MM` | Set the game's clock (forward only: an earlier time is the next day's, as the game's own Change Time does). It is set once the clock can be used (the save loaded, the clock running and read as one: the same check as the Game tab's Day length), and only while the game's clock update runs (not on the title screen or during a load). `XCX_TIME_OF_DAY_AT=<s>` picks the moment on the run's clock, which starts at the first presented frame, the title screen included (default 2: as soon as the clock can be used), `XCX_TIME_OF_DAY_THEN=HH:MM@<s>,...` adds up to 8 jumps on the same clock (any order: the one due earliest is set first), `XCX_TIME_OF_DAY_LOG=<s>` logs the clock every that many seconds (from 0.5). Each set is logged once it holds (`tod: set 06:10 -> 18:30: clock reads 18:30`); one the game undoes is written again for up to 10 s, then logged `MISSED`. A save made afterwards keeps the new time: run on a copy of the profile. Game build 2.0.0 only; a clock the Game tab's Day length gives up on drops the sets still asked for (logged). |
 | `XCX_WEATHER=<row>\|clear\|game` | Every weather roll the game makes applies that row (1..64) of the continent's weather table instead (`clear`: row 1, clear in Primordia; `game`: the game's own). Each row the table accepts is logged (`weather: applied row 1 (the game asked for row 4)`; the same row again within 5 s is counted). A roll the game's table checks skip (no table yet, or a row outside it, such as a pinned row the continent's table lacks) is never accepted: every 5 s the log says how many rolls were asked for and how many accepted, when fewer were accepted. One path in the game applies weather without the rolls (not traced): it is neither pinned nor logged. Game build 2.0.0 only (another build logs that it has no weather patch). |
-| `XCX_CAM_LOG=<presents>`, `XCX_CAM_PROBE=1` | Log the camera (position, look, yaw, pitch, field of view) every that many presents (1 to 1000000); or capture it without the log. A plan with a `cam`, `warp`, `jump`, `turn`, `spot` or `spotsave` line turns the capture on itself. |
+| `XCX_CAM_LOG=<presents>`, `XCX_CAM_PROBE=1` | Log the camera (position, look, yaw, pitch, field of view) every that many presents (1 to 1000000); or capture it without the log. A plan with a `cam`, `warp`, `jump`, `turn`, `spot`, `spotsave` or `lab again` line turns the capture on itself. |
 | `XCX_SPOT_DIR=<folder>` | Where test spots are kept (up to 511 characters; default `<profile>/test-spots`, so give a test that copies its profile a folder of its own): `spots.jsonl`, one line per spot, and a picture each. |
 | `XCX_TEST_CREATOR_LAYOUT=1` | Serve the character creator's 8-row list layout although nothing wants it yet ([creator-layout.md](creator-layout.md)): the log says `creator layout: the 8-row list made <path>` the first time and `... uses <path> (checked)` when an earlier run's copy is the same, and every creator tab looks as without the key. |
 | `XCX_START_JUMP=<id>` | The game's own fast travel to that jump (skip travel) id (1 to 65535), 8 s after the field is first ready (below), with no plan: for framing a view by hand. Like any test key, it turns the test hooks on by itself. |
@@ -41,6 +41,7 @@ test hooks: on (XCX_FAKE_PAD XCX_MENU_TEST_CAL)
 | `XCX_DRAW_HIDE=<hash>[,<hash>...]` | Skip every draw whose vertex or fragment shader, or whose program's guest code, has one of these hashes (up to 64, hex), the ones the frame dump lists: see [What a draw is](#what-a-draw-is). Each shader or program found is logged (`draw hide: hiding the draws of ...`, up to 64 lines). |
 | `XCX_DRAW_CALLERS=1\|2` | Tally the game's draw calls by the game code that made them, and log the table every 5 s (`draw callers: ...`). `1`: draws of more than one instance; `2`: every draw, indirect ones too. See [What a draw is](#what-a-draw-is). |
 | `XCX_NAV_TRACE=1` | Log the Mods tab's focus around each pad or arrow press (see [Debug traces](#debug-traces)). |
+| `XCX_ARCHIVE_FAULTS=1` | The archive reader (`xcx --mod-archive`, `runtime/mod_archive.c`) obeys the requests `crash`, `hang` and `eat`, which the plan's `archive` line sends it. |
 | `XCX_ROMFS_TRACE=1`, `XCX_ROMFS_TRACE_STACK=<text>` | Write every distinct path the game looks up to `romfs-trace.txt` (see [Debug traces](#debug-traces)); with the second, the guest call chain for paths containing that text. |
 | `XCX_DEV_GRANT=<file>`, `XCX_DEV_GRANT_LOADS=<n>` | Grants, most through the game's own functions, once the field is up after the first save load (or the n-th): a Skell, Skell flight, items, the event scripts' named settings, a ride in the Skell, fuel, gear, a story scene, a chapter title card ([Game state](#game-state)). |
 | `XCX_MOD_EVENTS_TEST=log\|toast\|item:<type>:<id>` | Mod events and actions (`runtime/mod_events.c`): each of the three logs every event (`mod events: test: #<seq> <name> <data>`) and every rank roll of a defeated enemy's chest (`chest roll: test: ...`: the game's bonus, what mods add), and `log` does no more; `toast` also asks for a card on the field for each defeat; `item:<type>:<id>` also asks for one of that item at the first defeat, through the game's own add. Each action done is logged (`mod events: _test: ...`). |
@@ -104,7 +105,7 @@ shot result
 | `enter` | The Enter key pressed on the selected item while the menu is open: works without a controller. |
 | `click <XCX_KEY> left\|right` | A mouse click on that row's arrow (needs `XCX_MENU_GEOM=1`). |
 | `tab <name>\|off`, `focus <XCX_KEY>`, `close` | Open the menu on a tab (display, graphics, game, sound, controls, advanced, mods, credits, cheats; another name is logged and opens Controls), put the cursor on a row, close the menu. |
-| `key F3\|F5\|F6` | That menu key (Cheats, display mode, presentation), after the window's own check that no button is bound to it. |
+| `key F3\|F5\|F6\|F12` | That menu key (Cheats, display mode, presentation, screenshot). F3, F5 and F6 do nothing while a button is bound to them, as in the window. `F12` stands for the *Screenshot* binding, whatever key that is; `button SCREENSHOT` presses its controller button once one is bound (`set XCX_BIND_SCREENSHOT=key:default, pad:share`). |
 | `cal [nowait]`, `calwait`, `clear` | The Controls tab's Calibrate and Clear buttons (on its Controller page, which every `step` line opens; `tab controls` opens the tab's two panes); each calibration also saves `menu-cal-<step>-<name>-<n>.png`. |
 | `world <seconds>`, `scriptdone <seconds>`, `wait <frames>` | Wait until that long after the game starts loading a save (the title first), until that long after the input script's last press, or a number of frames. |
 | `probe <label>` | Log the pad's raw and shaped sticks. |
@@ -112,15 +113,21 @@ shot result
 | `press <BUTTON> <every> <cond> [<frames>]` | Press the fake pad button (as `button`, 6 frames) every `<every>` frames (8 at least) until the condition holds, at most that many frames (default 600); no press while the condition already holds and only waits out its `/<n>`, so a talk that just closed is not opened again. Logged as `until`, with the presses. |
 | `skipif <cond> <label>`, `label <name>` | When the condition holds now (no `/<n>`), go on after the next `label <name>` further down (a step passed over still counts in the box, and the last one passed over is the step from there, its box shown first as its step line would); a label does nothing itself. Logged when it holds, with `no such label ahead` when the label is missing. |
 | `again <cond> <label> [<times>]` | When the condition holds now (no `/<n>`), go back to after the nearest `label <name>` above it, at most that many times (default 200) and never across a `step` line, so a fight can go on art by art until it is over. A pass takes at least a frame and is logged with its number, counted over the whole plan. Logged too when it goes on instead: the condition does not hold (or can't be read), the limit, or no such label. |
+| `challenges perfect\|good\|miss\|off` | From here on, answer a fight's button challenges (a Soul Challenge's closing ring) by itself, whatever line the plan is on: B at the time that gives a perfect or a good one, or no press for `miss`. Meanwhile `button` and `press` lines with A or the D-pad go on, so arts do too. Those with another button wait for the challenge's end: the game skips X and Y, a B would be the answer, and the rest wait to be safe. A `press` line gets those frames back. They wait at most 180 frames, or 60 in a row in which no ring can be read; at 60 fps a whole challenge takes about 90. `off` stops answering and waiting. While our menu is open nothing is answered and no line waits. From the first such line on every challenge is logged, `off` or not; see below. Needs `XCX_FAKE_PAD` and game version 2.0.0. |
 | `shot <label>` | This frame as `menu-shot-<step>-<name>-<label>.png` in `XCX_MENU_TEST_DIR` (characters a file name can't hold become `_`). A `shot` line that `again` comes back to adds `-2`, `-3` and so on. |
 | `hideui on\|off` | As `XCX_HIDE_UI`, from this point (the plan waits 3 frames for it to reach the picture). |
 | `cam <label>`, `pos <label>` | Log the camera, or the party leader's position, zone and facing. |
-| `fight <label>` | Log the fight as text: the HP, TP and buffs (`<BTL_BuffList row>:<level>:<seconds left>`, `inf` without a time limit) of the leader (on foot or in a Skell) and of their target, with its row, the part they go for and the distance, the art under the palette's cursor, and the leader's Overdrive. A `?` stands for what can't be read. |
+| `fight <label>` | Log the fight as text: the HP, TP and buffs (`<BTL_BuffList row>:<level>:<seconds left>`, `inf` without a time limit) of the leader (on foot or in a Skell) and of their target, with its row, the part they go for and the distance, the art under the palette's cursor, the leader's Overdrive, the squad's morale (0 to 3 and its seconds left), and the cue (`BTL_SoulTrigger` row) of the leader's soul voice while one is out. A `?` stands for what can't be read. |
 | `foes <label> [<row>]` | Log where the loaded enemies are, how far from the leader and how much higher, and their HP: those of that `CHR_EnList` row, or without one those within 300 m. After 32 only how many more there are. `?` as for `fight`. |
 | `warp [<zone>:]<x>,<y>,<z> [@<degrees>]`, `warp +<dx>,<dy>,<dz> [@<degrees>]` | Move the party there with `runtime/dev_warp.c` (within 250 units at once, farther by the game's map jump with its load), facing as the leader faces now or the way given (0 is +z, 90 is +x). The plan waits until the leader stands within 2 units of x,z and the new place is drawn (up to 60 s), logging `arrived` or `NOT moved`, then half a second (a map jump: 1.5 s, its fade-in). A zone is needed only for a target in zones 6000 and 7000; each coordinate is at most 100000. A target the leader already stands on is no move, and its `@` facing is not applied. |
 | `jump <id>` | The game's own fast travel to a jump (skip travel) id, 1 to 65535 (fade, load, the party placed as the game does it); the plan goes on at once. The id is not checked against the game's table: 60000, past its end, put the party below the ground at (0, 0, 0) of Sylvalum. |
 | `spotsave <name> [note]`, `spot <name>` | Save the place and view as they are now, with a picture (`<name>`: letters, digits, `-` and `_`, up to 48, not a Windows device name such as `CON`; matched without regard to case; default `spot-<date>-<time>`; saved again, the last line wins); go back to a saved one (warp, 2.5 s for the world to stream in, zoom, then the camera turned to its yaw and pitch with the fake pad's right stick). |
 | `turn <degrees>\|@<yaw>\|to:<x>,<z>\|target [pitch]`, `turn relearn` | Turn the camera by an angle, to a yaw, toward a place or toward the enemy the leader targets (pitch -90 to 90) with the fake pad's right stick; learn its stick directions again. `target` follows an enemy that moves and is done within 6 degrees, or after 150 frames, so a fight goes on. Walking goes by the camera: `turn to:<x>,<z>`, `pad 0 -32000 0 0` (the leader only walks at 30000), then `until near:<x>,<z><=2 600` and `pad 0 0 0 0` walks to a place. A `turn` lets go of the left stick too, so walk on with another `pad`. `turn` and `spot` need `XCX_FAKE_PAD`. |
+| `lab foehp <n>\|<percent>%`, `lab hp <n>\|<percent>%`, `lab tp <n>` | Set the HP of the enemy the leader targets, or the leader's own HP or TP (a Skell's: GP). At most the maximum, HP at least 1; a percentage may have decimals (`lab foehp 60.05%`). See [The fight lab](#the-fight-lab). |
+| `lab again <x>,<y>,<z> [@<degrees>]` | Start the fight over at that place, in the world the leader is in now (not in an interior of its own), without a new boot: after a win, after a death or in the middle of it. The plan waits until the leader stands there, or logs why not: they have 60 s to get up, then the limits of `warp` count. |
+| `lab cool` | The leader's palette arts ready again, at their first level. The plan goes on once they are (one being performed: once it ends), or after 900 frames, and the log says which. |
+| `lab buff me\|foe <row> <level>`, `lab unbuff me\|foe <row>` | Put a buff or debuff (`BTL_BuffList` row 1 to 246, level 1 to 6) on the leader or the enemy they target, or end it, and log ten frames later whether it is there. Refused when the game would not put it on: immune, or a buff as strong holds its place. |
+| `lab put <x>,<y>,<z> [<row>]`, `lab put off` | Put the targeted enemy, or the nearest one of that `CHR_EnList` row, at a place and keep it there. One enemy at a time. |
 | `time HH:MM` | Move the clock there (forward only, as `XCX_TIME_OF_DAY`). The plan goes on once the set holds and the light has followed (1.5 s after the write), or once it was logged `MISSED`, so a picture after it shows the new light; after 120 s without a usable clock the line is withdrawn (logged) and never applied later. |
 | `weather <row>\|clear\|game` | The next weather change applies that row (needs `XCX_WEATHER` set, which arms the weather patch). |
 | `face <0..6>` | The player's record names that base face of the player's gender, and the game copies the record into the player's party member, as when the world starts (2.0.0 only). The head on screen stays as it was until the model is built again: `warp` to another zone and back before the picture. Nothing is saved unless the plan saves the game. |
@@ -128,6 +135,7 @@ shot result
 | `perf <label> [frames]` | Log the frame times of the last frames (1 to 120, default 30): average, 99th percentile, worst. Needs frame times: `XCX_PERF_LOG=1`, a stepper run or the overlay on. |
 | `perfstep start\|stop`, `perfstep wait [<seconds>]` | Start the perf stepper's run, or end the one that is on. The game acts at its next frame; the plan goes on once it has finished (the run on, or refused; the run ended, its settings back and the report written), at most 10 s later, and a request not taken by then is withdrawn. A `stop` before the game took a `start` withdraws the start, and one before an `XCX_PERF_STEP_AUTOSTART` run began withdraws that run. `wait` holds the plan until no run is on, asked for or still to start from `XCX_PERF_STEP_AUTOSTART`, at most that many seconds (0 to 101460; default 4 hours and a minute, plus the autostart's delay and 10 minutes when one is set). A line still waiting at its limit is logged and the plan goes on. |
 | `framedump` | A frame dump capture, as Ctrl+F12 (needs `XCX_DUMP_HOTKEY=1`; without it the line is logged as not done). The plan goes on at once: the capture starts once the one before it is written and is itself written a few frames later, so a `wait` after it keeps the run going until it is. |
+| `archive <starts> [frames]` | Start the archive reader (`runtime/mod_archive.h`) that many times (1 to 1000) beside the running game, then a reader that crashes, one that hangs and one that takes all the memory it can get, and log how each ended, how long the starts took and the frame times before, during and after (over `frames` frames, 600 when left out). Needs `XCX_ARCHIVE_FAULTS=1`. |
 | `fnrec <label> start\|stop` | Count every lifted game function the game runs between the two lines, written at `stop` to `fnrec-<label>.txt` (see [Debug traces](#debug-traces)). |
 | `watch <hex address>\|alias+<hex offset>\|main+<hex offset>` | Arm the `XCX_WATCH` write watchpoint on an address found while running (Windows; see [Debug traces](#debug-traces)). |
 | `meta <label>` | A dump of the game data object now, as `XCX_SAVE_META`'s, named after the label (letters, digits, `-` and `_`, up to 32; needs `XCX_SAVE_META=1`). |
@@ -165,12 +173,22 @@ are rounded up, so use `<=` and `>` for a limit: `dist<=8` holds up to 8.0 m, `d
 | `buff:<row>` | The seconds left of that `BTL_BuffList` row on the leader: 0 when it is not there, 9999 without a time limit. |
 | `decoy` | How many hits the leader's Decoy still takes, 0 without one. |
 | `hits`, `clock` | The leader's Overdrive: the hits counted (at most 100, which the screen shows as MAX) and the seconds left, both 0 without one. |
+| `challenge` | 1 while a button challenge is on the screen (the closing ring with B in it, as of a Soul Challenge), until the game takes X and Y again, a moment after its result; else 0. |
+| `ring` | The time left of that ring, from 30 down to 0. Holds for nothing while the ring still comes in, once it has its result, and without one. B is a perfect answer from 12 to 6.9, a good one from 15 to 12 and below 6.9, and a miss above 15. It is judged about a frame after it goes down, and the term is rounded up: `ring>=7` still holds at 6.1. |
 | `near:<x>,<z>` | The meters from the leader to that place, heights left out. Not only in a fight. Plain numbers, at most 100000. |
 
 `press RIGHT 14 cursor==141 120` moves the cursor to art 141 even when a press is lost, `until art:141>=1&dist<=8 900` waits
 until it is ready and the enemy in reach, and `press A 10 art:141==0 120` uses it and stops when it went off. Being out of
 reach does not show in `art`. Ids and rows are 1 to 65535. The game goes on while a condition is read, so before a `skipif` that
 much depends on, let an `until` with a `/<n>` see the same values settle.
+
+A `challenges` line logs each challenge from its start: `menu: test challenge <n>: up`, with the cue that brought a Soul
+Challenge (the `BTL_SoulTrigger` row of the leader's own soul voice); its result (`perfect`, `good` or `missed`), with the ring's
+time when B went down and when it was judged, or why B was not pressed; and in the 45 frames after it, each time the
+leader's HP goes up or their TP or the squad's morale changes, those three before and after. Arts change the TP too. At the
+plan's end comes the count of each result. The log's `kind` is 5 for a Soul Challenge. Four other prompts use the same ring and
+are answered the same way: by the game's code 4 is helping a downed member, 3 holding a caught enemy, 2 breaking out of a
+catch, and 1 is not identified.
 
 A log term, `log:<regex>`, holds once the game has written a log line that matches the regex, which takes the guesswork
 out of a press timed by frame counts: `press A 45 log:^\[host\]\sexample:\sready 900` presses A every 45 frames until
@@ -197,7 +215,7 @@ for a literal `|`, `\x26` for a `&` and `\x2f` for a `/`. To wait for one of sev
 terms, and for all of them with `&` (at most 8 log terms in a condition).
 
 The party lines (`pos`, `fight`, `foes`, `warp`, `jump`, `spot`, `turn to:`, `turn target`) work on the 2.0.0 game only, and the moves not together with
-`XCX_DEV_WARP`, whose warp after every load would undo theirs. `warp`, `jump` and `spot` first wait, up to 60 s, until the field is ready:
+`XCX_DEV_WARP`, whose warp after every load would undo theirs. `warp`, `jump`, `spot` and `lab again` first wait, up to 60 s, until the field is ready:
 the world loaded, the party leader there for a second, the camera (when captured) drawn near them, and a `jump` asked
 for before has landed; the game drops a move asked for during a load. Moves and jumps discover landmarks as the
 game's own travel does (experience, achievements), so run them on a test profile.
@@ -478,6 +496,63 @@ python tools/run_game.py build/upd --plan dump.txt --tag dump-hidden --env XCX_D
 
 The first writes `build/dumps/cap01`; the second takes the same picture with those draws hidden.
 
+## The fight lab
+
+The plan line `lab` (`runtime/fight_lab.c`, the 2.0.0 game only) changes a running fight, so that a question about a boss, such as
+what it does at 30% of its HP, need not be fought out from the start each time. It goes through the game's own functions on the
+game thread (only the charge of the arts is written directly), and the plan goes on once it is done.
+
+- To see what comes at an HP mark, set the HP just over it and let a hit cross it, such as `lab foehp 60.05%` for a mark at 60%.
+  A percentage is rounded down to a whole HP. What the boss does at the marks in between is skipped.
+- `lab again` makes a map jump, however near the place is; let go of the stick before it (`pad 0 0 0 0`), or the line may miss
+  that they landed. Its load brings the enemies back at full HP (one that was just beaten too)
+  and the party back on its feet, with arts ready and no Overdrive; TP stays as it is, or is 0 after a death. After a death it first
+  waits for the game, which takes the party to the last landmark by itself after about three seconds. After a win, close the Battle
+  Spoils (`button X`, then `button A`), which may open only after the jump: until then the buttons go to that window. In a Skell,
+  put the weapon away first (`button B`, then `until battle==0 600`): with it drawn a map jump leaves the Skell stuck, so the
+  line is refused.
+- `lab put` puts the enemy back where it should be each frame, so it can fly or walk nowhere, calm or in a fight, but it turns and
+  fights as it likes. It ends with `lab put off`, with the enemy's death and with a load.
+
+A plan that looks at a boss at 60% twice, `at60.txt`; the save stands in the field, and the boss is in reach of the place:
+
+```
+world 10
+wait 240
+lab again 2670,30,5688 @90
+press R 25 target>=1 600
+button A 5
+until battle==1 900
+pad 0 -32000 0 0    # walk up to it, until a hit lands
+until foehp<100 900
+pad 0 0 0 0
+lab foehp 60.05%
+until foehp<=60 1200
+fight first
+lab again 2670,30,5688 @90
+wait 240
+button X 6    # the Battle Spoils, if the enemy was beaten
+wait 60
+button A 6
+wait 90
+press R 25 target>=1 600
+until foehp==100 60
+button A 5
+until battle==1 900
+pad 0 -32000 0 0
+until foehp<100 900
+pad 0 0 0 0
+lab foehp 60.05%
+until foehp<=60 1200
+fight second
+```
+
+It is a test tool: **a win with a `lab` line in it is not a win**. Every use writes `fight lab: USED ...` to the log, and a line
+that was refused writes `fight lab: NOT done <line>: <why>` (a `lab again` that went wrong after its jump writes both). Search a log
+for `fight lab: USED` before counting its win. To the game such a win is a real one, with its rewards and achievements, so use a
+test profile.
+A log that reached 64 MiB, which its last line says, does not have the rest of the run.
+
 ## Mirror coverage
 
 Set `XCX_MIRROR_COVERAGE=1` with `--set memory=mirror` or `--set memory=verify`. Every 600 frames,
@@ -596,9 +671,9 @@ function that applies a weather change (a few times per area, not per frame):
 | `main.c`, `rt_log_raw` | every log write | before the plan's `log:` watch queues its complete lines, with no regex work on that thread (nothing is armed unless a plan line waits on a log term) |
 | `romfs_mods.c`, `romfs_mod_declines` | every file the game looks up | before the romfs trace |
 | `ui/mods_page.cpp`, the Mods tab | twice per frame while the tab is open | before the focus trace |
-| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader and the perf stepper start |
+| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader, the fight lab and the perf stepper start |
 | `boot.c`, the run's end (`--seconds`, a plan's end) | once | before waiting for the save metadata's dumps |
-| `dev_warp.c`, `rt_dev_warp_frame` (2.0.0 game only) | every game frame update | before the dev grant |
+| `dev_warp.c`, `rt_dev_warp_frame` (2.0.0 game only) | every game frame update | before the dev grant, the fight lab and the plan line `face` |
 | `dev_warp.c`, `rt_dev_console_command` (2.0.0 game only) | the barracks console's first script command, a few times per console opened | the function's first statement; the call itself is one `rt_dev_console_command(c)` at the command's entry |
 | `load_menu.c`, `rt_load_menu_update` (2.0.0 game only) | every frame the game's main menu is up | before the menu reader notes the cursor |
 | `load_menu.c`, `rt_load_menu_label`; `mod_menu_adapter.c`, `rt_mod_menu_label` | each row label the game's main menu sets; in the mod menu, only its own rows | before the menu reader notes the label |

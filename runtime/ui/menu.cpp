@@ -37,6 +37,7 @@ extern "C" {
 #include "cfg.h"
 #include "clipboard_text.h"
 #include "coop_couch.h"
+#include "plan_challenge.h"   // the test plan's challenges line
 #include "plan_cond.h"   // the test plan's until / press / skipif / again conditions
 #include "plan_log.h"    // ... and the log: condition
 #include "cheats.h"
@@ -62,6 +63,7 @@ extern "C" {
 #include "target_lines.h"
 #include "test_hooks.h"
 #include "bug_report.h"
+#include "screenshot.h"
 #include "ui/menu.h"
 #include "ui_text.h"
 #include "shader_prepare.h"
@@ -82,7 +84,6 @@ int rt_battle_results_available(void);
 int rt_battle_spoils_available(void);
 int rt_battle_music_available(void);
 extern int vk_mirror_on;   // vk_memory.c: pools used as buffers get a device-local mirror (discrete GPU, or XCX_MEMORY=mirror|verify)
-extern const int rt_game_version;
 extern const char rt_game_name[];   // the game version shown, "2.0.0" (tools/build_game.py)
 extern const char rt_port_version[];
 int rt_grass_available(void);
@@ -456,7 +457,8 @@ static int fonts_up(float scale) {
                                              UI_SWKBD_SPACE, UI_SWKBD_BACKSPACE, UI_SWKBD_SHIFT,
                                              UI_SWKBD_MOMENTARY_SHIFT, UI_UPD_CARD_KIND, UI_UPD_CARD_TITLE,
                                              UI_UPD_CARD_PRESS, UI_UPD_CARD_IMPORTANT, UI_UPD_CARD_READY,
-                                             UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS};   // the update cards
+                                             UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS,     // the update cards
+                                             UI_COOP_ENDED, UI_COOP_RESTARTING, UI_COOP_YOURS};   // the co-op toasts
             for (UiTextId id : entry) b.AddText(ui_text_in(code, id));
         }
         if (!strcmp(code, "zh-Hans"))
@@ -505,7 +507,7 @@ extern "C" void menu_vk_release(void) {
 // per line, all in one boot. It starts at presented frame 600 (XCX_MENU_TEST_CAL_AT changes it); after its last line
 // the test's XCX_INI is written (without one, no settings file is: cfg_hold_saves) and the game quits, unless the plan
 // says "stay". The user's input does not reach the menu while a
-// plan runs, unless it presses buttons itself (button, padpress, enter, click: then the fake pad drives the menu). Lines:
+// plan runs, unless it presses buttons itself (button, padpress, enter, click, challenges: then the fake pad drives the menu). Lines:
 //   step <name> <what it checks>   a new step: logged ("menu: test step <i>/<n> <name>: <what>"), the menu opens on
 //                                  Controls (not after "nomenu"), and the step shows at the top left (plan_draw)
 //   count <first> <total>          number the steps from <first> out of <total> (one suite over several boots)
@@ -525,6 +527,8 @@ extern "C" void menu_vk_release(void) {
 //   probe <label>                  log the pad's raw and shaped sticks ("menu: test probe <label>: ...")
 //   shot <label>                   this frame to XCX_MENU_TEST_DIR as menu-shot-<step>-<name>-<label>.png
 //   hideui on|off                  skip the game's UI draws and the step box, for clean pictures
+//   challenges perfect|good|miss|off  from here on, B by itself at the time that gives a fight's button challenges that
+//                                  result; button and press lines wait while one is up; logs each (plan_challenge.h)
 //   until <cond> [<frames>]        wait until the condition holds, at most <frames> (default 600); logs
 //                                  "menu: test until <cond>: met after N frames" or "... timed out after N frames"
 //   press <BUTTON> <every> <cond> [<frames>]  press the button every <every> frames (8 at least) until the
@@ -539,7 +543,8 @@ extern "C" void menu_vk_release(void) {
 //                                  log:<regex> (until and press: a line written to the log after the wait began
 //                                  matches it; \s for a space, \x7c for '|', \x26 for '&', \x2f for '/'),
 //                                  battle, target, part, dist, hp, foehp, foehpleft, tp, cursor, art:<id>, buff:<row>,
-//                                  decoy, hits, clock (a fight as the leader is in it) or near:<x>,<z> with <op><value>
+//                                  decoy, hits, clock, challenge, ring (a fight as the leader is in it) or
+//                                  near:<x>,<z> with <op><value>
 //                                  (docs/testing.md has each),
 //                                  or several joined by '&' (all hold) and '|' (any holds; '&' binds tighter); a
 //                                  trailing /<n> means it must hold n frames
@@ -768,7 +773,7 @@ static void row_game_lang(void) {
 }
 
 // The frame limit (frame_rate.c): on XCX 2.0.0 with xcx60 disabled at boot, the cap stays at 30 fps until restart;
-// on 1.2.1/1.4.3, unset with fps60 = 0 still means 30. The monitor choice shows the rate it gives.
+// without a patch table, unset with fps60 = 0 still means 30. The monitor choice shows the rate it gives.
 static void row_fps_limit() {
     // 40 and 45: the Steam Deck's screen runs at 40 to 60 Hz (the OLED to 90); 40 divides 40 and 120 Hz evenly
     // A 144 Hz screen can show each frame twice at 72 FPS, a 240 Hz screen three times at 80 FPS.
@@ -2256,8 +2261,6 @@ static void tab_advanced(float scale) {
 
     opt_group(UI_MENU_GROUP_TEXMEM);
     opt_toggle("XCX_LOW_MEMORY", UI_MENU_LOW_MEMORY, UI_MENU_LOW_MEMORY_DESC);
-    static const UiTextId astc[] = {UI_MENU_ASTC_AUTO, UI_MENU_ASTC_GPU, UI_MENU_ASTC_NATIVE, UI_MENU_ASTC_CPU};
-    opt_choice("XCX_ASTC", UI_MENU_ASTC, astc, 4, UI_MENU_ASTC_DESC);
     static const UiTextId mem[] = {UI_MENU_MEMORY_AUTO, UI_MENU_MEMORY_IMPORT, UI_MENU_MEMORY_MIRROR,
                                    UI_MENU_MEMORY_VERIFY};
     opt_choice("XCX_MEMORY", UI_MENU_MEMORY, mem, 4, UI_MENU_MEMORY_DESC);
@@ -2265,9 +2268,6 @@ static void tab_advanced(float scale) {
     opt_toggle("XCX_TEX_ALIAS", UI_MENU_TEX_ALIAS, UI_MENU_TEX_ALIAS_DESC);
 
     opt_group(UI_MENU_GROUP_FIXES);
-    if (rt_game_version != 121)   // 1.2.1 return-address check only (nvn_api_core.c); upd has rt_game_version 0
-        opt_disable_next(UI_MENU_NEEDS_GAME_121);
-    opt_toggle("XCX_LOD_GUARD", UI_MENU_LOD_GUARD, UI_MENU_LOD_GUARD_DESC);
     opt_toggle("XCX_FIX_C0", UI_MENU_FIX_C0, UI_MENU_FIX_C0_DESC);
     opt_toggle("XCX_FIX_ZERO", UI_MENU_FIX_ZERO, UI_MENU_FIX_ZERO_DESC);
     opt_toggle("XCX_BIND_SKIP", UI_MENU_BIND_SKIP, UI_MENU_BIND_SKIP_DESC);
@@ -2749,9 +2749,7 @@ static void menu_window_place(uint32_t w, uint32_t h, float scale) {
 
 // The port version and the game update for the title line: what a bug report needs first.
 static void menu_version(char *out, size_t n) {
-    char game[16];
-    if (*rt_game_name) snprintf(game, sizeof game, "%s", rt_game_name);
-    else snprintf(game, sizeof game, "%d.%d.%d", rt_game_version / 100, rt_game_version / 10 % 10, rt_game_version % 10);
+    const char *game = *rt_game_name ? rt_game_name : "unknown";
     snprintf(out, n, menu_text(UI_MENU_VERSION), rt_port_version, game);
 }
 
@@ -3507,7 +3505,8 @@ static void perf_full_draw(const MenuTarget *t, float scale) {
 // ---- the test plan (XCX_MENU_TEST_CAL; test hooks, test_hooks.h; the lines are in the test hooks' comment above)
 // op: s step, k set, p pad, w wobble (ax[0] axis, ax[1] amplitude), c cal (ax[0] 1: nowait), C calwait, l clear,
 // u unplug, g plug, W world, S scriptdone, x close, z wait, r probe, h shot, T tab, F focus, B button, P padpress,
-// n enter, q click, Z hideui, 1 until, 2 press, 3 skipif, 4 label, 5 again, e a line another file handles (run).
+// n enter, q click, Z hideui, 1 until, 2 press, 3 skipif, 4 label, 5 again, A challenges (ax[0]
+// plan_challenge_word's), e a line another file handles (run).
 enum { PLAN_MAX = 1024 };
 // How long a plan line waits before it logs that it is stuck and goes on: a calibration, a settings write, a pad
 // plugged back in; and the title and the save's load (a cold shader cache makes that slow).
@@ -3609,7 +3608,7 @@ static struct {
     int nomenu;                     // nomenu: steps leave the menu as it is
     int ftries;                     // focus: tabs tried for the row so far; 0 idle
     int fstart;                     // focus: the tab it started on
-    int pad_input;                  // the plan has button / padpress / enter / click lines: the (fake) pad drives the menu
+    int pad_input;                  // the plan has button / padpress / enter / click / challenges lines: the (fake) pad drives the menu
     int padpress;                   // the plan has padpress lines: ImGui's item hooks run (seen_frame) until it ends
     int stay;                       // stay: the game keeps running after the last line (a person plays on)
     int btn_bit;                    // button / padpress: the fake pad button held now
@@ -3623,6 +3622,7 @@ static struct {
     uint64_t cl_start, cl_held, cl_next;   // until / press: the frame it began, the first frame the condition held in
     int cl_presses, cl_end, cl_nopad;      // the current run, the next press; presses so far; 1 met, 2 timed out
     uint64_t cl_took;                      // (kept while a press's button is let go), and after how many frames
+    int cl_waits;                          // the frames a press line kept its button back for a challenge (plan_keeps)
 } g_plan;
 
 // the tabs' names in the plan's "tab <name>" line and its log lines
@@ -3757,13 +3757,16 @@ static void plan_parse(void) {
         else if (!strcmp(op, "hideui") && *rest) c.op = 'Z';
         else if (!strcmp(op, "tab") && *rest) c.op = 'T';
         else if (!strcmp(op, "focus") && *rest) c.op = 'F';
-        else if (!strcmp(op, "key") && (!strcmp(rest, "F3") || !strcmp(rest, "F5") || !strcmp(rest, "F6"))) c.op = 'K';
+        else if (!strcmp(op, "key") && (!strcmp(rest, "F3") || !strcmp(rest, "F5") || !strcmp(rest, "F6") || !strcmp(rest, "F12")))
+            c.op = 'K';
         else if (!strcmp(op, "button") && *rest) c.op = 'B', g_plan.pad_input = 1;
         else if (!strcmp(op, "until") && plan_closed_ok('1', rest)) c.op = '1';
         else if (!strcmp(op, "press") && plan_closed_ok('2', rest)) c.op = '2', g_plan.pad_input = 1;
         else if (!strcmp(op, "skipif") && plan_closed_ok('3', rest)) c.op = '3';
         else if (!strcmp(op, "label") && plan_closed_ok('4', rest)) c.op = '4';
         else if (!strcmp(op, "again") && plan_closed_ok('5', rest)) c.op = '5';
+        else if (!strcmp(op, "challenges") && plan_challenge_word(rest) >= 0)
+            c.op = 'A', c.ax[0] = (int16_t)plan_challenge_word(rest), g_plan.pad_input = 1;
         else if (!strcmp(op, "padpress") && *rest) c.op = 'P', g_plan.pad_input = 1, g_plan.padpress = 1;
         else if (!strcmp(op, "enter") && !*rest) c.op = 'n', g_plan.pad_input = 1;
         else if (!strcmp(op, "click") && sscanf(rest, "%*s %15s", dir) == 1 && (!strcmp(dir, "left") || !strcmp(dir, "right")))
@@ -3839,7 +3842,7 @@ static int plan_button_bit(const char *name) {
     static const struct { const char *name; int bit; } names[] = {
         {"A", B_A}, {"B", B_B}, {"X", B_X}, {"Y", B_Y}, {"LCLICK", B_STICK_L}, {"RCLICK", B_STICK_R}, {"L", B_L},
         {"R", B_R}, {"ZL", B_ZL}, {"ZR", B_ZR}, {"PLUS", B_PLUS}, {"MINUS", B_MINUS}, {"LEFT", B_LEFT}, {"UP", B_UP},
-        {"RIGHT", B_RIGHT}, {"DOWN", B_DOWN},
+        {"RIGHT", B_RIGHT}, {"DOWN", B_DOWN}, {"SCREENSHOT", B_SCREENSHOT},
     };
     for (const auto &n : names) if (!strcasecmp(n.name, name)) return n.bit;
     return -1;
@@ -3852,6 +3855,9 @@ static int plan_hold(int bit, uint64_t up) {
     g_plan.btn_up = up;
     return 1;
 }
+
+// A line's press of this button waits for a fight's button challenge. With our menu open it goes there, and does not wait.
+static int plan_keeps(int bit) { return plan_challenge_keeps(bit) && !g_open.load(); }
 
 // padpress <label>[ @n]: the way a player with a controller presses a button of our menu. The item shown as <label>
 // (the n-th from the top when several are, e.g. a Turn off per mod row) is found among the last frame's items; the
@@ -3979,6 +3985,8 @@ static void plan_step_begin(const char *text, uint64_t frame, int done = 1) {
 
 static void plan_frame(uint64_t frame) {
     if (!plan_running()) return;
+    // also in the frame that lets go of it: a B let go and pressed at once would be one long press to the game
+    const int b_held = g_plan.btn_up && (g_plan.btn_bit == B_B || g_plan.btn_bit2 == B_B + 1);
     if (g_plan.btn_up && frame >= g_plan.btn_up) {   // button / padpress: let go of the fake pad button
         static int logged;
         if (logged < 12) {   // the first few: what the game read while it was held (the whole path, for a broken one)
@@ -3994,6 +4002,7 @@ static void plan_frame(uint64_t frame) {
         if (g_plan.btn_bit2) input_fake_pad_button(g_plan.btn_bit2 - 1, 0), g_plan.btn_bit2 = 0;
         g_plan.btn_up = 0;
     }
+    plan_challenge_frame(frame, g_open.load() ? "our menu is open" : b_held ? "a line holds B" : NULL);
     if (g_plan.padpress)   // the items padpress finds; set from the plan's first frame, so the look-up has a whole frame
         if (ImGuiContext *ctx = ImGui::GetCurrentContext()) ctx->TestEngineHookItems = true;
     if (frame < g_plan.start || frame < g_plan.resume || g_text.load() || g_plan.shot_label[0]) return;
@@ -4142,12 +4151,14 @@ static void plan_frame(uint64_t frame) {
             else sscanf(c.text, "%31s %d %159s %d", nm, &every, cond, &limit);
             if (!g_plan.cl_start) {
                 g_plan.cl_start = frame, g_plan.cl_held = 0, g_plan.cl_next = frame, g_plan.cl_presses = 0,
-                g_plan.cl_end = 0, g_plan.cl_nopad = 0;
+                g_plan.cl_end = 0, g_plan.cl_nopad = 0, g_plan.cl_waits = 0;
                 plan_log_arm(cond);   // log: terms see the lines written from here on
             }
             uint64_t took = g_plan.cl_end ? g_plan.cl_took : frame - g_plan.cl_start;
             int met = g_plan.cl_end ? g_plan.cl_end == 1 : plan_cond(cond, frame);
-            if (g_plan.cl_end || met || took >= (uint64_t)limit) {
+            const int keeps = c.op == '2' && plan_keeps(plan_button_bit(nm));
+            g_plan.cl_waits += keeps;   // a press line gets those frames back
+            if (g_plan.cl_end || met || took >= (uint64_t)limit + (uint64_t)g_plan.cl_waits) {
                 if (!g_plan.cl_end) {
                     g_plan.cl_end = met ? 1 : 2, g_plan.cl_took = took;
                     plan_log_disarm();   // before this line's own result is logged, so that cannot match
@@ -4168,7 +4179,7 @@ static void plan_frame(uint64_t frame) {
             }
             // no press while the condition holds and only waits out its /n frames: a press then would reopen the
             // talk that just closed (press A 45 event==0/30)
-            if (c.op == '2' && frame >= g_plan.cl_next && !g_plan.btn_up && !g_plan.cl_held) {   // as plan_cond has just seen it
+            if (c.op == '2' && !keeps && frame >= g_plan.cl_next && !g_plan.btn_up && !g_plan.cl_held) {   // as plan_cond has just seen it
                 int bit = plan_button_bit(nm);
                 if (bit >= 0 && plan_hold(bit, frame + 6)) g_plan.cl_presses++;
                 else if (!g_plan.cl_nopad++) rt_log("menu: test press %s: no fake pad button gives it", nm);
@@ -4222,6 +4233,9 @@ static void plan_frame(uint64_t frame) {
             g_plan.resume = frame + 1;   // a pass takes a frame at least, so a loop of nothing can't hang the game
             return;
         }
+        case 'A':   // challenges perfect|good|miss|off
+            plan_challenge_set(c.ax[0]);
+            break;
         case 'n': {   // enter: ImGui takes the press and the release in two frames
             bool ok = g_open.load() && ImGui::GetCurrentContext();   // else the press would wait for the next opening
             if (ok) {
@@ -4240,6 +4254,11 @@ static void plan_frame(uint64_t frame) {
             if (hold < 1) hold = 1;
             if (char *plus = strchr(nm, '+')) { snprintf(nm2, sizeof nm2, "%s", plus + 1); *plus = 0; }
             int bit = plan_button_bit(nm), bit2 = nm2[0] ? plan_button_bit(nm2) : -1;
+            if ((bit >= 0 && plan_keeps(bit)) || (bit2 >= 0 && plan_keeps(bit2))) {
+                g_plan.pc--;
+                g_plan.resume = frame + 1;
+                return;
+            }
             int ok = bit >= 0 && (!nm2[0] || bit2 >= 0) && plan_hold(bit, frame + (uint64_t)hold);
             if (ok && bit2 >= 0) ok = input_fake_pad_button(bit2, 1), g_plan.btn_bit2 = bit2 + 1;
             rt_log("menu: test step %d/%d: button %s: %s", plan_num(), g_plan.total, nm,
@@ -4270,8 +4289,8 @@ static void plan_frame(uint64_t frame) {
             g_plan.resume = frame + 4;   // the row draws its new value before the next line
             return;
         }
-        case 'K':   // key F3|F5|F6: as the window layers hand the key over
-            menu_hotkey(c.text[1] == '3' ? MENU_KEY_CHEATS : c.text[1] == '5' ? MENU_KEY_WINDOW : MENU_KEY_PRESENT);
+        case 'K':   // key F3|F5|F6|F12: as the window layers hand the key over; F12 stands for the Screenshot binding
+            menu_hotkey(c.text[1] == '1' ? MENU_KEY_SHOT : c.text[1] == '3' ? MENU_KEY_CHEATS : c.text[1] == '5' ? MENU_KEY_WINDOW : MENU_KEY_PRESENT);
             break;
         case 'F': {   // focus <XCX_KEY>: the cursor on that row, scrolled into view (its description shows). The open tab
                       // first; a row it doesn't have is looked for on the next tabs in turn, so a plan written before a
@@ -4308,6 +4327,7 @@ static void plan_frame(uint64_t frame) {
         }
     }
     plan_step_done();
+    plan_challenge_end();
     g_plan.done = 1;
     if (ImGuiContext *ctx = ImGui::GetCurrentContext()) ctx->TestEngineHookItems = false;   // also with "stay"
     opt_save_soon();   // the plan's last settings go to XCX_INI before the game quits (held without it: cfg.h)
@@ -4402,11 +4422,12 @@ static bool mod_toast_live(void) {
     return mod_toast_now(NULL, 0, &at) && now_ms >= at && now_ms - at <= MOD_TOAST_MS;
 }
 
-// ---- the menu's own keys F3, F5 and F6 (menu_hotkey). F5 and F6 step a setting that nothing on the screen shows, so
+// ---- the menu's own keys F3, F5 and F6 and the Screenshot binding (menu_hotkey). F5 and F6 step a setting that nothing on the screen shows, so
 // the new value comes up on the same card as a mod's toast, one row lower while such a toast is up.
 #define KEY_NOTE_MS 2500
 static uint64_t g_key_note_at;   // plat_now_ns()/1e6 when the note came up, 0 none
-static UiTextId g_key_note_name, g_key_note_value;
+static char g_key_note[192];
+static uint64_t g_shot_frame;    // the frame a screenshot is taken of: no note in it
 static uint64_t g_cheats_focus;  // F3: the frame that puts the cursor on the Cheats tab's first row or, with cheats off, their switch; 0 none
 
 static bool key_note_live(void) {
@@ -4414,11 +4435,9 @@ static bool key_note_live(void) {
     return g_key_note_at != 0;
 }
 
-static void key_note_draw(const MenuTarget *t) {
-    if (!key_note_live()) return;
-    char text[192];
-    snprintf(text, sizeof text, "%s: %s", menu_text(g_key_note_name), menu_text(g_key_note_value));
-    toast_card(t, text, (float)(plat_now_ns() / 1000000 - g_key_note_at) / 1000.0f, KEY_NOTE_MS / 1000.0f,
+static void key_note_draw(const MenuTarget *t, uint64_t frame) {
+    if (!key_note_live() || frame == g_shot_frame) return;
+    toast_card(t, g_key_note, (float)(plat_now_ns() / 1000000 - g_key_note_at) / 1000.0f, KEY_NOTE_MS / 1000.0f,
                mod_toast_live());
 }
 
@@ -4433,8 +4452,7 @@ static void hotkey_step(const char *key, UiTextId name, const char *const values
         cfg_save();
     }
     rt_log("menu: key: %s = %s", key, values[i]);
-    g_key_note_name = name;
-    g_key_note_value = labels[i];
+    snprintf(g_key_note, sizeof g_key_note, "%s: %s", menu_text(name), menu_text(labels[i]));
     g_key_note_at = plat_now_ns() / 1000000;
 }
 
@@ -4444,8 +4462,19 @@ static void hotkey_tick(uint64_t frame, bool &open, bool text) {
         else if (open && g_tab == TAB_CHEATS) g_focus_page = TAB_CHEATS;
         g_cheats_focus = 0;
     }
+    char shot[128];
+    if (const int r = screenshot_result(shot, sizeof shot)) {
+        if (r > 0) snprintf(g_key_note, sizeof g_key_note, menu_text(UI_MENU_SHOT_SAVED), shot);
+        else snprintf(g_key_note, sizeof g_key_note, "%s", menu_text(UI_MENU_SHOT_FAILED));
+        g_key_note_at = plat_now_ns() / 1000000;
+    }
+    if (input_shot_pressed()) menu_hotkey(MENU_KEY_SHOT);
     const int key = g_hotkey.exchange(0);
     if (!key || text || g_failed_flag()) return;
+    if (key == MENU_KEY_SHOT) {   // this very present, whatever is on the screen; not while a key is being bound
+        if (!(open && binds_modal()) && screenshot_ask()) g_shot_frame = frame;
+        return;
+    }
     // a prompt, a list or a key being bound has the input: the press may be the key to bind
     if (open && (g_quit.load() || g_pads.load() || g_modal || binds_modal() || popup_open_last || upd_ui_window_up())) return;
     if (key == MENU_KEY_WINDOW && coop_couch_half()) {   // a half of the split screen keeps its place, as for F11
@@ -4798,7 +4827,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     spoils_panel_draw((int)t->width, (int)t->height, open);
     mod_toast_draw(t);
-    key_note_draw(t);
+    key_note_draw(t, frame);
     perf_draw(t, scale);
     prep_draw(scale, prep_pct);
     notice_draw(scale, (float)t->width, prep_pct >= 0);

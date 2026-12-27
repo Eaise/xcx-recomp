@@ -617,7 +617,7 @@ static int has_cheats(const char *top) {
 }
 
 // Whether a folder is a Lua mod described by its mod.json (mod_package.c, json_manifest): no mod.ini, and a mod.json
-// whose top-level "script" names a .lua file (mod_json.h, the Lua host's own reader). Only that member is looked for; the
+// whose top-level "script" names a .lua or .wasm file (mod_json.h, the Lua host's own reader). Only that member is looked for; the
 // Lua host checks the rest when it starts. installer/mods.py, script_mod, is the same.
 static int script_mod(const char *top) {
     char path[4400];
@@ -1005,6 +1005,10 @@ static const char *install_job(const Entry *e, const char *staged) {
             uint8_t *zip = plat_file_read(path, &size);
             err = !zip ? "the download could not be read back" : mod_zip_unpack_romfs(zip, (size_t)size, staged);
             free(zip);
+            char romfs[4300];
+            join(romfs, sizeof romfs, staged, "romfs");
+            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && !data_only(staged))   // scripts come from the library itself
+                err = "the zip has a script and no game files";
         }
         plat_fs_unlink(path);
         return err;
