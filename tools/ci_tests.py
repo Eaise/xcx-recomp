@@ -52,6 +52,7 @@ TESTS = [
     (['tests/savegen_points_test.py', '-v'], BOTH, [], 'the points inside a chapter on invented tables and scripts'),
     (['tests/savegen_accepted_test.py', '-v'], BOTH, [], 'the accepted missions ahead of the long blocks of a state'),
     (['tests/savegen_classes_test.py', '-v'], BOTH, [], 'what a class teaches by rank on invented tables'),
+    (['tests/savegen_compare_test.py', '-v'], BOTH, [], 'a made save read back and checked against what was asked'),
     (['tests/hide_malware_comments_test.py', '-v'], BOTH, [],
      'tools/hide_malware_comments.py: which comments it hides, its calls to GitHub, what its workflow may do'),
     (['tests/discord_feed_test.py', '-v'], BOTH, [],
