@@ -10,7 +10,8 @@ What it writes, the way the game itself leaves it:
 - every story chapter up to it done, with the steps on each chapter's main chain (later chapters not taken);
 - every mission the game requires before each of those chapters, and before those missions in turn, done with
   their main-chain steps;
-- the recruit flag of each wanted member, and their recruit mission (with its prerequisites) done;
+- the recruit flag of each wanted member, their recruit mission (with its prerequisites) done, and the gear they join
+  with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
 The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
@@ -38,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
+import boxitems  # noqa: E402
 import conditions  # noqa: E402
 import enemies  # noqa: E402
 import fields  # noqa: E402
@@ -51,16 +53,17 @@ import rules  # noqa: E402
 import world  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
-    STORY_THOUSANDS, STORY_RECRUITS, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES, FLIGHT_FLAG,
-    TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION, CHAR_NAME_BASE,
-    CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS, CONSOLE_DECALS,
-    CONSOLE_DECALS_STORY)
+    STORY_THOUSANDS, STORY_RECRUITS, BEFORE_ANY_POINT, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES,
+    FLIGHT_FLAG, TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION,
+    CHAR_NAME_BASE, CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS,
+    CONSOLE_DECALS, CONSOLE_DECALS_STORY)
 
 TIP_TABLE, TIP_SEEN_COL = 'BCB34762', '0DEC588C'   # the tutorial tips; a tip's seen byte index (column, per tip id)
 ONLINE_TIP = 186        # the tip on online and offline play: shown at the first load past the online unlock (chapter 3)
 DEV_STATE_MAX = 16384   # runtime/dev_state.c MAX_SETTINGS
 DEV_GRANT_MAX = 4096    # runtime/dev_grant.c MAX_GRANTS
 LEVEL_MAX = 99
+KEEP_GEAR = 'keep'      # in --gear: the recruits' gear stays the base save's
 HEADER = '# written by tools/savegen/savegen.py'
 REWIND_HEADER = HEADER + ': load a base save with this, save, then load that save with the state'
 
@@ -261,6 +264,16 @@ def set_levels(st, level, rec):
     return lv
 
 
+def join_gear(game, st):
+    """The recruits' own gear (boxitems.join), and what that does to a base save where they had joined."""
+    equips = [line.split() for line in st.grants if line.startswith('equip ')]
+    joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
+    if joined:
+        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+                        'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
+                        'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
+
+
 def add_skells(st, skells):
     """Skells need the License done (the grant lines themselves come from grants.apply); the last one is Cross's."""
     if not skells:
@@ -325,7 +338,7 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
         else:
             st.set_mission(mid, 0, 'later chapter')
     st.chapters_done = [k for k in keys if k <= after]
-    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after]
+    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after or story and pc in BEFORE_ANY_POINT]
     want = []
     for m in members:
         m = str(m).strip()
@@ -555,8 +568,10 @@ def story_scenes(game, a, st):
         st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
         return
     inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
+    had = set(st.flags)
     for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
         still_open(st, mid, step)
+    fields.leave_out(st, had)
     held.apply(st, game)
 
 
@@ -607,14 +622,18 @@ def make_state(game, a):
     mid = OPEN_AT_END.get(st.story)
     if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
         still_open(st, mid)
+    gear = [x.lower() if x.lower() == KEEP_GEAR else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
     add_skells(st, skells)
     grants.apply(st, game.t, {v.lower(): k for k, v in MEMBER_NAMES.items()}, split(a.items), split(a.key_items),
-                 split(a.probes), split(a.gear), skells, a.fuel or None)
+                 split(a.probes), [x for x in gear if x != KEEP_GEAR], skells, a.fuel or None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
+    if KEEP_GEAR not in gear:
+        join_gear(game, st)
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
+    fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
     if a.all_tips:
         all_tips_seen(game, st)
@@ -669,8 +688,8 @@ def build_parser():
     s.add_argument('--items', help='comma list of <kind or type>:<id>[x<count>]; kinds: ' + ', '.join(grants.KINDS))
     s.add_argument('--key-items', dest='key_items', help='comma list of Important Items ids [x<count>]')
     s.add_argument('--probes', help='comma list of data probe ids [x<count>]')
-    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s)' % (
-        ', '.join(grants.GEAR_KINDS)))
+    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s); '
+                   "keep: the recruits' gear stays the base save's" % ', '.join(grants.GEAR_KINDS))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
     s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
                    '<out>.grant.txt when needed)')

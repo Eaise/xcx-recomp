@@ -46,6 +46,32 @@ To make a save:
 
 The state is put in at each load, so start the game without the variables before you play the made save.
 
+## Checking a made save
+
+`tools/savegen/compare.py` reads the made save back and says whether it holds what the state asked for:
+
+1. Load the made save from the title without `XCX_DEV_STATE` and `XCX_DEV_GRANT`, but with `XCX_SAVE_META=1`
+   and `XCX_SAVE_META_DIR` set to a folder ([testing.md](testing.md#game-state)). Ten seconds after the party is in the
+   field, the game writes `gamedata-world-<time>-<n>.bin` there.
+2. Compare it with the state file:
+
+       python tools/savegen/compare.py --asked ch08.txt --dump <folder>/gamedata-world-<time>-<n>.bin
+
+The grant file is taken from beside the state file. If `--grant-out` put it elsewhere, name it with `--grants`; without
+one, items, gear and Skells are not checked, and the output says so. Each value that did not hold gets a line that
+starts with `mismatch`, and the last line counts them:
+
+    mismatch item 26 516 10: want at least 10, got 7
+    compare: 396 of 397 held, 1 mismatches, 0 unchecked
+
+The exit code is 0 when everything held, 1 with a mismatch, and 2 when a file can't be used or has nothing to check.
+`-v` also lists what a dump can't show, such as `fuel full`; for that, look for the grant's line in the log of the run
+that made the save.
+
+Items and Skells count as held when there are at least as many as asked. If the base save already had them, that says
+nothing about the grant. A character's EXP may be up to 100 higher than asked, because finding a place gives some, and
+`fuel` too, because a Skell that nobody rides fills up slowly.
+
 ## Options
 
 `savegen.py` takes `--game <game folder>`, or `--bdat <common.bdat>` for the 2.0.0 table file on its own, before the
@@ -80,7 +106,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--items` | `items` | `<kind or type>:<id>[x<count>]` |
 | `--key-items` | `key_items` | Important Items ids |
 | `--probes` | `probes` | data probe ids |
-| `--gear` | `gear` | `<who>:<kind>:<id>` |
+| `--gear` | `gear` | `<who>:<kind>:<id>`; `keep` leaves the recruits' gear as the base save has it |
 | `--fuel` | `fuel` | `full` or a number; no more than the smallest maximum of the Skells granted |
 | `--landmarks` | `landmarks` | places found ([The map](#the-map)) |
 | `--fn-sites` | `fn_sites` | FrontierNav probes |
@@ -91,9 +117,9 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--out`, `--grant-out`, `--report` | | the state file, the grant file, a JSON report |
 
 Item kinds are `material`, `collectible`, `probe`, `key` (or `important`), `precious` and `battle`, or a type number
-from 26 to 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's name or
-pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py skells`
-lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
+from 25 to 29 or 31. Gear kinds are `armor`, `weapon`, `skell-armor` and `skell-weapon`; `who` is `cross`, a member's
+name or pc id (granted and equipped) or `bag` (granted only). Skell gear is equipped through a Skell preset; `savegen.py
+skells` lists the presets with frame, level and fuel maximum. A Skell also brings the Skell License item.
 
     python tools/savegen/savegen.py --game <game folder> state --after 10 --flight --skells license --fuel full \
         --items material:516x10 --probes 2x5 --gear cross:armor:40,Elma:armor:45 --funds 500000 --miranium 30000 \
@@ -311,7 +337,13 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   main chain.
 - **Prerequisites**: the missions each chapter's map hex requires, and the ones needed to offer those.
 - **Mission log**: every done mission is in the accepted list, in the order a player takes them.
-- **Members**: recruit flags and recruit missions.
+- **Members**: recruit flags and recruit missions. A member `--members` leaves out isn't recruited, also when a scene
+  of the finished story does it. Lin and Lao aside: they follow the story. Each recruit wears the gear they join with,
+  and it is in the item box.
+- **Room in the item box**: the game holds back 10 places in each of the lists for ranged weapons, melee weapons and
+  armor for every member who has not joined. A state frees them for the members it recruits, for those whose joining
+  mission is finished, and by the story for Lin (from the end of chapter 3) and Lao (from chapter 4's second step).
+  Gwin, Doug and Irina join in one scene, so theirs are freed once all three have joined.
 - **Finished missions**: their steps, objectives, kill counters and check flags, by the route the choices give.
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
 - **What the story's scenes leave**: seen marks, flags, named settings, small missions and items
@@ -337,8 +369,16 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   met only by talking to them (three aside, [above](#what-the-story-leaves)) are the base save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
-- Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
+- Cross and Elma wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
+- On a base save past the new game, the state also changes what is worn: a recruit who had joined there is back in the
+  gear they joined with, and what they wore stays in the item box. `--gear keep` leaves it on. It can stand beside
+  named pieces: with `keep,Lin:armor:45` only that piece changes. The report's `notes` name the recruits.
+  Members the state doesn't recruit keep what they wear, also Lin when `--members` leaves them out.
+- Each recruit's pieces have fixed places in the item box, the highest that every state can use (up to 788, counted
+  from 0; armor from 733, weapons from 768). A base save with pieces in those places loses them, also when Cross or
+  another member wears them. Lists have gaps, so a save can reach that far with 450 pieces. `--gear keep` leaves the
+  box alone.
 
 ## Modules
 
@@ -358,7 +398,10 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links asked for.
 - `classes.py`: what a class teaches by rank.
+- `boxitems.py`: the gear recruits join with, in the item box.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `enemies.py`: enemies by name, with their levels, hours and spawn points.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
+- `compare.py`: checks a made save against what was asked.
+- `readback.py`: reads the flags, missions, items, gear and Skells out of a game data dump.
