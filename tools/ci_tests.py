@@ -104,6 +104,7 @@ TESTS = [
      'the mod packaging of the release and the installer steps that use it'),
     (['tests/appendage_glyph_test.py'], LINUX, [], 'runtime/glyph_art.inc against its regenerated glyph tiles'),
     (['tests/flags_check.py'], BOTH, [], "runtime/cpu.h's flag helpers"),
+    (['tests/ui_widgets_test.py'], BOTH, [], "shared native layout widget helpers (runtime/ui_widgets.c)"),
     (['tests/save_pages_check.py'], BOTH, [], 'the save slot pages: path mapping, names, pad hook'),
     (['tests/save_pages_hook_test.py', '-v'], BOTH, [], "recomp/save_pages.py's hook text"),
     (['tests/tbl_check.py'], BOTH, [], "runtime/simd.h's TBL/TBX against the byte loop"),

@@ -10,8 +10,19 @@ Status: everything here was checked on Linux with scripted input and screenshots
 - An entry hook sits on the first instruction of a function. It may call guest functions with `rt_call(c, fn, n, ...)`.
 - A hook in the middle of a function may only read and write memory or values. The function's registers live in C locals there, so a call would use stale registers.
 - `rt_call` passes integer registers only. Float arguments go in `c->v[i]` (`__uint128_t v[32]`) before the call.
-- A hook that calls the guest saves `c->x[0..18]` first and restores them after. The interrupted function then keeps its own registers.
+- A hook that calls the guest directly with `rt_call` saves `c->x[0..18]` first and restores them after (the helpers in `runtime/ui_widgets.h` save and restore the full `Cpu` and guest FP state for you). The interrupted function then keeps its own registers.
 - Guest addresses are host pointers, so `LD8/16/32/64` read them. A module offset is added to `MAIN = 0x7000000000`.
+
+## C helpers (`runtime/ui_widgets.h`)
+
+The shared widget helpers used by `runtime/save_pages.c` and `runtime/load_menu.c` live in `runtime/ui_widgets.h` / `runtime/ui_widgets.c`. Each helper preserves the caller's complete `Cpu` state, guest FPCR/FPSR (including x86-64 MXCSR rounding and flush-to-zero controls via `rt_fpcr_sync`) and nested `kern_host_depth` around `rt_call`, and consumes borrowed UTF-8 paths and strings synchronously:
+
+- `ui_find_text(c, handle, path)` — finds a child of a layout handle (`main+0x55f16c`) and casts it to a text pane (`main+0x915110`).
+- `ui_text_set(c, widget, utf8)` — writes UTF-8 text into a resolved text pane (`main+0x91720c`).
+- `ui_pane_set_visible(c, pane, show)` — shows or hides a resolved live pane via its virtual `+0x20` method.
+- `ui_handle_set_visible(c, handle, show)` — shows or hides a layout handle (`{layout_obj, part_idx}`, such as a menu row struct) via `main+0x560464` (part visibility when `part_idx != -1`, or `layout_obj` virtual `+0x20` otherwise).
+
+Call them only from entry hooks on verified 2.0.0 builds; non-null pane pointers must reference valid, live guest objects.
 
 ## Finding a widget
 
@@ -24,6 +35,7 @@ A layout handle is a pair: the layout object and a part index. The Save and Load
 | `main+0x915110` | Casts a pane to a text pane. Returns 0 if it is not one. |
 | `main+0x91720c` | Sets a text pane's text from UTF-8. |
 | virtual at `+0x20` of a pane | Shows or hides the pane. |
+| `main+0x560464` | Shows or hides a layout handle (`{layout_obj, part_idx}`): part visibility when `part_idx != -1`, else `layout_obj` virtual `+0x20`. |
 | `main+0x55f548` | Sets a label by message id: `(handle, child name, message)`. Screen titles are set through it. |
 
 The entry of `main+0x55f548` receives the layout handle as its first argument. Hooking it gives the handle of a screen's frame without reading the screen's own fields.
