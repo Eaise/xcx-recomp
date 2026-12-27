@@ -16,6 +16,7 @@ cached in toolchain/release-dl/ and checked against the sha256 in PINS; a mismat
                deps/ (headers and import libraries of SDL3, Opus, libvpx, Vulkan and VMA)
     bin/       xcx_xlate.exe (+ .id), hactool.exe, xcx-unpack.exe (tools/build_unpack.py), SDL3.dll (upstream),
                libopus-0.dll, ninja.exe
+    mods/      our mods' folders as the setup installs them (installer/mod_folders.py), from tools/data/builtin-mods
     recomp/, tools/, data/, installer/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, docs/mods/, public API references and examples/mods/
     VERSION    the repository's VERSION plus the commit, 0.1.0+973c626 (VERSION alone outside a git checkout); the
                installer's release string
@@ -479,7 +480,9 @@ def build_sources(out):
         (out / 'tools').mkdir(exist_ok=True)
         shutil.copy2(ROOT / 'tools' / f, out / 'tools' / f)
     for d in TOOLS_DIRS:
-        copy_tree(ROOT / 'tools' / d, out / 'tools' / d, lambda r: '__pycache__' in r or r.endswith('.md'))
+        copy_tree(ROOT / 'tools' / d, out / 'tools' / d,
+                  lambda r: '__pycache__' in r or r.endswith('.md') or r.startswith('builtin-mods/'))
+    build_mods(out)
     copy_tree(ROOT / 'installer', out / 'installer', lambda r: '__pycache__' in r or r.startswith('launcher/'))
     shutil.copy2(ROOT / 'xcx.ini.example', out / 'xcx.ini.example')
     shutil.copy2(ROOT / 'recomplauncher.json', out / 'recomplauncher.json')   # RecompLauncher reads it from the release
@@ -491,6 +494,15 @@ def build_sources(out):
     (out / 'VERSION').write_text(version() + '\n', encoding='utf-8')
     if ships_notes():
         shutil.copy2(ROOT / 'release-notes.json', out / 'release-notes.json')
+
+
+def build_mods(out):
+    """mods/<id>/ for each of our mods that has a folder of its own (docs/mod-folders.md), laid out as installed. The
+    others are still in xcx.exe (tools/gen_builtin_mods.py)."""
+    sys.path.insert(0, str(ROOT))
+    from installer import mod_folders
+    (out / 'mods').mkdir(exist_ok=True)
+    mod_folders.install(ROOT / 'tools' / 'data' / 'builtin-mods', out / 'mods')
 
 
 def ships_notes():

@@ -34,6 +34,7 @@ extern "C" {
 #include "ui/update_ui.h"
 
 extern "C" {
+#include "builtin_mods.h"
 #include "cfg.h"
 #include "clipboard_text.h"
 #include "coop_couch.h"
@@ -450,8 +451,23 @@ static int fonts_up(float scale) {
         merged++;
         ImFontGlyphRangesBuilder b;
         b.AddText(ui_text_in("en", kCjk[i].name));
-        if (!strcmp(code, lang))
+        if (!strcmp(code, lang)) {
             for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(code, (UiTextId)id));
+            // our mods whose words are in their folder: the description, the settings page and what they show in the game
+            const char *mods = romfs_mods_dir();
+            char files[3][32] = {"library.ini", "mod.json"};
+            snprintf(files[2], sizeof files[2], "text/%s.json", code);
+            const char *mod;
+            for (int k = 0; mods && (mod = builtin_mods_moved_at(k)); k++)
+                for (const char *file : files) {
+                    char at[4300];
+                    uint64_t n = 0;
+                    snprintf(at, sizeof at, "%s/%s/%s", mods, mod, file);
+                    char *words = (char *)plat_file_read(at, &n);
+                    if (words) b.AddText(words, words + n);
+                    free(words);
+                }
+        }
         if (!strcmp(code, game_lang)) {
             static const UiTextId entry[] = {UI_SWKBD_TITLE, UI_SWKBD_PROMPT, UI_SWKBD_OK, UI_SWKBD_CANCEL,
                                              UI_SWKBD_SPACE, UI_SWKBD_BACKSPACE, UI_SWKBD_SHIFT,
@@ -559,6 +575,7 @@ extern "C" void menu_vk_release(void) {
 // Any other line goes to a hook another file added (test_plan_op).
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_ADVANCED, TAB_MODS, TAB_CREDITS, TAB_CHEATS,
        TAB_COUNT };
+static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -1100,12 +1117,9 @@ static void tab_game(float scale) {
     if (!rt_battle_spoils_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
     const char *bs_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_SPOILS_STREAMLINED)};
     opt_choice_list("XCX_BATTLE_SPOILS", UI_MENU_BATTLE_SPOILS, br_values, bs_names, 2, UI_MENU_BATTLE_SPOILS_DESC);
+    // Target Lines had its row here and is a mod now (docs/target-lines.md): a notice in that place, which opens the Mods tab
     if (!rt_target_lines_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    static const char *const tl_values[] = {"off", "on_you", "enemies", "all"};
-    const char *tl_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_TARGET_LINES_ON_YOU),
-                              menu_text(UI_MENU_TARGET_LINES_ENEMIES), menu_text(UI_MENU_TARGET_LINES_ALL)};
-    opt_choice_list("XCX_TARGET_LINES", UI_MENU_TARGET_LINES, tl_values, tl_names,
-                    (int)(sizeof tl_values / sizeof *tl_values), UI_MENU_TARGET_LINES_DESC);
+    if (opt_button("##moved_target_lines", UI_MENU_TARGET_LINES, UI_MENU_MOVED_DESC, menu_text(UI_MENU_MOVED))) g_tab_request = TAB_MODS;
     {   // sim_online.c: the 2.0.0 update's online play with no server; greyed with its note on other game builds
         opt_group(UI_MENU_SIM_ONLINE_GROUP);
         // Online mode: Off / Simulated / Co-op / Hybrid, all four always listed. Without a
@@ -2369,7 +2383,6 @@ static int tab_position(const int *order, int tabs, int tab) {
 static int g_tab;               // the tab shown
 static uint64_t g_registered_epoch;
 static char g_registered_owner[65];
-static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
 // One step of looking for a setting's row on every tab, the open one first (the plan's focus step, What's new's Try it).

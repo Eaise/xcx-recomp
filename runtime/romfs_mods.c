@@ -49,6 +49,7 @@
 // build without the Mustache and Beard hooks (any main but the 2.0.0 one): its heads draw every style
 // at once unless runtime/avatar_beard.c switches them. romfs_mod_declines and romfs_mod_file leave its files to the game's
 // archive, and the rest of the mods are served as usual.
+#include "mod_id_rule.h"
 #include "mod_ids.h"
 #include "mod_state.h"
 #include "mod_variants.h"
@@ -310,13 +311,7 @@ static int walk_entry(const char *name, int kind, uint64_t size, void *ctx) {
 
 static int by_key(const void *a, const void *b) { return strcmp(((const ModFile *)a)->key, ((const ModFile *)b)->key); }
 
-// The Lua mods' id rule: a-z first, then a-z 0-9 . _ -, at most 64 characters.
-static int valid_id(const char *id, size_t n) {
-    if (!n || n > 64 || !islower((unsigned char)id[0])) return 0;
-    for (size_t i = 0; i < n; i++)
-        if (!islower((unsigned char)id[i]) && !isdigit((unsigned char)id[i]) && !strchr("._-", id[i])) return 0;
-    return 1;
-}
+static int valid_id(const char *id, size_t n) { return mod_id_valid(id, n); }
 
 // the map's lookups, defined below
 static ModFile *find(const char *key);

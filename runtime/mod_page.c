@@ -667,7 +667,7 @@ int mod_page_from_json(const char *json, size_t n, ModView *view, ModPageText **
     if (!j.bad) {
         char why[300];
         r = !found ? 0 : mod_page_read(d, 0, 0, view, text, why, sizeof why) ? 1 : -1;
-        if (r < 0) snprintf(err, cap, "settings: %s", why);
+        if (r < 0) snprintf(err, cap, MOD_PAGE_REFUSED "%s", why);
     } else if (!found && !mentions_settings(json, n)) r = 0;   // no page to refuse
     free(j.buf);
     mod_page_doc_free(d);

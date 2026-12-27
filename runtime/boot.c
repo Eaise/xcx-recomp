@@ -23,6 +23,7 @@
 #include "fs.h"
 #include "romfs_mods.h"
 #include "builtin_mods.h"
+#include "mod_carry.h"
 #include "avatar_beard_icons.h"
 #include "collect_sheets.h"
 #include "gfx.h"
@@ -533,6 +534,7 @@ void rt_boot(void) {
     rt_patches_init();
     rt_dawn_dusk_init();
     builtin_mods_install();   // the mods that come with the build into the mods folder, before any game-file mod is read
+    mod_carry_run();   // features that became mods: their old xcx.ini settings, once, before any mod is read (runtime/mod_carry.c)
     sim_online_init();   // host functions on the patch page before the seal below (sim_online.c)
     rt_native_ui_route_fixed();   // the Online mode is applied: who owns the squad screen cards is fixed (native_ui_adapter.c)
     rt_aniso_init();
