@@ -467,7 +467,6 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "Saute.",
     [UI_BIND_DESC_PLUS] = "Menu principal. Dans la bataille: les commandements de bataille.",
     [UI_BIND_DESC_MINUS] = "Afficher le guidage Overdrive (pendant Overdrive).",
-    [UI_BIND_DESC_DPAD] = "Basculez la caméra automatique, changez les onglets de navigation. Dans la bataille: basculer la caméra verrouillée cible, sélectionnez un Art.",
     [UI_BIND_DESC_MOVE] = "Déplace ton personnage comme le bâton gauche. Le bâton gauche du contrôleur fonctionne toujours aussi.",
     [UI_BIND_DESC_CAMERA] = "Tourne la caméra comme le bâton droit. La souris et le bâton droit du contrôleur fonctionnent toujours aussi.",
     [UI_KEY_SPACE] = "Espace",
