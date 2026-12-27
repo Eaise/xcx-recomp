@@ -81,7 +81,7 @@ class Bed:
         layout = Layout(root=Path('.'), dev=True, release=release, python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'),
                         deps=Path('deps'), runtime=Path('rt'), runtime_lib=Path('lib'), ninja=Path('ninja'),
-                        hactool=Path('hactool'), xlate=Path('xlate'))
+                        xlate=Path('xlate'))
         options = SimpleNamespace(inputs=inputs or {}, fail=dict(fail or {}), verify_ok=verify_ok or {}, ran=[],
                                   verified=[], forced=[], lang='en-US')
         out = io.StringIO()
@@ -284,7 +284,7 @@ class FfxTest(unittest.TestCase):
     def run_ffx(self, windows=True, devices=('AMD Radeon RX 9070 XT',), game_running=False, **opts):
         layout = Layout(root=self.root, dev=True, release='1.0', python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'), deps=Path('deps'), runtime=Path('rt'),
-                        runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'))
+                        runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'))
         options = SimpleNamespace(**{'fsr4': True, **opts})
         out = io.StringIO()
         ctx = runner.Context(layout, self.dest, self.temp, Reporter(out=out), options, state=state.load(self.dest))
@@ -701,7 +701,7 @@ class Fsr3Test(unittest.TestCase):
         paths = {'fsr3_lib': self.lib, 'ffx_license': self.lic} if release else {}
         layout = Layout(root=Path('.'), dev=True, release='1.0', python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'), deps=Path('deps'), runtime=Path('rt'),
-                        runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'),
+                        runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'),
                         **paths)
         out = io.StringIO()
         ctx = runner.Context(layout, self.dest, self.temp, Reporter(out=out), SimpleNamespace(),

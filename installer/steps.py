@@ -330,7 +330,7 @@ def linux_glibc():
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
-# The bundled clang, lld and the cryptography wheel are built against glibc 2.34 (tools/make_release_linux.py
+# The bundled clang and lld are built against glibc 2.34 (tools/make_release_linux.py
 # GLIBC_FLOOR); on an older one they cannot start
 GLIBC_NEEDED = (2, 34)
 
@@ -396,7 +396,7 @@ def game_version(ctx):
 
 
 def expected_of(ctx, version):
-    """The expected hashes of the base game (BASE) or an update (tools/data/expected-xcx-<version>.json)."""
+    """The expected hashes of an update (tools/data/expected-xcx-<version>.json)."""
     return json.loads(ctx.layout.expected(version).read_text(encoding='utf-8'))
 
 

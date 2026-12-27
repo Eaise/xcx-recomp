@@ -27,7 +27,7 @@ release back. For a quick switch, `--install` keeps the exe it replaced as `xcx.
 For a build of your own from source:
 
 1. Follow [building.md](building.md): the toolchain, then build steps 1-6 (Python environments, `config.local.toml`
-   with your own paths, extraction, the shader translator, lifting and linking, shader preparation). The result is
+   with your own path, the import, the shader translator, lifting and linking, shader preparation). The result is
    `build\upd\xcx.exe` (or `build\<ver>\xcx.exe` if you passed `--version`).
 2. Check the build without the game: `build\upd\xcx.exe --selftest` must print a pass.
 3. To run the build on another of your machines, package a portable folder ([building.md](building.md), "Portable

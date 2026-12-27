@@ -37,12 +37,6 @@ WINDOWS = ('win32',)
 TESTS = [
     (['tests/pr_checks_test.py', '-v'], BOTH, [], 'tools/pr_checks.py on a scratch repository'),
     (['tests/ci_tests_test.py', '-v'], BOTH, [], 'which tests this script runs at the same time'),
-    (['tests/hactool_log_test.py', '-v'], BOTH, [], "tools/extract.py's reading of hactool's merge log and of xcx-builder's errors"),
-    (['tests/xcx_builder_test.py', '-v'], BOTH, [r'no cargo'],
-     "tools/xcx_builder: its cargo tests, and the built program merging a made-up base game and update, whole and damaged "
-     '(Rust is optional on a PC; on CI the test fails without it)'),
-    (['tests/extract_test.py', '-v'], BOTH, [],
-     "tools/extract.py's XCX manifest loading, base ExeFS-only handling and upd cache discovery"),
     (['tests/wide_fit_test.py', '-v'], BOTH, [], 'Ultrawide interface fit'),
     (['tests/tex_trim_test.py', '-v'], BOTH, [],
      'Texture trim thresholds and headroom'),
@@ -65,7 +59,7 @@ TESTS = [
     (['tests/fence_writeback_test.py', '-v'], BOTH, [], 'Fence writeback policy and render streak'),
     (['tests/installer_game_test.py', '-v'], BOTH, [r'holds its files only off Windows'],
      'the game given to Setup, and installs of earlier releases'),
-    (['tests/installer_nsz_test.py', '-v'], BOTH, [], 'NSZ back to NSP, on synthetic NCAs'),
+    (['tests/import_game_test.py', '-v'], BOTH, [], 'tools/import_game.py on made-up game folders'),
     (['tests/installer_nup_test.py', '-v'], BOTH, [], '.nup game files read in place, on synthetic packages'),
     (['tests/installer_fsr4up_test.py', '-v'], BOTH, [r'the release toolchain', r'a shell script stands in',
                                                        r'XCX_SETUP_RELEASE names no', r'the fsr4up-vk source archive',
