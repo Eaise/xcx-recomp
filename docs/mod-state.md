@@ -168,8 +168,8 @@ may lack, or has switched off. Such a mod says so in its `mod.json`:
   `row-remove` (the same, "Removed rows"), `flag-answers` ([mod-flag-answers.md](mod-flag-answers.md)),
   `settings-pages`, `setting-flags` and `setting-variants` ([mod-settings.md](mod-settings.md)), `patch-names`
   ([file-patches.md](file-patches.md), "Numbers of the mod's own flags"), and `wasm-mods` ([wasm-mods.md](wasm-mods.md));
-  and `game-events`, `mod-rules` and `answer-chest-bonus` ([mod-logic.md](mod-logic.md)), `creator-hairstyles`
-  ([character-creator.md](character-creator.md)) and `creator-facial-hair`
+  and `game-events`, `mod-rules`, `answer-chest-bonus` and `ask-chest-bonus` ([mod-logic.md](mod-logic.md)),
+  `creator-hairstyles` ([character-creator.md](character-creator.md)) and `creator-facial-hair`
   ([character-creator-beards.md](character-creator-beards.md)), on for the 2.0.0 game only. Capabilities are not other mods:
   `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs), and a mod
   id written there is a capability no build has, so the mod is never loaded.

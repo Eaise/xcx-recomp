@@ -98,54 +98,56 @@ static const Line lines[] = {
     }, 1},
     // Tutorial: Squad Tasks, pages 1 and 3 (page 2, where to check them, stays)
     {TIPS, 321346841u, {
-        [US] = "Squad tasks are small objectives your squad takes on together.\n"
-               "A new set arrives when the last one's time is up. Squad mates\n"
-               "chip in as they work, and your part earns you Material Tickets.",
-        [JP] = "スコードミッションは、メンバー全員で挑む小さなミッションです。\n"
-               "制限時間を過ぎると、新しいミッションが発生します。\n"
-               "仲間も協力し、あなたの貢献に応じてマテリアルチケットを入手できます。",
-        [FR] = "Les objectifs escouade sont de petits objectifs que l'escouade remplit\n"
-               "ensemble. Une nouvelle série arrive quand le temps est écoulé. Vos\n"
-               "camarades y contribuent, et votre part vous octroie des tickets de matériel.",
-        [GE] = "Truppaufgaben sind kleine Ziele, die dein Trupp gemeinsam angeht.\n"
-               "Ist die Zeit abgelaufen, werden neue zugeteilt. Deine Truppmitglieder\n"
-               "helfen mit, und dein Anteil wird mit Materialtickets belohnt.",
-        [IT] = "Le missioni di gruppo sono piccoli obiettivi che il gruppo affronta\n"
-               "insieme. Allo scadere del tempo ne arriva una nuova serie. I compagni\n"
-               "contribuiscono, e la tua parte ti garantisce dei buoni materiale.",
-        [SP] = "Los encargos de patrulla son pequeños cometidos que la patrulla\n"
-               "afronta unida. Al acabarse el tiempo, llega una nueva tanda. Tus\n"
-               "compañeros colaboran y tu parte te aporta vales de material.",
-        [KR] = "스쿼드 미션은 멤버 모두가 함께 도전하는 작은 미션입니다.\n"
-               "시간이 다 되면 새로운 미션이 발생합니다.\n"
-               "동료도 함께 협력하며, 자신의 기여에 따라 마테리얼 티켓을 획득할 수 있습니다.",
-        [CN] = "特遣队要务是全体成员一起挑战的小型要务。\n"
-               "时间结束后，就会出现新的要务。\n"
-               "队员们也会出力，你的贡献可换得物料票券。",
-        [TW] = "特遣隊要務是全體成員一起挑戰的小型要務。\n"
-               "時間結束後，就會出現新的要務。\n"
-               "隊員們也會出力，你的貢獻可換得物料票券。",
+        [US] = "Squad tasks are a short list your squad works through together.\n"
+               "When time runs out, a new list replaces it. Squad mates\n"
+               "chip in as they go, and your share pays Material Tickets.",
+        [JP] = "スコードミッションは、仲間と手分けして進める短いリストです。\n"
+               "時間が来ると新しいリストに入れ替わります。\n"
+               "仲間も力になり、働きに応じてマテリアルチケットがもらえます。",
+        [FR] = "Les objectifs escouade forment une courte liste à se partager. Une\n"
+               "fois le temps écoulé, une autre la remplace. Vos camarades y\n"
+               "travaillent aussi, et votre part vous rapporte des tickets de matériel.",
+        [GE] = "Truppaufgaben sind eine kurze Liste, die dein Trupp zusammen abarbeitet.\n"
+               "Ist die Zeit um, kommt eine neue. Deine Truppmitglieder\n"
+               "helfen mit, und für deinen Anteil gibt es Materialtickets.",
+        [IT] = "Le missioni di gruppo sono un breve elenco da dividersi. Quando il\n"
+               "tempo scade, ne arriva un altro. Anche i compagni si danno da fare,\n"
+               "e per la tua parte ricevi buoni materiale.",
+        [SP] = "Los encargos de patrulla son una lista corta que se reparte el grupo.\n"
+               "Cuando se agota el tiempo, llega otra. Tus compañeros también\n"
+               "avanzan, y tu parte se paga con vales de material.",
+        [KR] = "스쿼드 미션은 스쿼드가 나누어 해내는 짧은 목록입니다.\n"
+               "시간이 다 되면 새 목록으로 바뀝니다. 동료도 알아서 거들며,\n"
+               "내가 해낸 만큼 마테리얼 티켓을 받습니다.",
+        [CN] = "特遣队要务是大家一起分担的一份简短清单。\n"
+               "时间一到就会换成新的清单。\n"
+               "队员们也会出力，你完成的部分可换得物料票券。",
+        [TW] = "特遣隊要務是大家一起分擔的一份簡短清單。\n"
+               "時間一到就會換成新的清單。\n"
+               "隊員們也會出力，你完成的部分可換得物料票券。",
     }, 0},
     {TIPS, 2264848841u, {
-        [US] = "A squad task icon marks your current tasks' targets.\n"
-               "Everyone in the squad counts toward them,\n"
+        [US] = "Look for the squad task icon: it sits on whatever\n"
+               "the list asks for. Everyone in the squad adds to the count,\n"
                "so clearing all five is a team effort!",
-        [JP] = "目的の対象物には、スコードミッションサインが表示されます。\n"
-               "メンバー全員の成果で、5つすべての達成を目指しましょう！",
-        [FR] = "Vos objectifs escouade en cours sont marqués par une icône. Chaque\n"
-               "membre y contribue : les remplir tous les cinq est un travail d'équipe !",
-        [GE] = "Ein Truppaufgaben-Symbol kennzeichnet die Ziele eurer aktuellen Aufgaben.\n"
-               "Jedes Truppmitglied zählt mit: Alle fünf zu erfüllen, ist Teamarbeit!",
-        [IT] = "Gli obiettivi attuali sono contrassegnati da un'icona. Ogni membro\n"
-               "contribuisce: completarli tutti e cinque è un lavoro di squadra!",
-        [SP] = "Los objetivos actuales se marcarán con un icono de patrulla.\n"
+        [JP] = "スコードミッションサインが付いた相手や物を探しましょう。\n"
+               "誰が達成しても数に入ります。力を合わせて5つとも終わらせましょう！",
+        [FR] = "Cherchez l'icône d'escouade : elle signale ce que demande la liste.\n"
+               "Chaque membre fait avancer le total. À vous tous\n"
+               "de boucler les cinq objectifs !",
+        [GE] = "Achte auf das Truppaufgaben-Symbol: Es zeigt dir, was gesucht ist.\n"
+               "Jedes Truppmitglied zählt mit: Alle fünf zu schaffen, ist Teamarbeit!",
+        [IT] = "Cerca l'icona di gruppo: indica ciò che chiede l'elenco. Ogni membro\n"
+               "fa salire il conteggio: completare tutti e cinque\n"
+               "gli obiettivi è un lavoro di squadra!",
+        [SP] = "Busca el icono de patrulla: señala lo que pide la lista.\n"
                "Todos los miembros suman: ¡completar los cinco es cosa de equipo!",
-        [KR] = "목적 대상물에는 스쿼드 미션 사인이 표시됩니다.\n"
-               "멤버 모두의 성과를 모아 다섯 가지 목적을 모두 달성해 봅시다!",
-        [CN] = "目标物会显示特遣队要务符号。\n"
-               "所有成员的成果都会计入，齐心协力达成全部5个目的吧！",
-        [TW] = "目標物會顯示特遣隊要務符號。\n"
-               "所有成員的成果都會計入，齊心協力達成全部5個目的吧！",
+        [KR] = "스쿼드 미션 사인이 붙은 대상을 찾아보세요.\n"
+               "누가 해내든 함께 기록됩니다. 힘을 모아 다섯 개를 모두 끝냅시다!",
+        [CN] = "留意带有特遣队要务符号的目标。\n"
+               "无论谁完成都会计数，大家合力拿下全部5项吧！",
+        [TW] = "留意帶有特遣隊要務符號的目標。\n"
+               "無論誰完成都會計數，大家合力拿下全部5項吧！",
     }, 0},
     // Tutorial: Online Mode and Offline Mode, the membership line
     {TIPS, 2198958457u, {
@@ -172,37 +174,57 @@ static const Line lines[] = {
     }, 1},
     // Squad screen: Quick Assignment's description (the game's own name for the card stays)
     {SCREENS, 3024467750u, {
-        [US] = "Join a squad of BLADEs from across Mira.\n"
-               "Recommended for players who want\nto enjoy the game at their own pace.",
-        [JP] = "ミラ各地のブレイド隊員のスコードに参加します\n自分のペースでゲームを楽しみたい方にもオススメです",
-        [FR] = "Rejoignez une escouade d'agents\ndu BLADE de tout Mira. Recommandé\n"
-               "aux joueurs qui veulent jouer à leur rythme.",
-        [GE] = "Tritt einem Trupp aus BLADEs aus ganz Mira\nbei. Empfohlen für Spieler, die das Spiel\n"
-               "in ihrem eigenen Tempo genießen wollen.",
-        [IT] = "Unisciti a un gruppo di BLADE di\ntutto Mira. Opzione consigliata per chi\n"
-               "vuole godersi il gioco con i propri tempi.",
-        [SP] = "Únete a una patrulla de BLADE de todo\nMira. Recomendado para usuarios que quieran\n"
-               "disfrutar del juego a su propio ritmo.",
-        [KR] = "미라 각지의 블레이드 대원 스쿼드에 참가합니다\n자신의 페이스대로 게임을 즐기고 싶은 분께 추천합니다",
-        [CN] = "加入由米拉各地异刃队员组成的特遣队。\n推荐给想按照自己的节奏享受游戏乐趣的玩家。",
-        [TW] = "加入由米拉各地神劍隊員組成的特遣隊。\n推薦給想以個人步調享受遊戲的玩家。",
+        [US] = "Team up with BLADEs from across Mira.\n"
+               "Nobody in the squad will ever\n"
+               "hurry you along.",
+        [JP] = "ミラ各地の隊員とスコードを組みます\n"
+               "急かす仲間は一人もいません",
+        [FR] = "Faites équipe avec des agents du BLADE\n"
+               "venus de tout Mira. Personne\n"
+               "dans l'escouade ne vous pressera.",
+        [GE] = "Schließ dich mit BLADEs aus ganz Mira\n"
+               "zusammen. Niemand im Trupp\n"
+               "drängt dich zur Eile.",
+        [IT] = "Fai squadra con BLADE di tutto Mira.\n"
+               "Nessuno nel gruppo ti\n"
+               "metterà mai fretta.",
+        [SP] = "Haz equipo con miembros de BLADE de\n"
+               "todo Mira. Nadie en la patrulla\n"
+               "te meterá prisa.",
+        [KR] = "미라 곳곳의 대원들과 한 팀이 됩니다\n"
+               "재촉하는 동료는 아무도 없습니다",
+        [CN] = "与来自米拉各地的异刃队员组队。\n"
+               "队里没有人会催你。",
+        [TW] = "與來自米拉各地的神劍隊員組隊。\n"
+               "隊裡沒有人會催你。",
     }, 0},
     // Messages
     {SCREENS, 1549847829u, {
-        [US] = "Online mode is required to join a squad.\n(You can join a squad at any time from\n"
-               "Main Menu > Online > Connect to Server.)",
-        [JP] = "スコードに参加するには\nオンラインに接続する必要があります\n(後からでもメインメニュー＞オンライン＞\nオンライン接続から参加できます)",
-        [FR] = "Pour rejoindre une escouade, vous devez jouer\nen ligne. (Vous pouvez en rejoindre une à tout\n"
-               "moment via Menu principal > En ligne >\nConnexion au serveur.)",
-        [GE] = "Trupp-Beitritt nur im Online-Modus möglich.\n(Du kannst jederzeit beitreten unter\n"
-               "Hauptmenü > Online > Server-Verbindung\nherstellen.)",
-        [IT] = "Per unirti a un gruppo è necessaria la modalità\nonline. (Puoi unirti in qualsiasi momento da\n"
-               "Menu principale > Online > Collegati\nal server.)",
-        [SP] = "Para unirte a una patrulla, debes jugar en\nlínea (puedes unirte cuando quieras desde\n"
-               "el menú principal: \"En línea\" >\n\"Conectarse al servidor\").",
-        [KR] = "스쿼드에 참가하려면\n온라인에 접속해야 합니다\n(나중에도 메인 메뉴 > 온라인 >\n온라인 접속에서 참가할 수 있습니다)",
-        [CN] = "若要加入特遣队，需要切换至在线模式。\n（之后也可以从主菜单＞在线＞连接网络加入。）",
-        [TW] = "若要加入特遣隊，需要切換至線上模式。\n（之後也可以從主選單＞線上＞連線加入）",
+        [US] = "Squads need online mode. To switch it on,\n"
+               "open the Main Menu and pick\n"
+               "Online > Connect to Server, at any time.",
+        [JP] = "スコードはオンラインモードの機能です\n"
+               "メインメニュー＞オンライン＞オンライン接続で\n"
+               "いつでも切り替えられます",
+        [FR] = "Les escouades nécessitent le mode en ligne.\n"
+               "Pour l'activer, ouvrez Menu principal >\n"
+               "En ligne > Connexion au serveur.",
+        [GE] = "Trupps gibt es nur im Online-Modus.\n"
+               "Umschalten geht jederzeit: Hauptmenü >\n"
+               "Online > Server-Verbindung herstellen.",
+        [IT] = "I gruppi richiedono la modalità online.\n"
+               "Per attivarla, scegli quando vuoi Menu\n"
+               "principale > Online > Collegati al server.",
+        [SP] = "Las patrullas requieren el modo en línea.\n"
+               "Actívalo cuando quieras: menú principal,\n"
+               "\"En línea\" > \"Conectarse al servidor\".",
+        [KR] = "스쿼드는 온라인 모드의 기능입니다\n"
+               "메인 메뉴 > 온라인 > 온라인 접속을 고르면\n"
+               "언제든지 전환됩니다",
+        [CN] = "特遣队是在线模式的功能。\n"
+               "想开启时，打开主菜单＞在线＞连接网络即可。",
+        [TW] = "特遣隊是線上模式的功能。\n"
+               "想開啟時，打開主選單＞線上＞連線即可。",
     }, 0},
     {SCREENS, 545504484u, {
         [US] = "In online mode, your squad and its members\nare simulated on this system. Nothing is\n"
@@ -233,7 +255,7 @@ static unsigned card_options(uint32_t table, uint32_t row) {
         return row == 1947596136u || row == 2198958457u ? ways_in : 0;
     if (table != SCREENS) return 0;
     switch (row) {
-    case 1549847829u: return 1u << OPT_CONNECT;   // "join a squad from Connect to Server"
+    case 1549847829u: return 1u << OPT_CONNECT;   // "squads need online mode: Connect to Server"
     case 545504484u:   // "your squad and its members are simulated": not while an add-on serves a way into a squad
         return ways_in;
     default: return 0;

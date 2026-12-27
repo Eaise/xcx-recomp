@@ -72,7 +72,7 @@ class RomfsModsTest(unittest.TestCase):
                     'b/f/fail.bin', 'a/f/failonly.bin.xpatch',
                     # mods whose requirements are unmet (runtime/mod_state.c's mod_requires_unmet stands in)
                     'needy/f/needy_only.bin', 'badlist/f/badlist_only.bin',
-                    'numbered/f/numbered_only.bin', 'waits/f/waits_only.bin',
+                    'numbered/f/numbered_only.bin', 'made/f/made_only.bin', 'waits/f/waits_only.bin',
                     # all or nothing (runtime/mod_whole.c stands in): another game version, a file that doesn't fit
                     'oldgame/f/oldgame_only.bin', 'unfit/f/unfit_only.bin',
                     # placement files: a patch of one no mod combines is served; one of a combined file is left out

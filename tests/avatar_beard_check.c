@@ -290,6 +290,12 @@ static void no_mod(void) {
 #define UI_RECORD 0xac
 #define RECORD_BYTES 0x94
 #define RECORD_FLAGS 0x57
+#define RECORD_NAME_LEN 0x40   // u32, after the name's 64 bytes
+#define RECORD_LOOK 0x44       // to 0x77: the part of the record that the picks file's key is made of
+#define RECORD_LOOK_END 0x78
+#define RECORD_LEVEL 0x7a
+#define RECORD_EXP 0x7c
+#define RECORD_SLIDER 0x60     // a byte of the look
 static _Alignas(16) uint8_t ui[0x70000];
 static _Alignas(16) uint8_t holder[0x30], model[0x800], ctl[0x300], other_ctl[0x300];
 static _Alignas(16) uint8_t cats[0x4b0], cat_items[4 * 36], grid[0x860], grid_items[9 * 12];
@@ -312,15 +318,16 @@ static void rec_flags(int mustache, int beard) {
     uint8_t *f = ui + UI_RECORD + RECORD_FLAGS;
     *f = (uint8_t)((*f & ~0x60) | mustache << 5 | beard << 6);
 }
-static uint64_t rec_key(void) {   // FNV-1a of the record without its two on/off bits, as the picks file keys it
+static uint64_t look_key(const uint8_t *record) {   // FNV-1a of the look without its two on/off bits, as the picks file keys it
     uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < RECORD_BYTES; i++) {
-        uint8_t b = ui[UI_RECORD + i];
+    for (int i = RECORD_LOOK; i < RECORD_LOOK_END; i++) {
+        uint8_t b = record[i];
         if (i == RECORD_FLAGS) b &= (uint8_t)~0x60;
         h = (h ^ b) * 1099511628211ull;
     }
     return h;
 }
+static uint64_t rec_key(void) { return look_key(ui + UI_RECORD); }
 static void loaded(void) { avatar_beard_loaded(U, U + UI_RECORD); }
 static void pick(int upper, uint32_t index) { avatar_beard_pick(U, upper, index); }
 static void tick(void) {
@@ -533,9 +540,9 @@ static void check_main(void) {
 
     // an edit (one byte) of a line the file has adds a line: a saved game may hold the record the line is for. Edits
     // before the next write (a slider dragged) rename the line they added. The on/off bits are not part of the key.
-    ui[UI_RECORD + 0x10]++;
+    ui[UI_RECORD + RECORD_SLIDER]++;
     loaded();
-    ui[UI_RECORD + 0x10]++;
+    ui[UI_RECORD + RECORD_SLIDER]++;
     loaded();
     uint64_t k1e = rec_key();
     settle();
@@ -681,7 +688,7 @@ static void check_main(void) {
 
 // ---- the Save/Load Avatar Data window (the creator's tab 10)
 
-#define RECORD_PICKS 0x10   // a byte of the record that picking a style changes, besides the two on/off bits
+#define RECORD_PICKS 0x56   // a byte of the look that picking a style changes, besides the two on/off bits
 
 // Back at the base selection, the preset whose record is rec_fill(seed) is picked, and the editing tabs come up: the
 // preset loads at the base selection and nothing loads after it (as in the game).
@@ -915,15 +922,7 @@ static _Alignas(16) uint8_t gamedata[0x200], players[0x300], party[0x300], copy[
 static void gd_fill(uint8_t seed) {
     for (int i = 0; i < RECORD_BYTES; i++) gamedata[GD_RECORD + i] = (uint8_t)(seed + i * 3);
 }
-static uint64_t gd_key(void) {
-    uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < RECORD_BYTES; i++) {
-        uint8_t b = gamedata[GD_RECORD + i];
-        if (i == RECORD_FLAGS) b &= (uint8_t)~0x60;
-        h = (h ^ b) * 1099511628211ull;
-    }
-    return h;
-}
+static uint64_t gd_key(void) { return look_key(gamedata + GD_RECORD); }
 // Another component set of the loop that is running: no new loop
 static void set_comp_again(uint32_t index) {
     Cpu c;
@@ -1038,6 +1037,140 @@ static void check_field(void) {
     CHECK(questions == 5 && comp(C_UA) == UNSET, "no mod: %d questions", questions);
 }
 
+// A new game: the picks are made on a record without a name, and the field finds them on the record the game keeps, which
+// has the name typed after the creator, a level and EXP that go up, and the same look.
+static void field_draws(const char *what, uint32_t mustache, uint32_t beard) {
+    ticks += 30;
+    set_comp(players, C_UA, 1.0f);
+    CHECK((comp(C_U2) == 1.0f) == (mustache == 2) && (comp(C_D8) == 1.0f) == (beard == 8), "%s: higeU2 %g, higeD8 %g", what, comp(C_U2), comp(C_D8));
+}
+static void give_name(uint8_t *record, const char *name) {
+    memset(record, 0, RECORD_NAME_LEN);
+    memcpy(record, name, strlen(name));
+    put32(record + RECORD_NAME_LEN, (uint32_t)strlen(name));
+}
+static void check_newgame(void) {
+    creator_up();
+    head_init();
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\n");
+    from_base_selection(3, 1);
+    set_tab(5);
+    rec_flags(1, 1);
+    give_name(ui + UI_RECORD, "");
+    memset(ui + UI_RECORD + RECORD_LOOK_END, 0, RECORD_BYTES - RECORD_LOOK_END);
+    loaded();
+    pick(1, 2);
+    pick(0, 8);
+    uint8_t made[RECORD_BYTES];
+    memcpy(made, ui + UI_RECORD, sizeof made);
+    ticks += CREATOR_UI_LIVE_TICKS;   // the creator closes
+    avatar_beard_present();
+    CHECK(line_is(rec_key(), 2, 8), "the new game's picks: no line");
+
+    put64((uint8_t *)(uintptr_t)GD_PTR, addr(gamedata));
+    put32(players + 0x2bc, 0xc);
+    answers[0].ctl = players, answers[0].answer = PLAYER_MODEL_YES;
+    uint8_t *mine = gamedata + GD_RECORD;
+    memcpy(mine, made, sizeof made);
+    field_draws("before the name", 2, 8);
+    give_name(mine, "Cross");
+    field_draws("the name typed", 2, 8);
+    mine[RECORD_LEVEL] = 1;
+    put32(mine + RECORD_EXP, 70);
+    field_draws("a level and EXP", 2, 8);
+    mine[RECORD_LEVEL] = 60;
+    put32(mine + RECORD_EXP, 123456);
+    field_draws("level 60", 2, 8);
+    mine[RECORD_LOOK_END - 1] ^= 1;   // both ends of the look are in the key
+    field_draws("another look, last byte", 0, 0);
+    mine[RECORD_LOOK_END - 1] ^= 1;
+    mine[RECORD_LOOK] ^= 1;
+    field_draws("another look, first byte", 0, 0);
+    mine[RECORD_LOOK] ^= 1;
+
+    // the slot saved from that creator, loaded in the named and played avatar's: the window brings the slot's name and
+    // look, and the rest of the record is the player's
+    from_base_selection(4, 60);
+    uint8_t slot[RECORD_BYTES];
+    memcpy(slot, mine, sizeof slot);
+    memcpy(slot, made, RECORD_LOOK_END);
+    window_load(3, slot);
+    CHECK(mustache_word() == 2 && beard_word() == 8, "the slot in a played game: words %u, %u", mustache_word(), beard_word());
+
+    // an edit of the saved avatar in its own game's creator: the field wears the edit's picks, and the line of the look
+    // before it stays for the saves that have it
+    uint64_t before = rec_key();
+    give_name(ui + UI_RECORD, "Cross");
+    ui[UI_RECORD + RECORD_SLIDER]++;
+    loaded();
+    pick(1, 1);
+    settle();
+    CHECK(line_is(before, 2, 8) && line_is(rec_key(), 1, 8), "an edit of the saved avatar: the lines");
+    ticks += CREATOR_UI_LIVE_TICKS;
+    field_draws("the edit not taken over", 2, 8);
+    memcpy(mine, ui + UI_RECORD, RECORD_LOOK_END);
+    field_draws("the edit", 1, 8);
+    CHECK(comp(C_U1) == 1.0f, "the edit: higeU1 %g", comp(C_U1));
+}
+
+// Rows that write the creator's record without its record loader (the pupils, a colour): the look after such an edit has
+// a line with the picks, whatever is picked first, and the line of the look before it stays once it is in the file.
+static void check_edits(void) {
+    static uint64_t keys[600];
+    static unsigned st[600][2];
+    creator_up();
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\n");
+    from_base_selection(3, 1);
+    ui[UI_RECORD + RECORD_PICKS]++;   // before any pick: nothing to keep
+    tick();
+    settle();
+    CHECK(side_lines(keys, st, 600) <= 0, "an edit without picks: a line");
+    set_tab(5);
+    rec_flags(1, 1);
+    loaded();
+    pick(1, 2);
+    pick(0, 5);
+    settle();
+    uint64_t before = rec_key();
+    CHECK(line_is(before, 2, 5), "the picks: no line");
+    set_tab(4);
+    tick();
+    ui[UI_RECORD + RECORD_PICKS]++;
+    tick();
+    settle();
+    CHECK(rec_key() != before && line_is(rec_key(), 2, 5), "an edit without the loader: no line");
+    CHECK(line_is(before, 2, 5), "an edit without the loader: the line of the look before it changed");
+    CHECK(mustache_word() == 2 && beard_word() == 5, "an edit without the loader: words %u, %u", mustache_word(), beard_word());
+    for (int i = 0; i < 20; i++) {   // more changes than an edit has bytes, a frame apart: one line
+        ui[UI_RECORD + RECORD_PICKS + i % 8 + 2]++;
+        tick();
+    }
+    settle();
+    CHECK(side_lines(keys, st, 600) == 3 && line_is(rec_key(), 2, 5), "a run of edits: the lines");
+    loaded();
+    CHECK(mustache_word() == 2 && beard_word() == 5, "the loader after the edits: words %u, %u", mustache_word(), beard_word());
+
+    // a slot the Avatar Data window copies into the record a frame before the loader runs keeps its own line
+    uint8_t mine[RECORD_BYTES], other[RECORD_BYTES];
+    memcpy(mine, ui + UI_RECORD, sizeof mine);
+    uint64_t my_key = rec_key();
+    memcpy(other, mine, sizeof other);
+    other[RECORD_PICKS]++;
+    memcpy(ui + UI_RECORD, other, sizeof other);
+    tick();
+    pick(1, 4);
+    settle();
+    CHECK(line_is(rec_key(), 4, 5) && line_is(my_key, 2, 5), "the second avatar: the lines");
+    set_tab(10);
+    tick();
+    memcpy(ui + UI_RECORD, mine, sizeof mine);
+    tick();
+    loaded();
+    set_tab(3);
+    settle();
+    CHECK(mustache_word() == 2 && beard_word() == 5 && line_is(my_key, 2, 5), "the slot after a frame: words %u, %u", mustache_word(), beard_word());
+}
+
 // The picks file is written once a second passed without a change, when the creator is gone and at the exit, once each.
 static void check_write(void) {
     avatar_up();
@@ -1048,7 +1181,7 @@ static void check_write(void) {
         ticks += 6;
         tick();
     }
-    ui[UI_RECORD + 0x10]++;
+    ui[UI_RECORD + RECORD_SLIDER]++;
     loaded();
     ticks += 30;
     tick();
@@ -1582,7 +1715,7 @@ static void check_pictures(void) {
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        printf("usage: avatar_beard_check main|full|skip|header|toolong|window|field|write|styles|plan|pictures|values|ioerr <folder>\n");
+        printf("usage: avatar_beard_check main|full|skip|header|toolong|window|field|newgame|edits|write|styles|plan|pictures|values|ioerr <folder>\n");
         return 2;
     }
     snprintf(folder, sizeof folder, "%s", argv[2]);
@@ -1600,6 +1733,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(mode, "toolong")) check_left_alone("xcx-facial-hair-sidecar 1", 513, "513 lines");
     else if (!strcmp(mode, "field")) check_field();
     else if (!strcmp(mode, "window")) check_window();
+    else if (!strcmp(mode, "newgame")) check_newgame();
+    else if (!strcmp(mode, "edits")) check_edits();
     else if (!strcmp(mode, "write")) check_write();
     else if (!strcmp(mode, "plan")) check_plan();
     else if (!strcmp(mode, "pictures")) check_pictures();

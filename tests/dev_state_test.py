@@ -102,6 +102,14 @@ class DevState(unittest.TestCase):
         self.is_('a list written again, twice', QUIET.format(3, 3), STEP.format(3, 3), 'copied 301 300')
         self.is_('a mission taken out', QUIET.format(2, 2), STEP.format(0, 2), 'copied 300')
 
+    def test_a_field_that_holds_something_stays(self):
+        held = 'copied 9 9 9 127 1 9 9 9 128 5 9 9 9 32768 5'    # 5 bytes, 5 of 2 bytes, 5 of 4
+        self.is_('only where the field is empty', STEP.format(9, 15), 'copied 7', STEP.format(0, 15), 'copied 7', held,
+                 QUIET.format(9, 15), STEP.format(0, 15), 'copied 7', held)
+        stays = re.findall(r'data (0x\w+) \((u\d+)\) stays (\d+)', self.out)     # the thread says so, the step doesn't
+        self.assertEqual(stays, [('0x9003', 'u8', '127'), ('0x9004', 'u8', '1'), ('0x900c', 'u16', '128'),
+                                 ('0x900e', 'u16', '5'), ('0x901c', 'u32', '32768'), ('0x9020', 'u32', '5')])
+
 
 if __name__ == '__main__':
     unittest.main()
