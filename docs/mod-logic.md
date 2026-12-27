@@ -126,7 +126,8 @@ in order. A rule has no loop and runs no other rule, so an event costs at most i
   older build fails the rules and says which event or action it lacks.
 
 Limits (this build's): 64 rules, 8 conditions and 8 actions a rule, 32 values, 8 tables of 32 rows, 16 texts of up to 95 bytes in up to 10 languages, 16
-flags of up to 95 bytes, 128 answers of scripts; every enabled game-file mod (32) may carry rules. On a game build without the event hooks
+flags of up to 95 bytes, 128 answers of scripts; 264 mods with rules, so every game-file mod that can be on
+(256 at once) may carry some. On a game build without the event hooks
 the rules load but no event fires.
 
 The rules are the mod's by its `mod.json` `"id"`, as the mod state counts it: their kept values and flags are that
@@ -255,7 +256,7 @@ one event can cost grows with the listeners: at 64, 88,000 steps, about 0.35 ms 
 
 Why 64 and not 128: 128 measured fine on the mod thread, but each Lua mod also has a row of about 15 KiB in the Mods
 tab's views (a megabyte at 64), the worst event doubles, and the other limits a Lua mod meets (mod.json pages, status lines, the data merges) are 64 too.
-A mod.json that names a script is a game-file mod as well, and 32 game-file mods are on at once: past them its data
+A mod.json that names a script is a game-file mod as well, and 256 game-file mods are on at once: past them its data
 half is left out, and its script then hears no game event (the log says why). Raising `MOD_LIMIT`
 (runtime/mod_settings.h) also needs XCX Setup's `LUA_ON_MAX` (installer/mods.py), the Mods tab's text and
 `MOD_GAME_OWNERS` (runtime/mod_game.h) to follow.

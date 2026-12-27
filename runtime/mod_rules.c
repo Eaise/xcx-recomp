@@ -98,7 +98,7 @@ typedef struct {
     uint8_t refused;   // the action queue refused one: its queued actions stop until the next event
 } Logic;
 _Static_assert(MOD_RULES_FLAGS <= 32 && MOD_RULES_VALUES <= 32, "a bit per flag and per value");
-_Static_assert(MOD_RULES_MODS >= ROMFS_MODS_MAX, "every enabled mod may carry rules");
+_Static_assert(MOD_RULES_MODS >= ROMFS_MODS_MAX + 8, "every enabled mod may carry rules, and the runtime has its own");
 
 static PlatMutex rlock = PLAT_MUTEX_INIT;
 static Logic *logics[MOD_RULES_MODS];

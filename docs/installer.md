@@ -227,6 +227,8 @@ what is in `mods/`:
   "Mods that need a capability".
 - An enabled mod that is all or nothing and doesn't fit the game, or is made for another game version, shows "On, not
   applied at the last start" with the game's reason, from `mods/mod-status.txt`: [mod-all-or-nothing.md](mod-all-or-nothing.md).
+- Up to 256 game-file mods can be on at once: the first 256 of `mods/romfs-enabled.txt`. One below them stays on the
+  list and is not loaded; the log, `mods/mod-status.txt` and its row in the Mods tab say so.
 - When two game-file mods have the same file, the one higher in `mods/romfs-enabled.txt` wins; a mod turned on goes
   to the top, and the F1 Mods tab's **Mod priority** list moves mods up and down. Data tables (`bdat/*.bdat`) are
   merged instead, also a single mod's that lacks something of the game's (`runtime/bdat_merge.c`), table by table and

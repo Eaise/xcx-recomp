@@ -183,7 +183,7 @@ The game writes these in `mods` or beside it. They are the player's, so leave th
 
 | File | Holds |
 |---|---|
-| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 32 |
+| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 256 |
 | `mods/enabled.txt` | Lua mods that are on, at most 64 |
 | `mods/mod-status.txt` | mods that aren't applied, and why |
 | `mods/capabilities.txt` | what this build has, for `requires` |

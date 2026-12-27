@@ -42,7 +42,11 @@ int romfs_mods_menu_loading(void);
 // without those whose mod.json requires a capability that is unknown or off, or whose requires is not a list of names
 // (mod_requires_unmet), and without those that number what they add (mod_strict_refused); how many.
 // A generation bumped whenever the list changed or a mod was updated in place.
-#define ROMFS_MODS_MAX 32
+// ROMFS_MODS_MAX: the most mods of game files on at once. The first that many of the list count (one left out for a reason
+// of its own too, so another mod's place doesn't hang on it); a mod below them is left out, ROMFS_MOD_OVER. An array of
+// this many ids is 16 KB: on the heap or static in anything a thread of the game may call.
+#define ROMFS_MODS_MAX 256
+#define ROMFS_LIST_BYTES 32768   // of romfs-enabled.txt that are read, comments included
 int romfs_mods_enabled(char (*ids)[65], int cap);
 // The mods that get numbers for their names (runtime/mod_ids.c): romfs_mods_enabled's, and those left out whole (all or
 // nothing, ROMFS_MOD_UNFIT, or for a variant, ROMFS_MOD_VARIANTS), so the check that refused one sees its names numbered as when it is let in, and the
@@ -59,6 +63,8 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 #define ROMFS_MOD_UNFIT 5
 // ROMFS_MOD_VARIANTS: its mod.json's variants can't be used (runtime/mod_whole.c, MOD_WHOLE_VARIANTS); the reason in why
 #define ROMFS_MOD_VARIANTS 6
+// ROMFS_MOD_OVER: ROMFS_MODS_MAX mods are on above it; the reason in why
+#define ROMFS_MOD_OVER 7
 // The unmet answer for runtime/mod_whole.c's verdict (MOD_WHOLE_VERSION 1, MOD_WHOLE_FILES 2, MOD_WHOLE_VARIANTS 3).
 static inline int romfs_mods_unmet_of(int whole) {
     return whole == 1 ? ROMFS_MOD_VERSION : whole == 2 ? ROMFS_MOD_UNFIT : whole == 3 ? ROMFS_MOD_VARIANTS : 0;
@@ -83,6 +89,9 @@ void romfs_mods_reload(void);
 // where it was; any other goes last in romfs-enabled.txt, at the lowest priority. The game picks the change up within
 // CHECK_MS of romfs_mods.c.
 int romfs_mods_set(const char *id, int on);
+// A list of the mods folder, as text (free it); NULL when it is missing or empty, or, with *bad, there but not to be read: then it is not
+// written anew.
+char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad);
 // Looks at every mod file of the data tables the game read, once for all of them, for romfs_mods_tables_changed,
 // romfs_mod_changed and romfs_mods_premerge_state, which compare what was looked at last. The Mods tab calls it at each
 // refresh; otherwise mod files are looked at only at start-up, after a list change or an update, and by a merge made

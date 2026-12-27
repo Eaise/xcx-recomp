@@ -35,7 +35,8 @@ extern "C" {
 #endif
 
 enum { MOD_RULES_MAX = 64, MOD_RULE_CONDS = 8, MOD_RULE_ACTS = 8, MOD_RULES_VALUES = 32, MOD_RULES_TEXTS = 16,
-       MOD_RULES_FLAGS = 16, MOD_RULES_TABLES = 8, MOD_RULES_TABLE_ROWS = 32, MOD_RULES_MODS = 32 };
+       MOD_RULES_FLAGS = 16, MOD_RULES_TABLES = 8, MOD_RULES_TABLE_ROWS = 32,
+       MOD_RULES_MODS = 264 };   // every game-file mod on (ROMFS_MODS_MAX), and 8 to spare
 
 // ---- Questions
 // What the game asks mods, a fixed list (mod_rules.c, questions[]): mods answer by name, a hook reads by number. The
