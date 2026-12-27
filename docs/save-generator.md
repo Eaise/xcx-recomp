@@ -259,7 +259,7 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   events and survey rewards already claimed stay as they are, so on a played base save the game can show a higher rate
   than the report.
 - **`--tyrants`** places a basic probe beside a tyrant's segment where none shows it, since the game never has a hidden
-  one beaten.
+  one beaten. [`enemies --tyrants <name>`](#enemies) finds a tyrant's row.
 - **Further probes** from `--survey` and `--tyrants` never replace one you asked for, and never go to a site with `=0`.
   With `only` in the `--fn-sites` list there are none: exactly the sites of the list have a probe, and all five
   continents are written. The rate may then stop short, and tyrants no probe shows aren't beaten; the notes say so. The
@@ -290,7 +290,8 @@ shares, and `not by warp` one on a map `warp` can't go to. Squad missions are pl
 and their enemies are only there.
 
 - `--tyrants` leaves out everything else when you search by name. `(tyrant, on the survey map)` marks the ones with a
-  segment on the map: only for those does a save keep that they are beaten.
+  segment on the map: only for those does a save keep that they are beaten, and `state --tyrants <row>`
+  ([above](#the-map)) sets it.
 - `--lang` is the language of the names. The default is `lang` in the game folder's `xcx.ini`, else English.
 - At most 12 kinds are listed, and the last line says how many more there are. `--all` lists every one.
 

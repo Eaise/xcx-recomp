@@ -13,12 +13,12 @@ import struct
 from didyoumean import fail, is_number, unknown
 from gameconst import ZONES
 from missions import CLOSE, DAMAGED, score, text_table, words
+from world import TYRANT_CLEARS
 
 NAMES = '23786F1B'                              # the enemy name table of common_ms.bdat
 TYRANT = 'CDAC5776'                             # CHR_EnList
 HOURS, WEATHER = ('E389552F', '9559F2C0'), '9710913A'       # CHR_EnPopParam
 ANY_WEATHER = 0x0FFFFFFF
-TYRANT_CLEARS = 4                               # SEG_NormalList evt_clear_type: a tyrant, evt_clear_value1 its row
 # The maps with placed enemies. Squad missions are played on a copy of the continent, one up, with enemies of its own.
 CONTINENT_MAPS = {1501: ZONES[2], 1601: ZONES[4], 1701: ZONES[5], 2001: ZONES[6], 2201: ZONES[7]}
 SQUAD_MAPS = {m + 1: name + ' in squad missions' for m, name in CONTINENT_MAPS.items()}
