@@ -14,10 +14,11 @@
 //   the field). Other values seen: 7 for a moment after each defeat (the battle spoils window's turn, shown or not), 32
 //   once while the save loads; the HUD stays for those.
 // - a cutscene (the game's event state main+0x1fefaf4 is 2 or more, as frame_rate.c reads it) or a movie
-enum { SCREEN_OBJ = 0x1fefb70, SCREEN_MODE = 0xb0, SCREEN_MENU = 4, EVENT_STATE = 0x1fefaf4, EVENT_CUTSCENE = 2 };
-static atomic_int away;
+enum { SCREEN_OBJ = 0x1fefb70, SCREEN_MODE = 0xb0, SCREEN_MENU = 4, EVENT_STATE = 0x1fefaf4, EVENT_TALK = 1, EVENT_CUTSCENE = 2 };
+static atomic_int away, talk;
 static atomic_uint presents;
 int field_hud_away(void) { return atomic_load(&away); }
+int field_talk(void) { return atomic_load(&talk); }
 const char *field_hud_why(uint32_t mode, uint32_t event, int movie) {
     return mode == SCREEN_MENU ? "map or menu" : event >= EVENT_CUTSCENE ? "cutscene" : movie ? "movie" : NULL;
 }
@@ -26,7 +27,7 @@ void rt_field_update(void) {
     static uint64_t base;
     atomic_fetch_add(&presents, 1);
     if (!(mod_toast_pending() || mod_draw_boxes()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
-        atomic_store(&away, 0);
+        atomic_store(&away, 0), atomic_store(&talk, 0);
         return;
     }
     if (!base) {
@@ -36,7 +37,9 @@ void rt_field_update(void) {
     }
     const uint64_t so = LD64(base + SCREEN_OBJ);
     const uint32_t mode = so ? LD32(so + SCREEN_MODE) : 0;
-    const char *why = field_hud_why(mode, LD32(base + EVENT_STATE), movie_playing());
+    const uint32_t event = LD32(base + EVENT_STATE);
+    atomic_store(&talk, event == EVENT_TALK);
+    const char *why = field_hud_why(mode, event, movie_playing());
     if ((why != NULL) == atomic_load(&away)) return;
     atomic_store(&away, why != NULL);
     rt_log("field: %s%s", why ? why : "back on the field", why ? ": the HUD is away" : "");

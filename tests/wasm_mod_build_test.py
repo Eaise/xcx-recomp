@@ -36,7 +36,7 @@ CC = clang()
 needs_clang = unittest.skipUnless(CC or os.environ.get('XCX_REQUIRE_CLANG'), 'no clang')
 FILE, CODE, BODY, FUNCS = 1 << 20, 256 << 10, 32 << 10, 1000    # wasm_check.c's
 TABLE = json.loads((ROOT / 'tools' / 'data' / 'mod_calls.json').read_text(encoding='utf-8'))
-OK, OUT_OF_STEPS, BAD_POINTER, NO_STACK, NOT_LIVE, REFUSED, NO_MEMORY, WRONG_PLACE, TOO_MANY_SHAPES = 0, 100, 101, 102, 103, 104, 105, 106, 107   # runtime/wasm_mod.h's
+OK, OUT_OF_STEPS, BAD_POINTER, NO_STACK, NOT_LIVE, REFUSED, NO_MEMORY, WRONG_PLACE, TOO_MANY_SHAPES, SHOWS_TOO_MUCH = 0, 100, 101, 102, 103, 104, 105, 106, 107, 108   # runtime/wasm_mod.h's
 LOG, HAS_, LIMIT, FLAG, VALUE, SETTING, SET_FLAG, GIVE, TOAST, SHOW = range(1, 11)
 U, ptr = ctypes.c_uint32, ctypes.POINTER
 SCRIPT, DRAWS = 0, 1
@@ -727,7 +727,7 @@ class Build(unittest.TestCase):
         api = self.load(module(self.shape_calls(('show', 0, 5)), imports=self.EVERY, after=self.HELLO))
         self.assertEqual((api.start(1000), api.call(0, None, 1000), self.asked), (OK, OK, [(77, SHOW, b'chain', 0, 0, 0)]))
         api = self.load(module(self.shape_calls(('show', 0, 257)), imports=self.EVERY))
-        self.assertEqual((api.start(1000), api.call(0, None, 1000), self.asked), (OK, BAD_POINTER, []))
+        self.assertEqual((api.start(1000), api.call(0, None, 1000), self.asked), (OK, SHOWS_TOO_MUCH, []))
         self.assertFalse(api.draw or api.shapes or api.missed)
 
     def test_the_two_sides_have_a_memory_each(self):

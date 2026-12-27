@@ -34,16 +34,17 @@ typedef struct {
     uint32_t set[MOD_FIELD_MAX];
     uint8_t shown[WASM_MOD_STATE];   // what its logic gave last with show (mod_wasm.h)
     uint32_t nshown, showed;
-    const char *left[8];   // reasons its shapes were left out, logged once each
-    char missed[65];    // the last name it asked for that it has no value or setting of: logged once
+    const char *left[16];   // reasons its shapes were left out, logged once each: more than wasm_draw.c has
+    char missed[8][65];    // names it asked for that it has no value or setting of, logged once each; past these one line says there are more
+    int nmissed;
 } DrawMod;
 static DrawMod mods[MOD_DRAW_MAX];
 static int nmods;
-static char off[MOD_DRAW_MAX][65];   // folders of the ones that asked to draw and don't: their rows in the Mods tab say so
+static char off[ROMFS_MODS_MAX][65];   // folders of the ones that asked to draw and don't: their rows in the Mods tab say so
 static int noff;
 
 static void not_drawn(const char *folder) {
-    if (noff < MOD_DRAW_MAX) snprintf(off[noff++], sizeof off[0], "%s", folder);
+    if (noff < ROMFS_MODS_MAX) snprintf(off[noff++], sizeof off[0], "%s", folder);
 }
 
 // The module a mod's mod.json names, read: its hash in sha. 1 found, 0 the mod draws nothing, -1 it has a mistake (said).
@@ -54,8 +55,9 @@ static int module_of(const char *folder, char sha[65], int *rules) {
     char *text = (char *)plat_file_read(path, &n);
     if (!text) return 0;
     const int has = json_has(text, n, "draw"), named = has && json_copy(text, n, "draw", name, sizeof name);
-    // without "requires" an older game would run the rules and show nothing: the mod must say what it needs
-    const int needs = json_lists(text, text + n, "requires", "wasm-mods");
+    // without "requires" an older game would run the rules and show nothing: the mod must say what it needs. "wasm-mods" is not enough:
+    // it was there before "draw" was
+    const int needs = json_lists(text, text + n, "requires", "wasm-draw");
     *rules = json_has(text, n, "logic");
     free(text);
     if (!has) return 0;
@@ -65,7 +67,7 @@ static int module_of(const char *folder, char sha[65], int *rules) {
         ok = (name[i] >= 'a' && name[i] <= 'z') || (name[i] >= '0' && name[i] <= '9') || name[i] == '_' || name[i] == '-';
     if (!ok || !needs) {
         rt_log("mod draw: %s/mod.json: not drawn: %s", folder,
-               !ok ? "\"draw\" is the name of a .wasm file in the mod's folder (a-z, 0-9, _ and -)" : "it needs \"requires\": [\"wasm-mods\"]");
+               !ok ? "\"draw\" is the name of a .wasm file in the mod's folder (a-z, 0-9, _ and -)" : "it needs \"requires\": [\"wasm-draw\"]");
         return -1;
     }
     snprintf(path, sizeof path, "%s/%s/%s", romfs_mods_dir(), folder, name);
@@ -105,7 +107,7 @@ static int open_mod(DrawMod *m, const DrawMod *next, int count) {
     if (m->lib && !m->api->draw) why = "its module has no draw", m->api = NULL;
     if (m->lib && m->api) {
         start(m);
-        rt_log("mod draw: %s: on", m->id);
+        if (m->live) rt_log("mod draw: %s: on", m->id);
         return 1;
     }
     rt_log("mod draw: %s: not drawn: %s", m->id, why);
@@ -167,19 +169,21 @@ int mod_draw_wants(void) {
     static uint32_t gen = ~0u, switches, loads, rules, pages, shows;
     const uint32_t g = romfs_mods_generation(), s = mod_state_switches(), l = mod_state_save_loads();
     const uint32_t r = mod_rules_version(), p = mod_data_pages_version(), w = mod_wasm_shows();   // before the reads they stand for
-    const int listed = g != gen || s != switches, loaded = l != loads;
-    if (listed) gen = g, switches = s, read_mods(), __atomic_store_n(&boxes, nmods > 0, __ATOMIC_RELAXED);
-    for (int i = 0; i < noff && (listed || loaded); i++) mod_status_set(off[i], UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // a line is one save's
+    // a switch counts twice: the list is new, and a little later the mods' state is read again, which takes the lines in the Mods tab away
+    const int listed = g != gen, said = listed || s != switches, loaded = l != loads;
+    if (listed) gen = g, read_mods(), __atomic_store_n(&boxes, nmods > 0, __ATOMIC_RELAXED);
+    switches = s;
+    for (int i = 0; i < noff && (said || loaded); i++) mod_status_set(off[i], UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // a line is one save's
     if (!nmods) {
         loads = l;
         return 0;
     }
-    const int new_rules = listed || loaded || r != rules, new_pages = listed || p != pages;
+    const int new_rules = said || loaded || r != rules, new_pages = said || p != pages;
     int any = 0;
     for (int i = 0; i < nmods; i++) {
         DrawMod *m = &mods[i];
         if (loaded && !m->live) start(m);
-        if (listed && !m->live) mod_status_set(m->folder, UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // the switch took the last line away
+        if (said && !m->live) mod_status_set(m->folder, UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // the switch took the last line away
         if (new_rules) {
             static uint32_t was[MOD_RULES_VALUES];
             const int had = m->nvals;
@@ -197,6 +201,20 @@ int mod_draw_wants(void) {
 
 int mod_draw_count(void) { return nmods; }
 
+// A name the draw asked for that is not there. A module can make up a new one each frame: the log gets a few.
+static void miss(DrawMod *m, const char *name) {
+    enum { KEEP = sizeof m->missed / sizeof m->missed[0] };
+    for (int k = 0; k < m->nmissed && k < KEEP; k++)
+        if (!strcmp(m->missed[k], name)) return;
+    if (m->nmissed > KEEP) return;
+    if (m->nmissed++ == KEEP) {
+        rt_log("mod draw: %s: it asks for more names that its mod.json does not have", m->id);
+        return;
+    }
+    snprintf(m->missed[m->nmissed - 1], sizeof m->missed[0], "%s", name);
+    rt_log("mod draw: %s: it asks for \"%s\", which its mod.json does not have: 0", m->id, name);
+}
+
 int mod_draw_frame(int i, uint64_t now_ms, const WasmBox **box, const WasmShape **shapes, int *n) {
     DrawMod *m = &mods[i];
     if (!due(m)) return 0;
@@ -213,13 +231,12 @@ int mod_draw_frame(int i, uint64_t now_ms, const WasmBox **box, const WasmShape 
         return 0;
     }
     const char *missed = m->api->missed();
-    if (missed && strcmp(missed, m->missed)) {
-        snprintf(m->missed, sizeof m->missed, "%s", missed);
-        rt_log("mod draw: %s: it asks for \"%s\", which its mod.json does not have: 0", m->id, m->missed);
-    }
+    if (missed) miss(m, missed);
     m->awake = stay;
-    if (stay) *n = m->api->shapes(box, shapes);
-    return stay && *box;
+    if (!stay) return 0;
+    *n = m->api->shapes(box, shapes);
+    if (!*box) mod_draw_left_out(i, "all of it: draw returned 1 without a call of box()");
+    return *box != NULL;
 }
 
 void mod_draw_left_out(int i, const char *why) {

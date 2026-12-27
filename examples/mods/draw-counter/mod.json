@@ -7,7 +7,7 @@
   "coop": "local",
   "requires": [
     "mod-rules",
-    "wasm-mods"
+    "wasm-draw"
   ],
   "draw": "main.wasm",
   "logic": {
