@@ -50,6 +50,8 @@ TESTS = [
     (['tests/savegen_state_test.py', '-v'], BOTH, [], 'the save generator on invented tables'),
     (['tests/savegen_missions_test.py', '-v'], BOTH, [], 'a mission in progress on invented tables, names and scripts'),
     (['tests/savegen_points_test.py', '-v'], BOTH, [], 'the points inside a chapter on invented tables and scripts'),
+    (['tests/savegen_learn_test.py', '-v'], BOTH, [], 'what the story scenes leave in a save, on invented scripts'),
+    (['tests/savegen_relations_test.py', '-v'], BOTH, [], 'talks played, people met, the Affinity Chart, on invented scripts'),
     (['tests/savegen_world_test.py', '-v'], BOTH, [], 'the map of a made save on invented tables'),
     (['tests/savegen_accepted_test.py', '-v'], BOTH, [], 'the accepted missions ahead of the long blocks of a state'),
     (['tests/savegen_classes_test.py', '-v'], BOTH, [], 'what a class teaches by rank on invented tables'),

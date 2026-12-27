@@ -41,8 +41,10 @@ from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
 import conditions  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
+import learn  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
+import relations  # noqa: E402
 import rules  # noqa: E402
 import world  # noqa: E402
 from gameconst import (  # noqa: E402
@@ -127,6 +129,9 @@ class State:
         self.grants = []           # XCX_DEV_GRANT lines
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
+        self.uncounted = set()     # objective counters that stay 0: a scene ended the step
+        self.story_rules = None    # the learn.Story the state was made with, unless --learned off
+        self.scenes = []           # the story scenes behind it: [(chapter key, scenes)]
         self.point = None          # the point inside a chapter (points.py)
         self.rewind = []           # a point's: XCX_DEV_STATE lines for a boot before it
         self.mission = None        # the mission in progress (missions.start) and the conditions of its offer
@@ -353,11 +358,12 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
 RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': list, 'objectives': str,
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
-               'all_tips': bool, 'next': str}
+               'all_tips': bool, 'next': str, 'learned': str}
 RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
 DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
 NEXT = ('ready', 'off')
+LEARNED = ('on', 'off')
 MISSION_ONLY = ('step', 'choices', 'objectives', 'lang')
 
 
@@ -425,8 +431,8 @@ def all_tips_seen(game, st):
     st.notes.append('all %d tutorial tips marked seen (--all-tips: a test state, not for a player save)' % n)
 
 
-def still_open(st, mid):
-    """A mission the finished chapters started and did not finish: taken, at its first step."""
+def still_open(st, mid, at=None):
+    """A mission the finished chapters started and did not finish: taken, at its first step or the step row `at`."""
     st.done.pop(mid, None)
     st.flags[(2, st.g.q[mid][MISSION_INDEX])] = 1
     st.flags[(1, TAKEN_BASE + mid)] = 1
@@ -434,8 +440,14 @@ def still_open(st, mid):
         if row[STEP_INDEX]:
             st.flags[(2, row[STEP_INDEX])] = 0 if n else 1
             st.flags[(1, TAKEN_BASE + row['_id'])] = 0 if n else 1
+    left = rules.MissionRules(st.g)
+    for r in [r['_id'] for r in st.g.chain(mid)] if at else ():
+        if r == at:
+            st.flags.update({(2, st.g.q[r][STEP_INDEX]): 1, (1, TAKEN_BASE + r): 1})
+            break
+        rules.merge(st.flags, {k: v for k, v in left.finished_step(r).items() if v or k in st.flags})
     st.take(mid)
-    st.notes.append('mission %d: under way at the end of the chapter' % mid)
+    st.notes.append('mission %d: under way at %s' % (mid, 'its step r%d' % at if at else 'the end of the chapter'))
 
 
 def start_chapter(st, key, row=None):
@@ -533,6 +545,16 @@ def check_mission(st):
                             q, lo, hi, have)))
 
 
+def story_scenes(game, a, st):
+    """`learned: on`: what the scenes of the story so far leave (learn.py)."""
+    if not a.game:
+        st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
+        return
+    inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
+    for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
+        still_open(st, mid, step)
+
+
 def make_state(game, a):
     """The state a `state` command's options (and recipe) ask for."""
     if a.at is not None and not a.at.strip():
@@ -555,6 +577,10 @@ def make_state(game, a):
             setattr(a, k, v)
     if a.next not in NEXT:
         unknown('next', a.next, NEXT)
+    if a.learned not in (None, *LEARNED):
+        unknown('learned', a.learned, LEARNED)
+    if a.learned == 'on' and not a.game:
+        fail('--learned on needs --game (it reads the game scripts)')
     split = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     if a.mission:
         st = mission_state(game, a, split(a.missions))
@@ -570,9 +596,12 @@ def make_state(game, a):
         st.flags[(1, FLIGHT_FLAG)] = 1  # missions are finished in all of those
         for mid in (LICENSE_MISSION, MODULE_MISSION):
             st.require_mission(mid, 'flight')
+    if a.learned != 'off':
+        story_scenes(game, a, st)
     st.party_level = set_levels(st, a.level, st.rec_level)
-    if st.story in OPEN_AT_END and not (st.mission and st.mission['id'] == OPEN_AT_END[st.story]):
-        still_open(st, OPEN_AT_END[st.story])
+    mid = OPEN_AT_END.get(st.story)
+    if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
+        still_open(st, mid)
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
@@ -585,6 +614,8 @@ def make_state(game, a):
     if a.all_tips:
         all_tips_seen(game, st)
     rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    if st.story_rules:
+        relations.apply(st, links=str(a.links).strip().lower() != 'off')
     st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
@@ -623,6 +654,9 @@ def build_parser():
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
+    s.add_argument('--learned', choices=LEARNED,
+                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
+                        'and what the talks of the missions do')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
@@ -633,8 +667,8 @@ def build_parser():
     s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s)' % (
         ', '.join(grants.GEAR_KINDS)))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
-    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel (default: <out>.grant.txt when '
-                   'needed)')
+    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
+                   '<out>.grant.txt when needed)')
     s.add_argument('--out', help='dev state file (default: print)')
     s.add_argument('--report', help='JSON report: what was satisfied and what was bypassed')
     s.add_argument('--recipe', help='a recipe JSON file (tools/savegen/recipes; docs/save-generator.md): its keys fill '
