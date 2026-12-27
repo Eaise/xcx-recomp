@@ -85,6 +85,7 @@ TESTS = [
      "tools/creator_facial_hair_icons.py: its plans, cut-out, palette PNGs, margin check and the .bc7 files"),
     (['tests/worktree_test.py', '-v'], BOTH, [], "tools/worktree.py's links and the repository's .gitignore"),
     (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target lines arcs on a fake game memory'),
+    (['tests/fight_lab_test.py', '-v'], BOTH, [], 'the plan line lab on a fake game memory (needs clang)'),
     (['tests/build_game_rules_test.py', '-v'], BOTH, [], "tools/build_game.py's rules that take many files"),
     (['tests/build_game_jobs_test.py', '-v'], BOTH, [],
      "tools/build_game.py's parallel compiles from the processors and the installed or free memory"),
@@ -133,6 +134,7 @@ TESTS = [
     (['tests/session_answers_test.py', '-v'], BOTH, [], "the answer table for the game's online checks"),
     (['tests/party_slots_test.py', '-v'], BOTH, [], 'party entries held by a co-op add-on'),
     (['tests/plan_log_test.py', '-v'], BOTH, [], "the test plan's log: condition: lines written after the wait began, on made-up log lines"),
+    (['tests/screenshot_test.py', '-v'], BOTH, [], "the F12 screenshot's PNG file: its pixels, its name and what a failed one reports"),
     (['tests/binds_reset_test.py', '-v'], BOTH, [], "the Controls tab's resets: the keys or the controller's buttons, never both"),
     (['tests/controls_pages_test.py', '-v'], BOTH, [], "the Controls tab's rows: each one's page is known where the cursor is sent to a row"),
     (['tests/plan_cond_test.py', '-v'], BOTH, [], "the test plan's conditions on made-up game values (needs clang)"),
@@ -165,6 +167,8 @@ TESTS = [
     (['tests/sim_online_saves_test.py', '-v'], BOTH, [], 'simulated online writes its own files only, none in saves'),
     (['tests/vk_commit_probe_test.py', '-v'], BOTH, [r'^Vulkan headers unavailable$'],
      'Host commit readings around a Vulkan allocation'),
+    (['tests/render_list_frees_test.py', '-v'], BOTH, [],
+     "frees from another thread stay out of the render job's open command list"),
     (['tests/headroom_reserve_test.py', '-v'], BOTH, [], 'System memory reserve for spare Vulkan blocks'),
     (['tests/mem_readable_test.py', '-v'], BOTH, [], "plat_mem_readable on the real platform file: owned memory, the null "
      "page, ranges that wrap past the top"),
@@ -179,6 +183,9 @@ TESTS = [
     (['tests/mod_events_test.py', '-v'], BOTH, [], "runtime/mod_events.c: mods' events, actions at the safe point, toasts"),
     (['tests/mod_rules_test.py', '-v'], BOTH, [], "runtime/mod_rules.c: a mod.json's rules, their errors, three mods at once, "
      "the Mods tab line, a chain as rules against a C model, what mods answer when the game asks"),
+    (['tests/wasm2c_test.py', '-v'], BOTH, [], "tools/build_wasm2c.py: WABT's files against their pins, and that the built wasm2c needs nothing beside it"),
+    (['tests/wasm_mod_build_test.py', '-v'], BOTH, [], "the builder of WebAssembly mods: what it refuses, that a built mod is stopped, its tools' limits"),
+    (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
     (['tests/game_watch_test.py', '-v'], BOTH, [], "runtime/game_watch.c: fast travel, wipe, zone move and New LA on a made-up "
      'game memory'),
@@ -187,12 +194,25 @@ TESTS = [
      "when the Steam Deck Desktop Layout tip is due: a Deck the game was not started on by Steam, once a run"),
     (['tests/update_check_test.py', '-v'], BOTH, [],
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
+    (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
+     'damaged archives, a crash, a hang, a caller that is gone'),
+    (['tests/mod_layout_c_test.py', '-v'], BOTH, [], "where an archive's files go: the game's rules against Setup's, on "
+     "the archives of mods_archive_test.py and made-up ones"),
+    (['tests/file_name_case_test.py', '-v'], BOTH, [], 'names in includes, mod.json and links match the files in upper and '
+     'lower case'),
     (['tests/update_get_test.py', '-v'], BOTH, [],
      'the in-game update download: SHA-256 check, unpack (Windows), cancel, offline, no room, the helper at quit, a '
      'failed install that must not run again'),
+    (['tests/mod_settings_keep_test.py', '-v'], BOTH, [r'is a Windows thing'], "what a mod's stored settings keep when a value no longer fits"),
+    (['tests/mod_was_test.py', '-v'], BOTH, [], "a mod's renamed settings: \"was\" in mod.json, forward and back"),
     (['tests/dev_state_test.py', '-v'], BOTH, [], 'when XCX_DEV_STATE is applied to a load (needs clang)'),
     (['tests/frame_rate_timers_test.py', '-v'], BOTH, [],
      "runtime/frame_rate.c's shared host 30 Hz sim and render timers on the patch page"),
+    (['tests/patch_math_test.py', '-v'], BOTH, [],
+     "runtime/patch_math.h inline EMA helpers, @c: helper calls, V-locals, and zero-call codegen"),
+    (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
+     "the authors' page's examples"),
+    (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
 ]
 
 # (test, the OSes it is left out on, why)
@@ -206,6 +226,7 @@ LEFT_OUT = [
     ('tests/achievements_fake_launcher.py', BOTH, 'starts xcx.exe'),
     ('tests/cfg_rows_identity.py', BOTH, 'a check run by hand against a revision given on its command line'),
     ('tests/fpslim_check.py', BOTH, "compares runtime/simd_fp.h with an upstream commit's headers read from git history"),
+    ('tests/bdat_merge_serve_test.py, bdat_merge_damage_test.py', BOTH, 'run by Data table merge tests'),
     ('tests/bdat_merge_test.py, region_paint_test.py, mods_priority_test.py, romfs_mods_test.py, mod_ids_test.py, '
      'row_keys_test.py, row_of_test.py, mod_strict_test.py, region_guide_test.py, gimk_merge_test.py, '
      'file_patch_test.py', BOTH,

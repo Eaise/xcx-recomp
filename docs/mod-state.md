@@ -132,7 +132,8 @@ that a player turns off like any other:
   the mod id rule, up to 8). A feature is on while an enabled mod names it. If several do, the one highest in the
   priority list owns it (`mod_state_feature` in `runtime/mod_state.h`). The mod needs no game files. To tune the
   feature, it can change the game tables the feature reads, which the bdat merge combines like any other change
-  ([bdat-merge.md](bdat-merge.md)). One is `enemy-index-stages` ([enemy-index-stages.md](enemy-index-stages.md)).
+  ([bdat-merge.md](bdat-merge.md)). Two are `enemy-index-stages`
+  ([enemy-index-stages.md](enemy-index-stages.md)) and `creator-hairstyles` ([character-creator.md](character-creator.md)).
 - **Options and answered flags.** A mod can give the features it names numbers in `mod.json` (`"options"`), and the
   feature can answer the mod's flags and hear them being set, so the mod's tables and scripts talk with it through the
   game's own flag calls ([mod-flag-answers.md](mod-flag-answers.md)).
@@ -162,10 +163,12 @@ may lack, or has switched off. Such a mod says so in its `mod.json`:
   `runtime/mod_state.h`); a name follows the mod id rule, and a build has at most 32. Which ones a build has, and when
   each is on, is up to the code that registers it, at boot before the game opens its first file (`runtime/boot.c` is
   the place). The mod loader keeps no list of its own. This build registers these, always on: `row-keys`
-  ([mod-ids.md](mod-ids.md), "Row keys"), `flag-answers` ([mod-flag-answers.md](mod-flag-answers.md)),
-  `settings-pages`, `setting-flags` and `setting-variants` ([mod-settings.md](mod-settings.md)), and `patch-names`
-  ([file-patches.md](file-patches.md), "Numbers of the mod's own flags"); and `game-events`, `mod-rules` and
-  `answer-chest-bonus`, on for the 2.0.0 game only ([mod-logic.md](mod-logic.md)). Capabilities are not other mods:
+  ([mod-ids.md](mod-ids.md), "Row keys"), `row-like` ([bdat-merge.md](bdat-merge.md), "Tables of only some rows"),
+  `row-remove` (the same, "Removed rows"), `flag-answers` ([mod-flag-answers.md](mod-flag-answers.md)),
+  `settings-pages`, `setting-flags` and `setting-variants` ([mod-settings.md](mod-settings.md)), `patch-names`
+  ([file-patches.md](file-patches.md), "Numbers of the mod's own flags"), and `wasm-mods` ([wasm-mods.md](wasm-mods.md));
+  and `game-events`, `mod-rules` and `answer-chest-bonus` ([mod-logic.md](mod-logic.md)) and `creator-hairstyles`
+  ([character-creator.md](character-creator.md)), on for the 2.0.0 game only. Capabilities are not other mods:
   `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs), and a mod
   id written there is a capability no build has, so the mod is never loaded.
 - **A mod whose requirement is unknown to this build, or off, is left out as if it were turned off.** Each time

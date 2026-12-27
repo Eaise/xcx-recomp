@@ -185,13 +185,13 @@ def names_script(data):
             return False
         elif depth == 1 and token[1] == b'script' and JSON_MEMBER.match(data, at):
             value = JSON_SCRIPT.match(data, at)
-            return bool(value) and len(value[1]) >= 5 and value[1].endswith(b'.lua')
+            return bool(value) and (len(value[1]) > 4 and value[1].endswith(b'.lua') or len(value[1]) > 5 and value[1].endswith(b'.wasm'))
     return False
 
 
 def script_mod(folder):
-    """A Lua mod described by its mod.json (runtime/mod_package.c, json_manifest): no mod.ini, and a mod.json whose
-    top-level "script" names a .lua file (runtime/mod_json.h). Its data and rules are a game-file mod's, so it switches
+    """A script mod described by its mod.json (runtime/mod_package.c, json_manifest): no mod.ini, and a mod.json whose
+    top-level "script" names a .lua or .wasm file (runtime/mod_json.h). Its data and rules are a game-file mod's, so it switches
     in both lists. runtime/mod_library.c, script_mod, is the same."""
     if (folder / 'mod.ini').is_file():
         return False
@@ -201,6 +201,11 @@ def script_mod(folder):
         data = (folder / 'mod.json').read_bytes()
     except OSError:
         return False
+    return card_has_script(data)
+
+
+def card_has_script(data):
+    """Whether a mod.json's bytes make its mod a Lua mod: names_script, in a file the game reads."""
     return len(data) <= 65536 and b'\0' not in data and names_script(data)
 
 
@@ -348,7 +353,7 @@ def normalise(root):
             if not found:
                 if has_cheats(top):   # a folder of cheats only is the Cheats tab's (runtime/cheats.c)
                     continue
-                if script_mod(top):   # a Lua mod described by its mod.json: left where it is
+                if script_mod(top):   # a script mod described by its mod.json: left where it is
                     if not valid_id(name):
                         notes.append(('mods.skip_lua_name', {'folder': name}))
                     continue
@@ -872,7 +877,14 @@ def preview(dest, path, top=None, layout=None):
         if archive.kind_of(path) == 'rar' and layout is None:
             layout = setup_layout()
         members = archive.members(path, layout)
-        p = mod_layout.plan(members, GamePaths.of_install(dest), top)
+
+        def scripted(name):
+            if next(m.size for m in members if m.name == name) > 65536:   # looked at before it is unpacked
+                return False
+            with tempfile.TemporaryDirectory() as tmp:
+                archive.extract(path, layout, {name: 'mod.json'}, Path(tmp) / 'card', 65536)
+                return card_has_script((Path(tmp) / 'card' / 'mod.json').read_bytes())
+        p = mod_layout.plan(members, GamePaths.of_install(dest), top, scripted)
     except (archive.ArchiveError, mod_layout.LayoutError) as e:
         raise ModError(e.id, **e.params) from e
     if sum(m.size for m in members if m.name in p.files or m.name in p.root_files) > UNPACK_LIMIT:
@@ -890,9 +902,12 @@ def unpack_romfs(path, folder, dest=None, plan=None, layout=None):
     try:
         if archive.kind_of(path) == 'rar' and layout is None:
             layout = setup_layout()
-        return archive.extract(path, layout, picks, Path(folder), UNPACK_LIMIT)
+        count = archive.extract(path, layout, picks, Path(folder), UNPACK_LIMIT)
     except archive.ArchiveError as e:
         raise ModError(e.id, **e.params) from e
+    if p.how == 'data' and not data_only(Path(folder)):   # its mod.json names a script, which only the library brings
+        raise ModError('mods.zip_no_romfs')
+    return count
 
 
 # ---- operations ----------------------------------------------------------------------------------------------------

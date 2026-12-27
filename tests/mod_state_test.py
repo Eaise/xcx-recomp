@@ -45,6 +45,7 @@ class ModState(unittest.TestCase):
                         f'-I{rt / "platform"}', str(ROOT / 'tests/mod_state_check.c'), str(rt / 'collect_box.c'),
                         # "@setting:" options read the mod's settings page (runtime/mod_data_pages.c)
                         str(rt / 'mod_data_pages.c'), str(rt / 'mod_page.c'), str(rt / 'mod_settings.c'),
+                        str(rt / 'mod_was.c'), str(rt / 'folder_json.c'),
                         str(rt / f'platform/{plat}.c'), str(rt / 'platform/common.c'), *libs, '-o', str(cls.exe)],
                        check=True)
 
@@ -776,6 +777,10 @@ class ModState(unittest.TestCase):
         self.assertEqual(self.answers(out, 'get'), [['1', '2'], ['1', '0'], ['1', '2']])
 
     # ---- what XCX Setup's Mods tab reads (installer/mods.py)
+
+    def test_ready_once_published(self):
+        out = self.run_script('ready', 'cap wasm-mods 1', 'ready', 'publish', 'ready')
+        self.assertEqual(self.answers(out, 'ready'), [['0'], ['0'], ['1']])
 
     def test_the_capabilities_are_written_for_setup_once_published(self):
         caps = self.mods / 'capabilities.txt'

@@ -67,6 +67,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | Page | What it covers |
 |---|---|
 | [Installing a mod](installing-a-mod.md) | adding a mod step by step, turning it on and off, and what to try when it doesn't work |
+| [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |
 | [Installer](installer.md) | how XCX-Setup builds the game from your own copy |
 | [Controls](controls.md) | gamepad, keyboard and mouse, and which button confirms |
 | [Split screen](split-screen.md) | two players on one PC: a second game on the bottom half, with its own controller and save |
@@ -104,9 +105,12 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Placement files](placement-files.md) | letting several mods place things in the same zone |
 | [Custom enemies](mod-enemies.md) | new kinds of enemies, where they spawn and their Enemy Index entries |
 | [Enemy Index stages](enemy-index-stages.md) | Enemy Index entries that fill in as you defeat an enemy, as in the original release |
+| [mod.json, field by field](mod-json.md) | every key of every file a mod can have, with its limits |
+| [Mod catalog cards](mod-catalog-cards.md) | the optional `mod.json` keys that say what your mod is: pitch, pictures, what it needs and clashes with |
 | [Mod state](mod-state.md) | how a mod remembers events, discoveries and collectibles in your save |
 | [Answered flags and options](mod-flag-answers.md) | flags a built-in feature answers or hears, and the numbers a mod gives a feature in `mod.json` |
 | [Settings pages](mod-settings.md) | a settings page for your mod in F1 > Mods, from `mod.json` or Lua: sections, descriptions, translations; conditions in your tables that follow a setting without a restart; variants and table values picked by a setting |
+| [WebAssembly mods](wasm-mods.md) | a mod's script in C or another language that compiles to WebAssembly: its functions, calls and limits, and making it ready |
 | [Mod logic](mod-logic.md) | game events and actions: a Lua mod that reacts to defeats, loads and areas without slowing the game |
 | [Collectopedia pictures](collectopedia-pictures.md) | giving each new collectible its own picture |
 | [Mod status lines](mod-status.md) | a short line under a mod's row in the Mods tab about the save you have loaded |
@@ -146,7 +150,7 @@ These pages cover experimental features and features in development builds only,
 
 | Page | What it covers |
 |---|---|
-| [Beards in the character creator](character-creator-beards.md) | Mustache and Beard rows, with the [facial hair mod](facial-hair-mod.md) (development builds) |
+| [Beards in the character creator](character-creator-beards.md) | Mustache and Beard rows, with the [facial hair mod](facial-hair-mod.md) |
 | [Name entry](naming-and-controller-keyboard.md) | typing your character's name with a keyboard or a controller |
 | [HUD button styles](input-glyph-styles.md) | button icons that match your controller ([review guide](input-glyph-review.md), [coverage](prompt-coverage.md)) |
 | [Lua mod support review](review/lua-mod-support.md) | how the Lua mod work was tested ([release checks](review/release-mod-validation.md), [Windows checks](review/windows-mod-validation.md)) |
