@@ -14,10 +14,10 @@
 // (squad_local.c asks sim_online_joined).
 //
 // The switch: the Online mode row (xcx.ini online_mode, the F1 menu's Game tab; default Off). Off leaves the game's
-// online code as shipped. A change applies in the run (sim_online_apply): at once, except while connected or in a
-// squad, or while a co-op add-on runs the mode in the world or since its connection began at the load (its own
-// connection we can't see); then at the title, so a squad is never half one mode (apply_blocked). The load's online
-// prompt (below) sets the row too.
+// online code as shipped. A change applies in the run (sim_online_apply): at once from Off, at the title and
+// at the load's online prompt (below), which sets the row too; in the world in any other mode at the title, so a squad
+// is never half one mode; once a stand-in session was handed out, one that turns the set off at the next start
+// (apply_blocked).
 #include "cfg.h"
 #include "coop_addon.h"
 #include "host.h"
@@ -644,7 +644,7 @@ static int apply_blocked(int to, int at_load) {
     if (set_off && GET(handed_out)) return WAIT_START;
     if (GET(joined) || GET(ext_session)) return WAIT_TITLE;
     if (at_load || online_mode() == ONLINE_OFF) return 0;
-    // In the world, or on the way into it, the game holds itself logged in through the mode it runs in, squad or not (it
+    // In the world, or in a load from the game's menu, the game holds itself logged in through the mode it runs in, squad or not (it
     // asks all the time, and an add-on may be connecting unseen): that mode stays until the title. The title asks too,
     // but nothing there hangs on the answer.
     return rt_world_loaded() || romfs_mods_menu_loading() ? WAIT_TITLE : 0;
@@ -687,7 +687,7 @@ void sim_online_poll(void) {
         prompt_page();
         sim_online_apply("a settings change");
     } else if (GET(waiting) == WAIT_TITLE && apply_blocked(GET(waiting_to), 0) != WAIT_TITLE) {   // what held it ended
-        sim_online_apply("after the squad");
+        sim_online_apply("at the title");
     }
     sim_text_poll();
     static int prompt_checked;   // the prompt's rows are ours only when our text file was made: else the game's box

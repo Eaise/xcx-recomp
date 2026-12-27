@@ -1117,7 +1117,7 @@ static void tab_game(float scale) {
                                     menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
         int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
         const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
-        // A change that waits (connected or in a squad: the title; a stand-in session handed out: the next start;
+        // A change that waits (in the world in any mode but Off: the title; a stand-in session handed out: the next start;
         // sim_online.c apply_blocked): say so under the row
         if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
