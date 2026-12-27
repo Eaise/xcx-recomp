@@ -88,7 +88,7 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
   after the frame's shapes painted 8 full boxes. The log says why, once for each reason and mod.
 - **Limits.** 10,000 steps and 64 shapes a frame, 16 mods that draw. A `draw` past them, or that traps, is stopped alone: its box is gone until a save loads, the
   mod's script and rules go on. Its row on the Mods tab then says that its box is off, as it does for a mod whose drawing can't start, and the log has the reason.
-- The box goes where the game's own HUD goes: on the title screen, while a save loads, in menus, scenes, talks and while the Battle Spoils window is up it is away. With "Fit interface
+- The box goes where the game's own HUD goes: on the title screen, while a save loads, in menus, shops, scenes, talks and while the Battle Spoils window is up it is away. With "Fit interface
   to widescreen" it follows the mini-map to the edge of a wide picture.
 
 ## The builder
