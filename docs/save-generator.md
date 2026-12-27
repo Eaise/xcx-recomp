@@ -81,7 +81,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--items` | `items` | `<kind or type>:<id>[x<count>]` |
 | `--key-items` | `key_items` | Important Items ids |
 | `--probes` | `probes` | data probe ids |
-| `--gear` | `gear` | `<who>:<kind>:<id>` |
+| `--gear` | `gear` | `<who>:<kind>:<id>`; `keep` leaves the recruits' gear as the base save has it |
 | `--fuel` | `fuel` | `full` or a number; no more than the smallest maximum of the Skells granted |
 | `--landmarks` | `landmarks` | places found ([The map](#the-map)) |
 | `--fn-sites` | `fn_sites` | FrontierNav probes |
@@ -320,7 +320,13 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   main chain.
 - **Prerequisites**: the missions each chapter's map hex requires, and the ones needed to offer those.
 - **Mission log**: every done mission is in the accepted list, in the order a player takes them.
-- **Members**: recruit flags and recruit missions.
+- **Members**: recruit flags and recruit missions. A member `--members` leaves out isn't recruited, also when a scene
+  of the finished story does it. Lin and Lao aside: they follow the story. Each recruit wears the gear they join with,
+  and it is in the item box.
+- **Room in the item box**: the game holds back 10 places in each of the lists for ranged weapons, melee weapons and
+  armor for every member who has not joined. A state frees them for the members it recruits, for those whose joining
+  mission is finished, and by the story for Lin (from the end of chapter 3) and Lao (from chapter 4's second step).
+  Gwin, Doug and Irina join in one scene, so theirs are freed once all three have joined.
 - **Finished missions**: their steps, objectives, kill counters and check flags, by the route the choices give.
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
 - **What the story's scenes leave**: seen marks, flags, named settings, small missions and items
@@ -347,8 +353,16 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
-- Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
+- Cross and Elma wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
+- On a base save past the new game, the state also changes what is worn: a recruit who had joined there is back in the
+  gear they joined with, and what they wore stays in the item box. `--gear keep` leaves it on. It can stand beside
+  named pieces: with `keep,Lin:armor:45` only that piece changes. The report's `notes` name the recruits.
+  Members the state doesn't recruit keep what they wear, also Lin when `--members` leaves them out.
+- Each recruit's pieces have fixed places in the item box, the highest that every state can use (up to 788, counted
+  from 0; armor from 733, weapons from 768). A base save with pieces in those places loses them, also when Cross or
+  another member wears them. Lists have gaps, so a save can reach that far with 450 pieces. `--gear keep` leaves the
+  box alone.
 
 ## Modules
 
@@ -368,6 +382,7 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links asked for.
 - `classes.py`: what a class teaches by rank.
+- `boxitems.py`: the gear recruits join with, in the item box.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.

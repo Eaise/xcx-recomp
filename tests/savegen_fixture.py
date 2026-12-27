@@ -20,6 +20,7 @@ holds a str anywhere is a string column. The invented story:
   the previous thousand.
 - members: MNU_MemberChange rows for pc 1 to 22; pc 1, 2, 3, 5, 7, 11, 12, 14 and 19 are listed by a 1-bit flag
   2000 + pc (MEMBER_PCS), the rest by nothing; pc 3 follows the story (4021..9020) and pc 2 is shown from 5000.
+- gear: nobody joins with any (DEF_PcList is zeros).
 - Skells: preset 51 (the License's) is frame 7, level 30, fuel 3000; Important Items 103 is the License.
 - affinity: level n starts at 7 * n points.
 - tips: BCB34762 row 186 (the online tip) has seen-byte index 7.
@@ -142,6 +143,8 @@ QUEST_COLS = ['prt_quest_id', 'next_quest_a', 'GameCondition', 'category', K.REC
 COND_COLS = ['condType%d' % i for i in range(1, 4)] + ['cond%d' % i for i in range(1, 4)]
 MEMBER_PCS = (1, 2, 3, 5, 7, 11, 12, 14, 19)
 LAO_RANGE = (4021, 9020)     # pc 3 follows the story value here (inside the story ends of chapters 4 and 9)
+# DEF_PcList: the column of each item type a member joins with
+START_COLS = {6: '48D89D65', 7: '600A3E79', 1: 'CA2C1323', 2: '210EA692', 3: '8C5AF281', 4: 'D2D5A9C0', 5: 'C25D95D5'}
 SHOWN_FROM = 5000            # pc 2's icon_cond: a story range from here
 
 
@@ -189,6 +192,9 @@ def spec():
     for pc in range(1, 23):
         members.setdefault(pc, {})['pc_id'] = pc     # the rest of the roster: no conditions
     return {
+        'DEF_PcList': (list(START_COLS.values()), {pc: {} for pc in range(1, 23)}),
+        'WPN_PcList': (['A'], {1: {}}),
+        'AMR_PcList': (['A'], {1: {}}),
         places.LOCATIONS: (['flg', places.KIND, places.MENU_ROW],
                            {i: {'flg': f, places.KIND: 1, places.MENU_ROW: 10 + i}
                             for i, f in ((1, 2401), (2, 2402), (3, 0))}),
