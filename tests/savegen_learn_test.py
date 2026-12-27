@@ -205,10 +205,10 @@ class StateTest(LearnCase):
             seen.append((st.flags.get((1, 501)), st.party_level))       # 501: a scene of this chapter writes it
             st.flags[(1, 501)] = 0
             return {}
-        with spy('rules', savegen.rules.apply), spy('relations', savegen.relations.apply), \
-                mock.patch.object(savegen.world, 'apply', the_map):
+        with spy('held', savegen.held.apply), spy('rules', savegen.rules.apply), \
+                spy('relations', savegen.relations.apply), mock.patch.object(savegen.world, 'apply', the_map):
             flags, _, _, _ = self.made('--after', '5', '--level', '20')
-        self.assertEqual((order, seen), (['rules', 'relations', 'world'], [(1, 20)]))
+        self.assertEqual((order, seen), (['held', 'rules', 'relations', 'world'], [(1, 20)]))
         self.assertEqual(flags[1, 501], 0)
 
     def test_the_settings_and_items_are_grant_lines(self):
