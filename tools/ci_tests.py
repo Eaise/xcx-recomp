@@ -190,6 +190,7 @@ TESTS = [
     (['tests/wasm_make_test.py', '-v'], BOTH, [r'XCX_SMALL_DISK', r'an AppImage is a Linux thing'], "runtime/wasm_make.c: the game makes mods' libraries itself, whatever a player's PC does to it"),
     (['tests/wasm_draw_test.py', '-v'], BOTH, [], "runtime/wasm_draw.c: what a mod may draw, with wild numbers, broken texts and random bytes"),
     (['tests/wasm_page_test.py', '-v'], BOTH, [], "runtime/wasm_page.c: what a mod's page may hold, names and their parts, with wild numbers and random bytes"),
+    (['tests/screen_page_test.py', '-v'], BOTH, [], "runtime/ui/screen_page.cpp: a mod's page as painted, with Dear ImGui and no window"),
     (['tests/mod_box_test.py', '-v'], BOTH, [], "runtime/ui/mod_box.cpp: a mod's box as painted, with Dear ImGui and no window"),
     (['tests/mod_draw_test.py', '-v'], BOTH, [], "runtime/mod_draw.c: which mods get a box, when each is asked, one that is stopped, where boxes go"),
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
