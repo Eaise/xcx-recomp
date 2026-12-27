@@ -66,6 +66,12 @@ COND_TYPES = {1: 'story', 2: 'mission', 3: 'environment', 4: 'flag', 5: 'party m
 TAKEN_BASE = 0x262D
 FLIGHT_FLAG = 35344              # 1-bit: Skells can fly (set by a field script after A Girl's Wings)
 
+# 1-bit: a story scene has played. SCENE_SEEN + its place in the game's list, the scenes xs01 to xs12 and xs30 to xs33
+# by name; after these scenes the list has some again, so the later ones stand further on. The router's (xs99) follow.
+SCENE_SEEN, SCENE_SEEN_ROUTER = 39457, 39796
+SCENE_LISTED_AGAIN = {'xs01090100': 1, 'xs03010100': 3}
+CITY_TAKEN = 164                 # setting CITY_MULTI: the first of the marks of the six city scenes a player has picked
+
 # ---- the game data object (main+0x1DC1408) --------------------------------------------------------------------
 
 # The character table: 23 entries of CHAR_SIZE bytes from CHAR_BASE, entry k = character k (0 Cross, then pc_id). An

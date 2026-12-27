@@ -379,8 +379,8 @@ class CommandLineTest(TempCase):
     def test_a_game_folder_gives_the_same_state(self):
         folder = F.fake_game(self.dir / 'game', F.spec())
         a, b = self.dir / 'a.txt', self.dir / 'b.txt'
-        self.quiet('--game', folder, 'state', '--after', '5', '--out', str(a))
-        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))
+        self.quiet('--game', folder, 'state', '--after', '5', '--learned', 'off', '--out', str(a))
+        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))     # no scripts to read
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertNotIn(b'\r', a.read_bytes())           # the same bytes on every system
 

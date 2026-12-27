@@ -130,7 +130,7 @@ def apply(st, rules):
         if mid in st.g.q and not st.g.q[mid]['prt_quest_id']:
             merge(want, rules.finished(mid, st.routes.get(mid, '')))
     for k, v in want.items():
-        if (v or st.flags.get(k)) and st.flags.get(k) != v:
+        if (v or st.flags.get(k)) and st.flags.get(k) != v and k not in st.uncounted:
             st.flags[k] = v
             n += 1
     if n:

@@ -3,9 +3,9 @@ the caller's.
 
     script(blocks, scrambled=False) -> bytes of a script whose one function tests `blocks`, each a list of
         (kind, id, value): evt_cond.begin(), one evt_cond.state(kind, id, value) per entry, evt_cond.exec()
-    program({name: [(native, args...) or ('call', name, args...)]}, {entry number: name}) -> bytes of a script with
-        these functions, and a _main_ that switches from the entry number to one of them; the argument ARG is the
-        function's own first one
+    program({name: [(native, args...) or ('call', name, args...) or ('if', [condition's calls], [calls])]},
+        {entry number: name}) -> bytes of a script with these functions, and a _main_ that switches from the
+        entry number to one of them; the argument ARG is the function's own first one
 """
 import struct
 import sys
@@ -111,16 +111,26 @@ def script(blocks, scrambled=False):
 
 def program(functions, entries=None):
     s, order = Script(), [*functions, '_main_']
-    for name, body in functions.items():
-        start = len(s.code)
+
+    def add(body):
         for what, *args in body:
-            if what == 'call':
+            if what == 'if':
+                add(args[0])
+                at = len(s.code)
+                s.op('JPF')
+                s.code += bytes(2)
+                add(args[1])
+                s.code[at + 1:at + 3] = struct.pack('>h', len(s.code) - at)
+            elif what == 'call':
                 for v in args[1:]:
                     s.push(v)
                 s.push(len(args) - 1)
                 s.op('CALL', order.index(args[0]))
             else:
                 s.native(what, *args)
+    for name, body in functions.items():
+        start = len(s.code)
+        add(body)
         s.end(name, start)
     if entries:
         start = len(s.code)
