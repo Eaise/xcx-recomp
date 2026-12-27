@@ -22,6 +22,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
+#include "ui/menu_nav.h"
 #include "backends/imgui_impl_vulkan.h"
 #include "ui/binds_page.h"
 extern "C" {
@@ -361,7 +362,7 @@ static void make_context(void) {
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    menu_nav_setup();
     io.BackendPlatformName = "xcx_menu";
 #ifndef _WIN32   // Windows: Dear ImGui's own handlers use the system clipboard; elsewhere it keeps text of its own
     ImGuiPlatformIO &pio = ImGui::GetPlatformIO();

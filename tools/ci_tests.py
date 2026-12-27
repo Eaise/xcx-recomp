@@ -138,6 +138,7 @@ TESTS = [
     (['tests/plan_log_test.py', '-v'], BOTH, [], "the test plan's log: condition: lines written after the wait began, on made-up log lines"),
     (['tests/screenshot_test.py', '-v'], BOTH, [], "the F12 screenshot's PNG file: its pixels, its name and what a failed one reports"),
     (['tests/binds_reset_test.py', '-v'], BOTH, [], "the Controls tab's resets: the keys or the controller's buttons, never both"),
+    (['tests/menu_nav_test.py', '-v'], BOTH, [], "the F1 menu's keyboard after a button of the controller (needs clang)"),
     (['tests/controls_pages_test.py', '-v'], BOTH, [], "the Controls tab's rows: each one's page is known where the cursor is sent to a row"),
     (['tests/plan_cond_test.py', '-v'], BOTH, [], "the test plan's conditions on made-up game values (needs clang)"),
     (['tests/clipboard_text_test.py', '-v'], BOTH, [], "the menu's clipboard text: cut at the size and after a whole character, kept until the next call"),
