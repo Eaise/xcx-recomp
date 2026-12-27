@@ -10,13 +10,14 @@ What it writes, the way the game itself leaves it:
 - every story chapter up to it done, with the steps on each chapter's main chain (later chapters not taken);
 - every mission the game requires before each of those chapters, and before those missions in turn, done with
   their main-chain steps;
-- the recruit flag of each wanted member, and their recruit mission (with its prerequisites) done;
+- the recruit flag of each wanted member, their recruit mission (with its prerequisites) done, and the gear they join
+  with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
-The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
-share, party level or members, affinity) is not written unless an option sets it, such as --survey (world.py): the
-report lists it as bypassed. Those parts are only read when the game offers a chapter or a mission, which a save past
-that point no longer needs.
+The missions the next chapter asks for are done too (--next ready). The probes and survey shares these chapters and
+missions ask for are on the map (world.py; not with --gates off). Anything else a condition asks for (party level or
+members, affinity, a FrontierNav total) is not written unless an option sets it: the report lists it as bypassed. Those
+parts are only read when the game offers a chapter or a mission, which a save past that point no longer needs.
 
 Facts about the game data this relies on (2.0.0):
 - The flag store's story value is 16-bit value 1 (chapter * 1000 + step). A mission's state is the 2-bit value at
@@ -38,25 +39,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
+import boxitems  # noqa: E402
 import conditions  # noqa: E402
+import enemies  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
+import held  # noqa: E402
+import learn  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
+import relations  # noqa: E402
 import rules  # noqa: E402
 import world  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
-    STORY_THOUSANDS, STORY_RECRUITS, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES, FLIGHT_FLAG,
-    TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION, CHAR_NAME_BASE,
-    CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS, CONSOLE_DECALS,
-    CONSOLE_DECALS_STORY)
+    STORY_THOUSANDS, STORY_RECRUITS, BEFORE_ANY_POINT, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES,
+    FLIGHT_FLAG, TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION,
+    CHAR_NAME_BASE, CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS,
+    CONSOLE_DECALS, CONSOLE_DECALS_STORY)
 
 TIP_TABLE, TIP_SEEN_COL = 'BCB34762', '0DEC588C'   # the tutorial tips; a tip's seen byte index (column, per tip id)
 ONLINE_TIP = 186        # the tip on online and offline play: shown at the first load past the online unlock (chapter 3)
 DEV_STATE_MAX = 16384   # runtime/dev_state.c MAX_SETTINGS
 DEV_GRANT_MAX = 4096    # runtime/dev_grant.c MAX_GRANTS
 LEVEL_MAX = 99
+KEEP_GEAR = 'keep'      # in --gear: the recruits' gear stays the base save's
 HEADER = '# written by tools/savegen/savegen.py'
 REWIND_HEADER = HEADER + ': load a base save with this, save, then load that save with the state'
 
@@ -124,14 +131,21 @@ class State:
         self.notes = []
         self.data = {}             # game data offset -> (width type, value)
         self.data_or = {}          # game data offset -> bits to set in that byte, the others kept (data:<o>:u8|=)
+        self.data_fill = {}        # game data offset -> a byte to write only where the save has none (data:<o>:u8?=)
+        self.map_asks = []         # (what for, condition type, row) conditions ask of the map (world.World.meet)
         self.grants = []           # XCX_DEV_GRANT lines
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
+        self.uncounted = set()     # objective counters that stay 0: a scene ended the step
+        self.story_rules = None    # the learn.Story the state was made with, unless --learned off
+        self.scenes = []           # the story scenes behind it: [(chapter key, scenes)]
         self.point = None          # the point inside a chapter (points.py)
         self.rewind = []           # a point's: XCX_DEV_STATE lines for a boot before it
         self.mission = None        # the mission in progress (missions.start) and the conditions of its offer
         self.mission_offer = ()
         self.mission_items = {}    # (item type, id) -> count granted for it
+        self.party_level = None    # the level the map goes by (set_levels)
+        self.map = {}              # the report's `map` (world.apply)
 
     def set_mission(self, mid, value, why):
         r = self.g.q[mid]
@@ -158,6 +172,8 @@ class State:
                     self.bypassed.append((why, 'story %d..%d (save at %d)' % (sub['S_FLG_MIN'], sub['S_FLG_MAX'],
                                                                               self.story)))
             else:
+                if ty in (world.SHARE, world.PROBE):
+                    self.map_asks.append((why, ty, sub))
                 self.bypassed.append((why, COND_TYPES.get(ty, 'condition type %d' % ty)))
 
     def require_mission(self, mid, why):
@@ -220,6 +236,7 @@ class State:
         out += ['flag:%d:%d=%d' % (*k, v) for k, v in sorted(self.flags.items()) if k not in first]
         out += ['data:%x:%s=%d' % (off, ty, v) for off, (ty, v) in sorted(self.data.items())]
         out += ['data:%x:u8|=%d' % (off, v) for off, v in sorted(self.data_or.items())]
+        out += ['data:%x:u8?=%d' % (off, v) for off, v in sorted(self.data_fill.items())]
         return out
 
     def _accepted_flags(self):
@@ -250,6 +267,16 @@ def set_levels(st, level, rec):
     st.notes.append('level %d for Cross and members %s' % (
         lv, ','.join(MEMBER_NAMES.get(k, str(k)) for k in sorted(st.roster)) or 'none'))
     return lv
+
+
+def join_gear(game, st):
+    """The recruits' own gear (boxitems.join), and what that does to a base save where they had joined."""
+    equips = [line.split() for line in st.grants if line.startswith('equip ')]
+    joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
+    if joined:
+        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+                        'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
+                        'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
 
 
 def add_skells(st, skells):
@@ -316,7 +343,7 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
         else:
             st.set_mission(mid, 0, 'later chapter')
     st.chapters_done = [k for k in keys if k <= after]
-    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after]
+    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after or story and pc in BEFORE_ANY_POINT]
     want = []
     for m in members:
         m = str(m).strip()
@@ -353,11 +380,13 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
 RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': list, 'objectives': str,
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
-               'all_tips': bool, 'next': str}
+               'all_tips': bool, 'next': str, 'learned': str, 'gates': str}
 RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
-DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
+DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'gates': 'on', 'flight': False,
+            'all_tips': False}      # else nothing
 NEXT = ('ready', 'off')
+LEARNED = GATES = ('on', 'off')
 MISSION_ONLY = ('step', 'choices', 'objectives', 'lang')
 
 
@@ -425,8 +454,8 @@ def all_tips_seen(game, st):
     st.notes.append('all %d tutorial tips marked seen (--all-tips: a test state, not for a player save)' % n)
 
 
-def still_open(st, mid):
-    """A mission the finished chapters started and did not finish: taken, at its first step."""
+def still_open(st, mid, at=None):
+    """A mission the finished chapters started and did not finish: taken, at its first step or the step row `at`."""
     st.done.pop(mid, None)
     st.flags[(2, st.g.q[mid][MISSION_INDEX])] = 1
     st.flags[(1, TAKEN_BASE + mid)] = 1
@@ -434,8 +463,14 @@ def still_open(st, mid):
         if row[STEP_INDEX]:
             st.flags[(2, row[STEP_INDEX])] = 0 if n else 1
             st.flags[(1, TAKEN_BASE + row['_id'])] = 0 if n else 1
+    left = rules.MissionRules(st.g)
+    for r in [r['_id'] for r in st.g.chain(mid)] if at else ():
+        if r == at:
+            st.flags.update({(2, st.g.q[r][STEP_INDEX]): 1, (1, TAKEN_BASE + r): 1})
+            break
+        rules.merge(st.flags, {k: v for k, v in left.finished_step(r).items() if v or k in st.flags})
     st.take(mid)
-    st.notes.append('mission %d: under way at the end of the chapter' % mid)
+    st.notes.append('mission %d: under way at %s' % (mid, 'its step r%d' % at if at else 'the end of the chapter'))
 
 
 def start_chapter(st, key, row=None):
@@ -533,6 +568,19 @@ def check_mission(st):
                             q, lo, hi, have)))
 
 
+def story_scenes(game, a, st):
+    """`learned: on`: what the scenes of the story so far leave (learn.py), and what real saves hold (held.py)."""
+    if not a.game:
+        st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
+        return
+    inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
+    had = set(st.flags)
+    for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
+        still_open(st, mid, step)
+    fields.leave_out(st, had)
+    held.apply(st, game)
+
+
 def make_state(game, a):
     """The state a `state` command's options (and recipe) ask for."""
     if a.at is not None and not a.at.strip():
@@ -555,6 +603,12 @@ def make_state(game, a):
             setattr(a, k, v)
     if a.next not in NEXT:
         unknown('next', a.next, NEXT)
+    if a.learned not in (None, *LEARNED):
+        unknown('learned', a.learned, LEARNED)
+    if a.learned == 'on' and not a.game:
+        fail('--learned on needs --game (it reads the game scripts)')
+    if a.gates not in GATES:
+        unknown('gates', a.gates, GATES)
     split = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     if a.mission:
         st = mission_state(game, a, split(a.missions))
@@ -570,22 +624,37 @@ def make_state(game, a):
         st.flags[(1, FLIGHT_FLAG)] = 1  # missions are finished in all of those
         for mid in (LICENSE_MISSION, MODULE_MISSION):
             st.require_mission(mid, 'flight')
+    if a.learned != 'off':
+        story_scenes(game, a, st)
     st.party_level = set_levels(st, a.level, st.rec_level)
-    if st.story in OPEN_AT_END and not (st.mission and st.mission['id'] == OPEN_AT_END[st.story]):
-        still_open(st, OPEN_AT_END[st.story])
+    mid = OPEN_AT_END.get(st.story)
+    if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
+        still_open(st, mid)
+    gear = [x.lower() if x.lower() == KEEP_GEAR else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
     add_skells(st, skells)
     grants.apply(st, game.t, {v.lower(): k for k, v in MEMBER_NAMES.items()}, split(a.items), split(a.key_items),
-                 split(a.probes), split(a.gear), skells, a.fuel or None)
+                 split(a.probes), [x for x in gear if x != KEEP_GEAR], skells, a.fuel or None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
+    if KEEP_GEAR not in gear:
+        join_gear(game, st)
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
+    fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
     if a.all_tips:
         all_tips_seen(game, st)
-    rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
-    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
+    left = rules.MissionRules(game)
+    rules.apply(st, left)       # what the finished missions leave
+    if st.story_rules:
+        relations.apply(st, links=str(a.links).strip().lower() != 'off')
+    asks = None
+    if a.gates == 'on':
+        asks = [*st.map_asks, *world.finished_asks(st, left.task)]
+        met = {(why, COND_TYPES[ty]) for why, ty, _ in st.map_asks}         # what can't be met is reported again
+        st.bypassed = [b for b in st.bypassed if b not in met]
+    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t, asks)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -620,9 +689,15 @@ def build_parser():
     s.add_argument('--flight', action=yes_no, help='Skells can fly (and the missions leading to it done)')
     s.add_argument('--all-tips', dest='all_tips', action=yes_no,
                    help='every tutorial tip marked seen, so none opens over a test (test states only)')
+    s.add_argument('--gates', choices=GATES,
+                   help='on (default): the map has the probes and survey shares that finished chapters and missions '
+                        "ask for, and with --next ready the next chapter; off: it stays the base save's")
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
+    s.add_argument('--learned', choices=LEARNED,
+                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
+                        'what real saves hold by then, and what the talks of the missions leave')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
@@ -630,11 +705,11 @@ def build_parser():
     s.add_argument('--items', help='comma list of <kind or type>:<id>[x<count>]; kinds: ' + ', '.join(grants.KINDS))
     s.add_argument('--key-items', dest='key_items', help='comma list of Important Items ids [x<count>]')
     s.add_argument('--probes', help='comma list of data probe ids [x<count>]')
-    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s)' % (
-        ', '.join(grants.GEAR_KINDS)))
+    s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s); '
+                   "keep: the recruits' gear stays the base save's" % ', '.join(grants.GEAR_KINDS))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
-    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel (default: <out>.grant.txt when '
-                   'needed)')
+    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
+                   '<out>.grant.txt when needed)')
     s.add_argument('--out', help='dev state file (default: print)')
     s.add_argument('--report', help='JSON report: what was satisfied and what was bypassed')
     s.add_argument('--recipe', help='a recipe JSON file (tools/savegen/recipes; docs/save-generator.md): its keys fill '
@@ -652,6 +727,11 @@ def build_parser():
     m.add_argument('query', nargs='+', help='words of the name, or for show an id')
     m.add_argument('--choices', help='show the route these choices lead through: a,b')
     m.add_argument('--lang', help='language of the names (default: xcx.ini)')
+    e = sub.add_parser('enemies', help='find enemies by name: level, hours and spawn points')
+    e.add_argument('query', nargs='+', help='words of the name, or an enemy row')
+    e.add_argument('--tyrants', action='store_true', help='only tyrants')
+    e.add_argument('--all', action='store_true', help='every kind that matches, not the first 12')
+    e.add_argument('--lang', help='language of the names (default: xcx.ini)')
     return ap
 
 
@@ -735,6 +815,12 @@ def own_grants(path):
     return first == HEADER and all(line.split(' ')[0] in grants.WORDS for line in rest)
 
 
+def allow_any_name():
+    """Names a console's code page or a pipe's default can't hold are printed anyway."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+
+
 def main(argv=None):
     a = build_parser().parse_args(argv)
     if a.cmd == 'state':
@@ -770,8 +856,7 @@ def main(argv=None):
     if a.cmd == 'mission':
         if not a.game:
             fail('mission needs --game (it reads the game text)')
-        if hasattr(sys.stdout, 'reconfigure'):      # names a console's code page or a pipe's default can't hold
-            sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+        allow_any_name()
         ms, query = missions.Missions(game, a.game, a.lang), ' '.join(a.query)
         if a.what == 'find':
             if a.choices:
@@ -783,6 +868,12 @@ def main(argv=None):
                 print('%-6d %-9s %s' % (mid, ms.category(mid), name))
         else:
             print(ms.describe(ms.resolve(query), missions.choice_letters(a.choices)))
+        return
+    if a.cmd == 'enemies':
+        if not a.game:
+            fail('enemies needs --game (it reads the game text and maps)')
+        allow_any_name()
+        print(enemies.listing(enemies.Enemies(game.t, a.game, a.lang), ' '.join(a.query), a.tyrants, a.all))
         return
     st = make_state(game, a)
     lines = st.lines()

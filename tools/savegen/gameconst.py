@@ -35,9 +35,19 @@ def chapter_key(s):
 # Members whose recruit flag a story scene sets, by the chapter whose scene does it (pc_id -> chapter). Lao (pc 3)
 # follows the story value by himself. The order is the order of natural recruits, accepts and notes.
 STORY_RECRUITS = {11: 0, 12: 1, 5: 3, 7: 3, 14: 3, 2: 4, 19: 13.1}
+BEFORE_ANY_POINT = 12,    # Lin joins at story value 1001, and the first point inside chapter 1 is later (points.py)
 # Recruit missions of members whose MNU_MemberChange row names none (test_cond empty): the missions whose event scripts
 # set the member's flag.
 RECRUIT_MISSIONS = {1: 1332, 4: 1445, 13: 1305, 18: 148, 21: 2515, 22: 1364}
+# 1-bit flags the scripts set as a member joins, besides the recruit flag (read off the scripts, and alike in 54 real
+# saves). The weapon and armor lists of the item box hold 10 places back for each one not set (main+0x13c830). One scene
+# sets all three of Gwin, Doug and Irina without saying whose is whose. Elma has none.
+JOINED_FLAGS = {(12,): (40066,), (5, 7, 14): (40067, 40068, 40069), (3,): (40070,), (2,): (40071,), (1,): (40072,),
+                (13,): (40073,), (6,): (40074,), (10,): (40075,), (17,): (40076,), (15,): (40077,), (18,): (40078,),
+                (8,): (40079,), (4,): (40080,), (9,): (40081,), (16,): (40082,), (19,): (40083,), (20,): (40084,),
+                (21,): (40085,), (22,): (40086,)}
+# The mission a member joins in, where it is one. Each of the 54 saves that has it finished has their joined flag set.
+JOINING_MISSIONS = {**RECRUIT_MISSIONS, 6: 1469, 8: 1385, 9: 1415, 10: 1490, 15: 1502, 16: 1526, 17: 1547, 20: 2530}
 # pc_id -> name, as Active Members shows it
 MEMBER_NAMES = {1: 'Nagi', 2: 'L', 3: 'Lao', 4: 'H.B.', 5: 'Gwin', 6: 'Frye', 7: 'Doug', 8: 'Yelv', 9: 'Boze',
                 10: 'Phog', 11: 'Elma', 12: 'Lin', 13: 'Celica', 14: 'Irina', 15: 'Murderess', 16: 'Alexa', 17: 'Hope',
@@ -48,6 +58,7 @@ MEMBER_NAMES = {1: 'Nagi', 2: 'L', 3: 'Lao', 4: 'H.B.', 5: 'Gwin', 6: 'Frye', 7:
 MISSION_INDEX, STEP_INDEX = '14732B85', '917BCBE4'   # the 2-bit state index of a mission row / of a step row
 REC_LEVEL = 'A0594F28'   # FLD_questlist: the recommended level the mission log shows
 NEXT_B, TASK_ID = 'AE1743DF', 'E345F9F2'   # FLD_questlist next_quest_b, task_id
+OFFER_COL = '413A8D90'          # FLD_questlist: a normal mission's offer condition, where GameCondition is empty
 LABEL = 'BF594E5D'       # a step's label; its first four characters name the mission's talk scripts
 # FLD_TargetList zones
 ZONES = {1: 'NLA waters', 2: 'Primordia', 3: 'NLA', 4: 'Noctilum', 5: 'Oblivia', 6: 'Cauldros', 7: 'Sylvalum',
@@ -65,9 +76,16 @@ COND_TYPES = {1: 'story', 2: 'mission', 3: 'environment', 4: 'flag', 5: 'party m
 # from these at load (main+0xd4980; the taken test is main+0xd4a44), so they act after a save + load
 TAKEN_BASE = 0x262D
 FLIGHT_FLAG = 35344              # 1-bit: Skells can fly (set by a field script after A Girl's Wings)
-# 1-bit, each + the row: a zone's region is discovered; a treasure box is opened (FLD_TboxPopList); a collectible is
-# registered (ITM_CollectList); a Collectopedia reward is claimed (collepediareward)
-REGION_FLAG, BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED = 6148, 6918, 8555, 8855
+REGION_FLAG = 6148               # 1-bit flag REGION_FLAG + zone: the region is discovered
+# 1-bit, each + the row: a treasure box is opened (FLD_TboxPopList); a collectible is registered (ITM_CollectList); a
+# Collectopedia reward is claimed (collepediareward)
+BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED = 6918, 8555, 8855
+
+# 1-bit: a story scene has played. SCENE_SEEN + its place in the game's list, the scenes xs01 to xs12 and xs30 to xs33
+# by name; after these scenes the list has some again, so the later ones stand further on. The router's (xs99) follow.
+SCENE_SEEN, SCENE_SEEN_ROUTER = 39457, 39796
+SCENE_LISTED_AGAIN = {'xs01090100': 1, 'xs03010100': 3}
+CITY_TAKEN = 164                 # setting CITY_MULTI: the first of the marks of the six city scenes a player has picked
 
 # ---- the game data object (main+0x1DC1408) --------------------------------------------------------------------
 
@@ -76,6 +94,11 @@ REGION_FLAG, BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED = 6148, 6918, 8555
 CHAR_BASE, CHAR_NAME_BASE, CHAR_SIZE = 0xB0, 0xF8, 0x7F8
 CHAR_LEVEL, CHAR_EXP = 0x7A, 0x7C
 EQUIP_SLOTS, EQUIP_REC = 0xC8, 0x34     # the seven slot records of an entry, from CHAR_BASE
+# the item box's lists of ground gear, by item type: 1 to 5 are armor and share a list, 6 and 7 the two weapon kinds
+# (runtime/dev_grant.c, box_list)
+GEAR_LISTS = {**dict.fromkeys(range(1, 6), 0x3A980), 6: 0x4A340, 7: 0x59D00}
+GEAR_ENTRY = 0x40
+GEAR_SERIALS = {0x3A980: 0x72E4C, 0x4A340: 0x72E44, 0x59D00: 0x72E48}   # u32 per list: the last serial given out
 TIP_SEEN = 0x97914      # + the tip's index: u8, bit 0 set once the tip was shown (main+0x34ed90 tests it)
 PLAY_STYLE = 0x8A       # u8, Preferred Play Style: 0 ask at every load, 1 Offline, 2 Online (main+0x15def4)
 DECALS = 0x9D788        # u32 per BLH_DecalList row, the decals of the barracks' walls: 0 not owned, 1 new, 2 seen

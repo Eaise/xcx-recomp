@@ -39,7 +39,7 @@ TABLES = {'armor': 'AMR_PcList', 'weapon': 'WPN_PcList', 'skell-armor': 'AMR_DlL
           26: 'ITM_MaterialList', 27: 'ITM_CollectList', 28: 'ITM_BeaconList', 29: 'ITM_PreciousList',
           30: 'ITM_RareRscList', 31: 'ITM_BattleItem'}
 FUEL_MAX = 999999936     # the last float below the 1e9 where runtime/dev_grant.c stops
-WORDS = 'item', 'equip', 'skell', 'fuel'     # what the lines start with
+WORDS = 'item', 'equip', 'skell', 'fuel', 'status'     # what the lines start with
 
 
 def _count(s):
@@ -118,7 +118,7 @@ class Grants:
         for spec in specs:
             parts = str(spec).split(':')
             if len(parts) != 3:
-                fail('gear "%s" is not <who>:<kind>:<id>' % spec)
+                fail('gear "%s" is not <who>:<kind>:<id> or keep' % spec)
             who, kind, i = self.who(parts[0]), parts[1].strip().lower(), number('gear id', parts[2], 1, 65535)
             typ = self.gear_type(kind, i)
             self.item(typ, i)

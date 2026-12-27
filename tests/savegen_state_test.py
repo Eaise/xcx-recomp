@@ -379,8 +379,8 @@ class CommandLineTest(TempCase):
     def test_a_game_folder_gives_the_same_state(self):
         folder = F.fake_game(self.dir / 'game', F.spec())
         a, b = self.dir / 'a.txt', self.dir / 'b.txt'
-        self.quiet('--game', folder, 'state', '--after', '5', '--out', str(a))
-        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))
+        self.quiet('--game', folder, 'state', '--after', '5', '--learned', 'off', '--out', str(a))
+        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))     # no scripts to read
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertNotIn(b'\r', a.read_bytes())           # the same bytes on every system
 
@@ -772,7 +772,7 @@ class FieldsTest(unittest.TestCase):
         learn = [*classes.LEARN_ARTS, *classes.LEARN_SKILLS]
         for n in (1, 2, 3, 4, 28):
             sp['CHR_Class%02dGrowth' % n] = (learn, {r: {} for r in range(1, 21)})
-        sp['DEF_PcList'] = (list(classes.START_ARTS.values()), {12: {}})
+        sp['DEF_PcList'][0].extend(classes.START_ARTS.values())
         sp['npc_relatelist'] = (['flagname'], {1: {'flagname': 900}, 2: {'flagname': 901}})
         return sp
 
@@ -793,6 +793,66 @@ class FieldsTest(unittest.TestCase):
         st = make('--after', '1')                     # Elma and Lin
         at = {pc: st.data.get(0xF8 + pc * 0x7F8 + 0x7F4) for pc in range(23)}
         self.assertEqual({pc: v for pc, v in at.items() if v}, {11: ('u8', 6), 12: ('u8', 6)})
+
+    @staticmethod
+    def joined(st):
+        """The flags set in the word main+0x13c830 counts, by bit (gd+0x74208, 1-bit flags from gd+0x72E78 on)."""
+        first = (0x74208 - 0x72E78) * 8
+        return {i - first for (b, i), v in st.flags.items() if b == 1 and v == 1 and first <= i < first + 32}
+
+    def test_joined_flags(self):
+        for args, bits in ((['0'], set()),                               # Elma has none
+                           (['3'], {2, 3, 4, 5}), (['13.1'], {2, 3, 4, 5, 6, 7, 19}),
+                           (['13.1', '--members', 'all'], set(range(2, 23)))):      # all it counts
+            with self.subTest(args=args):
+                self.assertEqual(self.joined(make('--after', *args)), bits)
+        one = {1: 8, 2: 7, 4: 16, 6: 10, 8: 15, 9: 17, 10: 11, 12: 2, 13: 9, 15: 13, 16: 18, 17: 12, 18: 14, 19: 19,
+               20: 20, 21: 21, 22: 22}
+        for pc, bit in one.items():
+            with self.subTest(member=pc):
+                self.assertEqual(self.joined(make('--after', '0', '--members', str(pc))), {bit})
+
+    def test_a_member_the_story_lists_has_joined(self):
+        sp = F.spec()
+        F.cond(sp, 312, (1, 200))                                           # Lin, by the story value alone
+        self.assertEqual([self.joined(make('--after', k, '--members', 'Elma', sp=sp)) for k in ('3', '5')],
+                         [set(), {2, 6}])
+
+    def test_lao_keeps_his_joined_flag_after_he_leaves(self):
+        for after, roster, flag in (('3', False, False), ('5', True, True), ('12', False, True)):
+            with self.subTest(after=after):
+                st = make('--after', after)
+                self.assertEqual((3 in st.roster, 6 in self.joined(st)), (roster, flag))
+
+    def test_a_member_left_out_has_no_joined_flag(self):
+        self.assertEqual(self.joined(make('--after', '5', '--members', 'Elma')), {6})     # Lao follows the story
+
+    def test_a_finished_joining_mission_sets_the_joined_flag(self):
+        for mission, bit in {1332: 8, 1445: 16, 1469: 10, 1385: 15, 1415: 17, 1490: 11, 1305: 9, 1502: 13, 1526: 18,
+                             1547: 12, 148: 14, 2530: 20, 2515: 21, 1364: 22}.items():
+            with self.subTest(mission=mission):
+                st = savegen.build_state(game(), 0, [])
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), set())
+                st.done[mission] = 'asked for'
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), {bit})
+
+    def test_members_of_one_scene_get_their_joined_flags_together(self):
+        said = lambda st: [n for n in st.notes if 'holds places back' in n]
+        for pcs, note in (('5', 'Gwin: %s Doug, Irina'), ('5,14', 'Gwin, Irina: %s Doug')):
+            with self.subTest(members=pcs):
+                st = make('--after', '0', '--members', pcs)
+                self.assertEqual(self.joined(st), set())
+                self.assertEqual(said(st), [
+                    note % 'the item box still holds places back for them, as they join in one scene with'])
+        for pcs in ('12', '5,7,14'):
+            self.assertEqual(said(make('--after', '0', '--members', pcs)), [])
+        for have, notes in ((2, 1), (3, 0)):           # with the scene's flags in the state, nothing is held back
+            st = savegen.build_state(game(), 0, [5])
+            st.flags.update(((1, f), 1) for f in K.JOINED_FLAGS[5, 7, 14][:have])
+            fields.joined_flags(st, K.MEMBER_NAMES)
+            self.assertEqual(len(said(st)), notes)
 
     def test_party_slots(self):
         p = 0x1B5DC
@@ -820,6 +880,131 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.data('--links', '2')[1].flags.items() if k[0] == 4}, {(4, 901): 1})
         self.assertEqual({k: v for k, v in self.data('--links', 'all')[1].flags.items() if k[0] == 4},
                          {(4, 900): 1, (4, 901): 1})
+
+
+class RecruitGearTest(TempCase):
+    """What a recruit joins with is in the item box and worn (boxitems.py), read back from the bytes of the state."""
+    LISTS = {**dict.fromkeys(range(1, 6), 0x3A980), 6: 0x4A340, 7: 0x59D00}
+    SLOT = {6: 0, 7: 1, 2: 2, 1: 3, 3: 4, 4: 5, 5: 6}
+    START = {3: {7: 21}, 5: {1: 31}, 11: {6: 11}, 12: {6: 12, 7: 22, 2: 32, 1: 31}, 14: {7: 21, 3: 33, 4: 34, 5: 35}}
+
+    def make(self, *args):
+        """A state of a story whose members join with the pieces of START (pc id -> {item type: piece})."""
+        sp, cols = F.spec(), ['566D4EF4', '9D6D0F49', '02E6E21C', '64B8F2A5']     # three traits, the open augment slots
+        piece = lambda *cells: dict(zip(cols, cells))
+        for pc, pieces in self.START.items():
+            F.put_cells(sp, 'DEF_PcList', pc, {F.START_COLS[ty]: i for ty, i in pieces.items()})
+        sp['WPN_PcList'] = cols, {11: {}, 12: piece(501, 502, 503, 2), 21: {}, 22: piece(0, 0, 0, 6)}
+        sp['AMR_PcList'] = ['CC31335A', *cols], {     # with the armor slot, which --gear reads
+            31: {'CC31335A': 1, **piece(601)}, 32: {'CC31335A': 2, **piece(0, 602, 0, 1)}, 33: {'CC31335A': 3},
+            34: {'CC31335A': 4}, 35: {'CC31335A': 5}}
+        return make(*args, sp=sp)
+
+    def gear(self, *args):
+        """{(pc, item type): (id, serial, the record's 0x2C other bytes)} of what is worn, the box's entries as
+        {(type, serial): (id, those bytes)}; the seen mark, count and time of each are checked."""
+        d = bytearray(b'\xEE' * 0xB0000)             # a base save with something everywhere, but no other gear
+        for base in set(self.LISTS.values()):
+            d[base:base + 999 * 0x40] = (bytes(0x38) + b'\xEE' * 8) * 999
+        for at, (ty, v) in self.make(*args).data.items():
+            d[at:at + int(ty[1:]) // 8] = v.to_bytes(int(ty[1:]) // 8, 'little')
+        worn, box = {}, {}
+        for pc in range(23):
+            for ty, slot in self.SLOT.items():
+                i, link, rest = struct.unpack_from('<II44s', d, 0xB0 + pc * 0x7F8 + 0xC8 + slot * 0x34)
+                if rest != b'\xEE' * 44:
+                    self.assertEqual(link & 63, ty if i else 0)
+                    worn[pc, ty] = i, link >> 6, rest
+        for base in set(self.LISTS.values()):
+            for at in range(base, base + 999 * 0x40, 0x40):
+                word, time, serial, rest, tail = struct.unpack_from('<III44sQ', d, at)
+                if word:
+                    self.assertEqual((word >> 19, time, tail), (1 << 12 | 1, 1, 0))
+                    self.assertEqual((at - base) // 0x40, 788 - (serial - 1000000))
+                    self.assertEqual(self.LISTS[word >> 13 & 63], base)
+                    box[word >> 13 & 63, serial] = word & 0x1FFF, rest
+        return worn, box
+
+    def test_every_recruit_but_elma_owns_what_it_wears(self):
+        worn, box = self.gear('--after', '3')                        # Elma, Lin, Gwin, Doug (who has no gear), Irina
+        self.assertEqual({k: v[0] for k, v in worn.items()},
+                         {(pc, ty): self.START.get(pc, {}).get(ty, 0) for pc in (5, 7, 12, 14) for ty in range(1, 8)})
+        self.assertEqual(box, {(ty, serial): (i, rest) for (pc, ty), (i, serial, rest) in worn.items() if i})
+        # one sequence for the armor kinds, one for each weapon kind, in the order of the members; the first melee
+        # weapon is Lao's, who has not joined
+        self.assertEqual(sorted((ty, n - 1000000) for ty, n in box), [
+            (1, 0), (1, 2), (2, 1), (3, 3), (4, 4), (5, 5), (6, 0), (7, 1), (7, 2)])
+
+    def test_a_piece_keeps_its_place_and_serial_whoever_else_joins(self):
+        few, few_box = self.gear('--after', '3', '--members', 'Elma,Irina')
+        all_, all_box = self.gear('--after', '5')
+        self.assertEqual({pc for pc, _ in few}, {14})
+        self.assertEqual(few, {k: v for k, v in all_.items() if k[0] == 14})
+        self.assertEqual(few_box, {k: v for k, v in all_box.items() if k in few_box})
+
+    def test_every_place_is_one_the_game_lists(self):
+        # with nobody's joined flag set, a list has 999 - 21 * 10 places
+        for at in self.make('--after', '5').data:
+            for base in set(self.LISTS.values()):
+                if base <= at < base + 999 * 0x40:
+                    self.assertLess(at, base + 789 * 0x40)
+
+    def test_what_comes_later_has_a_higher_serial(self):
+        """A grant's equip takes the highest serial, so the count goes past the recruits' pieces, and never down."""
+        counts = {0x72E4C: 'armor', 0x72E44: 'ranged', 0x72E48: 'melee'}
+        lines = self.make('--after', '3').lines()
+        for at in counts:
+            self.assertIn('data:%x:u8|=32' % (at + 2), lines)
+            self.assertGreater(32 << 16, 1000000 + 999)
+            self.assertFalse([x for x in lines if x.startswith('data:%x:' % at)])
+        self.assertFalse([x for x in self.make('--after', '3', '--gear', 'keep').lines() if x.startswith('data:72e4')])
+
+    def test_nothing_else_changes(self):
+        plain, st = self.make('--after', '3', '--gear', 'keep').data, self.make('--after', '3').data
+        self.assertEqual({k: st[k] for k in plain}, plain)
+        lists, slots = set(self.LISTS.values()), {0xB0 + pc * 0x7F8 + 0xC8 for pc in (5, 7, 12, 14)}
+        for at in set(st) - set(plain):
+            self.assertTrue(any(b + 700 * 0x40 <= at < b + 789 * 0x40 for b in lists)
+                            or any(b <= at < b + 7 * 0x34 for b in slots), hex(at))
+
+    def test_a_place_without_a_piece_is_empty(self):
+        self.assertEqual(self.gear('--after', '3')[0][5, 6], (0, 0, bytes(6) + b'\xFF' * 12 + bytes(26)))
+
+    def test_a_piece_has_its_own_traits_and_augment_slots(self):
+        worn = self.gear('--after', '3')[0]
+        shut = 0xFFFF
+        for ty, want in ((6, (501, 502, 503, 0, 0, shut, shut, shut, shut)), (7, (0,) * 9),
+                         (2, (0, 602, 0, 0, shut, shut, shut, shut, shut)), (1, (601, 0, 0) + (shut,) * 6)):
+            with self.subTest(ty):
+                self.assertEqual(struct.unpack('<9H26x', worn[12, ty][2]), want)
+                self.assertFalse(any(worn[12, ty][2][18:]))          # no augments
+
+    def test_a_member_the_story_keeps_in_the_roster(self):
+        self.assertIn((3, 7), self.gear('--after', '5')[0])          # Lao, inside his story range
+        self.assertNotIn((3, 7), self.gear('--after', '9')[0])
+
+    def test_without_recruits_nothing_is_written(self):
+        self.assertEqual(self.gear('--after', '0'), ({}, {}))
+        self.assertNotIn('the gear they join with', str(self.make('--after', '0').notes))
+
+    def test_keep_leaves_the_gear_to_the_base_save(self):
+        self.assertEqual(self.gear('--after', '3', '--gear', 'keep'), ({}, {}))
+        self.assertNotIn('the gear they join with', str(self.make('--after', '3', '--gear', 'keep').notes))
+        both = self.make('--after', '3', '--gear', 'Keep, Lin:armor:32')
+        self.assertEqual(both.grants, ['item 2 32 1', 'equip 12 2 32'])
+
+    def test_gear_asked_for_wins_in_its_place(self):
+        worn, box = self.gear('--after', '3')
+        named = self.gear('--after', '3', '--gear', 'Lin:armor:32,Elma:armor:31,bag:armor:33')
+        self.assertEqual(named[1], box)                              # the piece joined with is in the box all the same
+        del worn[12, 2]
+        self.assertEqual(named[0], worn)                             # the grant fills that place
+        self.assertEqual(self.make('--after', '3', '--gear', 'Lin:armor:32').grants, ['item 2 32 1', 'equip 12 2 32'])
+
+    def test_the_report_names_the_recruits_it_dressed(self):
+        note, = [n for n in self.make('--after', '3').notes if 'the gear they join with' in n]
+        self.assertTrue(note.startswith('Gwin, Doug, Lin, Irina: '), note)
+        self.assertIn('--gear keep', note)
 
 
 class ObjectivesTest(unittest.TestCase):

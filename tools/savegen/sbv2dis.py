@@ -66,6 +66,11 @@ class SB:
         return [struct.unpack_from(fmt, self.d, s + eo + es * j) for j in range(n)]
 
 
+def texts(d):
+    """The text constants of a script file's bytes."""
+    return SB(d).names(4)
+
+
 def listing(d):
     """The listing of a script file's bytes."""
     sb = SB(d)
