@@ -32,7 +32,7 @@ The game looks at each folder in `mods`, in this order:
 
 1. It has a `romfs` folder: a **game-file mod**.
 2. It has a `mod.ini`: a **Lua mod**.
-3. It has a `mod.json` that names a `script`: a **Lua mod** too.
+3. It has a `mod.json` that names a `script`: a **script mod**, in Lua or WebAssembly.
 4. It has a `mod.json` without a `script`: a **game-file mod** that has no files, only rules or settings.
 
 A folder with both `romfs` and a `script` is listed as a game-file mod, and its switch turns both on and off.

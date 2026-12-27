@@ -704,7 +704,7 @@ static void normalise_one(const char *name, int kind) {
     snprintf(path, sizeof path, "%s/mod.ini", top);
     if (plat_fs_kind(path) == PLAT_FS_FILE) {
         if (!valid_id(name))
-            note(1, "\"%s\" in the mods folder is not read: a Lua mod's folder name may have only lowercase letters, "
+            note(1, "\"%s\" in the mods folder is not read: a script mod's folder name may have only lowercase letters, "
                     "digits, '.', '_' and '-'.%s", name, NULL);
         return;
     }
@@ -720,7 +720,7 @@ static void normalise_one(const char *name, int kind) {
             if (has_cheats(top)) return;   // a folder of cheats only is the Cheats tab's (cheats.c), not a mod
             if (script_mod(top)) {         // a Lua mod described by its mod.json: left where it is
                 if (!valid_id(name))
-                    note(1, "\"%s\" in the mods folder is not read: a Lua mod's folder name may have only lowercase "
+                    note(1, "\"%s\" in the mods folder is not read: a script mod's folder name may have only lowercase "
                             "letters, digits, '.', '_' and '-'.%s", name, NULL);
                 return;
             }
