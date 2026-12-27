@@ -1,6 +1,7 @@
 // The game's reading of the mods folder (runtime/mod_library.c: normalise and rescan) on its own, for
 // tests/mods_manager_test.py, which compares it with XCX Setup's (installer/mods.py). Prints one line per note
-// ("note <error> <text>") and per mod row ("row <id> <kind> <name>"). With an id and a game path, it also turns that
+// ("note <error> <text>") and per mod row ("row <id> <kind> <name>"). With XCX_MOD_SCAN_ON=<id> it turns that mod on as
+// the Mods tab does and prints the outcome ("message <error> <text>"). With an id and a game path, it also turns that
 // mod on and asks runtime/romfs_mods.c for the path ("lookup <found> <host path>"). With XCX_MOD_INDEX, it reads that
 // index as modlib_authors does and prints the Credits tab's mod authors ("authors <state>", then "author <author>|<mod name>").
 //
@@ -8,6 +9,7 @@
 //   mod_library_scan.exe <id> rom:/<path>
 #include <stdarg.h>
 #include "../runtime/mod_library.c"
+#include "../runtime/mod_ids.h"   // MOD_VARIANT_PATH, for the variants stub
 
 void rt_log(const char *fmt, ...) { (void)fmt; }
 void rt_mods_shutdown(void) {}
@@ -30,6 +32,11 @@ int bdat_merge_serve(const char *mount, const char *key, const BdatModFiles *mod
 int bdat_merge_serve_whole(const char *mount, const char *key, const BdatModFiles *mods, int n, char *out,
                            size_t cap) {   // nor placement files
     (void)mount; (void)key; (void)mods; (void)n; (void)out; (void)cap;
+    return 0;
+}
+// No built-in mods here (runtime/builtin_mods.c).
+int builtin_mods_ships(const char *id) {
+    (void)id;
     return 0;
 }
 // No mod.json hand-out here (runtime/mod_ids.c): no mod's numbers move.
@@ -89,6 +96,28 @@ int mod_strict_refused(const char *folder, char *why, size_t cap, int *later) {
     if (later) *later = 0;
     return 0;
 }
+// nor any mod all or nothing (runtime/mod_whole.c)
+const char *mod_whole_game_version(void) { return "2.0.0"; }
+int mod_whole_reason(int unmet, const char *why, char *out, size_t cap) {
+    (void)unmet, (void)why, (void)out, (void)cap;
+    return 0;
+}
+int mod_whole_refused(const char *folder, char *why, size_t cap, int *later, int files) {
+    (void)folder; (void)files;
+    if (why && cap) why[0] = 0;
+    if (later) *later = 0;
+    return 0;
+}
+// nor variants (runtime/mod_state.c)
+int mod_state_variants(const char *folder, char (*romfs)[MOD_VARIANT_PATH], int cap, char *why, size_t wcap) {
+    (void)folder, (void)romfs, (void)cap;
+    if (why && wcap) why[0] = 0;
+    return 0;
+}
+int mod_state_variant_dir(const char *dir, const char *folder, const char *romfs) {
+    (void)dir, (void)folder, (void)romfs;
+    return 0;
+}
 int bdat_merge_prepare(const char *mount, const char *key, const BdatModFiles *mods, int n) {
     (void)mount; (void)key; (void)mods; (void)n;
     return 0;
@@ -125,12 +154,17 @@ int main(int argc, char **argv) {
     rescan();
     for (int i = 0; i < view.nnotes; i++) printf("note %d %s\n", view.notes[i].error, view.notes[i].text);
     for (int i = 0; i < view.count; i++) printf("row %s %s %s\n", view.rows[i].id, view.rows[i].kind, view.rows[i].name);
+    for (int i = 0; i < view.count; i++) if (view.rows[i].over_limit) printf("over %s\n", view.rows[i].id);
     printf("hidden %d\n", view.hidden);
     if (getenv("XCX_MOD_INDEX")) {
         authors_thread(NULL);
         printf("authors %d\n", authors_view.state);
         for (int i = 0; i < authors_view.count; i++)
             printf("author %s|%s\n", authors_view.rows[i].author, authors_view.rows[i].name);
+    }
+    if (getenv("XCX_MOD_SCAN_ON")) {   // turns that mod on as the Mods tab does: the outcome line, and enabled.txt after
+        set_enabled_now(getenv("XCX_MOD_SCAN_ON"), 1);
+        printf("message %d %s\n", view.message_error, view.message);
     }
     if (argc > 2) {
         char out[4200] = "";

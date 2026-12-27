@@ -17,6 +17,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "kern_prio.h"
 #include "kernel.h"
 #include "platform/platform.h"
 #ifdef _WIN32
@@ -324,7 +325,7 @@ static int core_allowed(const RtThread *t, int c) { return (int)((t->mask >> c) 
 // Here a better waiter only marks the owner, which gives the core up at its next SVC or indirect call; an owner in a
 // stretch of game code with neither keeps it (XCX_CORE_DIAG: 0.5-1.1 ms of thread-time per frame, waits to 16 ms and
 // more). With it on, three parts, all of which MacNativeGames found necessary:
-// - The waiter interrupts the owner (plat_intr_stop) when it has waited AP_FIRST_NS, then every
+// - The waiter interrupts the owner (plat_intr_stop) after the XCX_AP_FIRST_US spin, then every
 //   millisecond: if the owner's host rip is in the lifted modules' code (g_gen_lo..g_gen_hi) and its host depth is 0
 //   (not in a host call or SVC, nor in game code a host call made), it holds no host lock, so its rip is moved to
 //   kern_ap_stub, which saves every volatile register, gives the core up like a checkpoint (kern_ap_yield) and jumps
@@ -339,7 +340,14 @@ static int core_allowed(const RtThread *t, int c) { return (int)((t->mask >> c) 
 //   core to a thread that then spun on that lock).
 // XCX_ASYNC_PREEMPT=0 keeps the old scheduling exactly: raw priorities, no interruption, no disable_count; =2 keeps
 // inheritance and the preemption disable without interrupting owners.
-#define AP_FIRST_NS 250000ull   // the waiter spins this long before the first interruption (most waits end sooner)
+static uint64_t ap_spin_ns;   // set once in ap_init, never read the configuration in the wait loop
+
+uint64_t kern_preempt_delay_ns(double us) {
+    if (us < 10) return 10000;
+    if (us > 1000) return 1000000;
+    return (uint64_t)us * 1000;
+}
+
 #define AP_GAP_NS 1000000ull    // and interrupts the same owner at most this often
 static int g_ap = -1, g_ap_int;   // g_ap_int: interrupt owners (XCX_ASYNC_PREEMPT=2: inheritance and disable only)
 static int g_ap_log;              // redirects logged so far (AP_LOG_N)
@@ -353,7 +361,8 @@ static void ap_init(void) {
     const char *e = cfg_value("XCX_ASYNC_PREEMPT");
     g_ap = strcmp(e, "0") != 0;
     g_ap_int = g_ap && strcmp(e, "2") != 0;
-    if (g_ap) {
+    ap_spin_ns = kern_preempt_delay_ns(cfg_double("XCX_AP_FIRST_US"));
+    if (g_ap_int) {
         RtModule m[16];
         int n = rt_linked_modules(m, 16);
         uintptr_t lo = UINTPTR_MAX, hi = 0;
@@ -370,13 +379,15 @@ static void ap_init(void) {
         if (bad) {
             rt_log("kernel: asynchronous preemption off: the lifted code range %#llx-%#llx holds host code",
                    (unsigned long long)lo, (unsigned long long)hi);
-            g_ap = 0;
+            g_ap_int = 0;
         } else {
             g_gen_lo = lo;
             g_gen_hi = hi;
             kern_host_track = 1;
         }
     }
+    if (g_ap_int && g_ap)
+        rt_log("kernel: first interrupt delay %llu us", (unsigned long long)(ap_spin_ns / 1000));
     rt_log("kernel: asynchronous preemption of virtual cores %s, priority inheritance and preemption disable %s; lifted "
            "code exe+%#llx-exe+%#llx", g_ap_int ? "on" : "off", g_ap ? "on (XCX_ASYNC_PREEMPT=0 turns all off)" : "off",
            (unsigned long long)(g_gen_lo ? g_gen_lo - plat_exe_base() : 0),
@@ -384,7 +395,8 @@ static void ap_init(void) {
 }
 
 // Horizon's priority inheritance: o counts at the priority of the best thread blocked on a guest mutex it owns (the
-// owner is read from the mutex word, so it follows hand-offs). Holding G.
+// owner is read from the mutex word, so it follows hand-offs). Holding G. One walk of the wait list per thread asked
+// about: the scheduling decisions use the table of kern_prio.h instead (boost_build), and this only when it overflows.
 static int eff_prio(const RtThread *o) {
     int p = o->prio;
     for (const RtThread *w = g_wait; w; w = w->next)
@@ -394,8 +406,20 @@ static int eff_prio(const RtThread *o) {
     return p;
 }
 
-// The priority the virtual cores go by: raw with XCX_ASYNC_PREEMPT=0, as before.
-static int prio_of(const RtThread *t) { return g_ap > 0 ? eff_prio(t) : t->prio; }
+// The priorities the virtual cores go by: raw with XCX_ASYNC_PREEMPT=0, as before. A decision that compares several
+// threads builds the inheritance table once (boost_build) and asks it for each one (prio_in), instead of walking the
+// wait list per thread (kern_prio.h). Holding G.
+static void boost_build(KernBoost *b) {
+    b->n = b->over = 0;
+    if (g_ap <= 0) return;
+    for (const RtThread *w = g_wait; w; w = w->next)
+        if (w->wkind == W_LOCK && w->waddr)
+            kern_boost_add_word(b, __atomic_load_n((const uint32_t *)(uintptr_t)w->waddr, __ATOMIC_RELAXED), w->prio);
+}
+static int prio_in(const KernBoost *b, const RtThread *t) {
+    if (g_ap <= 0) return t->prio;
+    return b->over ? eff_prio(t) : kern_boost_prio(b, t->handle, t->prio);
+}
 
 // TLR+0x100 disable_count, +0x102 interrupt_flag (any thread may read them; the flag is set from outside as the
 // kernel does).
@@ -795,9 +819,12 @@ static struct DgRel g_dg_rel;   // XCX_CORE_DIAG: the owner core_put is releasin
 static void core_grant(int c) {
     RtThread *b = NULL, **bp = NULL;
     int bpri = 0;
+    if (!g_core_wait) return;   // the most frequent case (every core release with no thread waiting): no table to build
+    KernBoost bt;
+    boost_build(&bt);
     for (RtThread **p = &g_core_wait; *p; p = &(*p)->cnext) {
         if (!core_allowed(*p, c)) continue;
-        int pr = prio_of(*p);
+        int pr = prio_in(&bt, *p);
         if (!b || pr < bpri || (pr == bpri && (*p)->cseq < b->cseq)) {
             b = *p;
             bp = p;
@@ -840,9 +867,12 @@ static void core_put(RtThread *t) {
 
 // Whether a waiter better than t may run on core c.
 static int core_better_waiter(const RtThread *t, int c) {
-    int tp = prio_of(t);
+    if (!g_core_wait) return 0;
+    KernBoost bt;
+    boost_build(&bt);
+    int tp = prio_in(&bt, t);
     for (const RtThread *w = g_core_wait; w; w = w->cnext)
-        if (core_allowed(w, c) && prio_of(w) < tp) return 1;
+        if (core_allowed(w, c) && prio_in(&bt, w) < tp) return 1;
     return 0;
 }
 
@@ -853,9 +883,11 @@ static int core_better_waiter(const RtThread *t, int c) {
 static void core_kick(void) {
     RtThread *w[64];
     int wp[64], op[NCORE], n = 0, claimed = 0;
-    for (int i = 0; i < NCORE; i++) op[i] = g_core_owner[i] ? prio_of(g_core_owner[i]) : 0;
+    KernBoost bt;
+    boost_build(&bt);
+    for (int i = 0; i < NCORE; i++) op[i] = g_core_owner[i] ? prio_in(&bt, g_core_owner[i]) : 0;
     for (RtThread *p = g_core_wait; p && n < 64; p = p->cnext) {
-        int i = n++, pp = prio_of(p);
+        int i = n++, pp = prio_in(&bt, p);
         for (; i > 0 && (wp[i - 1] > pp || (wp[i - 1] == pp && w[i - 1]->cseq > p->cseq)); i--) {
             w[i] = w[i - 1];
             wp[i] = wp[i - 1];
@@ -919,7 +951,7 @@ static void core_take(RtThread *t) {
     core_kick();
     if (g_diag > 0) t->dg_cls = dg_class0(t);
     if (g_ap_int && t->target && t->cur_core < 0) {   // most waits end within microseconds: spin before interrupting
-        uint64_t end = kern_now_ns() + AP_FIRST_NS;
+        uint64_t end = kern_now_ns() + ap_spin_ns;
         unlock();
         while (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0 && kern_now_ns() < end) plat_pause();
         lock();
@@ -1056,9 +1088,9 @@ void kern_checkpoint(void) {
 }
 
 // kern_ap_stub, on the interrupted owner: where to jump back to, then the core given up as at a checkpoint.
-uint64_t kern_ap_rip(void) { return tcur->ap_rip; }
+__attribute__((used)) uint64_t kern_ap_rip(void) { return tcur->ap_rip; }
 
-void kern_ap_yield(void) {
+__attribute__((used)) void kern_ap_yield(void) {
     RtThread *t = tcur;
     lock();
     t->ap_pending = 0;
@@ -1468,6 +1500,7 @@ static RtThread *thr_new(int prio, int core, uint64_t mask) {
     Cpu *c = plat_aligned_alloc(sizeof(Cpu), 64);
     if (!t || !c) rt_fatal("kernel: thread allocation");
     memset(c, 0, sizeof *c);
+    rt_fpcr_threshold(c);
     plat_cond_init(&t->cv);
     t->prio = prio;
     t->core = core;
@@ -1792,9 +1825,13 @@ int kern_svc(Cpu *c, uint32_t imm) {
         // Yield: hand the core to a waiting thread of equal or better priority.
         lock();
         int give = 0;
-        int tp = prio_of(t);
-        for (RtThread *w = g_core_wait; w && !give; w = w->cnext)
-            give = t->cur_core >= 0 && core_allowed(w, t->cur_core) && prio_of(w) <= tp;
+        if (g_core_wait) {
+            KernBoost bt;
+            boost_build(&bt);
+            int tp = prio_in(&bt, t);
+            for (RtThread *w = g_core_wait; w && !give; w = w->cnext)
+                give = t->cur_core >= 0 && core_allowed(w, t->cur_core) && prio_in(&bt, w) <= tp;
+        }
         if (give) {
             core_put(t);
             core_take(t);
@@ -2265,6 +2302,7 @@ static void fiber_switch_to(RtThread *t, const Cpu *from, Fiber *to) {
     dst->tpidr = from->tpidr;
     dst->tpidrro = from->tpidrro;
     dst->fpcr = from->fpcr;
+    rt_fpcr_threshold(dst);   // fiber_resumed syncs MXCSR on the other side; the threshold follows fpcr at once
     dst->fpsr = from->fpsr;
     dst->excl_addr = ~0ull;
     dst->thread = t;
@@ -2297,6 +2335,7 @@ void kern_fiber_initialize(Cpu *c) {
         plat_fiber_free(f->host);
     }
     memset(f->cpu, 0, sizeof *f->cpu);
+    rt_fpcr_threshold(f->cpu);
     f->cpu->excl_addr = ~0ull;
     f->addr = addr;
     f->func = c->x[1];

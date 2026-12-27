@@ -15,7 +15,7 @@ Two kinds of mod, as the library's index-3.json lists them (INDEX_FILE):
          region map, zone/zone0001.atr, and combines placement files, gimmick/<zone>/arrangement_*.gimk, instead:
          runtime/bdat_merge.c, runtime/gimk_merge.c); a mod turned on goes last, at the lowest priority (as in the
          game's Mods tab), and is
-         moved up there if it should win.
+         moved up there if it should win. A mod.json without a romfs folder (rules or data alone) is one too.
 A game-file mod comes from its author's page as a zip or RAR (installer/archive.py), ideally in the Switch layout:
 romfs/<path>, or romfs/mod/<path> for mods made for the XCXDE mod loader, possibly inside top folders
 (atmosphere/contents/<title id>/romfs). exefs/ (Switch code) is not used. An archive without a romfs folder is read by
@@ -35,6 +35,8 @@ the player picks are matched to parts by SHA-256, whatever their names or order.
 
 mods/library.json records what this manager installed (kind, version, name) so updates and removals know the kind.
 mods/capabilities.txt is the game's: what the build registered for mod.json "requires" (read_capabilities).
+mods/mod-status.txt is the game's too: each enabled mod's state at its last start (last_status), and
+mods/mod-notice.txt the set of mods its start notice last told of (runtime/mod_whole.c).
 """
 import argparse
 import hashlib
@@ -150,12 +152,77 @@ def kind_of(root, mid, record=None):
     folder = root / mid
     if (folder / 'romfs').is_dir():
         return 'romfs'
-    if (folder / 'mod.ini').is_file():
+    if (folder / 'mod.ini').is_file() or script_mod(folder):
         return 'lua'
-    return None
+    return 'romfs' if data_only(folder) else None
+
+
+def data_only(folder):
+    """A mod without files of the game's, such as one of rules alone (docs/mod-logic.md): a mod.json that names no
+    script, no mod.ini, and no romfs folder below it (one that normalise could not use: it says why). A link is not
+    followed, as the game follows none here: a linked mod.json is none, a linked romfs is one that can't be used. It switches in
+    romfs-enabled.txt as a game-file mod does. runtime/mod_library.c, data_only, is the same."""
+    card, romfs = folder / 'mod.json', folder / 'romfs'
+    return (not (folder / 'mod.ini').is_file() and card.is_file() and not card.is_symlink() and not script_mod(folder)
+            and not romfs.is_symlink() and not find_romfs(folder))
+
+
+JSON_TOKEN = re.compile(rb'"((?:\\.|[^"\\])*)("?)|[{}\[\]]', re.DOTALL)
+JSON_SCRIPT = re.compile(rb'[ \t\r\n]*:[ \t\r\n]*"([^"\\]*)"')
+JSON_MEMBER = re.compile(rb'[ \t\r\n]*:')
+
+
+def names_script(data):
+    """Whether the bytes of a mod.json name a script, found as the game finds it (runtime/mod_json.h, json_names_script):
+    the first top-level "script" counts, and neither a byte order mark nor JSON that is wrong elsewhere hides it. A
+    strict reader here would call a mod harmless whose code the game runs."""
+    depth = at = 0
+    while token := JSON_TOKEN.search(data, at):
+        at = token.end()
+        if token[1] is None:
+            depth += 1 if token[0] in b'{[' else -1
+        elif not token[2]:   # a string without its end
+            return False
+        elif depth == 1 and token[1] == b'script' and JSON_MEMBER.match(data, at):
+            value = JSON_SCRIPT.match(data, at)
+            return bool(value) and (len(value[1]) > 4 and value[1].endswith(b'.lua') or len(value[1]) > 5 and value[1].endswith(b'.wasm'))
+    return False
+
+
+def script_mod(folder):
+    """A script mod described by its mod.json (runtime/mod_package.c, json_manifest): no mod.ini, and a mod.json whose
+    top-level "script" names a .lua or .wasm file (runtime/mod_json.h). Its data and rules are a game-file mod's, so it switches
+    in both lists. runtime/mod_library.c, script_mod, is the same."""
+    if (folder / 'mod.ini').is_file():
+        return False
+    try:
+        if (folder / 'mod.json').stat().st_size > 65536:   # looked at before it is read
+            return False
+        data = (folder / 'mod.json').read_bytes()
+    except OSError:
+        return False
+    return card_has_script(data)
+
+
+def card_has_script(data):
+    """Whether a mod.json's bytes make its mod a Lua mod: names_script, in a file the game reads."""
+    return len(data) <= 65536 and b'\0' not in data and names_script(data)
 
 
 LISTS = {'romfs': 'romfs-enabled.txt', 'lua': 'enabled.txt'}
+# The Lua mods the game runs at once (runtime/mod_settings.h, MOD_LIMIT): runtime/mod_package.c runs the first 64 in
+# enabled.txt and leaves the rest off. set_enabled refuses one more, as the game's Mods tab does
+# (runtime/mod_library.c, set_enabled_now), and installed() notes the ones a list edited by hand leaves off.
+LUA_ON_MAX = 64
+
+
+def lua_on(root):
+    """The Lua mods enabled.txt turns on, each once, in its order (the game counts them so)."""
+    out = []
+    for i in read_list(root / 'enabled.txt'):
+        if valid_id(i) and i not in out:
+            out.append(i)
+    return out
 
 
 # ---- mods put in mods/ by hand ---------------------------------------------------------------------------------------
@@ -284,8 +351,17 @@ def normalise(root):
         else:
             found = find_romfs(top)
             if not found:
-                if not has_cheats(top):   # a folder of cheats only is the Cheats tab's (runtime/cheats.c)
-                    notes.append(('mods.skip_no_romfs', {'folder': name}))
+                if has_cheats(top):   # a folder of cheats only is the Cheats tab's (runtime/cheats.c)
+                    continue
+                if script_mod(top):   # a script mod described by its mod.json: left where it is
+                    if not valid_id(name):
+                        notes.append(('mods.skip_lua_name', {'folder': name}))
+                    continue
+                if data_only(top):   # a mod of data or rules alone: the same
+                    if not valid_id(name):
+                        notes.append(('mods.skip_data_name', {'folder': name}))
+                    continue
+                notes.append(('mods.skip_no_romfs', {'folder': name}))
                 continue
             if len(found) > 1:
                 notes.append(('mods.skip_two_romfs', {'folder': name}))
@@ -526,9 +602,14 @@ def installed(dest, notes=None):
     found = normalise(root)
     if notes is not None:
         notes.extend(found)
+        lua = lua_on(root)
+        if len(lua) > LUA_ON_MAX:
+            notes.append(('mods.lua_over_limit', {'mods': ', '.join(lua[LUA_ON_MAX:]), 'max': LUA_ON_MAX}))
     record = load_record(root)
     on = {k: set(read_list(root / f)) for k, f in LISTS.items()}
     caps = read_capabilities(root, Path(dest) / GAME_EXE if (Path(dest) / GAME_EXE).is_file() else None)
+    shipped = builtin_ids(root)
+    last = last_status(root)
     out = []
     for folder in sorted(p for p in root.iterdir() if p.is_dir() and valid_id(p.name)):
         kind = kind_of(root, folder.name, record)
@@ -536,11 +617,63 @@ def installed(dest, notes=None):
             continue
         rec = dict(record.get(folder.name, {}), **read_info(folder))   # library.ini is the newer word
         row = {'id': folder.name, 'kind': kind, 'version': rec.get('version', ''),
-               'name': rec.get('name') or folder.name, 'enabled': folder.name in on.get(kind, ())}
+               'name': rec.get('name') or folder.name, 'enabled': folder.name in on.get(kind, ()),
+               'builtin': folder.name in shipped, 'descriptions': local_descriptions(rec),
+               'author': rec.get('author', '')}
         if kind == 'romfs':
             row['needs'] = needs_of(folder, caps)
+            state, why = last.get(folder.name, ('', ''))
+            row['unfit'] = why if state == 'not applied' else None
         out.append(row)
     return out
+
+
+def local_descriptions(info):
+    """A mod's own description from its library.ini, by language ({'en': .., 'zh-Hans': ..}; only the ones it has):
+    description, description.zh-Hans. Built-in mods carry them; the library's text wins otherwise."""
+    out = {}
+    for lang, key in (('en', 'description'), ('zh-Hans', 'description.zh-Hans')):
+        if info.get(key):
+            out[lang] = info[key]
+    return out
+
+
+STATUS_FILE = 'mod-status.txt'
+
+
+def last_status(root):
+    """What the game said of each enabled game-file mod at its last start (mods/mod-status.txt, runtime/romfs_mods.c
+    write_status): {folder: (state, reason)}. "not applied" is a mod that is all or nothing with a file that doesn't
+    fit the game, or made for another game version (runtime/mod_whole.c); the window shows its reason."""
+    try:
+        text = (Path(root) / STATUS_FILE).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return {}
+    out = {}
+    for line in text.splitlines():
+        cols = line.split('\t')
+        if len(cols) == 3 and not line.startswith('#') and valid_id(cols[0]):
+            out[cols[0]] = (cols[1], cols[2])
+    return out
+
+
+BUILTIN_RECORD = 'builtin-mods.txt'
+
+
+def builtin_ids(root):
+    """The ids of the mods that come with the build: the game lists the ones it installed in mods/builtin-mods.txt at
+    every start (runtime/builtin_mods.c), so it is the build that says, not a line a copied folder could keep."""
+    try:
+        text = (Path(root) / BUILTIN_RECORD).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return set()
+    return {s for s in (line.strip() for line in text.splitlines()) if s and not s.startswith('#') and valid_id(s)}
+
+
+def is_builtin(dest, mid):
+    """A mod that comes with the build (runtime/builtin_mods.c): it can't be downloaded again, so it can be turned off
+    but not removed."""
+    return bool(valid_id(mid) and mid in builtin_ids(mods_dir(dest)))
 
 
 def needs_of(folder, caps):
@@ -744,7 +877,14 @@ def preview(dest, path, top=None, layout=None):
         if archive.kind_of(path) == 'rar' and layout is None:
             layout = setup_layout()
         members = archive.members(path, layout)
-        p = mod_layout.plan(members, GamePaths.of_install(dest), top)
+
+        def scripted(name):
+            if next(m.size for m in members if m.name == name) > 65536:   # looked at before it is unpacked
+                return False
+            with tempfile.TemporaryDirectory() as tmp:
+                archive.extract(path, layout, {name: 'mod.json'}, Path(tmp) / 'card', 65536)
+                return card_has_script((Path(tmp) / 'card' / 'mod.json').read_bytes())
+        p = mod_layout.plan(members, GamePaths.of_install(dest), top, scripted)
     except (archive.ArchiveError, mod_layout.LayoutError) as e:
         raise ModError(e.id, **e.params) from e
     if sum(m.size for m in members if m.name in p.files or m.name in p.root_files) > UNPACK_LIMIT:
@@ -762,9 +902,12 @@ def unpack_romfs(path, folder, dest=None, plan=None, layout=None):
     try:
         if archive.kind_of(path) == 'rar' and layout is None:
             layout = setup_layout()
-        return archive.extract(path, layout, picks, Path(folder), UNPACK_LIMIT)
+        count = archive.extract(path, layout, picks, Path(folder), UNPACK_LIMIT)
     except archive.ArchiveError as e:
         raise ModError(e.id, **e.params) from e
+    if p.how == 'data' and not data_only(Path(folder)):   # its mod.json names a script, which only the library brings
+        raise ModError('mods.zip_no_romfs')
+    return count
 
 
 # ---- operations ----------------------------------------------------------------------------------------------------
@@ -963,6 +1106,10 @@ def set_enabled(dest, mid, on):
     kind = kind_of(root, mid)
     if not kind or not (root / mid).is_dir():
         raise ModError('mods.not_installed', id=mid)
+    if on and (kind == 'lua' or script_mod(root / mid)):
+        lua = lua_on(root)
+        if mid not in lua and len(lua) >= LUA_ON_MAX:
+            raise ModError('mods.lua_limit', mod=mid, max=LUA_ON_MAX)
     path = root / LISTS[kind]
     # read once: the game's Mods tab writes the same list, and the later of two writers wins (each writes it whole)
     listed = read_list(path)
@@ -971,12 +1118,23 @@ def set_enabled(dest, mid, on):
         write_list(path, ids)
     elif mid not in listed:   # a game-file mod goes last, a Lua mod first; one already on keeps its place
         write_list(path, ids + [mid] if kind == 'romfs' else [mid] + ids)
+    if script_mod(root / mid):   # its script (enabled.txt) and its data and rules (romfs-enabled.txt) switch together
+        other = 'lua' if kind == 'romfs' else 'romfs'
+        path = root / LISTS[other]
+        listed = read_list(path)
+        ids = [i for i in listed if i != mid]
+        if not on:
+            write_list(path, ids)
+        elif mid not in listed:
+            write_list(path, ids + [mid] if other == 'romfs' else [mid] + ids)
 
 
 def remove(dest, mid):
     root = mods_dir(dest)
     if not valid_id(mid) or not (root / mid).is_dir():
         raise ModError('mods.not_installed', id=mid)
+    if is_builtin(dest, mid):
+        raise ModError('mods.builtin', mod=mid)
     kind = kind_of(root, mid)
     if kind:
         set_enabled(dest, mid, False)
@@ -999,24 +1157,32 @@ def status(dest, index, notes=None):
         for p in parts_of(e):
             m = have.pop(p['mid'], None)
             rows.append(dict(p, installed=bool(m), enabled=bool(m and m['enabled']),
-                             update=bool(m and m['version'] != e.get('version', '')), needs=m and m.get('needs')))
+                             update=bool(m and m['version'] != e.get('version', '')), needs=m and m.get('needs'),
+                             unfit=m and m.get('unfit'), builtin=bool(m and m['builtin'])))
         row = dict(e, installed=any(r['installed'] for r in rows), enabled=any(r['enabled'] for r in rows),
-                   update=any(r['update'] for r in rows))
+                   update=any(r['update'] for r in rows), builtin=bool(rows) and all(r['builtin'] for r in rows))
         if e.get('parts'):
             row['parts'] = rows   # each part says what it needs on its own row
         else:
             row['needs'] = rows[0]['needs'] if rows else None
+            row['unfit'] = rows[0]['unfit'] if rows else None
         out.append(row)
     for m in have.values():
-        out.append(dict(m, installed=True, update=False, description='', author='', homepage='', notes=''))
+        own = m.get('descriptions', {})   # a built-in's (or a hand-installed mod's) own text
+        out.append(dict(m, installed=True, update=False, description=own.get('en', ''), homepage='',
+                        notes=''))
     return out
 
 
 def state_text(cat, row):
-    """A row's State column in the Mods window (installer/gui_mods.py); cat looks a text up by its key."""
+    """A row's state on the Mods page (installer/gui_mods.py); cat looks a text up by its key."""
     if not row['installed']:
         return cat('mods.state_available')
     state = cat('mods.state_update' if row.get('update') else 'mods.state_on' if row['enabled'] else 'mods.state_off')
+    if row['enabled'] and row.get('unfit') and not row.get('needs'):
+        # all or nothing, or another game version: what the game said at its last start (mods/mod-status.txt)
+        text = cat('mods.state_not_applied', why=row['unfit'])
+        return cat('mods.state_two', first=text, second=state) if row.get('update') else text
     needs = row.get('needs')   # mods.needs_of: a requirement the build lacks (mod.json "requires")
     if not needs:
         return state

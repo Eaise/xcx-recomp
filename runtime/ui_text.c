@@ -1,11 +1,12 @@
 // Catalog of the text the host shows the player (ui_text.h). One array per catalog language, indexed by UiTextId: a new
 // string gets an id in ui_text.h and an entry in every language that has one (a missing entry falls back to English).
-// The software keyboard has every language; the menu has English, Russian and Simplified Chinese.
+// All languages have keyboard labels. Only rows with a menu title can be selected for the menu.
 #include <stdatomic.h>
 #include <string.h>
 
 #include "cfg.h"
 #include "ov.h"
+#include "locale_tag.h"
 #include "platform/platform.h"
 #include "ui_text.h"
 
@@ -15,7 +16,7 @@ typedef struct { const char *lang; const char *const *text; } Row;
 #define LANG_NAMES \
     [UI_MENU_LANGNAME_EN] = "English", [UI_MENU_LANGNAME_JA] = "日本語", [UI_MENU_LANGNAME_FR] = "Français", \
     [UI_MENU_LANGNAME_DE] = "Deutsch", [UI_MENU_LANGNAME_IT] = "Italiano", [UI_MENU_LANGNAME_ES] = "Español", \
-    [UI_MENU_LANGNAME_NL] = "Nederlands", [UI_MENU_LANGNAME_RU] = "Русский", \
+    [UI_MENU_LANGNAME_NL] = "Nederlands", [UI_MENU_LANGNAME_PT] = "Português", \
     [UI_MENU_LANGNAME_ZH_HANS] = "简体中文", [UI_MENU_LANGNAME_ZH_HANT] = "繁體中文", [UI_MENU_LANGNAME_KO] = "한국어"
 
 // SWKBD: TITLE, PROMPT, DEFAULT_NAME, OK, CANCEL, PAD_HINT. The default name is the player character's canonical one,
@@ -31,19 +32,45 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_DOWNLOADING] = "Installing %s: %.1f of %.1f MB",
     [UI_MODS_WORKING] = "Working on %s...",
     [UI_MODS_REFRESH] = "Refresh",
+    [UI_MODS_STATUS_NO_SAVE] = "No save loaded",
+    [UI_MODS_STATUS_RULES_LEFT_OUT] = "Its rules are off: its mod.json has an error (the log says where)",
+    [UI_MODS_STATUS_RULES_LEFT_OUT_RULE] = "Its rules are off: rule %d in its mod.json has an error (the log says what)",
     [UI_MODS_INSTALL] = "Install",
     [UI_MODS_UPDATE] = "Update",
     [UI_MODS_REMOVE] = "Remove",
     [UI_MODS_REMOVE_CONFIRM] = "Press again to remove",
+    [UI_MODS_BUILTIN] = "Comes with XCX Recomp: it can be turned off, but not removed (it can't be downloaded again).",
     [UI_MODS_ON] = "On",
     [UI_MODS_STATE_AVAILABLE] = "Not installed",
     [UI_MODS_STATE_ON] = "On",
+    [UI_MODS_STATE_LUA_LIMIT] = "On, but not running: only 64 Lua mods run at once",
     [UI_MODS_STATE_OFF] = "Off",
     [UI_MODS_STATE_UPDATE] = "Update available",
     [UI_MODS_NEEDS] = "On, not loaded: needs %s",
     [UI_MODS_NEEDS_BAD] = "On, not loaded: the requires list in its mod.json is not a list of names",
-    [UI_MODS_NUMBERED] = "On, not loaded: it numbers what it adds instead of naming it. %s",
+    [UI_MODS_NUMBERED] = "On, not loaded: what it adds must go by name alone. %s",
+    // all or nothing (runtime/mod_whole.c): the first file that doesn't fit and why, in English as the merge says it
+    [UI_MODS_NOT_APPLIED] = "On, not applied: all or nothing, and not all of it fits this game, so none of it is used. %s",
+    [UI_MODS_WRONG_VERSION] = "On, not applied: made for game version %s; this game is %s",
+    [UI_MODS_VERSIONS_BAD] = "On, not applied: its mod.json's game_versions is not a list of versions",
+    [UI_MODS_VARIANTS_BAD] = "On, not applied: a variant in its mod.json can't be used, so none of it is used. %s",
+    // the start notice, once per build and set of mods left out (ui/menu.cpp)
+    [UI_MODS_NOTICE_ONE] = "Mod %s was not applied. Its row in Mods in the F1 menu says why.",
+    [UI_MODS_NOTICE_MANY] = "%d mods were not applied. Their rows in Mods in the F1 menu say why.",
+    [UI_MODS_NOTICE_MOVED] = "Land this save needs isn't there now: a mod is off or changed. The party is at a safe spot.",
     [UI_MODS_STATE_PARTS] = "%d of %d parts on",
+    [UI_MODS_SETTINGS] = "Settings",
+    [UI_MODS_SETTINGS_OFF] = "Turn %s on to change these. Its values are kept.",
+    [UI_MODS_SETTINGS_NEXT_START] = "Applies at the next start of the game.",
+    [UI_MODS_SETTINGS_CHANGED] = "Changed: takes effect at the next start of the game. Until then the game keeps the value it started with.",
+    [UI_MODS_SETTINGS_REFUSED] = "This mod's settings page can't be shown:",
+    [UI_MODS_SETTINGS_SAVED] = "Saved",
+    [UI_MODS_SETTINGS_SAVED_COPY] = "Saved. The settings file as it was is kept as %s.",
+    [UI_MODS_SETTINGS_SAVE_FAILED] = "Save failed; previous file preserved. Session value retained.",
+    [UI_MODS_SETTINGS_NO_PLACE] = "Persistence unavailable; session values only.",
+    [UI_MODS_SETTINGS_UNFIT] = "Stored values that no longer fit: %d, back at the default. The others are kept.",
+    [UI_MODS_SETTINGS_UNREADABLE] = "Stored settings unreadable or unsafe; using defaults.",
+    [UI_MODS_SETTINGS_REJECTED] = "Stored settings rejected; using defaults.",
     [UI_MODS_HIDDEN] = "%d more mods are not listed here: the list holds %d. XCX Setup's Mods window lists them all.",
     [UI_MODS_BY] = "by %s",
     [UI_MODS_SOURCE] = "Install downloads %.1f MB from the author's page, %s, and checks it against the library.",
@@ -71,7 +98,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CREDITS_THANKS] = "Thanks",
     [UI_MENU_CHEATS] = "Cheats",
     [UI_MENU_CHEATS_DESC] = "Shows the Cheats tab, where cheats are switched on one by one. Off keeps every cheat off; "
-                            "the ones chosen are kept for the next time.",
+                            "the ones chosen are kept for the next time. F3 opens it.",
     [UI_CHEATS_CREDITS] = "Cheat codes by pspmaster, TomSwitch, ranma99vn, Nic87, zzpong, WiduraGoez and TechnoOerba, "
                           "collected by Muezaa. Thank you!",
     [UI_CHEATS_WARN] = "Cheats change the running game and the save it writes. Back up your saves first.",
@@ -129,6 +156,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_RESTART_NO] = "Cancel",
     [UI_MODS_RESTART_FAILED] = "The game could not be started again. Close it and start it yourself.",
     [UI_MODS_LIST_WRITE_FAILED] = "The list of mods could not be written; it is unchanged (the log says why).",
+    [UI_MODS_AUTHOR_MODE] = "Author mode is on: Lua mods run under the harshest conditions the game allows (Advanced > Diagnostics).",
     [UI_MODS_CHANGED_UPDATED] = "updated after the game started",
     [UI_MODS_CHANGED_ON] = "turned on after the game started",
     [UI_CHEATS_LIST] = "Show",
@@ -142,8 +170,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CHEATS_CLASH_MORE] = ", and %d more",
     [UI_CHEATS_GROUP_CLASH] = "\n\nOther cheats change the same game code: %s. Picking a value here switches them off, "
                               "and switching one of them on sets this row to Off.",
-    [UI_CHEATS_GROUP_NOTE] = "\n\nThese cheats change the same game code, so only one of them can act: pick one, or Off "
-                             "for none. The choice applies at once and stays after a restart.",
+    [UI_CHEATS_GROUP_NOTE] = "\n\nOnly one of these cheats can be picked at a time, or Off for none. The choice applies "
+                             "at once and stays after a restart.",
     [UI_CHEATS_GROUP_NOW] = "\n\nCheat on: %s",
     [UI_CHEATS_SESSION_MARK] = "until restart",
     [UI_CHEATS_MARK_PAD] = "%s or a right-click",
@@ -161,7 +189,18 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CHEATS_ALL_OFF_AGAIN] = "press again",
     [UI_NATIVE_JOIN_CODE_PROMPT] = "Join code",
     [UI_NATIVE_IN_SQUAD_LABEL] = "In squad",
+    [UI_COOP_SQUAD_FULL] = "The squad is full.",
+    [UI_COOP_REMOVED] = "You were removed from the squad.",
+    [UI_COOP_ENDED] = "The squad has ended.",
+    [UI_COOP_PLAYERS] = "Players:",
+    [UI_COOP_COPIED] = "Copied",
+    [UI_COOP_RESTARTING] = "The squad is restarting.",
+    [UI_COOP_YOURS] = "The squad is now yours.",
     [UI_CHEATS_GROUP_SPEED] = "Moves this many times as fast.",
+    [UI_CHEATS_GROUP_HOVER] = "Hold ZL to stay at the current height; while holding it, B goes up and X goes down. "
+                              "The 20 m values are the console cheats: each press moves 20 m. 0.5 m Steps is for "
+                              "ledges, caves and rooms, on foot: each press moves half a meter, and holding B or X "
+                              "keeps moving slowly.",
     [UI_CHEATS_GROUP_SOUL_VOICE] = "Gives more time to answer a Soul Voice prompt.",
     [UI_CHEATS_GROUP_AFFINITY] = "Raises affinity by this much each time it goes up.",
     [UI_CHEATS_GROUP_CLASS_EXP] = "Multiplies the class rank EXP the party earns.",
@@ -181,7 +220,36 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_DISPLAY] = "Display", [UI_MENU_TAB_GRAPHICS] = "Graphics", [UI_MENU_TAB_GAME] = "Game",
     [UI_MENU_TAB_SOUND] = "Sound", [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_ADVANCED] = "Advanced",
     [UI_MENU_CONTINUE] = "Continue", [UI_MENU_QUIT] = "Quit game",
+    [UI_MENU_HINT_CHANGE] = "Change", [UI_MENU_HINT_BACK] = "Back", [UI_MENU_HINT_TABS] = "Switch tabs",
+    [UI_MENU_STYLE] = "Menu style",
+    [UI_MENU_STYLE_DESC] = "The look of this menu. Game: the shapes and colors of the game's own menus. Classic: the "
+                           "menu's earlier look, with rounded corners. Takes effect at once.",
+    [UI_MENU_STYLE_GAME] = "Game", [UI_MENU_STYLE_CLASSIC] = "Classic",
     [UI_QUIT_CONFIRM] = "Quit the game? Progress since the last save is lost.", [UI_QUIT_YES] = "Yes", [UI_QUIT_NO] = "No",
+    [UI_PADS_TITLE] = "Choose controllers", [UI_PADS_TOP] = "Top half", [UI_PADS_BOTTOM] = "Bottom half",
+    [UI_PADS_ASK_TOP] = "Press any button on the controller for the top half.",
+    [UI_PADS_ASK_BOTTOM] = "Press any button on the controller for the bottom half.",
+    [UI_PADS_KEYBOARD] = "Keyboard and mouse",
+    [UI_PADS_KEYS] = "Enter: keyboard and mouse. View, Minus, Back or Esc: go back.",
+    [UI_PADS_ADD] = "Press any button to add the player. The game restarts, and progress since the last save is lost.",
+    [UI_PADS_USE] = "Press any button to play with these.",
+    [UI_COUCH_GROUP] = "Split screen",
+    [UI_COUCH_ADD] = "Add a player on this PC",
+    [UI_COUCH_ADD_DESC] = "Co-op on one screen: your game moves to the top half and a second game opens for the other "
+                          "player on the bottom half. Their save starts as a copy of yours and is their own from then on. "
+                          "Works with any Online mode: co-op is on while you play together, and your setting stays as "
+                          "it is. Save first: your game restarts.",
+    [UI_COUCH_NO_SPLIT] = "Windows only for now", [UI_COUCH_IN_ROOM] = "Leave the co-op room first",
+    [UI_COUCH_THERE] = "The second player is here",
+    [UI_COUCH_FAILED] = "Couldn't copy your save", [UI_COUCH_NO_START] = "Couldn't start the game",
+    [UI_COUCH_REOPEN] = "Bring the second player back",
+    [UI_COUCH_REOPEN_DESC] = "The second player's game has closed. This opens it again on the bottom half. Yours goes on.",
+    [UI_COUCH_FIXED] = "Fixed in split screen", [UI_COUCH_OWN] = "couch_player is your own folder",
+    [UI_COUCH_UPDATES] = "The top game does the updates",
+    [UI_PADS_CHOOSE] = "Choose controllers",
+    [UI_PADS_CHOOSE_DESC] = "Pick which controller plays on the top half of the screen and which on the bottom half.",
+    [UI_PADS_ADD_FIRST] = "Add a player first", [UI_PADS_TOP_ONLY] = "Choose in the top game's menu",
+    [UI_DECK_DESKTOP_KEYS] = "The Deck's buttons are arriving as keyboard keys (Steam's Desktop Layout), so B opens this menu. Start the game from Steam (xcx added as a non-Steam game) with a gamepad controller layout.",
     [UI_MENU_ON] = "On", [UI_MENU_OFF] = "Off", [UI_MENU_AUTO] = "Automatic", [UI_MENU_DEFAULT_MARK] = "default",
     [UI_MENU_AFTER_RESTART] = "after restart", [UI_MENU_SET_BY_ENV] = "set by environment variable",
     [UI_MENU_SAVE_FAILED] = "could not save settings",
@@ -191,11 +259,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_FULLSCREEN_DESC] = "Window: a window of the size below. Borderless: a window without a frame over the "
                                 "whole monitor; the taskbar and Alt+Tab work over it. Fullscreen: the game may take the "
                                 "monitor for itself, at the desktop's resolution. F11 switches between the window and "
-                                "the last full mode.",
+                                "the last full mode. F5 goes through the three.",
     [UI_MENU_MODE_WINDOW] = "Window", [UI_MENU_MODE_BORDERLESS] = "Borderless", [UI_MENU_MODE_FULLSCREEN] = "Fullscreen",
     [UI_MENU_WINDOW_SIZE] = "Window size", [UI_MENU_WINDOW_SIZE_DESC] = "Size of the game window when not fullscreen.",
     [UI_MENU_WINDOW_SIZE_CUSTOM] = "Custom",
-    [UI_MENU_PRESENT] = "Presentation", [UI_MENU_PRESENT_DESC] = "How finished frames reach the screen.",
+    [UI_MENU_PRESENT] = "Presentation", [UI_MENU_PRESENT_DESC] = "How finished frames reach the screen. F6 changes it.",
     [UI_MENU_PRESENT_MAILBOX] = "Mailbox", [UI_MENU_PRESENT_VSYNC] = "VSync", [UI_MENU_PRESENT_IMMEDIATE] = "Immediate",
     [UI_MENU_PRESENT_IN_USE] = "in use: %s",
     [UI_MENU_GPU] = "Graphics card", [UI_MENU_GPU_DESC] = "The Vulkan device that draws the game.",
@@ -210,8 +278,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_PERF_LINE_FPS] = "%.0f fps",
     [UI_MENU_PICTURE_GROUP] = "Picture", [UI_MENU_OVERLAY_GROUP] = "Overlay", [UI_MENU_QUALITY_GROUP] = "Image quality",
     [UI_MENU_OUTPUT_RES] = "Game resolution",
-    [UI_MENU_OUTPUT_RES_DESC] = "The size the game draws its picture and interface in. Above 1920 x 1080 the game needs "
-                                "more video memory and GPU time.",
+    [UI_MENU_UI_FIT] = "Fit interface to widescreen",
+    [UI_MENU_UI_FIT_DESC] = "Keep the interface in proportion on screens wider than 16:9. Turn off to stretch it. The 3D view stays wide.",
+    [UI_MENU_OUTPUT_RES_DESC] = "Resolutions wider than 16:9 expand the 3D view. Higher resolutions use more video "
+                                "memory and GPU time.",
     [UI_MENU_RENDER_SCALE] = "3D render scale",
     [UI_MENU_RENDER_SCALE_DESC] = "Size of the 3D scene relative to the game resolution; the game's FSR scales it to "
                                   "that size. Game leaves it to the game's dynamic resolution; a percentage fixes it. "
@@ -227,12 +297,20 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_ANISO_16X] = "16x",
     [UI_MENU_UPSCALER] = "Upscaler",
     [UI_MENU_UPSCALER_DESC] = "How the picture is scaled when the window is larger than the game resolution. FSR keeps "
-                              "edges and detail sharper than bilinear. NVIDIA DLSS (RTX cards) and AMD FSR 4 (Radeon "
-                              "RX 9000, 7000 and 6000 cards) also replace the game's anti-aliasing: native "
-                              "anti-aliasing (DLAA, FSR 4 Native AA) at a render scale of Game or 100, upscaling at "
-                              "75, 67 or 50. Switching to or from DLSS or FSR 4 takes effect after a restart.",
+                              "edges and detail sharper than bilinear. Bilinear + sharpen scales bilinearly and then "
+                              "sharpens like FSR, for less GPU time than FSR, and also sharpens at the game "
+                              "resolution. NVIDIA DLSS (RTX cards), AMD FSR 4 (Radeon RX 9000, 7000 and 6000 cards) "
+                              "and AMD FSR 3 (most graphics cards, lighter than FSR 4) also replace the game's "
+                              "anti-aliasing: native anti-aliasing (DLAA, FSR Native AA) at a render scale of Game or "
+                              "100, upscaling at 75, 67 or 50. "
+                              "Switching to or from DLSS, FSR 4 or FSR 3 takes effect after a restart.",
     [UI_MENU_UPSCALER_FSR] = "AMD FSR 1", [UI_MENU_UPSCALER_BILINEAR] = "Bilinear",
-    [UI_MENU_UPSCALER_DLSS] = "NVIDIA DLSS", [UI_MENU_UPSCALER_FSR4] = "AMD FSR 4",
+    [UI_MENU_UPSCALER_DLSS] = "NVIDIA DLSS", [UI_MENU_UPSCALER_FSR4] = "AMD FSR 4", [UI_MENU_UPSCALER_FSR3] = "AMD FSR 3",
+    [UI_MENU_UPSCALER_RCAS] = "Bilinear + sharpen",
+    [UI_MENU_UPSCALER_OFF_NGX] = "off: NGX core missing",
+    [UI_MENU_UPSCALER_OFF_LIBRARY] = "off: library missing",
+    [UI_MENU_UPSCALER_OFF_FOREIGN] = "off: another program's file",
+    [UI_MENU_UPSCALER_OFF_LOG] = "off: see the log",
     [UI_MENU_PICTURE_FIT] = "Picture shape",
     [UI_MENU_PICTURE_FIT_DESC] = "When the window's shape differs from the game resolution's (a 16:9 game on the Steam "
                                  "Deck's 16:10 screen), keep the picture's proportions with black bars, or stretch it "
@@ -254,6 +332,12 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_BOKEH_CLOUDS_DESC] = "Sharp keeps the moving clouds crisp, also where they pass in front of far land. Soft "
                                   "blurs them like everything else far away, also over a sharp sky. Applies at once.",
     [UI_MENU_BOKEH_CLOUDS_SHARP] = "Sharp", [UI_MENU_BOKEH_CLOUDS_SOFT] = "Soft",
+    [UI_MENU_WATER_REFL] = "Water reflections",
+    [UI_MENU_WATER_REFL_DESC] = "Water mirrors what is on screen, such as the sky, clouds, waterfalls and creatures on the "
+                                "shore. Lakes and rivers keep the game's own reflection where the mirrored spot is off "
+                                "screen. All water adds the sea, which takes the colors of the sky toward the horizon. "
+                                "Off is the game's original look. Applies at once.",
+    [UI_MENU_WATER_REFL_INLAND] = "Lakes and rivers", [UI_MENU_WATER_REFL_ALL] = "All water",
     [UI_MENU_RAIN_DROPLETS] = "Camera rain droplets",
     [UI_MENU_RAIN_DROPLETS_DESC] = "In rain the game draws round droplets just in front of the camera. They follow your "
                                    "view and land on distant ledges as big blobs. Off hides them; the falling rain and "
@@ -261,8 +345,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_AO] = "Ambient occlusion",
     [UI_MENU_AO_DESC] = "The soft shading where surfaces meet: in corners, under ledges, in grass and leaves. Original "
                         "is the game's (soft halos). Light is sharper, in creases only; Medium adds broad shade under "
-                        "bushes and foliage; Strong deepens it at full size, at some GPU cost. Applies at once.",
+                        "bushes and foliage; Strong deepens it at full size, at some GPU cost. "
+                        "Screen-space rays give sharper shadows where objects touch the ground. The shade is lighter "
+                        "than Medium and costs slightly more GPU time. Applies at once.",
     [UI_MENU_AO_ORIGINAL] = "Original", [UI_MENU_AO_LIGHT] = "Light", [UI_MENU_AO_MEDIUM] = "Medium", [UI_MENU_AO_STRONG] = "Strong",
+    [UI_MENU_AO_RAY] = "Screen-space rays",
     [UI_MENU_BLOOM] = "Bloom",
     [UI_MENU_BLOOM_DESC] = "The glow around bright light: the sun, lamps, glowing parts. Original is the game's; Soft halves "
                            "the glow, for a clearer picture (above all with HDR on); Strong makes it half again as big, "
@@ -289,11 +376,25 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ACTIVITY_QUIET] = "Quiet", [UI_MENU_SIM_ACTIVITY_STEADY] = "Steady",
     [UI_MENU_SIM_ACTIVITY_LIVELY] = "Lively",
     [UI_MENU_SIM_ACTIVITY_OFF] = "Online mode is Off.", [UI_MENU_SIM_COOP_NOTE] = "Co-op has real players only.",
+    [UI_MENU_COOP_PLAYERS] = "Co-op players",
+    [UI_MENU_COOP_PLAYERS_DESC] = "How many players a co-op room you create takes, you included. A room keeps the number "
+                                  "until it ends.",
+    [UI_MENU_COOP_PLAYERS_NOTE] = "Needs Online mode Co-op or Hybrid.",
     [UI_MENU_GRASS] = "Grass distance",
     [UI_MENU_GRASS_DESC] = "How far from the camera grass loads and is drawn. Original keeps the game's ranges (10 to 90 m "
                            "per grass layer); higher values multiply them, so grass appears further away and its denser "
                            "layers fill in sooner. Applies at once.",
     [UI_MENU_GRASS_ORIGINAL] = "Original", [UI_MENU_GRASS_15] = "1.5x", [UI_MENU_GRASS_2] = "2x", [UI_MENU_GRASS_3] = "3x",
+    [UI_MENU_GRASS_FAR] = "Far grass",
+    [UI_MENU_GRASS_FAR_DESC] = "Full keeps grass at full density out to 30 m times Grass distance. Lighter keeps it full "
+                               "only within the game's own 30 m and thins it out further away, as the game does at "
+                               "Original: grass still reaches as far, and at 3x it needs about 40% less grass memory than Full. "
+                               "Applies at once.",
+    [UI_MENU_GRASS_FAR_FULL] = "Full", [UI_MENU_GRASS_FAR_LIGHTER] = "Lighter",
+    [UI_MENU_GRASS_FAR_ORIGINAL] = "Grass distance is Original.",
+    [UI_MENU_GRASS_BEND] = "Grass bending",
+    [UI_MENU_GRASS_BEND_DESC] = "Grass leans away from your party, Skells and enemies as they move through it, and rises "
+                                "again behind them over a few seconds. Costs a little GPU time.",
     [UI_MENU_OBJECT_LOD] = "Object detail range",
     [UI_MENU_OBJECT_LOD_DESC] = "How much further from the camera trees, bushes, rocks and other map objects switch to "
                                 "their detailed models. Original keeps the game's distances (under 5 to about 50 m, "
@@ -315,8 +416,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                            "people slow busy places a lot (in the Commercial District at 4x, about 66 instead of "
                            "90 fps). Applies at once.",
     [UI_MENU_CROWD_ORIGINAL] = "Original", [UI_MENU_CROWD_STEP] = "%sx",
-    [UI_MENU_SHARPNESS] = "FSR sharpness",
-    [UI_MENU_SHARPNESS_DESC] = "Sharpening after FSR scaling; 0 turns it off.",
+    [UI_MENU_SHARPNESS] = "Sharpness",
+    [UI_MENU_SHARPNESS_DESC] = "Strength of the sharpening (AMD RCAS) after AMD FSR 1 and Bilinear + sharpen; 0 turns "
+                               "it off.",
+    [UI_MENU_SHARPNESS_BILINEAR] = "Bilinear does not sharpen.",
     [UI_MENU_BRIGHTNESS] = "Brightness",
     [UI_MENU_BRIGHTNESS_DESC] = "Lower it if daylight, water or white armour burn out to white. 100% is the game's own level.",
     [UI_MENU_HDR_GROUP] = "HDR",
@@ -340,24 +443,22 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_HDR_GAMMA_22] = "2.2 gamma",
     [UI_MENU_HDR_GAMMA_SRGB] = "sRGB",
 
+    [UI_MENU_FRAME_QUEUE] = "Frame queue",
+    [UI_MENU_FRAME_QUEUE_DESC] = "Let the game start the next frame sooner. This can smooth frame pacing at the limit but may add up to one frame of input lag. Takes effect immediately.",
     [UI_MENU_FPS_LIMIT] = "Frame rate limit",
     [UI_MENU_FPS_LIMIT_DESC] = "The most frames per second the game draws; the game's clock follows it. Above 60 is "
                                "experimental.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
+    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_72] = "72 FPS", [UI_MENU_FPS_80] = "80 FPS",
+    [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     // the monitor's refresh rate; printf format with the rate in Hz when it is known
     [UI_MENU_FPS_DISPLAY] = "Monitor rate", [UI_MENU_FPS_DISPLAY_HZ] = "Monitor rate (%.0f Hz)",
+    [UI_MENU_FPS_UNLOCK_OFF] = "Frame rate unlock is off until restart.",
     [UI_MENU_CUTSCENE_FPS] = "Cutscene frame rate",
     [UI_MENU_CUTSCENE_FPS_DESC] = "30 fps: every cutscene at 30, as on the console. Mixed: most in-game cutscenes at the "
                                   "frame rate limit, the rest and videos at 30. Limit: every cutscene at the limit "
                                   "(experimental). Applies after a restart.",
     [UI_MENU_CUTSCENE_30] = "30 fps", [UI_MENU_CUTSCENE_MIXED] = "Mixed", [UI_MENU_CUTSCENE_LIMIT] = "Limit",
-    [UI_MENU_REALTIME] = "Game speed follows the clock",
-    [UI_MENU_REALTIME_DESC] = "Steps the game by real time, so a slow frame does not slow the game down.",
-    [UI_MENU_CLOTH_REALTIME] = "Cloth on the clock",
-    [UI_MENU_CLOTH_REALTIME_DESC] = "Steps cloth and hair by real time as well.",
-    [UI_MENU_HIGHFPS_FIX] = "High frame rate physics fix",
-    [UI_MENU_HIGHFPS_FIX_DESC] = "Corrects physics that misbehave above 30 frames per second.",
     [UI_MENU_GAME_LANG] = "Game language",
     [UI_MENU_GAME_LANG_DESC] = "Language of the game's text, and of its voices unless Voice language picks them.",
     [UI_MENU_GAME_LANG_AUTO] = "Automatic",
@@ -372,6 +473,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                   "ordinary fights; Tyrants, bosses and other special fights keep their own. Takes effect with the "
                                   "next fight.",
     [UI_MENU_BATTLE_MUSIC_BIG] = "Big fights only",
+    [UI_MENU_OVERDRIVE_MUSIC] = "Overdrive music",
+    [UI_MENU_OVERDRIVE_MUSIC_DESC] = "Whether Overdrive brings in its own theme. Keep battle track lets the fight's music play on "
+                                     "through Overdrive. Takes effect with the next Overdrive.",
+    [UI_MENU_OVERDRIVE_MUSIC_KEEP] = "Keep battle track",
     [UI_MENU_OPERATION_MODE] = "Console mode",
     [UI_MENU_OPERATION_MODE_DESC] = "Whether the game thinks it runs docked or handheld.",
     [UI_MENU_MODE_DOCKED] = "Docked", [UI_MENU_MODE_HANDHELD] = "Handheld",
@@ -401,6 +506,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                     "it. Original is the game's own: the window covers the EXP, or waits for every notice "
                                     "to finish. Takes effect at once.",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "Streamlined",
+    [UI_MENU_BATTLE_SPOILS] = "Battle spoils",
+    [UI_MENU_BATTLE_SPOILS_DESC] = "Streamlined takes everything without showing the Battle Spoils window and lists what "
+                                   "was taken in a short panel. Copies over 99 are sold, as in the game. Takes effect at once.",
+    [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "Streamlined",
     [UI_MENU_TARGET_LINES] = "Target lines",
     [UI_MENU_TARGET_LINES_DESC] = "In a fight, an arc from each fighter to the one it is attacking: blue from your party, "
                                   "red from enemies, thicker from an enemy attacking you. Enemies on you shows only "
@@ -410,6 +519,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_TARGET_LINES_ALL] = "All",
 
     [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
+    [UI_MENU_SPEAKER_SETUP] = "Speaker setup",
+    [UI_MENU_SPEAKER_SETUP_DESC] = "How many speakers the game mixes for. 5.1 gives it six channels, as a console connected "
+                                   "to a home theater system gets; for headphones and stereo speakers, keep Stereo. "
+                                   "Automatic follows the system's speaker setup: 5.1 when it has six or more channels.",
+    [UI_MENU_SPEAKER_STEREO] = "Stereo", [UI_MENU_SPEAKER_51] = "5.1",
 
     [UI_MENU_MOTION] = "Motion controls", [UI_MENU_MOTION_DESC] = "Aiming with the controller's gyroscope.",
     [UI_MENU_RUMBLE_STRENGTH] = "Vibration strength",
@@ -418,6 +532,14 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Lower values make weak vibration stronger.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Trigger vibration (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Vibrates the triggers of an Xbox controller too.",
+    [UI_MENU_GLYPH_GROUP] = "Button icons", [UI_MENU_WALK_GROUP] = "Mouse and walking",
+    [UI_MENU_PAD_GROUP] = "Controller",
+    [UI_MENU_PAD_ABOUT] = "Confirm button, vibration, sticks and buttons",
+    [UI_MENU_PAD_DESC] = "Everything for playing with a controller: which button confirms, motion controls, vibration, stick deadzones and calibration, and what each button does.",
+    [UI_MENU_KEYBOARD_GROUP] = "Keyboard and mouse",
+    [UI_MENU_KEYBOARD_ABOUT] = "Mouse sensitivity, walk key and keybindings",
+    [UI_MENU_KEYBOARD_DESC] = "Everything for playing with keyboard and mouse: how fast the mouse turns the camera, a key to walk, and up to two keys for each button and for moving and looking around.",
+    [UI_MENU_DEVICE_IN_USE] = "in use",
     [UI_MENU_GLYPH_STYLE] = "Button Icon Type",
     [UI_MENU_GLYPH_STYLE_DESC] = "Automatic: Detects input device automatically (Default)",
     [UI_MENU_GLYPH_APPEARANCE] = "Button Appearance",
@@ -434,6 +556,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                 "Automatic: Right on Nintendo pads, Bottom on the others (default).",
     [UI_MENU_PAD_LAYOUT_AUTO] = "Automatic", [UI_MENU_PAD_LAYOUT_NINTENDO] = "Right",
     [UI_MENU_PAD_LAYOUT_XBOX] = "Bottom", [UI_MENU_PAD_LAYOUT_IN_USE] = "in use: %s",
+    [UI_MENU_WALK_KEY] = "Walk key",
+    [UI_MENU_WALK_KEY_DESC] = "Hold this key to walk using the keyboard. Choose an unused key.",
+    [UI_MENU_WALK_SCALE] = "Walking speed",
+    [UI_MENU_WALK_SCALE_DESC] = "Keyboard movement multiplier while walking. The camera and gamepad are unaffected.",
     [UI_MENU_MOUSE_SENS] = "Mouse camera sensitivity",
     [UI_MENU_MOUSE_SENS_DESC] = "How fast the mouse turns the camera.",
     [UI_MENU_STICK_GROUP] = "Controller sticks",
@@ -457,18 +583,27 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_STICK_MOVED] = "a stick moved, try again", [UI_MENU_STICK_NO_PAD] = "no controller",
     [UI_MENU_STICK_CLEAR] = "Clear stick calibration",
     [UI_MENU_STICK_CLEAR_DESC] = "Forget the measured centers: each stick's center is where the controller reports it.",
+    [UI_MENU_STICK_CLEAR_NONE] = "no calibration to clear",
     [UI_MENU_STICK_LEGEND] = "Grey dot: the stick. Cyan dot: what the game sees. Ring or square: the deadzone. "
                              "Cross: the calibrated center.",
 
     [UI_BINDS_HELP] = "Highlighted options can be cleared with the delete key.",
+    [UI_BINDS_GROUP_PAD] = "Buttons",
+    [UI_BINDS_HELP_PAD] = "%s on the controller or the delete key clears the highlighted button.",
+    [UI_BINDS_RESET_KEYS] = "Reset keys",
+    [UI_BINDS_RESET_KEYS_DESC] = "Back to the default keys and mouse buttons. The controller's buttons stay as they are.",
+    [UI_BINDS_RESET_PAD] = "Reset controller buttons",
+    [UI_BINDS_RESET_PAD_DESC] = "Back to the default controller buttons; the keys stay as they are. The Confirm button setting applies again: remapped buttons stay where you put them until this reset.",
+    [UI_BINDS_RESET_SURE] = "Press again to reset",
+    [UI_BINDS_NO_PAD] = "No controller connected. Connect one to change its buttons.",
     [UI_BINDS_COL_KEY1] = "Key 1", [UI_BINDS_COL_KEY2] = "Key 2", [UI_BINDS_COL_PAD] = "Controller",
     [UI_BINDS_GROUP_BUTTONS] = "Keybindings", [UI_BINDS_GROUP_MOVE] = "Movement", [UI_BINDS_GROUP_CAMERA] = "Camera",
+    [UI_BINDS_GROUP_OTHER] = "Other",
     [UI_BINDS_PRESS_KEY] = "Press a key or mouse button for %s",
     [UI_BINDS_PRESS_PAD] = "Press a controller button for %s",
     [UI_BINDS_CANCEL_HINT] = "Esc cancels, or wait %d s",
+    [UI_BINDS_NEEDED] = "This menu needs %s, so it stays where it is.",
     [UI_BINDS_TAKEN] = "%s was taken from %s", [UI_BINDS_SWAPPED] = "%s swapped with %s",
-    [UI_BINDS_RESET] = "Reset all buttons",
-    [UI_BINDS_RESET_DESC] = "Back to the default keys and controller buttons. The button layout above applies again: remapped controller buttons stay where you put them until this reset.",
     [UI_BIND_A] = "A", [UI_BIND_B] = "B", [UI_BIND_X] = "X", [UI_BIND_Y] = "Y",
     [UI_BIND_LCLICK] = "Left stick click", [UI_BIND_RCLICK] = "Right stick click", [UI_BIND_L] = "L",
     [UI_BIND_R] = "R", [UI_BIND_ZL] = "ZL", [UI_BIND_ZR] = "ZR", [UI_BIND_PLUS] = "Plus", [UI_BIND_MINUS] = "Minus",
@@ -478,6 +613,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_BIND_LSTICK_DOWN] = "Move back",
     [UI_BIND_RSTICK_LEFT] = "Camera left", [UI_BIND_RSTICK_UP] = "Camera up", [UI_BIND_RSTICK_RIGHT] = "Camera right",
     [UI_BIND_RSTICK_DOWN] = "Camera down",
+    [UI_BIND_SCREENSHOT] = "Screenshot",
     [UI_BIND_DESC_A] = "Interact. In battle: draw weapon, use an Art.",
     [UI_BIND_DESC_B] = "Disengage target. In battle: sheathe weapon, Button Challenge.",
     [UI_BIND_DESC_X] = "Switch weapon.", [UI_BIND_DESC_Y] = "Open the map. In battle: Quick Cooldown.",
@@ -488,6 +624,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_PLUS] = "Main menu. In battle: battle commands.",
     [UI_BIND_DESC_MINUS] = "Show Overdrive guidance (during Overdrive).",
     [UI_BIND_DESC_DPAD] = "Toggle auto-camera, switch navigation tabs. In battle: toggle the target-locked camera, select an Art.",
+    [UI_BIND_DESC_SCREENSHOT] = "Saves a picture of the window in the screenshots folder beside the game. A key or button "
+                                "you choose here stops doing anything else.",
     [UI_BIND_DESC_MOVE] = "Moves your character like the left stick. The controller's left stick always works too.",
     [UI_BIND_DESC_CAMERA] = "Turns the camera like the right stick. The mouse and the controller's right stick always "
                             "work too.",
@@ -505,26 +643,32 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_PAD_L] = "Left bumper", [UI_PAD_R] = "Right bumper", [UI_PAD_START] = "Start", [UI_PAD_BACK] = "Back",
     [UI_PAD_DPAD_LEFT] = "D-pad left", [UI_PAD_DPAD_UP] = "D-pad up", [UI_PAD_DPAD_RIGHT] = "D-pad right",
     [UI_PAD_DPAD_DOWN] = "D-pad down", [UI_PAD_ZL] = "Left trigger", [UI_PAD_ZR] = "Right trigger",
+    [UI_PAD_SHARE] = "Share / Capture", [UI_PAD_PADDLE_R1] = "Right paddle 1", [UI_PAD_PADDLE_L1] = "Left paddle 1",
+    [UI_PAD_PADDLE_R2] = "Right paddle 2", [UI_PAD_PADDLE_L2] = "Left paddle 2", [UI_PAD_TOUCHPAD] = "Touchpad",
     [UI_PAD_CROSS] = "Cross", [UI_PAD_CIRCLE] = "Circle", [UI_PAD_SQUARE] = "Square", [UI_PAD_TRIANGLE] = "Triangle",
 
     [UI_MENU_LANG_GROUP] = "Language",
     [UI_MENU_MENU_LANG] = "Menu language", [UI_MENU_MENU_LANG_DESC] = "Language of this menu and the overlay.",
-    [UI_MENU_MENU_LANG_AUTO] = "Automatic (from Windows)",
+    [UI_MENU_MENU_LANG_AUTO] = "Automatic (system language)",
 
     [UI_MENU_ADV_WARNING] = "These settings are for testing and troubleshooting. Change them only when you know why.",
     [UI_MENU_GROUP_SCHED] = "Scheduling", [UI_MENU_GROUP_SHADERS] = "Shaders and pipelines",
     [UI_MENU_GROUP_TEXMEM] = "Textures and memory", [UI_MENU_GROUP_FIXES] = "Render fixes",
     [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Diagnostics",
+    [UI_MENU_AP_FIRST] = "First interrupt delay (us)",
+    [UI_MENU_AP_FIRST_DESC] = "How long a waiting thread spins before it tries to interrupt a busy virtual core, in microseconds. A shorter delay can increase thread switches.",
     [UI_MENU_ASYNC_PREEMPT] = "Virtual core preemption",
     [UI_MENU_ASYNC_PREEMPT_DESC] = "Lets a game thread interrupt another one on the same virtual core.",
     [UI_MENU_PREEMPT_OFF] = "Off", [UI_MENU_PREEMPT_ON] = "On", [UI_MENU_PREEMPT_INHERIT] = "Inheritance only",
+    [UI_MENU_LOW_MEMORY] = "Low memory",
+    [UI_MENU_LOW_MEMORY_DESC] = "Use less memory with smaller graphics buffers and fewer shader workers. This may cause more stutter and longer load times.",
     [UI_MENU_REPLAY_ASYNC] = "GPU frame prep on its own thread",
     [UI_MENU_REPLAY_ASYNC_DESC] = "Prepares frames for the GPU on a separate thread instead of the game thread. Adds up to one frame of latency.",
     [UI_MENU_VK_RECORDER] = "Recorder thread",
     [UI_MENU_VK_RECORDER_DESC] = "Makes the Vulkan calls of each frame on a thread of its own. Automatic: on, except on AMD GPUs, where some drivers lost the device with it. The Steam Deck's profile turns it on.",
     [UI_MENU_MIRROR_COW] = "Snapshot GPU data at submit",
     [UI_MENU_MIRROR_COW_NO_MIRROR] = "Not mirrored: integrated GPU or GPU memory mode Import.",
-    [UI_MENU_MIRROR_COW_DESC] = "With frame prep on its own thread: keeps the vertex and storage data of each frame as it was when the game submitted it, so models do not stretch into spikes at the start of camera pans with large crowds. Costs about 1 ms a frame.",
+    [UI_MENU_MIRROR_COW_DESC] = "Copies changed GPU data when the game submits a frame to reduce spikes on models in crowds. A simultaneous write can still affect that frame. If spikes persist, try XCX_MIRROR_COW_MODE=lazy.",
     [UI_MENU_FREE_CORES] = "Virtual core gate",
     [UI_MENU_FREE_CORES_DESC] = "Lets only one thread run per virtual core, as on the console.",
     [UI_MENU_TIMER_1MS] = "1 ms Windows timer",
@@ -548,7 +692,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PIPE_PREBUILD_DESC] = "At each start, builds again the pipelines this install has drawn before, so places you "
                                  "have been draw at once.",
     [UI_MENU_PREWARM_XLATE] = "Translator prewarm",
-    [UI_MENU_PREWARM_XLATE_DESC] = "Threads that, at each start, translate again the shaders met before that are missing from "
+    [UI_MENU_PREWARM_XLATE_DESC] = "Translator processes that, at each start, translate again the shaders met before that are missing from "
                                  "the shader cache (after a translator update); Automatic takes half the CPU threads, at "
                                  "most 16.",
     [UI_MENU_SHADER_PREPARE] = "Prepare shaders in the background",
@@ -573,14 +717,12 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SHADER_CLEAR_YES] = "Clear",
     [UI_MENU_GPL] = "Graphics pipeline library",
     [UI_MENU_GPL_DESC] = "Uses the Vulkan pipeline library extension. Automatic: on where the driver supports it, except on AMD's Windows driver for RX 6000 and older. Turn off if your driver misbehaves with it.",
-    [UI_MENU_ASTC] = "ASTC texture decoding", [UI_MENU_ASTC_DESC] = "Where compressed ASTC textures are decoded.",
-    [UI_MENU_ASTC_AUTO] = "Automatic", [UI_MENU_ASTC_GPU] = "GPU shader", [UI_MENU_ASTC_NATIVE] = "Native",
-    [UI_MENU_ASTC_CPU] = "CPU",
     [UI_MENU_MEMORY] = "GPU memory mode", [UI_MENU_MEMORY_DESC] = "How game memory is shared with the GPU.",
     [UI_MENU_MEMORY_AUTO] = "Automatic", [UI_MENU_MEMORY_IMPORT] = "Import", [UI_MENU_MEMORY_MIRROR] = "Mirror",
     [UI_MENU_MEMORY_VERIFY] = "Verify",
+    [UI_MENU_TEX_VRAM_PRESSURE] = "Texture memory threshold",
+    [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "When GPU memory use exceeds this percentage, clear released textures from the cache. Lower values may cause more reloads. Set to 0 to disable this check.",
     [UI_MENU_TEX_ALIAS] = "Texture aliasing", [UI_MENU_TEX_ALIAS_DESC] = "A new texture created over a live texture's memory starts with that content instead of empty.",
-    [UI_MENU_LOD_GUARD] = "LOD guard", [UI_MENU_LOD_GUARD_DESC] = "Prevents objects flashing in the wrong place or a flat far field for a frame, by waiting for the game to finish rewriting level-of-detail data before the GPU reads it.",
     [UI_MENU_FIX_C0] = "Constant buffer fix",
     [UI_MENU_FIX_C0_DESC] = "Fills the driver-reserved constant bank c0 (storage sizes, dispatch size, point size, base instance) instead of reading zeros.",
     [UI_MENU_FIX_ZERO] = "Zero new GPU memory",
@@ -606,15 +748,17 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_VK_DYN_A2C_DESC] = "Forces dynamic alpha to coverage on or off. Default: off on AMD's driver for RDNA 2 and "
                                 "older, which applies alpha to coverage while it is set off, on elsewhere.",
     [UI_MENU_VK_DRAW_BARRIER] = "Barrier between draws",
-    [UI_MENU_VK_DRAW_BARRIER_DESC] = "In the scene's G-buffer pass, a draw whose shaders change starts a new pass and waits "
-                                     "for the draws before it. Stops grass flickering black on RDNA 4 (RX 9000) cards, where "
-                                     "it is on by default.",
+    [UI_MENU_VK_DRAW_BARRIER_DESC] = "In the scene's G-buffer pass, where a grass draw meets a draw with other shaders, a new "
+                                     "pass starts and waits for the draws before it. Stops grass flickering black on AMD "
+                                     "cards, where it is on by default.",
     [UI_MENU_VK_SUBGROUP_PIN] = "Pin subgroup size", [UI_MENU_VK_SUBGROUP_PIN_DESC] = "Fixes the shader subgroup size.",
     [UI_MENU_TRACE] = "Performance log", [UI_MENU_TRACE_DESC] = "Writes frame timings to a file.",
     [UI_MENU_FLIGHT] = "Flight recorder",
     [UI_MENU_FLIGHT_DESC] = "Keeps a short history and saves it when a frame freezes.",
+    [UI_MENU_MOD_AUTHOR] = "Lua mod author mode",
+    [UI_MENU_MOD_AUTHOR_DESC] = "For mod authors: Lua mods hear events in a shuffled order between mods, later, with gaps in their numbers and only the smallest step budget, and each script starts again at every save load. A mod that works here relies only on what the game promises.",
     [UI_MENU_FLIGHT_SPIKE_MS] = "Freeze threshold (ms)",
-    [UI_MENU_FLIGHT_SPIKE_MS_DESC] = "Frame time that counts as a freeze.",
+    [UI_MENU_FLIGHT_SPIKE_MS_DESC] = "Frame time that counts as a freeze. 0 turns it off.",
     [UI_MENU_FREEZE_REPORT] = "Freeze report (s)",
     [UI_MENU_FREEZE_REPORT_DESC] = "Writes crash.txt when no frame appears for this long while the game is in focus. 0 turns it off.",
     [UI_MENU_INPUT_RECORD] = "Input recording",
@@ -626,13 +770,15 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_BUG_REPORT] = "Make a bug report",
     [UI_MENU_BUG_REPORT_DESC] = "Packs the logs, xcx.ini, the crash reports, system info and the mod lists into one "
                                 "zip in the bug-reports folder and opens it. Your folders, names and network "
-                                "addresses are replaced by placeholders. Attach the zip to your report.",
+                                "addresses are replaced by placeholders. Attach the zip to your report. The Screenshot "
+                                "key (F12, or what you bound on the Controls tab) saves a picture to go with it.",
     [UI_MENU_BUG_REPORT_BUSY] = "writing...", [UI_MENU_BUG_REPORT_DONE] = "Saved to %s",
     [UI_MENU_BUG_REPORT_SAVE] = "Add the save to the bug report",
     [UI_MENU_BUG_REPORT_SAVE_DESC] = "Puts your save files into the zip as well, for bugs that depend on where you are "
                                      "in the game. The log always records your story and mission progress as numbers, "
                                      "without names or text. This switch goes back to Off every time you start the "
                                      "game.",
+    [UI_MENU_SHOT_SAVED] = "Screenshot saved: %s", [UI_MENU_SHOT_FAILED] = "The screenshot could not be saved",
     [UI_MENU_RESET] = "Reset all settings to defaults", [UI_MENU_RESET_DESC] = "Applies to every tab.",
     [UI_MENU_RESET_CONFIRM] = "Reset every setting to its default?", [UI_MENU_RESET_YES] = "Reset",
     [UI_MENU_RESET_NO] = "Cancel",
@@ -653,656 +799,120 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_OV_WINDOW] = "Window", [UI_MENU_OV_OUTPUT] = "Game image", [UI_MENU_OV_SCENE] = "3D scene",
     [UI_MENU_OV_SCALING] = "Scaling", [UI_MENU_OV_LIMIT] = "Frame limit", [UI_MENU_OV_PRESENT] = "Presentation",
     [UI_MENU_OV_FMT_SIZE] = "%ux%u", [UI_MENU_OV_FMT_SCENE] = "%ux%u, %.0f%%",
-    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1, sharpness %d%%", [UI_MENU_OV_SCALE_NONE] = "none (1:1)",
+    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1, sharpness %d%%", [UI_MENU_OV_FMT_RCAS] = "Bilinear + sharpen, sharpness %d%%",
+    [UI_MENU_OV_SCALE_NONE] = "none (1:1)",
     [UI_MENU_OV_SCALE_BILINEAR] = "bilinear",
     [UI_MODS_MAP_PIECES] = "Map pieces (the world map as the game's own plus the mods' changes, put together when the map first loaded)",
     [UI_MODS_MAP_STALE] = "The mods' map pieces have changed since the game started. The map is put together once per start, so the change applies after a restart.",
     [UI_MENU_OV_UPSCALER] = "Upscaler", [UI_MENU_OV_TUP_DLAA] = "NVIDIA DLAA", [UI_MENU_OV_TUP_OFF] = "off",
     [UI_MENU_OV_FMT_TUP_PENDING] = "%s (%s after restart)",
+    // ---- in-game updates (ui/update_ui.cpp)
+    [UI_UPD_PLATE_AVAILABLE] = "%s available",
+    [UI_UPD_PLATE_IMPORTANT] = "%s available · important fix",
+    [UI_UPD_LAUNCHER] = "RecompLauncher",
+    [UI_UPD_HINT_SEE] = "See %s",
+    [UI_UPD_TITLE] = "Update to %s",
+    [UI_UPD_YOU_HAVE] = "You have",
+    [UI_UPD_NEW] = "New",
+    [UI_UPD_SIZE_MB] = "%s · %.0f MB",
+    [UI_UPD_SKIP] = "Skip this version",
+    [UI_UPD_RELEASE_PAGE] = "Release page",
+    [UI_UPD_NOTES_FOR] = "What's new in %s",
+    [UI_UPD_ALSO_SINCE] = "Also since your version",
+    [UI_UPD_NO_NOTES] = "This release has no notes.",
+    [UI_UPD_IMPORTANT_NOTE] = "%s fixes an important problem: worth updating soon.",
+    [UI_UPD_HINT_SELECT] = "Select",
+    [UI_UPD_HINT_CLOSE] = "Close",
+    [UI_UPD_HINT_SCROLL] = "Scroll",
+    [UI_UPD_GROUP] = "Updates",
+    [UI_UPD_CHECK] = "Check for updates",
+    [UI_UPD_CHECK_DESC] = "Daily: once a day, at the title screen, the game asks GitHub whether a newer release of XCX Recomp is out. When one is, a card says so on the title screen, and the version at the top right of this menu opens its notes. Nothing is sent but the request.\n\nOff: no check.",
+    [UI_UPD_DAILY] = "Daily",
+    [UI_UPD_LAUNCHER_NOTE] = "RecompLauncher keeps this game up to date.",
+    [UI_UPD_GET] = "Update",
+    [UI_UPD_GET_AGAIN] = "Try again",
+    [UI_UPD_DOWNLOADING] = "Downloading: %.0f of %.0f MB",
+    [UI_UPD_VERIFYING] = "Checking the download",
+    [UI_UPD_UNPACKING] = "Preparing the update",
+    [UI_UPD_CANCEL] = "Cancel",
+    [UI_UPD_READY] = "%s is ready: it installs when you quit.",
+    [UI_UPD_RESTART] = "Restart and update",
+    [UI_UPD_DROP] = "Don't install",
+    [UI_UPD_SAVES_NOTE] = "Your saves are backed up first. Setup then rebuilds the game, which takes a few minutes, and starts it again.",
+    [UI_UPD_STOPPED] = "Stopped. Nothing was changed.",
+    [UI_UPD_ERR_OFFLINE] = "GitHub could not be reached. Check the connection; nothing was changed.",
+    [UI_UPD_ERR_DOWNLOAD] = "The download broke off. Nothing was changed.",
+    [UI_UPD_ERR_CHECKSUM] = "The download is not the file the release lists (its checksum differs), so it was deleted. Nothing was changed.",
+    [UI_UPD_ERR_DISK] = "Not enough free space: the update needs %.1f GB on the game's disk. Nothing was changed.",
+    [UI_UPD_ERR_WRITE] = "A file could not be written in the game folder. Nothing was changed.",
+    [UI_UPD_ERR_DAMAGED] = "The download could not be unpacked. Nothing was changed.",
+    [UI_UPD_LAST_FAILED] = "The update to %s did not finish. Run XCX-Setup to update by hand.",
+    [UI_UPD_LAST_NEEDS_FILES] = "The update to %s needs your game files: run XCX-Setup to update.",
+    [UI_UPD_BUILDING] = "Building %s: %.0f%%",
+    [UI_UPD_BUILD_PAUSES] = "It builds in the background while you are at the title screen, and pauses once you load a save.",
+    [UI_UPD_BUILD_WAITING] = "The build of %s pauses while you play (%.0f%% done). It goes on at the title screen.",
+    [UI_UPD_BUILD_KEEP] = "Keep building while I play",
+    [UI_UPD_BUILD_KEEP_NOTE] = "It runs at the lowest priority with a quarter of the processor's threads, so the game comes first.",
+    [UI_UPD_BUILD_PAUSE] = "Pause the build",
+    [UI_UPD_STAGED] = "%s is built: it switches in a few seconds when you quit.",
+    [UI_UPD_BUILD_FAILED] = "The background build stopped with an error. %s installs when you quit instead, which takes a few minutes.",
+    [UI_UPD_SWAP_NOTE] = "Your saves are backed up first. The new version then takes this one's place, and this one is kept so you can go back.",
+    [UI_UPD_ROLLBACK] = "Go back to %s",
+    [UI_UPD_ROLLBACK_NOTE] = "Your saves are backed up first. Then %s takes this version's place again, in a few seconds.",
+    [UI_UPD_KEPT] = "Kept",
+    [UI_UPD_PLATE_KEPT] = "%s kept",
+    [UI_UPD_TITLE_KEPT] = "XCX Recomp %s",
+    [UI_UPD_KEPT_ABOUT] = "The last update kept the version it replaced. If something is wrong with %s, you can go back to %s here.\n\nOnly one version is kept: the next update replaces it.",
+    [UI_UPD_ST_TITLE] = "Updates",
+    [UI_UPD_ST_CURRENT] = "Up to date · checked %s",
+    [UI_UPD_ST_CHECKING] = "Checking for updates...",
+    [UI_UPD_ST_NEVER] = "Not checked yet: the check runs at the title screen",
+    [UI_UPD_ST_FAILED] = "The last check failed (%s)",
+    [UI_UPD_ST_LAST_GOOD] = "Last successful check: %s",
+    [UI_UPD_ST_SKIPPED] = "You skipped %s",
+    [UI_UPD_ST_OFF] = "Check for updates is off",
+    [UI_UPD_ST_OFF_HINT] = "Turn it on in the %s tab: %s.",
+    [UI_UPD_WHY_OFFLINE] = "GitHub could not be reached. Check the internet connection.",
+    [UI_UPD_WHY_GITHUB] = "GitHub answered with an error. Try again later.",
+    [UI_UPD_WHY_RATE] = "GitHub's hourly limit for this network is used up. Try again in an hour.",
+    [UI_UPD_WHY_LIST] = "GitHub's answer could not be read. Try again later.",
+    [UI_UPD_WHY_LOCAL] = "The check could not run on this computer. xcx.log says why.",
+    [UI_UPD_CHECK_NOW] = "Check now",
+    [UI_UPD_CHECK_NOW_WAIT] = "Check now (%d s)",
+    [UI_UPD_AGO_NOW] = "just now",
+    [UI_UPD_AGO_MIN] = "%d min ago",
+    [UI_UPD_AGO_HOURS] = "%d h ago",
+    [UI_UPD_AGO_DAY] = "yesterday",
+    [UI_UPD_AGO_DAYS] = "%d days ago",
+    [UI_UPD_CARD_KIND] = "UPDATE",
+    [UI_UPD_CARD_TITLE] = "XCX Recomp %s is out",
+    [UI_UPD_CARD_PRESS] = "Press %s to see what's new",
+    [UI_UPD_CARD_IMPORTANT] = "Important fix",
+    [UI_UPD_CARD_READY] = "XCX Recomp %s is ready",
+    [UI_UPD_CARD_READY_LINE] = "Switches in seconds when you quit",
+    [UI_UPD_CARD_READY_PRESS] = "Press %s to update now",
+    [UI_WN_TITLE] = "What's new in %s",
+    [UI_WN_TRY] = "Try it",
+    [UI_WN_THANKS] = "Thanks to the people who made %s",
+    [UI_WN_ROW] = "What's new after an update",
+    [UI_WN_ROW_DESC] = "On: the first time the game starts after an update, the title screen opens a window with the new version's highlights, the people who made it and every change. A highlight that adds a setting has Try it, which takes you to that setting. It shows once per version and needs no connection.\n\nOff: never.",
+    // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
+    [UI_CAT_NEED_MISSING] = "Needs %s: not installed",
+    [UI_CAT_NEED_HAS] = "Needs %s: has %s",
+    [UI_CAT_NEED_NO_VERSION] = "Needs %s: the installed one has no version",
+    [UI_CAT_NEED_BAD_RANGE] = "Needs %s: unreadable version range",
+    [UI_CAT_NEED_OFF] = "Needs %s: turned off",
+    [UI_CAT_NEED_CANT_RUN] = "Needs %s, which can't run",
+    [UI_CAT_CONFLICT] = "Conflicts with %s",
+    [UI_CAT_VERSION_GE] = "%s or later",
+    [UI_CAT_VERSION_GT] = "newer than %s",
+    [UI_CAT_VERSION_LE] = "%s or earlier",
+    [UI_CAT_VERSION_LT] = "before %s",
+    [UI_CAT_VERSION_FROM_BEFORE] = "%s or later, before %s",
+    [UI_CAT_VERSION_FROM_TO] = "%s to %s",
+    [UI_CAT_VERSION_SERIES] = "any %s",
 };
 
-static const char *const text_ru[UI_TEXT_COUNT] = {
-    [UI_MENU_TAB_MODS] = "Моды",
-    [UI_MODS_LIBRARY] = "Библиотека модов",
-    [UI_MODS_LOADING] = "Чтение библиотеки модов...",
-    [UI_MODS_DOWNLOADING] = "Установка %s: %.1f из %.1f МБ",
-    [UI_MODS_WORKING] = "%s: выполняется...",
-    [UI_MODS_REFRESH] = "Обновить список",
-    [UI_MODS_INSTALL] = "Установить",
-    [UI_MODS_UPDATE] = "Обновить",
-    [UI_MODS_REMOVE] = "Удалить",
-    [UI_MODS_REMOVE_CONFIRM] = "Нажмите ещё раз, чтобы удалить",
-    [UI_MODS_ON] = "Включён",
-    [UI_MODS_STATE_AVAILABLE] = "Не установлен",
-    [UI_MODS_STATE_ON] = "Включён",
-    [UI_MODS_STATE_OFF] = "Выключен",
-    [UI_MODS_STATE_UPDATE] = "Есть обновление",
-    [UI_MODS_NEEDS] = "Включён, не загружен: нужно %s",
-    [UI_MODS_NEEDS_BAD] = "Включён, не загружен: список requires в его mod.json не является списком имён",
-    [UI_MODS_NUMBERED] = "Включён, не загружен: даёт добавленному номера, а не имена. %s",
-    [UI_MODS_STATE_PARTS] = "Включено частей: %d из %d",
-    [UI_MODS_HIDDEN] = "Ещё %d модов здесь не показаны: список вмещает %d. В окне «Моды» XCX Setup видны все.",
-    [UI_MODS_BY] = "автор: %s",
-    [UI_MODS_SOURCE] = "Установка загрузит %.1f МБ со страницы автора, %s, и сверит файл с библиотекой.",
-    [UI_MODS_KIND_ROMFS] = "Файлы игры. Переключение действует на то, что игра загрузит дальше (новую область, меню, "
-                           "модель в поле зрения); моды таблиц данных действуют после перезапуска. Сохранение, "
-                           "сделанное с модом, может потерять добавленные им задания или предметы после его удаления.",
-    [UI_MODS_KIND_LUA] = "Lua-мод. Установка и переключение действуют после следующего запуска игры.",
-    [UI_MODS_EMPTY] = "Модов пока нет. Когда библиотека будет прочитана, её моды появятся здесь.",
-    [UI_MODS_LUA] = "Настройки Lua-модов",
-    [UI_MODS_NO_LUA] = "Lua-моды не запущены. Lua-моды, включённые в библиотеке, запустятся при следующем запуске игры.",
-    [UI_MENU_TAB_CHEATS] = "Читы",
-    [UI_MENU_TAB_CREDITS] = "Авторы",
-    [UI_CREDIT_ADDED] = "Добавлено: %s",
-    [UI_CREDIT_PART] = "%s: %s",
-    [UI_CREDIT_BASED] = " · на основе %s",
-    [UI_CREDIT_AND] = " и ",
-    [UI_CREDIT_SEP] = ", ",
-    [UI_CREDITS_INTRO] = "Люди, которые создают XCX Recomp, и что они сделали (на английском). Описание настройки называет, кто её добавил.",
-    [UI_CREDITS_COLLABORATORS] = "Соавторы",
-    [UI_CREDITS_CONTRIBUTORS] = "Участники",
-    [UI_CREDITS_MOD_AUTHORS] = "Авторы модов",
-    [UI_CREDITS_MODS_NOTE] = "Спасибо этим авторам за то, что разрешили включить их моды в библиотеку.",
-    [UI_CREDITS_MODS_UNREACHABLE] = "Библиотеку модов сейчас не удаётся прочитать.",
-    [UI_CREDITS_BUILT_ON] = "На основе",
-    [UI_CREDITS_THANKS] = "Благодарности",
-    [UI_MENU_CHEATS] = "Читы",
-    [UI_MENU_CHEATS_DESC] = "Показывает вкладку «Читы», где читы включаются по одному. Выключено: все читы выключены, "
-                            "выбранные сохраняются до следующего раза.",
-    [UI_CHEATS_CREDITS] = "Коды читов: pspmaster, TomSwitch, ranma99vn, Nic87, zzpong, WiduraGoez и TechnoOerba, "
-                          "собрал Muezaa. Спасибо!",
-    [UI_CHEATS_WARN] = "Читы меняют запущенную игру и её сохранения. Сначала сделайте копию сохранений.",
-    [UI_CHEATS_NONE] = "Для этой версии игры читов нет. Читы мода лежат в mods/<мод>/cheats/, в файле, названном по "
-                       "сборке ниже.",
-    [UI_CHEATS_DESC] = "Применяется сразу, 12 раз в секунду, и остаётся включённым после перезапуска.",
-    [UI_CHEATS_BUILTIN] = "Входит в рекомпиляцию. Работает после загрузки сохранения, 12 раз в секунду, и остаётся "
-                          "включённым после перезапуска.",
-    [UI_CHEATS_MASTER] = "Мастер-код: работает всегда, от него могут зависеть другие читы файла.",
-    [UI_CHEATS_REFUSED] = "Часть записей попала в память, недоступную для записи. Вероятно, чит сделан для другой "
-                          "версии игры.",
-    [UI_CHEATS_CODE] = "Этот чит меняет код игры. Игра скомпилирована заранее, поэтому так изменить её во время работы "
-                       "нельзя.",
-    [UI_CHEATS_BAD] = "Чит недействителен: в нём есть строка, которой нет в формате.",
-    [UI_CHEATS_NOTE_CODE] = "меняет код, не запустится", [UI_CHEATS_NOTE_BAD] = "недействителен",
-    [UI_CHEATS_NOTE_MASTER] = "всегда включён",
-    [UI_CHEATS_RELOAD] = "Перечитать читы",
-    [UI_CHEATS_RELOAD_DESC] = "Заново читает файлы читов, чтобы добавлять или править их во время игры.",
-    [UI_CHEATS_OTHER_BUILDS] = "Модов с читами только для других версий игры: %d. Они не загружаются.",
-    [UI_CHEATS_WHERE] = "Файлы читов", [UI_CHEATS_BUILD] = "Сборка игры для файлов читов: %s",
-    [UI_CHEATS_PATCHED] = "Меняет код игры. Установщик встроил его в игру, поэтому он включается сразу и остаётся "
-                          "включённым после перезапуска.",
-    [UI_CHEATS_NOT_BUILT] = "Меняет код игры, поэтому его нужно встроить в игру: запустите установщик ещё раз (Install "
-                            "или Update), затем перезапустите игру.",
-    [UI_CHEATS_UNSUPPORTED] = "Меняет код игры так, что установщик пока не может встроить это в рекомпилированную игру.",
-    [UI_CHEATS_NOTE_SETUP] = "нужен повторный запуск установщика",
-    [UI_CHEATS_BUTTONS] = "\n\nДействует, только пока зажаты его кнопки (маска кнопок %X).",
-    [UI_MODS_PRIORITY] = "Приоритет модов",
-    [UI_MODS_PRIORITY_NOTE] = "Включённые моды файлов игры, сначала с наивысшим приоритетом. Если у двух модов есть "
-                              "один и тот же файл, используется копия того, что выше. Таблицы данных (bdat), которые "
-                              "меняют несколько модов, объединяются, а если два мода задают одно значение, остаётся "
-                              "значение того, что выше. Карта регионов мира раскрашивается так же: клетки всех модов, "
-                              "а если два мода красят одну клетку, остаётся клетка того, что выше.",
-    [UI_MODS_UP] = "Выше",
-    [UI_MODS_DOWN] = "Ниже",
-    [UI_MODS_MERGES] = "Таблицы данных, объединённые при запуске игры (все строки есть в отчёте рядом с объединённым файлом, в папке bdat-merge профиля)",
-    [UI_MODS_MERGES_STALE] = "Моды выше изменились после запуска игры. Игра читает таблицы данных только при запуске, поэтому изменение вступит в силу после перезапуска.",
-    [UI_MODS_TURN_OFF] = "Выключить",
-    [UI_MODS_MERGE_NOW] = "Объединить сейчас",
-    [UI_MODS_MERGE_NOW_DESC] = "Объединяет моды в нынешнем виде в фоне и показывает результат здесь до перезапуска. Следующий запуск использует его, не объединяя заново.",
-    [UI_MODS_MERGING] = "Объединение модов в нынешнем виде...",
-    [UI_MODS_MERGES_NEXT] = "Таблицы данных при следующем запуске (уже объединены: перезапустите игру, чтобы их использовать)",
-    [UI_MODS_MERGES_NEXT_NONE] = "С модами в нынешнем виде ни одну таблицу данных объединять не нужно.",
-    [UI_MODS_MERGES_START] = "Как объединено при запуске игры",
-    [UI_MODS_MERGE_AUTO] = "Объединять автоматически при изменении модов",
-    [UI_MODS_MERGE_AUTO_DESC] = "Объединяет изменённый список в фоне вскоре после последнего изменения, без кнопки «Объединить сейчас».",
-    [UI_MODS_PRIORITY_OF] = "Приоритет %d из %d в списке приоритета модов ниже.",
-    [UI_MODS_DETAILS_HINT] = "Показывает или скрывает строки отчётов об объединении для этого мода.",
-    [UI_MODS_DETAILS_NONE] = "В отчётах об объединении больше ничего нет об этом моде.",
-    [UI_MODS_IDS] = "Номера, выданные модам с контентом (перемещённые — жёлтым, имена без номера — оранжевым; хранятся в mod-ids.txt в папке профиля)",
-    [UI_MODS_UNDO] = "Вернуть список как при запуске",
-    [UI_MODS_UNDO_DESC] = "Возвращает список таким, каким он был при запуске игры. Если файлы мода с тех пор обновились, перезапуск всё равно нужен.",
-    [UI_MODS_RESTART] = "Перезапустить сейчас",
-    [UI_MODS_RESTART_CONFIRM] = "Перезапустить игру сейчас? Всё, что после последнего сохранения, будет потеряно.",
-    [UI_MODS_RESTART_YES] = "Перезапустить",
-    [UI_MODS_RESTART_NO] = "Отмена",
-    [UI_MODS_RESTART_FAILED] = "Не удалось запустить игру заново. Закройте её и запустите сами.",
-    [UI_MODS_LIST_WRITE_FAILED] = "Не удалось записать список модов, он остался прежним (причина в журнале).",
-    [UI_MODS_CHANGED_UPDATED] = "обновлён после запуска игры",
-    [UI_MODS_CHANGED_ON] = "включён после запуска игры",
-    [UI_CHEATS_LIST] = "Показать",
-    [UI_CHEATS_LIST_DESC] = "Переключает между читами, которые идут с рекомпом, и читами из файлов в папке модов. Читы "
-                            "из обоих списков можно включать одновременно.",
-    [UI_CHEATS_LIST_BUILTIN] = "Встроенные читы (%d)", [UI_CHEATS_LIST_FILES] = "Файлы читов (%d)",
-    [UI_CHEATS_CHEST_NOTE] = "\n\nСундук с ключевым предметом (например, ключом от двери для миссии) сохраняет "
-                             "цвет, который выпал в игре, поэтому ключевые предметы по-прежнему выпадают.",
-    [UI_CHEATS_CLASH_NOTE] = "\n\nВключён может быть только один из этого чита и %s: они меняют один и тот же код "
-                             "игры, и остальные ничего бы не делали. Включение этого чита выключает их.",
-    [UI_CHEATS_CLASH_MORE] = " и ещё %d",
-    [UI_CHEATS_GROUP_CLASH] = "\n\nТот же код игры меняют и другие читы: %s. Выбор значения здесь выключает их, а "
-                              "включение одного из них ставит здесь «Выкл.».",
-    [UI_CHEATS_GROUP_NOTE] = "\n\nЭти читы меняют один и тот же код игры, поэтому действовать может только один: "
-                             "выберите один или «Выкл.», чтобы отключить все. Выбор действует сразу и сохраняется "
-                             "после перезапуска.",
-    [UI_CHEATS_GROUP_NOW] = "\n\nВключён чит: %s",
-    [UI_CHEATS_SESSION_MARK] = "до перезапуска",
-    [UI_CHEATS_MARK_PAD] = "%s или правый щелчок",
-    [UI_CHEATS_MARK_MOUSE] = "Правый щелчок",
-    [UI_CHEATS_SESSION_HINT] = "\n\n%s: чит включён только до перезапуска игры, "
-                               "при следующем запуске он выключен. Ещё раз: остаётся включённым и после перезапуска.",
-    [UI_CHEATS_GROUP_SESSION_HINT] = "\n\n%s: выбранный чит включён только до "
-                                     "перезапуска игры (если выключено: первое значение, до перезапуска). Ещё раз: "
-                                     "остаётся включённым и после перезапуска.",
-    [UI_CHEATS_ALL_OFF] = "Выключить все",
-    [UI_CHEATS_ALL_OFF_DESC] = "Выключает все включённые читы в обоих списках: нажмите дважды. Значения, которые чит "
-                               "уже задал (деньги, предметы), остаются.",
-    [UI_CHEATS_ALL_OFF_COUNT] = "включено: %d",
-    [UI_CHEATS_ALL_OFF_NONE] = "ни один не включён",
-    [UI_CHEATS_ALL_OFF_AGAIN] = "нажмите ещё раз",
-    [UI_NATIVE_JOIN_CODE_PROMPT] = "Код для входа",
-    [UI_NATIVE_IN_SQUAD_LABEL] = "Отряд",
-    [UI_CHEATS_GROUP_SPEED] = "Движение во столько раз быстрее.",
-    [UI_CHEATS_GROUP_SOUL_VOICE] = "Даёт больше времени на ответ на призыв Soul Voice.",
-    [UI_CHEATS_GROUP_AFFINITY] = "Каждый раз, когда симпатия (Affinity) растёт, она растёт на это значение.",
-    [UI_CHEATS_GROUP_CLASS_EXP] = "Умножает опыт ранга класса, который получает отряд.",
-    [UI_CHEATS_GROUP_EXP] = "Умножает опыт, который получает отряд. x0 — без опыта.",
-    [UI_CHEATS_GROUP_DAMAGE] = "Умножает урон, который наносит отряд. One-Hit Kill побеждает врага любым ударом.",
-    [UI_CHEATS_GROUP_ENEMY_STATS] = "Меняет характеристики врагов: x0.5 — слабее, x2 и x3 — сильнее.",
-    [UI_CHEATS_GROUP_CHESTS] = "Каждый враг оставляет сундук этого цвета.",
-    [UI_CHEATS_GROUP_DROPS] = "Враги оставляют снаряжение только этого вида.",
-    [UI_CHEATS_GROUP_WEAPON_TYPE] = "Всё наземное оружие в добыче — этого типа.",
-    [UI_SWKBD_GRID_HINT] = "Контроллер: %s — выбрать клавишу, %s — подтвердить, %s — отменить. Крестовина или левый стик — перемещение. %s — назад удалить. %s — удалить вперёд. Удерживать %s — Shift. %s — Caps Lock. %s / %s — курсор.",
-    [UI_SWKBD_SHIFT] = "Caps Lock", [UI_SWKBD_MOMENTARY_SHIFT] = "Shift",
-    [UI_SWKBD_PALETTE] = "Клавиатура контроллера: латинские буквы, цифры и пробел. Можно вводить текст и с обычной клавиатуры.",
-    [UI_SWKBD_SPACE] = "Пробел", [UI_SWKBD_BACKSPACE] = "Удалить", [UI_SWKBD_UNBOUND] = "Не назначено",
-    SWKBD("Ввод текста", "Введите имя", "Cross", "ОК", "Отмена", "Контроллер: A — ОК, B — отмена"),
-
-    [UI_MENU_TITLE] = "Настройки",
-    [UI_MENU_TAB_DISPLAY] = "Экран", [UI_MENU_TAB_GRAPHICS] = "Графика", [UI_MENU_TAB_GAME] = "Игра",
-    [UI_MENU_TAB_SOUND] = "Звук", [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
-    [UI_MENU_CONTINUE] = "Продолжить", [UI_MENU_QUIT] = "Выйти из игры",
-    [UI_QUIT_CONFIRM] = "Выйти из игры? Прогресс после последнего сохранения будет потерян.", [UI_QUIT_YES] = "Да",
-    [UI_QUIT_NO] = "Нет",
-    [UI_MENU_ON] = "Вкл.", [UI_MENU_OFF] = "Выкл.", [UI_MENU_AUTO] = "Автоматически",
-    [UI_MENU_DEFAULT_MARK] = "по умолчанию",
-    [UI_MENU_AFTER_RESTART] = "после перезапуска", [UI_MENU_SET_BY_ENV] = "задано переменной окружения",
-    [UI_MENU_SAVE_FAILED] = "не удалось сохранить настройки",
-    [UI_MENU_VERSION] = "XCX Recomp %s, игра %s",
-
-    [UI_MENU_FULLSCREEN] = "Режим экрана",
-    [UI_MENU_FULLSCREEN_DESC] = "Окно: окно размера ниже. Без рамки: окно на весь монитор, панель задач и Alt+Tab "
-                                "работают поверх. Полный экран: игра может занять монитор целиком, в разрешении "
-                                "рабочего стола. F11 переключает окно и последний полноэкранный режим.",
-    [UI_MENU_MODE_WINDOW] = "Окно", [UI_MENU_MODE_BORDERLESS] = "Без рамки", [UI_MENU_MODE_FULLSCREEN] = "Полный экран",
-    [UI_MENU_WINDOW_SIZE] = "Размер окна", [UI_MENU_WINDOW_SIZE_DESC] = "Размер окна игры вне полноэкранного режима.",
-    [UI_MENU_WINDOW_SIZE_CUSTOM] = "Другой",
-    [UI_MENU_PRESENT] = "Вывод кадров", [UI_MENU_PRESENT_DESC] = "Как готовые кадры попадают на экран.",
-    [UI_MENU_PRESENT_MAILBOX] = "Mailbox", [UI_MENU_PRESENT_VSYNC] = "Вертикальная синхронизация",
-    [UI_MENU_PRESENT_IMMEDIATE] = "Без ожидания",
-    [UI_MENU_PRESENT_IN_USE] = "сейчас: %s",
-    [UI_MENU_GPU] = "Видеокарта", [UI_MENU_GPU_DESC] = "Устройство Vulkan, которое рисует игру.",
-    [UI_MENU_GPU_AUTO] = "Автоматически",
-    [UI_MENU_PERF_OVERLAY] = "Индикатор производительности",
-    [UI_MENU_PERF_OVERLAY_DESC] = "Частота кадров в правом верхнем углу. «Полный» добавляет время кадров с графиком, "
-                                  "загрузку ЦП, GPU и памяти, температуры и ожидания потока отрисовки. F2 или F10 переключают "
-                                  "режимы.",
-    [UI_MENU_PERF_OFF] = "Выкл.", [UI_MENU_PERF_FPS] = "FPS", [UI_MENU_PERF_FULL] = "Полный",
-    [UI_MENU_PERF_SCALE] = "Масштаб индикатора производительности",
-    [UI_MENU_PERF_SCALE_DESC] = "Размер индикатора производительности. Уменьшите его, чтобы полный индикатор поместился "
-                                "в боковой полосе на широком экране.",
-    [UI_PERF_LINE_FPS] = "%.0f к/с",
-    [UI_MENU_PICTURE_GROUP] = "Изображение", [UI_MENU_OVERLAY_GROUP] = "Индикатор",
-    [UI_MENU_QUALITY_GROUP] = "Качество изображения",
-    [UI_MENU_OUTPUT_RES] = "Разрешение игры",
-    [UI_MENU_OUTPUT_RES_DESC] = "Размер, в котором игра рисует картинку и интерфейс. Выше 1920 × 1080 игре нужно больше "
-                                "видеопамяти и времени GPU.",
-    [UI_MENU_RENDER_SCALE] = "Масштаб 3D-отрисовки",
-    [UI_MENU_RENDER_SCALE_DESC] = "Размер 3D-сцены относительно разрешения игры; FSR игры доводит её до него. «Как в "
-                                  "игре» — динамическое разрешение игры, процент его фиксирует. Для суперсэмплинга "
-                                  "задайте разрешение игры выше окна. Применяется после перезапуска.",
-    [UI_MENU_RENDER_SCALE_GAME] = "Как в игре (динамически)",
-    [UI_MENU_ANISO] = "Анизотропная фильтрация",
-    [UI_MENU_ANISO_DESC] = "Делает чётче текстуры под углом, например землю впереди. «Как в игре» оставляет уровень "
-                           "игры; 2x–16x задают его для мипмап-текстур с линейной фильтрацией. Текстуры со "
-                           "сравнением и min/max — как в игре. Выше — чётче, но больше нагрузка на GPU.",
-    [UI_MENU_ANISO_GAME] = "Как в игре", [UI_MENU_ANISO_2X] = "2x", [UI_MENU_ANISO_4X] = "4x",
-    [UI_MENU_ANISO_8X] = "8x", [UI_MENU_ANISO_16X] = "16x",
-    [UI_MENU_UPSCALER] = "Масштабирование",
-    [UI_MENU_UPSCALER_DESC] = "Как растягивается картинка, когда окно больше разрешения игры. FSR чётче билинейного. "
-                              "NVIDIA DLSS (карты RTX) и AMD FSR 4 (карты Radeon RX 9000, 7000 и 6000) также "
-                              "заменяют сглаживание игры: собственное сглаживание (DLAA, FSR 4 Native AA) при масштабе "
-                              "«Как в игре» или 100, апскейл при 75, 67 или 50. Переход на DLSS или FSR 4 и обратно — "
-                              "после перезапуска.",
-    [UI_MENU_UPSCALER_FSR] = "AMD FSR 1", [UI_MENU_UPSCALER_BILINEAR] = "Билинейное",
-    [UI_MENU_UPSCALER_DLSS] = "NVIDIA DLSS", [UI_MENU_UPSCALER_FSR4] = "AMD FSR 4",
-    [UI_MENU_PICTURE_FIT] = "Пропорции картинки",
-    [UI_MENU_PICTURE_FIT_DESC] = "Когда форма окна отличается от формы разрешения игры (игра 16:9 на экране Steam Deck "
-                                 "16:10), сохранять пропорции картинки с чёрными полосами или растягивать её на всё окно.",
-    [UI_MENU_PICTURE_FIT_KEEP] = "Сохранять (полосы)", [UI_MENU_PICTURE_FIT_STRETCH] = "Растягивать",
-    [UI_MENU_WORLD_GROUP] = "Детализация мира",
-    [UI_MENU_EFFECTS_GROUP] = "Эффекты",
-    [UI_MENU_BOKEH] = "Глубина резкости",
-    [UI_MENU_BOKEH_DESC] = "Глубина резкости в игре: даль смягчается, огни становятся боке. «Горизонт»: "
-                           "только горизонт. «Панорама»: резко на сотни метров. «Портрет»: примерно со ста метров. "
-                           "«Выкл.»: как в оригинале. Действует и в роликах; интерфейс не размывается.",
-    [UI_MENU_BOKEH_HORIZON] = "Горизонт", [UI_MENU_BOKEH_VISTA] = "Панорама", [UI_MENU_BOKEH_PORTRAIT] = "Портрет",
-    [UI_MENU_BOKEH_SKY] = "Небо",
-    [UI_MENU_BOKEH_SKY_DESC] = "«Резкое» оставляет космос, луны и звёзды чёткими, а дальняя земля мягко "
-                               "переходит в них. «Мягкое» размывает небо вместе со всем далёким. Действует сразу.",
-    [UI_MENU_BOKEH_SKY_SHARP] = "Резкое", [UI_MENU_BOKEH_SKY_SOFT] = "Мягкое",
-    [UI_MENU_BOKEH_CLOUDS] = "Облака",
-    [UI_MENU_BOKEH_CLOUDS_DESC] = "«Резкие» оставляют плывущие облака чёткими, и там, где они проходят перед "
-                                  "дальней землёй. «Мягкие» размывают их, как всё далёкое. Действует сразу.",
-    [UI_MENU_BOKEH_CLOUDS_SHARP] = "Резкие", [UI_MENU_BOKEH_CLOUDS_SOFT] = "Мягкие",
-    [UI_MENU_RAIN_DROPLETS] = "Капли дождя у камеры",
-    [UI_MENU_RAIN_DROPLETS_DESC] = "В дождь игра рисует круглые капли прямо перед камерой. Они следуют за взглядом и "
-                                   "крупными пятнами ложатся на дальние уступы. «Выкл.» их скрывает; сам дождь и брызги "
-                                   "рядом не меняются. Применяется сразу.",
-    [UI_MENU_AO] = "Затенение (AO)",
-    [UI_MENU_AO_DESC] = "Тени там, где сходятся поверхности: в углах, в траве и листве. «Как в игре» — с "
-                        "ореолами. «Слабое» — чётче, только в складках; «Среднее» — ещё и тень под кустами; «Сильное» — "
-                        "глубже, в полном разрешении, дороже для GPU. Применяется сразу.",
-    [UI_MENU_AO_ORIGINAL] = "Как в игре", [UI_MENU_AO_LIGHT] = "Слабое", [UI_MENU_AO_MEDIUM] = "Среднее", [UI_MENU_AO_STRONG] = "Сильное",
-    [UI_MENU_BLOOM] = "Свечение (bloom)",
-    [UI_MENU_BLOOM_DESC] = "Ореол вокруг ярких источников: солнца, фонарей, светящихся деталей. «Как в игре» — свечение "
-                           "игры; «Мягкое» вдвое слабее, чище (особенно с HDR); «Сильное» в полтора раза ярче, "
-                           "«Интенсивное» вдвое; «Выкл.» убирает. Применяется сразу.",
-    [UI_MENU_BLOOM_ORIGINAL] = "Как в игре", [UI_MENU_BLOOM_SOFT] = "Мягкое", [UI_MENU_BLOOM_STRONG] = "Сильное", [UI_MENU_BLOOM_INTENSE] = "Интенсивное",
-    [UI_MENU_SIM_ONLINE_GROUP] = "Онлайн",
-    [UI_MENU_SIM_ONLINE] = "Онлайн-режим",
-    [UI_MENU_SIM_ONLINE_DESC] = "«Имитация»: онлайн без сервера, отряд живёт на этом компьютере, каждый час — задания "
-                                "отряда за материальные талоны. «Выкл.»: онлайн как в игре, без подключения. «Совместная "
-                                "игра» и «Гибрид» появятся с дополнением для совместной игры, пока работают как «Имитация». "
-                                "Изменение действует сразу, а если вы подключены или в отряде — позже (под строкой "
-                                "написано когда).",
-    [UI_MENU_ONLINE_OFF] = "Выкл.", [UI_MENU_ONLINE_SIMULATED] = "Имитация",
-    [UI_MENU_ONLINE_COOP] = "Совместная игра", [UI_MENU_ONLINE_HYBRID] = "Гибрид",
-    [UI_MENU_ONLINE_SOON] = "Скоро", [UI_MENU_ONLINE_PENDING] = "Вступит в силу на титульном экране",
-    [UI_MENU_ONLINE_RESTART] = "Вступит в силу после перезапуска",
-    [UI_MENU_SIM_ACTIVITY] = "Активность отряда",
-    [UI_MENU_SIM_ACTIVITY_DESC] = "Сколько товарищей по отряду в сети. Следует часам компьютера: меньше всего ночью, "
-                                  "больше всего вечером и в выходные. «Тихо»: несколько человек ночью, до 14 вечером в "
-                                  "выходные. «Обычно»: примерно от 7 до 24. «Оживлённо»: около 12 ночью и часто все 32 "
-                                  "вечером. Чем больше людей в отряде, тем быстрее выполняются задания отряда. Вступает в "
-                                  "силу через несколько секунд.",
-    [UI_MENU_SIM_ACTIVITY_QUIET] = "Тихо", [UI_MENU_SIM_ACTIVITY_STEADY] = "Обычно",
-    [UI_MENU_SIM_ACTIVITY_LIVELY] = "Оживлённо",
-    [UI_MENU_SIM_ACTIVITY_OFF] = "Онлайн-режим выключен.",
-    [UI_MENU_SIM_COOP_NOTE] = "В совместной игре только настоящие игроки.",
-    [UI_MENU_GRASS] = "Дальность травы",
-    [UI_MENU_GRASS_DESC] = "Как далеко от камеры загружается и рисуется трава. «Как в игре» оставляет дальность игры "
-                           "(от 10 до 90 м для каждого слоя травы); большие значения умножают её, и трава появляется "
-                           "дальше, а плотные слои заполняются раньше. Применяется сразу.",
-    [UI_MENU_GRASS_ORIGINAL] = "Как в игре", [UI_MENU_GRASS_15] = "1.5x", [UI_MENU_GRASS_2] = "2x",
-    [UI_MENU_GRASS_3] = "3x",
-    [UI_MENU_OBJECT_LOD] = "Дальность детализации объектов",
-    [UI_MENU_OBJECT_LOD_DESC] = "Насколько дальше от камеры деревья, кусты и камни получают детальные модели. «Как в игре» — "
-                                "расстояния игры (до 50 м); шаг добавляет метры ко всем. Чем выше, тем больше нагрузка на процессор. "
-                                "При «Авто» это предел. Применяется сразу.",
-    [UI_MENU_OBJECT_LOD_ORIGINAL] = "Как в игре", [UI_MENU_OBJECT_LOD_STEP] = "+%s м",
-    [UI_MENU_OBJECT_LOD_MODE] = "Подстройка под частоту кадров",
-    [UI_MENU_OBJECT_LOD_MODE_DESC] = "«Авто» снижает дальность, когда кадр не укладывается в ограничение частоты кадров (без него — в частоту "
-                                     "экрана), и поднимает её до заданного значения, когда есть запас. «Фиксированная» — всегда заданное значение. "
-                                     "Применяется сразу.",
-    [UI_MENU_OBJECT_LOD_AUTO] = "Авто", [UI_MENU_OBJECT_LOD_FIXED] = "Фиксированная",
-    [UI_MENU_OBJECT_LOD_NOW] = "сейчас +%.0f м",
-    [UI_MENU_CROWD] = "Дальность толпы",
-    [UI_MENU_CROWD_DESC] = "Как далеко появляются и исчезают прохожие в NLA. «Как в игре» — около 25 м; большие "
-                           "значения умножают это. Сначала включите «Подготовка кадра для GPU в отдельном потоке» "
-                           "(«Дополнительно»): без неё людные места тормозят. Действует сразу.",
-    [UI_MENU_CROWD_ORIGINAL] = "Как в игре", [UI_MENU_CROWD_STEP] = "%sx",
-    [UI_MENU_SHARPNESS] = "Резкость FSR",
-    [UI_MENU_SHARPNESS_DESC] = "Повышение резкости после масштабирования FSR; 0 выключает его.",
-    [UI_MENU_BRIGHTNESS] = "Яркость",
-    [UI_MENU_BRIGHTNESS_DESC] = "Уменьшите, если дневной свет, вода или белая броня выгорают до белого. 100% — уровень самой игры.",
-    [UI_MENU_HDR_GROUP] = "HDR",
-    [UI_MENU_HDR] = "Вывод HDR",
-    [UI_MENU_HDR_DESC] = "Яркие блики на HDR-дисплее. Нужен включённый HDR в Windows («Использовать HDR») или "
-                         "Wayland-композитор с управлением цветом; без него картинка остаётся SDR. Применяется после "
-                         "перезапуска.",
-    [UI_MENU_HDR_PEAK] = "Пиковая яркость",
-    [UI_MENU_HDR_PEAK_DESC] = "Пик вашего дисплея в нитах; самые яркие блики останавливаются на нём.",
-    [UI_MENU_HDR_GAME] = "Яркость игры",
-    [UI_MENU_HDR_GAME_DESC] = "Ниты белого цвета картинки (paper white). 203 — эталон HDR; в светлой комнате "
-                              "поднимите.",
-    [UI_MENU_HDR_UI] = "Яркость интерфейса и меню",
-    [UI_MENU_HDR_UI_DESC] = "Ниты белого цвета интерфейса игры и этого меню.",
-    [UI_MENU_HDR_HUE] = "Оттенок бликов",
-    [UI_MENU_HDR_HUE_DESC] = "Насколько яркие цвета уходят в белый, как в SDR (солнце, огонь, светящаяся броня); "
-                             "0 оставляет их насыщенными.",
-    [UI_MENU_HDR_GAMMA] = "Кривая теней",
-    [UI_MENU_HDR_GAMMA_DESC] = "Как SDR-цвета игры переводятся в свет. Гамма 2.2 совпадает с тем, как их показывают "
-                               "SDR-мониторы; sRGB высветляет тёмные тона, картинка выглядит блёклой.",
-    [UI_MENU_HDR_GAMMA_22] = "Гамма 2.2",
-    [UI_MENU_HDR_GAMMA_SRGB] = "sRGB",
-
-    [UI_MENU_FPS_LIMIT] = "Ограничение частоты кадров",
-    [UI_MENU_FPS_LIMIT_DESC] = "Наибольшее число кадров в секунду; часы игры идут по нему. Выше 60 — экспериментальный "
-                               "режим.",
-    [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
-    [UI_MENU_FPS_DISPLAY] = "Как у монитора", [UI_MENU_FPS_DISPLAY_HZ] = "Как у монитора (%.0f Гц)",
-    [UI_MENU_CUTSCENE_FPS] = "Частота кадров в роликах",
-    [UI_MENU_CUTSCENE_FPS_DESC] = "30 кадров: все ролики в 30, как на консоли. Смешанно: большинство игровых роликов с "
-                                  "ограничением частоты кадров, остальные и видео в 30. Ограничение: все ролики с "
-                                  "ограничением (экспериментально). Действует после перезапуска.",
-    [UI_MENU_CUTSCENE_30] = "30 кадров", [UI_MENU_CUTSCENE_MIXED] = "Смешанно", [UI_MENU_CUTSCENE_LIMIT] = "Ограничение",
-    [UI_MENU_REALTIME] = "Скорость игры по часам",
-    [UI_MENU_REALTIME_DESC] = "Игра идёт по реальному времени, медленный кадр её не замедляет.",
-    [UI_MENU_CLOTH_REALTIME] = "Ткань по часам",
-    [UI_MENU_CLOTH_REALTIME_DESC] = "Ткань и волосы тоже идут по реальному времени.",
-    [UI_MENU_HIGHFPS_FIX] = "Исправление физики на высоком FPS",
-    [UI_MENU_HIGHFPS_FIX_DESC] = "Исправляет физику, которая ломается при частоте выше 30 кадров в секунду.",
-    [UI_MENU_GAME_LANG] = "Язык игры",
-    [UI_MENU_GAME_LANG_DESC] = "Язык текста игры, а также озвучки, если её не задаёт «Язык озвучки».",
-    [UI_MENU_GAME_LANG_AUTO] = "Автоматически",
-    [UI_MENU_VOICE_LANG] = "Язык озвучки",
-    [UI_MENU_VOICE_LANG_DESC] = "Японская или английская озвучка с синхронизацией губ при любом языке текста. "
-                                "«Автоматически»: японская при японском или китайском тексте, иначе английская. "
-                                "Действует, когда игра снова применит настройки (при загрузке сохранения).",
-    [UI_MENU_VOICE_JA] = "Японский", [UI_MENU_VOICE_EN] = "Английский",
-    [UI_MENU_BATTLE_MUSIC] = "Музыка боя",
-    [UI_MENU_BATTLE_MUSIC_DESC] = "Когда бой меняет музыку. «Только крупные бои»: в обычных боях продолжает играть музыка "
-                                  "местности, у тиранов, боссов и в особых боях остаётся своя. Действует со следующего боя.",
-    [UI_MENU_BATTLE_MUSIC_BIG] = "Только крупные бои",
-    [UI_MENU_OPERATION_MODE] = "Режим консоли",
-    [UI_MENU_OPERATION_MODE_DESC] = "Игра считает, что консоль в док-станции или в портативном режиме.",
-    [UI_MENU_MODE_DOCKED] = "В док-станции", [UI_MENU_MODE_HANDHELD] = "Портативный",
-    [UI_MENU_DAY_NIGHT_GROUP] = "День и ночь",
-    [UI_MENU_DAY_LENGTH] = "Длина суток",
-    [UI_MENU_DAY_LENGTH_DESC] = "Сколько реальных минут длятся игровые сутки. «Как в игре» — 24 минуты. Короче — часы и "
-                                "свет идут быстрее, длиннее — медленнее. «Время остановлено» держит время, но смена "
-                                "времени в игре работает. Действует сразу.",
-    [UI_MENU_DAY_ORIGINAL] = "Как в игре", [UI_MENU_DAY_STOPPED] = "Время остановлено",
-    [UI_MENU_DAY_STEP] = "%s мин (%sx)",
-    [UI_MENU_NEEDS_GAME_200] = "Нужна версия игры 2.0.0.",
-    [UI_MENU_DAY_NO_CLOCK] = "Выключено до перезапуска: часы игры не найдены.",
-    [UI_MENU_DAWN_DUSK] = "Рассвет и закат",
-    [UI_MENU_DAWN_DUSK_DESC] = "Как меняется свет на рассвете и закате. «Как в игре» — с резкими скачками в 05:00 и "
-                               "18:45. «Плавно» — те же часы без скачков. «Плавно и дольше» — ещё и дольше: рассвет "
-                               "с 04:00 до 08:00, закат с 17:00 до 21:00. Действует сразу.",
-    [UI_MENU_DAWN_DUSK_SMOOTHED] = "Плавно", [UI_MENU_DAWN_DUSK_EXTENDED] = "Плавно и дольше",
-    [UI_MENU_DARK_NIGHTS] = "Темнота ночи",
-    [UI_MENU_DARK_NIGHTS_DESC] = "Насколько светлая ночь. «Темнее» и «Темнее всего» приглушают ночной свет на земле, "
-                                 "людях и предметах, а ночное небо оставляют как есть. Темнота плавно приходит на закате "
-                                 "и уходит на рассвете. Действует сразу.",
-    [UI_MENU_DARK_NIGHTS_DARKER] = "Темнее", [UI_MENU_DARK_NIGHTS_DARKEST] = "Темнее всего",
-    [UI_MENU_BATTLE_GROUP] = "Бой",
-    [UI_MENU_BATTLE_RESULTS] = "Итоги боя",
-    [UI_MENU_BATTLE_RESULTS_DESC] = "Что и когда показывается после боя. «По порядку»: секунду виден полученный опыт, затем "
-                                    "окно с добычей, а после его закрытия — сообщения о ранге, приёмах и навыках. «Как в "
-                                    "игре»: окно перекрывает опыт или ждёт конца всех сообщений. Действует сразу.",
-    [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "По порядку",
-    [UI_MENU_TARGET_LINES] = "Линии целей",
-    [UI_MENU_TARGET_LINES_DESC] = "В бою дуга от каждого бойца к тому, кого он атакует: синяя от вашего отряда, "
-                                  "красная от врагов, более толстая от врага, который атакует вас. «Враги на вас» "
-                                  "показывает только толстые, «Только враги» — все, кроме дуг вашего отряда. Видны, пока ваш персонаж в бою; скрыты в сценах.",
-    [UI_MENU_TARGET_LINES_ON_YOU] = "Враги на вас",
-    [UI_MENU_TARGET_LINES_ENEMIES] = "Только враги",
-    [UI_MENU_TARGET_LINES_ALL] = "Все",
-
-    [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.",
-
-    [UI_MENU_MOTION] = "Управление движением", [UI_MENU_MOTION_DESC] = "Прицеливание гироскопом контроллера.",
-    [UI_MENU_RUMBLE_STRENGTH] = "Сила вибрации",
-    [UI_MENU_RUMBLE_STRENGTH_DESC] = "Насколько сильно вибрирует контроллер.",
-    [UI_MENU_RUMBLE_CURVE] = "Кривая вибрации",
-    [UI_MENU_RUMBLE_CURVE_DESC] = "Чем ниже значение, тем сильнее слабая вибрация.",
-    [UI_MENU_RUMBLE_TRIGGERS] = "Вибрация триггеров (Xbox)",
-    [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Вибрация и в триггерах контроллера Xbox.",
-    [UI_MENU_GLYPH_STYLE] = "Тип значков кнопок",
-    [UI_MENU_GLYPH_STYLE_DESC] = "Автоматически: устройство ввода определяется само (по умолчанию)",
-    [UI_MENU_GLYPH_APPEARANCE] = "Вид кнопок",
-    [UI_MENU_GLYPH_AUTOMATIC] = "Автоматически", [UI_MENU_GLYPH_STEAM] = "Steam Controller",
-    [UI_MENU_GLYPH_KEYBOARD] = "Клавиатура/мышь", [UI_MENU_GLYPH_COLORED] = "Цветной",
-    [UI_MENU_GLYPH_STANDARD] = "Обычный",
-    [UI_MENU_GLYPH_APPEARANCE_DESC] = "Цветной — цветные или залитые значки, где они есть\nОбычный — бесцветные значки, где они есть",
-    [UI_MENU_GLYPH_UNSUPPORTED] = "Доступно только для проверенной версии XCX 2.0.0",
-    [UI_MENU_PAD_LAYOUT] = "Кнопка подтверждения",
-    // under 432 bytes of UTF-8: desc_set's 512-byte pane also holds the "set by environment variable" note
-    [UI_MENU_PAD_LAYOUT_DESC] = "Какая кнопка подтверждает (A в игре).\n"
-                                "Правая: по положению, как на Switch и в XC3 recomp; на Xbox это B.\n"
-                                "Нижняя: по надписи: A на Xbox, крест на PlayStation.\n"
-                                "Автоматически: правая для Nintendo, иначе нижняя (по умолчанию).",
-    [UI_MENU_PAD_LAYOUT_AUTO] = "Автоматически", [UI_MENU_PAD_LAYOUT_NINTENDO] = "Правая",
-    [UI_MENU_PAD_LAYOUT_XBOX] = "Нижняя", [UI_MENU_PAD_LAYOUT_IN_USE] = "сейчас: %s",
-    [UI_MENU_MOUSE_SENS] = "Чувствительность мыши",
-    [UI_MENU_MOUSE_SENS_DESC] = "Как быстро мышь поворачивает камеру.",
-    [UI_MENU_STICK_GROUP] = "Стики контроллера",
-    [UI_MENU_STICK_DEAD_L] = "Мёртвая зона левого стика",
-    [UI_MENU_STICK_DEAD_L_DESC] = "Насколько нужно отклонить левый стик от центра, чтобы игра это заметила. Увеличьте, "
-                                  "если персонаж продолжает идти, когда вы отпустили стик.",
-    [UI_MENU_STICK_DEAD_R] = "Мёртвая зона правого стика",
-    [UI_MENU_STICK_DEAD_R_DESC] = "Насколько нужно отклонить правый стик от центра, чтобы камера повернулась. Увеличьте, "
-                                  "если камера продолжает поворачиваться, когда вы отпустили стик.",
-    [UI_MENU_STICK_SHAPE] = "Форма мёртвой зоны",
-    [UI_MENU_STICK_SHAPE_DESC] = "По осям — как изначально: каждое направление стика не учитывается, пока не выйдет за "
-                                 "мёртвую зону, затем учитывается полностью. Круглая не учитывает стик ближе к центру, "
-                                 "чем мёртвая зона, и начинает с нуля — лучше при дрейфе.",
-    [UI_MENU_STICK_SHAPE_AXIS] = "По осям", [UI_MENU_STICK_SHAPE_ROUND] = "Круглая",
-    [UI_MENU_STICK_CALIBRATE] = "Калибровать центр стиков",
-    [UI_MENU_STICK_CALIBRATE_DESC] = "Отпустите оба стика и нажмите: в течение секунды измеряется положение покоя каждого "
-                                     "стика, и оно становится его центром. Помогает, если стик всегда уводит в одну "
-                                     "сторону; остальное закрывает мёртвая зона.",
-    [UI_MENU_STICK_CALIBRATING] = "отпустите стики...", [UI_MENU_STICK_CALIBRATED] = "сохранено",
-    [UI_MENU_STICK_MOVED] = "стик сдвинулся, ещё раз", [UI_MENU_STICK_NO_PAD] = "нет контроллера",
-    [UI_MENU_STICK_CLEAR] = "Сбросить калибровку стиков",
-    [UI_MENU_STICK_CLEAR_DESC] = "Забыть измеренные центры: центр каждого стика там, где его сообщает контроллер.",
-    [UI_MENU_STICK_LEGEND] = "Серая точка: стик. Голубая: что видит игра. Кольцо или квадрат: мёртвая зона. "
-                             "Крест: откалиброванный центр.",
-
-    [UI_BINDS_HELP] = "Выделенные пункты можно очистить клавишей Delete.",
-    [UI_BINDS_COL_KEY1] = "Клавиша 1", [UI_BINDS_COL_KEY2] = "Клавиша 2", [UI_BINDS_COL_PAD] = "Контроллер",
-    [UI_BINDS_GROUP_BUTTONS] = "Привязки", [UI_BINDS_GROUP_MOVE] = "Движение", [UI_BINDS_GROUP_CAMERA] = "Камера",
-    [UI_BINDS_PRESS_KEY] = "Нажмите клавишу или кнопку мыши для «%s»",
-    [UI_BINDS_PRESS_PAD] = "Нажмите кнопку контроллера для «%s»",
-    [UI_BINDS_CANCEL_HINT] = "Esc отменяет, или подождите %d с",
-    [UI_BINDS_TAKEN] = "%s: убрано с «%s»", [UI_BINDS_SWAPPED] = "«%s» и «%s» поменялись местами",
-    [UI_BINDS_RESET] = "Сбросить все кнопки",
-    [UI_BINDS_RESET_DESC] = "Вернуть клавиши и кнопки контроллера по умолчанию. Снова действует раскладка кнопок выше: "
-                            "переназначенные кнопки контроллера остаются на своих местах до "
-                            "этого сброса.",
-    [UI_BIND_A] = "A", [UI_BIND_B] = "B", [UI_BIND_X] = "X", [UI_BIND_Y] = "Y",
-    [UI_BIND_LCLICK] = "Нажатие левого стика", [UI_BIND_RCLICK] = "Нажатие правого стика", [UI_BIND_L] = "L",
-    [UI_BIND_R] = "R", [UI_BIND_ZL] = "ZL", [UI_BIND_ZR] = "ZR", [UI_BIND_PLUS] = "Плюс", [UI_BIND_MINUS] = "Минус",
-    [UI_BIND_LEFT] = "Крестовина влево", [UI_BIND_UP] = "Крестовина вверх", [UI_BIND_RIGHT] = "Крестовина вправо",
-    [UI_BIND_DOWN] = "Крестовина вниз",
-    [UI_BIND_LSTICK_LEFT] = "Влево", [UI_BIND_LSTICK_UP] = "Вперёд", [UI_BIND_LSTICK_RIGHT] = "Вправо",
-    [UI_BIND_LSTICK_DOWN] = "Назад",
-    [UI_BIND_RSTICK_LEFT] = "Камера влево", [UI_BIND_RSTICK_UP] = "Камера вверх",
-    [UI_BIND_RSTICK_RIGHT] = "Камера вправо", [UI_BIND_RSTICK_DOWN] = "Камера вниз",
-    [UI_BIND_DESC_A] = "Взаимодействие. В бою: достать оружие, применить искусство.",
-    [UI_BIND_DESC_B] = "Снять захват цели. В бою: убрать оружие, Button Challenge.",
-    [UI_BIND_DESC_X] = "Сменить оружие.", [UI_BIND_DESC_Y] = "Открыть карту. В бою: быстрая перезарядка.",
-    [UI_BIND_DESC_LCLICK] = "Включить или выключить бег.",
-    [UI_BIND_DESC_RCLICK] = "Панель навигации. В бою: камера с захватом цели.",
-    [UI_BIND_DESC_L] = "Выбрать врага (влево).", [UI_BIND_DESC_R] = "Выбрать врага (вправо).",
-    [UI_BIND_DESC_ZL] = "Сесть в Скелл.", [UI_BIND_DESC_ZR] = "Прыжок.",
-    [UI_BIND_DESC_PLUS] = "Главное меню. В бою: команды боя.",
-    [UI_BIND_DESC_MINUS] = "Показать подсказки Овердрайва (во время Овердрайва).",
-    [UI_BIND_DESC_DPAD] = "Автокамера, вкладки навигации. В бою: камера с захватом цели, выбор искусства.",
-    [UI_BIND_DESC_MOVE] = "Двигает персонажа, как левый стик. Левый стик контроллера работает всегда.",
-    [UI_BIND_DESC_CAMERA] = "Поворачивает камеру, как правый стик. Мышь и правый стик контроллера работают всегда.",
-    [UI_KEY_SPACE] = "Пробел", [UI_KEY_TAB] = "Tab", [UI_KEY_LSHIFT] = "Левый Shift", [UI_KEY_LCTRL] = "Левый Ctrl",
-    [UI_KEY_UP] = "Стрелка вверх", [UI_KEY_DOWN] = "Стрелка вниз", [UI_KEY_LEFT] = "Стрелка влево",
-    [UI_KEY_RIGHT] = "Стрелка вправо",
-    [UI_KEY_MOUSE_L] = "ЛКМ", [UI_KEY_MOUSE_R] = "ПКМ", [UI_KEY_MOUSE_M] = "СКМ", [UI_KEY_MOUSE_X1] = "Мышь 4",
-    [UI_KEY_MOUSE_X2] = "Мышь 5",
-    [UI_KEY_ENTER] = "Enter", [UI_KEY_BACKSPACE] = "Backspace", [UI_KEY_RSHIFT] = "Правый Shift",
-    [UI_KEY_RCTRL] = "Правый Ctrl", [UI_KEY_LALT] = "Alt", [UI_KEY_CAPSLOCK] = "Caps Lock", [UI_KEY_INSERT] = "Insert",
-    [UI_KEY_DELETE] = "Delete", [UI_KEY_HOME] = "Home", [UI_KEY_END] = "End", [UI_KEY_PAGEUP] = "Page Up",
-    [UI_KEY_PAGEDOWN] = "Page Down", [UI_KEY_NUM_FMT] = "Num %s",
-    [UI_PAD_SOUTH] = "Нижняя кнопка", [UI_PAD_EAST] = "Правая кнопка", [UI_PAD_WEST] = "Левая кнопка",
-    [UI_PAD_NORTH] = "Верхняя кнопка", [UI_PAD_LSTICK] = "Левый стик", [UI_PAD_RSTICK] = "Правый стик",
-    [UI_PAD_L] = "Левый бампер", [UI_PAD_R] = "Правый бампер", [UI_PAD_START] = "Start", [UI_PAD_BACK] = "Back",
-    [UI_PAD_DPAD_LEFT] = "Крестовина влево", [UI_PAD_DPAD_UP] = "Крестовина вверх",
-    [UI_PAD_DPAD_RIGHT] = "Крестовина вправо", [UI_PAD_DPAD_DOWN] = "Крестовина вниз", [UI_PAD_ZL] = "Левый курок",
-    [UI_PAD_ZR] = "Правый курок",
-    [UI_PAD_CROSS] = "Крест", [UI_PAD_CIRCLE] = "Круг", [UI_PAD_SQUARE] = "Квадрат", [UI_PAD_TRIANGLE] = "Треугольник",
-
-    [UI_MENU_LANG_GROUP] = "Язык",
-    [UI_MENU_MENU_LANG] = "Язык меню", [UI_MENU_MENU_LANG_DESC] = "Язык этого меню и индикатора.",
-    [UI_MENU_MENU_LANG_AUTO] = "Автоматически (из Windows)",
-
-    [UI_MENU_ADV_WARNING] = "Эти настройки нужны для тестов и поиска неполадок. Меняйте их, только если знаете зачем.",
-    [UI_MENU_GROUP_SCHED] = "Планирование", [UI_MENU_GROUP_SHADERS] = "Шейдеры и конвейеры",
-    [UI_MENU_GROUP_TEXMEM] = "Текстуры и память", [UI_MENU_GROUP_FIXES] = "Исправления графики",
-    [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Диагностика",
-    [UI_MENU_ASYNC_PREEMPT] = "Вытеснение на виртуальных ядрах",
-    [UI_MENU_ASYNC_PREEMPT_DESC] = "Позволяет потоку игры прервать другой поток на том же виртуальном ядре.",
-    [UI_MENU_PREEMPT_OFF] = "Выкл.", [UI_MENU_PREEMPT_ON] = "Вкл.", [UI_MENU_PREEMPT_INHERIT] = "Только наследование",
-    [UI_MENU_REPLAY_ASYNC] = "Подготовка кадра для GPU в отдельном потоке",
-    [UI_MENU_REPLAY_ASYNC_DESC] = "Кадр для GPU готовится в отдельном потоке, а не в потоке игры. Добавляет до одного кадра задержки.",
-    [UI_MENU_VK_RECORDER] = "Поток записи команд",
-    [UI_MENU_VK_RECORDER_DESC] = "Вызовы Vulkan каждого кадра выполняются в отдельном потоке. Автоматически: включён, кроме GPU AMD, на которых некоторые драйверы с ним теряли устройство. Профиль Steam Deck включает его.",
-    [UI_MENU_MIRROR_COW] = "Снимок данных GPU при отправке",
-    [UI_MENU_MIRROR_COW_NO_MIRROR] = "Нет зеркала: встроенный GPU или «Импорт».",
-    [UI_MENU_MIRROR_COW_DESC] = "При подготовке кадра в отдельном потоке: данные вершин и буферов каждого кадра остаются такими, какими были при отправке, и модели не вытягиваются в шипы в начале поворота камеры при больших толпах. Стоит около 1 мс на кадр.",
-    [UI_MENU_FREE_CORES] = "Ограничение виртуальных ядер",
-    [UI_MENU_FREE_CORES_DESC] = "На каждом виртуальном ядре работает один поток, как на консоли.",
-    [UI_MENU_TIMER_1MS] = "Таймер Windows 1 мс",
-    [UI_MENU_TIMER_1MS_DESC] = "Повышает точность системного таймера до 1 мс для ровного темпа кадров.",
-    [UI_MENU_FAST_CORES] = "Предпочитать P-ядра",
-    [UI_MENU_FAST_CORES_DESC] = "На процессоре с P- и E-ядрами основные потоки игры идут на быстрые P-ядра. "
-                                "На других процессорах ничего не меняет.",
-    [UI_MENU_PIPE_WAIT] = "Обработка ожидающих отрисовок",
-    [UI_MENU_PIPE_WAIT_DESC] = "«По умолчанию» — текущее планирование с отдельным потоком для ожидающих отрисовок; «Старый способ» — прежнее планирование.",
-    [UI_MENU_PIPE_WAIT_DEFAULT] = "По умолчанию", [UI_MENU_PIPE_WAIT_DRAW] = "Старый способ",
-    [UI_MENU_PIPE_SKIP] = "Пропуск отрисовок при сборке конвейера",
-    [UI_MENU_PIPE_SKIP_DESC] = "Какие отрисовки отбрасываются, а не ждут свой конвейер.",
-    [UI_MENU_PIPE_SKIP_STRICT] = "Строго", [UI_MENU_PIPE_SKIP_ANY] = "Любые",
-    [UI_MENU_PIPE_SKIP_FULLSCREEN] = "Полноэкранные проходы",
-    [UI_MENU_LIB_PREBUILD] = "Предсборка библиотек стадий",
-    [UI_MENU_LIB_PREBUILD_DESC] = "При каждом запуске собирает в фоне вычислительные шейдеры, которые уже встречались или "
-                                "подготовлены.",
-    [UI_MENU_LIB_PREBUILD_THREADS] = "Потоки предсборки библиотек",
-    [UI_MENU_LIB_PREBUILD_THREADS_DESC] = "Сколько потоков занято предсборкой; «Автоматически» — по числу ядер процессора.",
-    [UI_MENU_PIPE_PREBUILD] = "Предсборка конвейеров",
-    [UI_MENU_PIPE_PREBUILD_DESC] = "При каждом запуске заново собирает конвейеры, которые уже рисовались, чтобы знакомые места "
-                                 "рисовались сразу.",
-    [UI_MENU_PREWARM_XLATE] = "Прогрев транслятора",
-    [UI_MENU_PREWARM_XLATE_DESC] = "Потоки, которые при запуске переводят заново встреченные шейдеры, которых нет в кэше "
-                                 "(после обновления транслятора); «Автоматически» — половина потоков, не больше 16.",
-    [UI_MENU_SHADER_PREPARE] = "Подготовка шейдеров в фоне",
-    [UI_MENU_SHADER_PREPARE_DESC] = "Если установка не подготовила шейдеры, готовит шейдеры всей игры, в том числе ещё не "
-                                  "встреченные, во время игры, чтобы объекты не появлялись с опозданием. Ход подготовки виден в углу.",
-    [UI_MENU_SHADER_PREPARE_THREADS] = "Потоки фоновой подготовки",
-    [UI_MENU_SHADER_PREPARE_THREADS_DESC] = "Сколько потоков на это; «Автоматически» — восьмая часть потоков процессора, от 1 до 4.",
-    [UI_MENU_SHADER_PREPARE_NOW] = "Подготовить шейдеры сейчас",
-    [UI_MENU_SHADER_PREPARE_NOW_DESC] = "Сразу начинает готовить шейдеры всей игры в фоне, во время игры, по списку от установки. "
-                                      "Если они уже готовы, ничего не делает.",
-    [UI_MENU_SHADER_PREPARE_STATE_RUNNING] = "Идёт, %d%%",
-    [UI_MENU_SHADER_PREPARE_STATE_DONE] = "Уже готовы",
-    [UI_MENU_SHADER_PREPARE_STATE_NO_SEED] = "Нет списка: запустите установку",
-    [UI_MENU_SHADER_PREPARE_STATE_UNAVAILABLE] = "Сейчас недоступно (см. xcx.log)",
-    [UI_MENU_SHADER_CLEAR_FAILED] = "Не удалось изменить отметку рядом с xcx.exe",
-    [UI_MENU_SHADER_CLEAR] = "Очистить кэш шейдеров",
-    [UI_MENU_SHADER_CLEAR_DESC] = "При следующем запуске удаляет готовые шейдеры, кэш конвейеров и записи о встреченном. "
-                                "Помогает при ошибках графики после обновления. Если установка оставила список, а фоновая "
-                                "подготовка включена, шейдеры затем готовятся заново.",
-    [UI_MENU_SHADER_CLEAR_PENDING] = "При запуске (отменить)",
-    [UI_MENU_SHADER_CLEAR_CONFIRM] = "Очистить кэш шейдеров при следующем запуске игры?",
-    [UI_MENU_SHADER_CLEAR_YES] = "Очистить",
-    [UI_MENU_GPL] = "Библиотека графических конвейеров",
-    [UI_MENU_GPL_DESC] = "Использует расширение Vulkan для библиотек конвейеров. Автоматически: включено, если драйвер его поддерживает, кроме драйвера AMD для Windows для RX 6000 и старше. Выключите, если драйвер с ним сбоит.",
-    [UI_MENU_ASTC] = "Распаковка текстур ASTC", [UI_MENU_ASTC_DESC] = "Где распаковываются сжатые текстуры ASTC.",
-    [UI_MENU_ASTC_AUTO] = "Автоматически", [UI_MENU_ASTC_GPU] = "Шейдер GPU", [UI_MENU_ASTC_NATIVE] = "Аппаратно",
-    [UI_MENU_ASTC_CPU] = "Процессор",
-    [UI_MENU_MEMORY] = "Режим памяти GPU", [UI_MENU_MEMORY_DESC] = "Как память игры передаётся видеокарте.",
-    [UI_MENU_MEMORY_AUTO] = "Автоматически", [UI_MENU_MEMORY_IMPORT] = "Импорт", [UI_MENU_MEMORY_MIRROR] = "Зеркало",
-    [UI_MENU_MEMORY_VERIFY] = "Проверка",
-    [UI_MENU_TEX_ALIAS] = "Наследование содержимого текстур", [UI_MENU_TEX_ALIAS_DESC] = "Новая текстура поверх памяти живой текстуры получает её содержимое, а не пустую.",
-    [UI_MENU_LOD_GUARD] = "Защита LOD", [UI_MENU_LOD_GUARD_DESC] = "Не даёт объектам мелькать не на своём месте, а дальнему плану — на кадр становиться плоским: ждёт, пока игра допишет данные уровней детализации, и только потом их читает GPU.",
-    [UI_MENU_FIX_C0] = "Исправление константного буфера",
-    [UI_MENU_FIX_C0_DESC] = "Заполняет зарезервированный драйвером банк констант c0 (размеры хранилищ, размер запуска, размер точки, базовый экземпляр) вместо чтения нулей.",
-    [UI_MENU_FIX_ZERO] = "Обнулять новую память GPU",
-    [UI_MENU_FIX_ZERO_DESC] = "Новые пулы памяти GPU заполняются нулями, как память Switch.",
-    [UI_MENU_BIND_SKIP] = "Пропуск повторных привязок",
-    [UI_MENU_BIND_SKIP_DESC] = "Оптимизация: пропускает неизменившиеся привязки.",
-    [UI_MENU_SHADER_MEMO] = "Память шейдеров", [UI_MENU_SHADER_MEMO_DESC] = "Оптимизация: запоминает поиск шейдеров.",
-    [UI_MENU_PIPE_MEMO] = "Память конвейера", [UI_MENU_PIPE_MEMO_DESC] = "Оптимизация: повторяет конвейер прошлой или недавней отрисовки, если её состояние не изменилось.",
-    [UI_MENU_DYN_DELTA] = "Разница динамического состояния", [UI_MENU_DYN_DELTA_DESC] = "Оптимизация: записывает только то динамическое состояние, что изменилось с прошлой отрисовки.",
-    [UI_MENU_TEX_MEMO] = "Память привязок текстур", [UI_MENU_TEX_MEMO_DESC] = "Оптимизация: запоминает дескрипторы текстур между отрисовками.",
-    [UI_MENU_DESC_TEMPLATE] = "Шаблоны дескрипторов",
-    [UI_MENU_DESC_TEMPLATE_DESC] = "Оптимизация: обновляет дескрипторы пачками.",
-    [UI_MENU_PUSH_SKIP] = "Пропуск повторных push-констант",
-    [UI_MENU_PUSH_SKIP_DESC] = "Оптимизация: пропускает неизменившиеся push-константы.",
-    [UI_MENU_SPLIT_DRAWS] = "Ранняя отправка работы GPU",
-    [UI_MENU_SPLIT_DRAWS_DESC] = "Отправляет работу GPU частями через каждые N отрисовок между проходами, чтобы GPU начинал раньше; 0 — выключено.",
-    [UI_MENU_VK_VALIDATION] = "Слой проверки",
-    [UI_MENU_VK_VALIDATION_DESC] = "Проверяет каждый вызов Vulkan и сильно замедляет игру.",
-    [UI_MENU_VK_VALIDATION_MISSING] = "Слой проверки не установлен.",
-    [UI_MENU_VK_DYN_VERTEX] = "Динамическое состояние вершин",
-    [UI_MENU_VK_DYN_VERTEX_DESC] = "Принудительно включает или выключает динамический ввод вершин; по умолчанию зависит от GPU.",
-    [UI_MENU_VK_DYN_A2C] = "Динамический alpha to coverage",
-    [UI_MENU_VK_DYN_A2C_DESC] = "Принудительно включает или выключает динамический alpha to coverage. По умолчанию "
-                                "выключен на драйвере AMD для RDNA 2 и более старых GPU, который применяет alpha to "
-                                "coverage, даже когда он выключен, и включён на остальных.",
-    [UI_MENU_VK_DRAW_BARRIER] = "Барьер между отрисовками",
-    [UI_MENU_VK_DRAW_BARRIER_DESC] = "В проходе G-буфера сцены отрисовка со сменой шейдеров начинает новый проход и ждёт "
-                                     "завершения предыдущих. Убирает чёрное мерцание травы на картах RDNA 4 (RX 9000), где "
-                                     "включено по умолчанию.",
-    [UI_MENU_VK_SUBGROUP_PIN] = "Фиксировать размер подгруппы",
-    [UI_MENU_VK_SUBGROUP_PIN_DESC] = "Фиксирует размер подгруппы шейдера.",
-    [UI_MENU_TRACE] = "Журнал производительности", [UI_MENU_TRACE_DESC] = "Пишет время кадров в файл.",
-    [UI_MENU_FLIGHT] = "Запись последних кадров (для отчёта о фризе)",
-    [UI_MENU_FLIGHT_DESC] = "Хранит короткую историю и сохраняет её, когда кадр подвисает.",
-    [UI_MENU_FLIGHT_SPIKE_MS] = "Порог подвисания (мс)",
-    [UI_MENU_FLIGHT_SPIKE_MS_DESC] = "Время кадра, которое считается подвисанием.",
-    [UI_MENU_FREEZE_REPORT] = "Отчёт о зависании (с)",
-    [UI_MENU_FREEZE_REPORT_DESC] = "Записывает crash.txt, если столько секунд нет нового кадра, пока игра в фокусе. 0 выключает.",
-    [UI_MENU_INPUT_RECORD] = "Запись ввода",
-    [UI_MENU_INPUT_RECORD_DESC] = "Пишет ваш ввод в файл для отчёта об ошибке.",
-    [UI_MENU_OPEN_LOG] = "Открыть папку журналов", [UI_MENU_OPEN_LOG_DESC] = "Показывает папку с файлами журнала.",
-    [UI_MENU_COPY_INFO] = "Копировать сведения о системе",
-    [UI_MENU_COPY_INFO_DESC] = "Копирует в буфер обмена видеокарту, драйвер, процессор, память и изменённые настройки.",
-    [UI_MENU_COPY_INFO_DONE] = "Скопировано", [UI_MENU_ACTION_FAILED] = "не получилось",
-    [UI_MENU_BUG_REPORT] = "Создать отчёт об ошибке",
-    [UI_MENU_BUG_REPORT_DESC] = "Собирает журналы, xcx.ini, отчёты о сбоях, сведения о системе и списки модов в один "
-                                "zip в папке bug-reports и открывает её. Ваши папки, имена и сетевые адреса заменяются "
-                                "заглушками. Приложите этот zip к сообщению об ошибке.",
-    [UI_MENU_BUG_REPORT_BUSY] = "запись...", [UI_MENU_BUG_REPORT_DONE] = "Сохранено в %s",
-    [UI_MENU_BUG_REPORT_SAVE] = "Добавить сохранение в отчёт",
-    [UI_MENU_BUG_REPORT_SAVE_DESC] = "Кладёт в zip и файлы ваших сохранений: для ошибок, которые зависят от места в "
-                                     "игре. Журнал всегда записывает прогресс по сюжету и заданиям числами, без имён "
-                                     "и текста. Этот переключатель выключается при каждом запуске игры.",
-    [UI_MENU_RESET] = "Сбросить все настройки", [UI_MENU_RESET_DESC] = "Действует на все вкладки.",
-    [UI_MENU_RESET_CONFIRM] = "Сбросить все настройки к значениям по умолчанию?", [UI_MENU_RESET_YES] = "Сбросить",
-    [UI_MENU_RESET_NO] = "Отмена",
-
-    [UI_MENU_OV_FPS] = "%.0f FPS", [UI_MENU_OV_FRAME_MS] = "%.1f мс", [UI_MENU_OV_GAME_PCT] = "игра %.0f%%",
-    [UI_MENU_OV_MAX_MS] = "макс. %.1f мс",
-    [UI_MENU_OV_GPU] = "GPU", [UI_MENU_OV_CPU] = "ЦП", [UI_MENU_OV_RAM] = "ОЗУ", [UI_MENU_OV_VRAM] = "Видеопамять",
-    [UI_MENU_OV_TEMP] = "Температура", [UI_MENU_OV_POWER] = "Мощность", [UI_MENU_OV_CLOCK] = "Частота",
-    [UI_MENU_OV_NONE] = "-",
-    [UI_MENU_OV_REPLAY] = "Подготовка кадра для GPU", [UI_MENU_OV_GPU_TIME] = "Занятость GPU за кадр",
-    [UI_MENU_OV_PRESENT_TIME] = "Вывод на GPU за кадр",
-    [UI_MENU_OV_GPU_GAME] = "Загрузка GPU игрой",
-    [UI_MENU_OV_PIPE_WAIT] = "Ожидания конвейеров",
-    [UI_MENU_OV_SHADER_WAIT] = "Ожидания шейдеров", [UI_MENU_OV_TEX_UPLOADS] = "Загрузки текстур",
-    [UI_MENU_OV_SHADER_PREPARE] = "Подготовка шейдеров: %d%%",
-    [UI_MENU_OV_FMT_PCT] = "%.0f%%", [UI_MENU_OV_FMT_TEMP] = "%.0f °C", [UI_MENU_OV_FMT_POWER] = "%.0f Вт",
-    [UI_MENU_OV_FMT_MHZ] = "%.0f МГц", [UI_MENU_OV_FMT_GB] = "%.1f ГБ", [UI_MENU_OV_FMT_GB_OF] = "/ %.1f ГБ",
-    [UI_MENU_OV_GAME_GB] = "игра %.1f ГБ", [UI_MENU_OV_FMT_MS] = "%.2f мс", [UI_MENU_OV_PER_FRAME] = "%.1f за кадр",
-    [UI_MENU_OV_WINDOW] = "Окно", [UI_MENU_OV_OUTPUT] = "Изображение игры", [UI_MENU_OV_SCENE] = "3D-сцена",
-    [UI_MENU_OV_SCALING] = "Масштабирование", [UI_MENU_OV_LIMIT] = "Лимит кадров", [UI_MENU_OV_PRESENT] = "Вывод кадров",
-    [UI_MENU_OV_FMT_SIZE] = "%ux%u", [UI_MENU_OV_FMT_SCENE] = "%ux%u, %.0f%%",
-    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1, резкость %d%%", [UI_MENU_OV_SCALE_NONE] = "нет (1:1)",
-    [UI_MENU_OV_SCALE_BILINEAR] = "билинейное",
-    [UI_MODS_MAP_PIECES] = "Части карты (карта мира из собственной карты игры и изменений модов, собранная при первой загрузке карты)",
-    [UI_MODS_MAP_STALE] = "Части карты в модах изменились после запуска игры. Карта собирается один раз за запуск, поэтому изменение вступит в силу после перезапуска.",
-    [UI_MENU_OV_UPSCALER] = "Апскейлер", [UI_MENU_OV_TUP_DLAA] = "NVIDIA DLAA", [UI_MENU_OV_TUP_OFF] = "выкл.",
-    [UI_MENU_OV_FMT_TUP_PENDING] = "%s (%s после перезапуска)",
-};
-
-#define SWKBD_ONLY(name, ...) static const char *const name[UI_TEXT_COUNT] = {SWKBD(__VA_ARGS__)}
-SWKBD_ONLY(text_ja, "文字入力", "名前を入力してください", "Cross", "OK", "キャンセル", "コントローラー: A = OK、B = キャンセル");
-SWKBD_ONLY(text_fr, "Saisie de texte", "Entrez un nom", "Cross", "OK", "Annuler", "Manette : A = OK, B = Annuler");
-SWKBD_ONLY(text_de, "Texteingabe", "Gib einen Namen ein", "Cross", "OK", "Abbrechen", "Controller: A = OK, B = Abbrechen");
-SWKBD_ONLY(text_it, "Inserimento testo", "Inserisci un nome", "Cross", "OK", "Annulla", "Controller: A = OK, B = Annulla");
-SWKBD_ONLY(text_es, "Introducir texto", "Introduce un nombre", "Cross", "Aceptar", "Cancelar",
-           "Mando: A = Aceptar, B = Cancelar");
-SWKBD_ONLY(text_nl, "Tekstinvoer", "Voer een naam in", "Cross", "OK", "Annuleren", "Controller: A = OK, B = Annuleren");
-SWKBD_ONLY(text_pt, "Inserir texto", "Introduz um nome", "Cross", "OK", "Cancelar", "Comando: A = OK, B = Cancelar");
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     SWKBD("文字输入", "请输入名字", "Cross", "确定", "取消", "手柄：A 确定，B 取消"),
     [UI_SWKBD_GRID_HINT] = "手柄：%s 选择按键，%s 确定，%s 取消。十字键或左摇杆移动。%s：退格。%s：删除。按住 %s：Shift。%s：大写锁定。%s / %s：文本光标。",
@@ -1320,6 +930,10 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_CONTROLS] = "控制",
     [UI_MENU_TAB_ADVANCED] = "高级",
     [UI_MENU_CONTINUE] = "继续",
+    [UI_MENU_HINT_CHANGE] = "更改", [UI_MENU_HINT_BACK] = "返回", [UI_MENU_HINT_TABS] = "切换标签",
+    [UI_MENU_STYLE] = "菜单样式",
+    [UI_MENU_STYLE_DESC] = "本菜单的外观。游戏：采用游戏自身菜单的形状和颜色。经典：本菜单以前的圆角外观。立即生效。",
+    [UI_MENU_STYLE_GAME] = "游戏", [UI_MENU_STYLE_CLASSIC] = "经典",
     [UI_MENU_QUIT] = "退出游戏",
     [UI_QUIT_CONFIRM] = "退出游戏？上次保存之后的进度会丢失。",
     [UI_QUIT_YES] = "是",
@@ -1333,7 +947,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SAVE_FAILED] = "无法保存设置",
     [UI_MENU_VERSION] = "XCX Recomp %s，游戏 %s",
     [UI_MENU_FULLSCREEN] = "显示模式",
-    [UI_MENU_FULLSCREEN_DESC] = "窗口：下方指定大小的窗口。无边框：覆盖整个显示器的无边框窗口，任务栏和 Alt+Tab 可在其上使用。全屏：游戏可独占显示器，使用桌面分辨率。F11 在窗口和上次的全屏模式间切换。",
+    [UI_MENU_FULLSCREEN_DESC] = "窗口：下方指定大小的窗口。无边框：覆盖整个显示器的无边框窗口，任务栏和 Alt+Tab 可在其上使用。全屏：游戏可独占显示器，使用桌面分辨率。F11 在窗口和上次的全屏模式间切换。F5 依次切换三种模式。",
     [UI_MENU_MODE_WINDOW] = "窗口",
     [UI_MENU_MODE_BORDERLESS] = "无边框",
     [UI_MENU_MODE_FULLSCREEN] = "全屏",
@@ -1341,7 +955,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_WINDOW_SIZE_DESC] = "非全屏时游戏窗口的大小。",
     [UI_MENU_WINDOW_SIZE_CUSTOM] = "自定义",
     [UI_MENU_PRESENT] = "呈现方式",
-    [UI_MENU_PRESENT_DESC] = "已完成的帧如何送到屏幕。",
+    [UI_MENU_PRESENT_DESC] = "已完成的帧如何送到屏幕。按 F6 切换。",
     [UI_MENU_PRESENT_MAILBOX] = "邮箱模式",
     [UI_MENU_PRESENT_VSYNC] = "垂直同步",
     [UI_MENU_PRESENT_IMMEDIATE] = "立即",
@@ -1361,7 +975,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_OVERLAY_GROUP] = "叠加层",
     [UI_MENU_QUALITY_GROUP] = "画质",
     [UI_MENU_OUTPUT_RES] = "游戏分辨率",
-    [UI_MENU_OUTPUT_RES_DESC] = "游戏绘制画面和界面的尺寸。高于 1920 x 1080 时，游戏需要更多显存和 GPU 时间。",
+    [UI_MENU_UI_FIT] = "适配超宽屏界面",
+    [UI_MENU_UI_FIT_DESC] = "在宽高比大于 16:9 时保持界面比例。关闭后界面会横向拉伸，不影响 3D 视野。",
+    [UI_MENU_OUTPUT_RES_DESC] = "宽高比大于 16:9 时，3D 视野会变宽。分辨率越高，占用的显存和 GPU 时间越多。",
     [UI_MENU_RENDER_SCALE] = "3D 渲染比例",
     [UI_MENU_RENDER_SCALE_DESC] = "3D 场景相对于游戏分辨率的尺寸，由游戏内 FSR 放大到该尺寸。游戏：交给游戏的动态分辨率决定；百分比：固定该比例。需要超采样时，把游戏分辨率设得高于窗口。重启后生效。",
     [UI_MENU_RENDER_SCALE_GAME] = "游戏（动态）",
@@ -1373,11 +989,16 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_ANISO_8X] = "8x",
     [UI_MENU_ANISO_16X] = "16x",
     [UI_MENU_UPSCALER] = "超分辨率",
-    [UI_MENU_UPSCALER_DESC] = "窗口大于游戏分辨率时画面的放大方式。FSR 比双线性更好地保留边缘和细节。NVIDIA DLSS（RTX 显卡）和 AMD FSR 4（Radeon RX 9000、7000、6000 显卡）还会替代游戏抗锯齿：渲染比例为游戏或 100 时用原生抗锯齿（DLAA、FSR 4 Native AA），为 75、67 或 50 时放大。切换到或离开 DLSS、FSR 4 需重启后生效。",
+    [UI_MENU_UPSCALER_DESC] = "窗口大于游戏分辨率时画面的放大方式。FSR 比双线性更好地保留边缘和细节。NVIDIA DLSS（RTX 显卡）、AMD FSR 4（Radeon RX 9000、7000、6000 显卡）和 AMD FSR 3（大多数显卡，比 FSR 4 更轻量）还会替代游戏抗锯齿：渲染比例为游戏或 100 时用原生抗锯齿（DLAA、FSR Native AA），为 75、67 或 50 时放大。切换到或离开 DLSS、FSR 4、FSR 3 需重启后生效。",
     [UI_MENU_UPSCALER_FSR] = "AMD FSR 1",
     [UI_MENU_UPSCALER_BILINEAR] = "双线性",
     [UI_MENU_UPSCALER_DLSS] = "NVIDIA DLSS",
     [UI_MENU_UPSCALER_FSR4] = "AMD FSR 4",
+    [UI_MENU_UPSCALER_FSR3] = "AMD FSR 3",
+    [UI_MENU_UPSCALER_OFF_NGX] = "未启用：缺少 NGX 核心",
+    [UI_MENU_UPSCALER_OFF_LIBRARY] = "未启用：缺少库文件",
+    [UI_MENU_UPSCALER_OFF_FOREIGN] = "未启用：被其他程序的文件替换",
+    [UI_MENU_UPSCALER_OFF_LOG] = "未启用：见日志",
     [UI_MENU_PICTURE_FIT] = "画面适配",
     [UI_MENU_PICTURE_FIT_DESC] = "当窗口比例与游戏分辨率不一致时（例如 16:9 的游戏运行在 Steam Deck 的 16:10 屏幕上），用黑边保持画面比例，或拉伸铺满整个窗口。",
     [UI_MENU_PICTURE_FIT_KEEP] = "保持（黑边）",
@@ -1387,11 +1008,12 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_RAIN_DROPLETS] = "镜头雨滴",
     [UI_MENU_RAIN_DROPLETS_DESC] = "下雨时游戏会在镜头前画圆形雨滴。它们跟随视角，落到远处平台上时会变成大块斑点。关闭可隐藏雨滴；下落的雨和身边地面的水花保留。立即生效。",
     [UI_MENU_AO] = "环境光遮蔽",
-    [UI_MENU_AO_DESC] = "表面相接处的柔和阴影：墙角、檐下、草丛和树叶间。原始为游戏自带（柔和光晕）。轻更锐利，只出现在缝隙；中在灌木和植被下加宽阴影；强在全尺寸下加深，会消耗一些 GPU。立即生效。",
+    [UI_MENU_AO_DESC] = "表面相接处的柔和阴影：墙角、檐下、草丛和树叶间。原始为游戏自带（柔和光晕）。轻更锐利，只出现在缝隙；中在灌木和植被下加宽阴影；强在全尺寸下加深，会消耗一些 GPU。屏幕空间射线使物体接触地面处的阴影更清晰，阴影比中档浅，GPU 开销略高。立即生效。",
     [UI_MENU_AO_ORIGINAL] = "原始",
     [UI_MENU_AO_LIGHT] = "轻",
     [UI_MENU_AO_MEDIUM] = "中",
     [UI_MENU_AO_STRONG] = "强",
+    [UI_MENU_AO_RAY] = "屏幕空间射线",
     [UI_MENU_BLOOM] = "泛光",
     [UI_MENU_BLOOM_DESC] = "亮光周围的光晕：太阳、灯光、发光部件。原始为游戏自带；柔和把光晕减半，画面更清晰（开启 HDR 时尤其明显）；强把光晕再放大一半，极强放大一倍，更梦幻；关闭则移除。立即生效。",
     [UI_MENU_BLOOM_ORIGINAL] = "原始",
@@ -1414,9 +1036,15 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS] = "草地距离",
     [UI_MENU_GRASS_DESC] = "草从多远开始加载并绘制。“原始”沿用游戏原有的范围（每层草 10 到 90 米）；数值越高范围越大，草更早出现在远处，更密的层也更快补全。立即生效。",
     [UI_MENU_GRASS_ORIGINAL] = "原始",
+    [UI_MENU_GRASS_FAR] = "远处草地",
+    [UI_MENU_GRASS_FAR_DESC] = "“完整”在 30 米 × 草地距离以内保持草的完整密度。“较稀”只在游戏原有的 30 米内保持完整密度，更远处逐渐变稀，与“原始”下游戏的做法相同：草依然显示得一样远，3 倍时所需的草地内存比“完整”约少 40%。立即生效。",
+    [UI_MENU_GRASS_FAR_FULL] = "完整", [UI_MENU_GRASS_FAR_LIGHTER] = "较稀",
+    [UI_MENU_GRASS_FAR_ORIGINAL] = "草地距离为“原始”。",
     [UI_MENU_GRASS_15] = "1.5 倍",
     [UI_MENU_GRASS_2] = "2 倍",
     [UI_MENU_GRASS_3] = "3 倍",
+    [UI_MENU_GRASS_BEND] = "草地弯曲",
+    [UI_MENU_GRASS_BEND_DESC] = "队伍、机偶和敌人走过时，草会向两侧倒伏，并在其身后几秒内重新立起。会占用少量 GPU 时间。",
     [UI_MENU_OBJECT_LOD] = "物体细节范围",
     [UI_MENU_OBJECT_LOD_DESC] = "树木、灌木、岩石等地图物件在离镜头多远时才切换为高细节模型。“原始”沿用游戏原有距离（不到 5 米到约 50 米，视物件而定）；每升一档，所有距离都加上相应的米数。档位越高，每帧占用的 CPU 时间越多。立即生效。帧率自适应设为自动时，这是它能提升的上限。",
     [UI_MENU_OBJECT_LOD_ORIGINAL] = "原始",
@@ -1430,8 +1058,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_CROWD_DESC] = "NLA 街上行人从多远开始出现并淡出。“原始”沿用游戏原有距离（约 25 米）；数值越高范围越大。提高前请先在“高级”页开启 GPU 帧准备独立线程：否则多出的人群会严重拖慢人口密集区域（商业区设为 4 倍时，帧率约 66 而非 90 FPS）。立即生效。",
     [UI_MENU_CROWD_ORIGINAL] = "原始",
     [UI_MENU_CROWD_STEP] = "%s 倍",
-    [UI_MENU_SHARPNESS] = "FSR 锐化",
-    [UI_MENU_SHARPNESS_DESC] = "FSR 缩放后的锐化量；0 为关闭。",
+    [UI_MENU_SHARPNESS] = "锐化",
     [UI_MENU_BRIGHTNESS] = "亮度",
     [UI_MENU_BRIGHTNESS_DESC] = "若日光、水面或白色装甲亮成一片白，请调低。100% 为游戏原有亮度。",
     [UI_MENU_HDR_GROUP] = "HDR",
@@ -1449,28 +1076,27 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_HDR_GAMMA_DESC] = "游戏的 SDR 颜色转换为亮度的方式。2.2 伽马与 SDR 显示器的显示一致；sRGB 会提亮暗部，画面显得发灰。",
     [UI_MENU_HDR_GAMMA_22] = "2.2 伽马",
     [UI_MENU_HDR_GAMMA_SRGB] = "sRGB",
+    [UI_MENU_FRAME_QUEUE] = "帧队列",
+    [UI_MENU_FRAME_QUEUE_DESC] = "提前开始下一帧。限制帧率时画面可能更流畅，但输入延迟最多可能增加一帧。立即生效。",
     [UI_MENU_FPS_LIMIT] = "帧率上限",
     [UI_MENU_FPS_LIMIT_DESC] = "游戏每秒最多绘制的帧数，游戏时钟也随它变化。高于 60 为实验性。",
     [UI_MENU_FPS_30] = "30 FPS",
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_FPS_DISPLAY] = "显示器刷新率",
     [UI_MENU_FPS_DISPLAY_HZ] = "显示器刷新率（%.0f Hz）",
+    [UI_MENU_FPS_UNLOCK_OFF] = "帧率解锁在重启前保持关闭。",
     [UI_MENU_CUTSCENE_FPS] = "过场动画帧率",
     [UI_MENU_CUTSCENE_FPS_DESC] = "30 fps：所有过场动画均为 30，与主机版一致。混合：多数游戏内过场按帧率上限，其余过场和影片为 30。上限：所有过场都按帧率上限（实验性）。重启后生效。",
     [UI_MENU_CUTSCENE_30] = "30 fps",
     [UI_MENU_CUTSCENE_MIXED] = "混合",
     [UI_MENU_CUTSCENE_LIMIT] = "上限",
-    [UI_MENU_REALTIME] = "游戏速度跟随实时",
-    [UI_MENU_REALTIME_DESC] = "按真实时间推进游戏，掉帧时游戏不会变慢。",
-    [UI_MENU_CLOTH_REALTIME] = "布料跟随实时",
-    [UI_MENU_CLOTH_REALTIME_DESC] = "布料和头发也按真实时间推进。",
-    [UI_MENU_HIGHFPS_FIX] = "高帧率物理修正",
-    [UI_MENU_HIGHFPS_FIX_DESC] = "修正每秒超过 30 帧时出现异常的物理效果。",
     [UI_MENU_GAME_LANG] = "游戏语言",
     [UI_MENU_GAME_LANG_DESC] = "游戏文本语言；语音语言未单独指定时也决定语音。",
     [UI_MENU_GAME_LANG_AUTO] = "自动",
@@ -1505,6 +1131,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_RESULTS] = "战斗结算",
     [UI_MENU_BATTLE_RESULTS_DESC] = "战斗结束时显示什么、何时显示。精简会先显示获得的经验值一秒，然后打开战利品窗口，关闭窗口后再显示等级提升、战技和技能的通知。原始为游戏自带：窗口会盖住经验值，或者等所有通知播完才出现。立即生效。",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "精简",
+    [UI_MENU_BATTLE_SPOILS] = "战利品",
+    [UI_MENU_BATTLE_SPOILS_DESC] = "精简会直接拿取全部战利品，不显示战利品窗口，并在一个小面板中简短列出拿到的物品。超过99个的部分会像游戏中一样卖出。立即生效。",
+    [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "精简",
     [UI_MENU_TARGET_LINES] = "目标连线",
     [UI_MENU_TARGET_LINES_DESC] = "战斗中，从每个战斗者到其攻击对象画一条弧线：我方队伍为蓝色，敌人为红色，"
                                   "正在攻击你的敌人弧线更粗。“攻击你的敌人”只显示较粗的弧线，“仅敌人”不显示我方队伍的弧线。仅在你的角色战斗时显示，过场动画中隐藏。",
@@ -1521,8 +1150,15 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ACTIVITY_QUIET] = "安静", [UI_MENU_SIM_ACTIVITY_STEADY] = "平稳",
     [UI_MENU_SIM_ACTIVITY_LIVELY] = "热闹",
     [UI_MENU_SIM_ACTIVITY_OFF] = "在线模式已关闭。", [UI_MENU_SIM_COOP_NOTE] = "联机模式下只有真实玩家。",
+    [UI_MENU_COOP_PLAYERS] = "联机人数",
+    [UI_MENU_COOP_PLAYERS_DESC] = "你创建的联机房间最多容纳几名玩家（包括你）。房间在结束前保持这个人数。",
+    [UI_MENU_COOP_PLAYERS_NOTE] = "需要在线模式为联机或混合。",
     [UI_MENU_VOLUME] = "音量",
     [UI_MENU_VOLUME_DESC] = "游戏的主音量。",
+    [UI_MENU_SPEAKER_SETUP] = "扬声器配置",
+    // No "5.1" in this text: the pane wraps after an ASCII period, and CJK text has no other break before it.
+    [UI_MENU_SPEAKER_SETUP_DESC] = "游戏按多少个扬声器混音。六声道环绕声相当于主机连接家庭影院；使用耳机或立体声音箱时请保持立体声。自动：跟随系统的扬声器设置，六声道或更多时使用环绕声。",
+    [UI_MENU_SPEAKER_STEREO] = "立体声", [UI_MENU_SPEAKER_51] = "5.1",
     [UI_MENU_MOTION] = "体感控制",
     [UI_MENU_MOTION_DESC] = "用控制器的陀螺仪瞄准。",
     [UI_MENU_RUMBLE_STRENGTH] = "振动强度",
@@ -1547,6 +1183,10 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_PAD_LAYOUT_NINTENDO] = "右侧",
     [UI_MENU_PAD_LAYOUT_XBOX] = "下方",
     [UI_MENU_PAD_LAYOUT_IN_USE] = "使用中：%s",
+    [UI_MENU_WALK_KEY] = "步行键",
+    [UI_MENU_WALK_KEY_DESC] = "按住此键步行。请选择未绑定的按键。",
+    [UI_MENU_WALK_SCALE] = "步行速度",
+    [UI_MENU_WALK_SCALE_DESC] = "步行时的键盘移动倍率。不影响镜头和手柄。",
     [UI_MENU_MOUSE_SENS] = "鼠标视角灵敏度",
     [UI_MENU_MOUSE_SENS_DESC] = "鼠标转动视角的快慢。",
     [UI_MENU_STICK_GROUP] = "摇杆",
@@ -1579,8 +1219,6 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_BINDS_CANCEL_HINT] = "Esc 取消，或等待 %d 秒",
     [UI_BINDS_TAKEN] = "%s 已从 %s 取走",
     [UI_BINDS_SWAPPED] = "%s 已与 %s 互换",
-    [UI_BINDS_RESET] = "重置所有按键",
-    [UI_BINDS_RESET_DESC] = "恢复默认的键盘与手柄按键。上方的按键布局重新生效：已重新映射的手柄按键保持设定，直到执行此重置。",
     [UI_BIND_A] = "A",
     [UI_BIND_B] = "B",
     [UI_BIND_X] = "X",
@@ -1669,7 +1307,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_LANG_GROUP] = "语言",
     [UI_MENU_MENU_LANG] = "菜单语言",
     [UI_MENU_MENU_LANG_DESC] = "本菜单与叠加层的语言。",
-    [UI_MENU_MENU_LANG_AUTO] = "自动（跟随 Windows）",
+    [UI_MENU_MENU_LANG_AUTO] = "自动（跟随系统）",
     [UI_MENU_ADV_WARNING] = "这些设置用于测试与排错。请仅在了解原因时修改。",
     [UI_MENU_GROUP_SCHED] = "调度",
     [UI_MENU_GROUP_SHADERS] = "着色器与管线",
@@ -1677,18 +1315,22 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_FIXES] = "渲染修正",
     [UI_MENU_GROUP_VULKAN] = "Vulkan",
     [UI_MENU_GROUP_DIAG] = "诊断",
+    [UI_MENU_AP_FIRST] = "首次中断延迟（微秒）",
+    [UI_MENU_AP_FIRST_DESC] = "线程在首次尝试中断繁忙的虚拟核心前等待的时间。缩短延迟可能会增加线程切换次数。",
     [UI_MENU_ASYNC_PREEMPT] = "虚拟核心抢占",
     [UI_MENU_ASYNC_PREEMPT_DESC] = "允许同一虚拟核心上的一个游戏线程中断另一个线程。",
     [UI_MENU_PREEMPT_OFF] = "关",
     [UI_MENU_PREEMPT_ON] = "开",
     [UI_MENU_PREEMPT_INHERIT] = "仅继承",
+    [UI_MENU_LOW_MEMORY] = "低内存模式",
+    [UI_MENU_LOW_MEMORY_DESC] = "缩小图形缓冲区并减少着色器线程以节省内存。可能会增加卡顿并延长加载时间。",
     [UI_MENU_REPLAY_ASYNC] = "GPU 帧准备独立线程",
     [UI_MENU_REPLAY_ASYNC_DESC] = "由独立线程而非游戏线程为 GPU 准备帧。最多增加一帧延迟。",
     [UI_MENU_VK_RECORDER] = "命令录制线程",
     [UI_MENU_VK_RECORDER_DESC] = "在独立线程上执行每帧的 Vulkan 调用。自动：开启，AMD GPU 除外（部分驱动开启后会丢失设备）。Steam Deck 配置文件会将其开启。",
     [UI_MENU_MIRROR_COW] = "提交时快照 GPU 数据",
     [UI_MENU_MIRROR_COW_NO_MIRROR] = "未启用镜像：集成显卡，或 GPU 内存模式为 Import。",
-    [UI_MENU_MIRROR_COW_DESC] = "配合独立线程帧准备：按游戏提交时的状态保留每帧的顶点与存储数据，避免人群密集时转动镜头之初模型被拉成尖刺。每帧约 1 ms 开销。",
+    [UI_MENU_MIRROR_COW_DESC] = "提交帧时复制已更改的 GPU 数据，减少人群中模型被拉成尖刺的现象。同时写入的数据仍可能影响当前帧。若问题仍然存在，请尝试 XCX_MIRROR_COW_MODE=lazy。",
     [UI_MENU_FREE_CORES] = "虚拟核心闸门",
     [UI_MENU_FREE_CORES_DESC] = "每个虚拟核心只允许一个线程运行，与主机一致。",
     [UI_MENU_TIMER_1MS] = "1 ms Windows 计时器",
@@ -1711,7 +1353,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_PIPE_PREBUILD] = "管线预构建",
     [UI_MENU_PIPE_PREBUILD_DESC] = "提前构建已知的管线。",
     [UI_MENU_PREWARM_XLATE] = "翻译预热",
-    [UI_MENU_PREWARM_XLATE_DESC] = "启动时翻译已知着色器的线程数；自动取 CPU 线程数的一半，最多 16。",
+    [UI_MENU_PREWARM_XLATE_DESC] = "启动时翻译已知着色器的翻译进程数；自动取 CPU 线程数的一半，最多 16。",
     [UI_MENU_SHADER_PREPARE] = "后台准备着色器",
     [UI_MENU_SHADER_PREPARE_DESC] = "着色器尚未准备好时，在你游玩的同时准备整个游戏的着色器，包括还没遇到的，让物体不再延迟出现。会在角落显示进度。",
     [UI_MENU_SHADER_PREPARE_THREADS] = "后台着色器线程",
@@ -1730,22 +1372,16 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SHADER_CLEAR_YES] = "清除",
     [UI_MENU_GPL] = "图形管线库",
     [UI_MENU_GPL_DESC] = "使用 Vulkan 管线库扩展。自动：驱动支持时开启，但 Windows 版 AMD 驱动下的 RX 6000 及更早显卡除外。若驱动与其不兼容，请关闭。",
-    [UI_MENU_ASTC] = "ASTC 纹理解码",
-    [UI_MENU_ASTC_DESC] = "压缩的 ASTC 纹理解码的位置。",
-    [UI_MENU_ASTC_AUTO] = "自动",
-    [UI_MENU_ASTC_GPU] = "GPU 着色器",
-    [UI_MENU_ASTC_NATIVE] = "原生",
-    [UI_MENU_ASTC_CPU] = "CPU",
     [UI_MENU_MEMORY] = "GPU 内存模式",
     [UI_MENU_MEMORY_DESC] = "游戏内存如何与 GPU 共享。",
     [UI_MENU_MEMORY_AUTO] = "自动",
     [UI_MENU_MEMORY_IMPORT] = "导入",
     [UI_MENU_MEMORY_MIRROR] = "镜像",
     [UI_MENU_MEMORY_VERIFY] = "校验",
+    [UI_MENU_TEX_VRAM_PRESSURE] = "纹理显存阈值",
+    [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "显存使用率超过此百分比时，从缓存中清除已释放的纹理。值越低，重新加载可能越频繁。设为 0 可关闭此检查。",
     [UI_MENU_TEX_ALIAS] = "纹理别名",
     [UI_MENU_TEX_ALIAS_DESC] = "在活动纹理所占内存上新建的纹理，起始内容为该纹理的内容而非空白。",
-    [UI_MENU_LOD_GUARD] = "LOD 保护",
-    [UI_MENU_LOD_GUARD_DESC] = "在 GPU 读取前等待游戏写完细节层级数据，避免物体在错误位置闪烁或远处画面瞬间变平。",
     [UI_MENU_FIX_C0] = "常量缓冲区修复",
     [UI_MENU_FIX_C0_DESC] = "填入驱动保留的常量库 c0（存储大小、调度大小、点大小、基础实例），而不是读取零值。",
     [UI_MENU_FIX_ZERO] = "新 GPU 内存清零",
@@ -1774,8 +1410,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_VK_DYN_A2C] = "动态 Alpha 转覆盖",
     [UI_MENU_VK_DYN_A2C_DESC] = "强制开启动态 Alpha 转覆盖。默认：AMD RDNA 2 及更早架构的驱动上为关（该驱动在关闭时仍会应用），其他平台为开。",
     [UI_MENU_VK_DRAW_BARRIER] = "绘制间屏障",
-    [UI_MENU_VK_DRAW_BARRIER_DESC] = "在场景的 G 缓冲通道中，着色器发生变化的绘制会开启新的通道，并等待之前的绘制完成。可消除 "
-                                     "RDNA 4（RX 9000）显卡上草地闪黑的问题，这些显卡默认开启。",
+    [UI_MENU_VK_DRAW_BARRIER_DESC] = "在场景的 G 缓冲通道中，草地绘制与使用其他着色器的绘制相邻处会开启新的通道，并等待之前的绘制完成。可消除 "
+                                     "AMD 显卡上草地闪黑的问题，这些显卡默认开启。",
     [UI_MENU_VK_SUBGROUP_PIN] = "固定子组大小",
     [UI_MENU_VK_SUBGROUP_PIN_DESC] = "固定着色器子组大小。",
     [UI_MENU_TRACE] = "性能日志",
@@ -1783,7 +1419,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_FLIGHT] = "飞行记录器",
     [UI_MENU_FLIGHT_DESC] = "保留一小段历史记录，在画面卡住时保存。",
     [UI_MENU_FLIGHT_SPIKE_MS] = "卡顿阈值（毫秒）",
-    [UI_MENU_FLIGHT_SPIKE_MS_DESC] = "判定为卡顿的帧时间。",
+    [UI_MENU_FLIGHT_SPIKE_MS_DESC] = "判定为卡顿的帧时间。0 为关闭。",
     [UI_MENU_FREEZE_REPORT] = "冻结报告（秒）",
     [UI_MENU_FREEZE_REPORT_DESC] = "游戏在前台时，若这么久没有新画面，就写入 crash.txt。0 为关闭。",
     [UI_MENU_INPUT_RECORD] = "输入录制",
@@ -1855,18 +1491,30 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_DOWNLOADING] = "正在安装 %s：%.1f/%.1f MB",
     [UI_MODS_WORKING] = "正在处理 %s…",
     [UI_MODS_REFRESH] = "刷新",
+    [UI_MODS_STATUS_NO_SAVE] = "未载入存档",
+    [UI_MODS_STATUS_RULES_LEFT_OUT] = "其规则已关闭：其 mod.json 有错误（详见日志）",
+    [UI_MODS_STATUS_RULES_LEFT_OUT_RULE] = "其规则已关闭：其 mod.json 的第 %d 条规则有错误（详见日志）",
     [UI_MODS_INSTALL] = "安装",
     [UI_MODS_UPDATE] = "更新",
     [UI_MODS_REMOVE] = "移除",
     [UI_MODS_REMOVE_CONFIRM] = "再次按下以移除",
+    [UI_MODS_BUILTIN] = "随 XCX Recomp 附带：可以关闭，但不能移除（无法重新下载）。",
     [UI_MODS_ON] = "开",
     [UI_MODS_STATE_AVAILABLE] = "未安装",
     [UI_MODS_STATE_ON] = "开",
+    [UI_MODS_STATE_LUA_LIMIT] = "已开启，但未运行：同时最多运行 64 个 Lua 模组",
     [UI_MODS_STATE_OFF] = "关",
     [UI_MODS_STATE_UPDATE] = "有可用更新",
     [UI_MODS_NEEDS] = "已开启，未加载：需要 %s",
     [UI_MODS_NEEDS_BAD] = "已开启，未加载：其 mod.json 中的 requires 不是名称列表",
-    [UI_MODS_NUMBERED] = "已开启，未加载：它为新增内容写了编号，而不是名称。%s",
+    [UI_MODS_NUMBERED] = "已开启，未加载：它新增的内容只能用名称标识。%s",
+    [UI_MODS_NOT_APPLIED] = "已开启，未应用：此模组要求全部生效，但并非全部与此游戏相符，因此整个模组都未使用。%s",
+    [UI_MODS_WRONG_VERSION] = "已开启，未应用：它为游戏版本 %s 制作，而此游戏为 %s",
+    [UI_MODS_VERSIONS_BAD] = "已开启，未应用：其 mod.json 的 game_versions 不是版本列表",
+    [UI_MODS_VARIANTS_BAD] = "已开启，未应用：其 mod.json 中有变体无法使用，因此整个模组都未使用。%s",
+    [UI_MODS_NOTICE_ONE] = "模组 %s 未应用。原因见 F1 菜单“模组”页中该模组的条目。",
+    [UI_MODS_NOTICE_MANY] = "%d 个模组未应用。原因见 F1 菜单“模组”页中各模组的条目。",
+    [UI_MODS_NOTICE_MOVED] = "此存档所需的土地现已不存在：某个模组已关闭或更改。队伍现位于安全地点。",
     [UI_MODS_BY] = "作者：%s",
     [UI_MODS_SOURCE] = "安装会从作者页面下载 %.1f MB（%s），并与模组库校验。",
     [UI_MODS_KIND_ROMFS] = "游戏文件。切换后作用于游戏接下来加载的内容（新区域、菜单、进入视野的模型）；修改数据表的模组需重启后生效。使用模组保存的存档，在移除该模组后可能丢失其添加的任务或物品。",
@@ -1875,6 +1523,18 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_LUA] = "Lua 模组设置",
     [UI_MODS_NO_LUA] = "没有运行中的 Lua 模组。在模组库中开启的 Lua 模组会在下次启动游戏时生效。",
     [UI_MODS_STATE_PARTS] = "%d/%d 个部分已启用",
+    [UI_MODS_SETTINGS] = "设置",
+    [UI_MODS_SETTINGS_OFF] = "开启“%s”后才能更改这些设置。其数值会保留。",
+    [UI_MODS_SETTINGS_NEXT_START] = "下次启动游戏时生效。",
+    [UI_MODS_SETTINGS_CHANGED] = "已更改：下次启动游戏时生效。在此之前，游戏仍使用启动时的值。",
+    [UI_MODS_SETTINGS_REFUSED] = "无法显示此模组的设置页面：",
+    [UI_MODS_SETTINGS_SAVED] = "已保存",
+    [UI_MODS_SETTINGS_SAVED_COPY] = "已保存。原来的设置文件保留为 %s。",
+    [UI_MODS_SETTINGS_SAVE_FAILED] = "保存失败，原文件未改动。该值在退出游戏前有效。",
+    [UI_MODS_SETTINGS_NO_PLACE] = "无法保存，设置值在退出游戏前有效。",
+    [UI_MODS_SETTINGS_UNFIT] = "已不适用的已保存值：%d 个，已恢复为默认值。其余保持不变。",
+    [UI_MODS_SETTINGS_UNREADABLE] = "无法读取设置文件，正在使用默认值。",
+    [UI_MODS_SETTINGS_REJECTED] = "设置文件无效，正在使用默认值。",
     [UI_MODS_HIDDEN] = "另有 %d 个模组未在此列出：列表只显示 %d 个。XCX Setup 的模组窗口会列出全部。",
     [UI_MENU_TAB_CHEATS] = "金手指",
     [UI_MENU_TAB_CREDITS] = "制作人员",
@@ -1892,7 +1552,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CREDITS_BUILT_ON] = "基于",
     [UI_CREDITS_THANKS] = "致谢",
     [UI_MENU_CHEATS] = "金手指",
-    [UI_MENU_CHEATS_DESC] = "显示「金手指」标签页，可逐项开启金手指。关闭时所有金手指都不生效；已选的会保留到下次。",
+    [UI_MENU_CHEATS_DESC] = "显示「金手指」标签页，可逐项开启金手指。关闭时所有金手指都不生效；已选的会保留到下次。按 F3 可直接打开。",
     [UI_CHEATS_CREDITS] = "金手指代码：pspmaster、TomSwitch、ranma99vn、Nic87、zzpong、WiduraGoez 和 TechnoOerba；"
                           "Muezaa 收集。感谢！",
     [UI_CHEATS_WARN] = "金手指会改变运行中的游戏及其写入的存档。请先备份存档。",
@@ -1955,7 +1615,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CHEATS_CLASH_NOTE] = "\n\n此金手指与%s只能开启其中一个：它们修改同一段游戏代码，其余的不会生效。开启此项会将它们关闭。",
     [UI_CHEATS_CLASH_MORE] = "，以及另外%d个",
     [UI_CHEATS_GROUP_CLASH] = "\n\n其他金手指也修改同一段游戏代码：%s。在此选择一项会将它们关闭；开启其中任意一个时，此项会变为“关”。",
-    [UI_CHEATS_GROUP_NOTE] = "\n\n这些金手指修改同一段游戏代码，因此只能有一个生效：选择其一，或选择“关”全部关闭。切换立即生效，重启后仍保持。",
+    [UI_CHEATS_GROUP_NOTE] = "\n\n这些金手指一次只能选择一个，选择“关”则全部关闭。切换立即生效，重启后仍保持。",
     [UI_CHEATS_GROUP_NOW] = "\n\n已开启的金手指：%s",
     [UI_CHEATS_SESSION_MARK] = "重启前有效",
     [UI_CHEATS_MARK_PAD] = "%s或右键单击",
@@ -1970,7 +1630,17 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CHEATS_ALL_OFF_AGAIN] = "再按一次",
     [UI_NATIVE_JOIN_CODE_PROMPT] = "加入代码",
     [UI_NATIVE_IN_SQUAD_LABEL] = "在队伍中",
+    [UI_COOP_SQUAD_FULL] = "特遣队已满员。",
+    [UI_COOP_REMOVED] = "你已被移出特遣队。",
+    [UI_COOP_ENDED] = "特遣队已解散。",
+    [UI_COOP_PLAYERS] = "玩家：",
+    // the passcode field draws with the game's numeral font (ASCII and Latin-1 only): the English word stays
+    [UI_COOP_COPIED] = "Copied",
+    [UI_COOP_RESTARTING] = "特遣队正在重新建立。",
+    [UI_COOP_YOURS] = "特遣队现在由你主持。",
     [UI_CHEATS_GROUP_SPEED] = "移动速度变为这个倍数。",
+    [UI_CHEATS_GROUP_HOVER] = "按住 ZL 停留在当前高度；按住时，B 上升，X 下降。20 m 的选项是主机版金手指：每按一次移动 20 米。"
+                              "0.5 m Steps 适合步行时的平台边缘、洞穴和室内：每按一次移动半米，按住 B 或 X 则持续缓慢移动。",
     [UI_CHEATS_GROUP_SOUL_VOICE] = "延长回应灵魂之声（Soul Voice）提示的时间。",
     [UI_CHEATS_GROUP_AFFINITY] = "每次好感度上升时，上升这个数值。",
     [UI_CHEATS_GROUP_CLASS_EXP] = "队伍获得的职业等级经验值乘以此倍数。",
@@ -1980,13 +1650,125 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CHEATS_GROUP_CHESTS] = "每个敌人都会掉落这种颜色的宝箱。",
     [UI_CHEATS_GROUP_DROPS] = "敌人只掉落这一类装备。",
     [UI_CHEATS_GROUP_WEAPON_TYPE] = "掉落的地面武器全部为这一类型。",
+    // ---- in-game updates (ui/update_ui.cpp)
+    [UI_UPD_PLATE_AVAILABLE] = "%s 已推出",
+    [UI_UPD_PLATE_IMPORTANT] = "%s 已推出 · 重要修复",
+    [UI_UPD_HINT_SEE] = "查看 %s",
+    [UI_UPD_TITLE] = "更新到 %s",
+    [UI_UPD_YOU_HAVE] = "当前版本",
+    [UI_UPD_NEW] = "新版本",
+    [UI_UPD_SIZE_MB] = "%s · %.0f MB",
+    [UI_UPD_SKIP] = "跳过此版本",
+    [UI_UPD_RELEASE_PAGE] = "发布页面",
+    [UI_UPD_NOTES_FOR] = "%s 的新内容",
+    [UI_UPD_ALSO_SINCE] = "自您的版本以来的其他更新",
+    [UI_UPD_NO_NOTES] = "此版本没有说明。",
+    [UI_UPD_IMPORTANT_NOTE] = "%s 修复了一个重要问题，建议尽快更新。",
+    [UI_UPD_HINT_SELECT] = "选择",
+    [UI_UPD_HINT_CLOSE] = "关闭",
+    [UI_UPD_HINT_SCROLL] = "滚动",
+    [UI_UPD_GROUP] = "更新",
+    [UI_UPD_CHECK] = "检查更新",
+    [UI_UPD_CHECK_DESC] = "每天：每天一次，在标题画面向 GitHub 询问 XCX Recomp 是否有更新的版本。如果有，标题画面会显示一张卡片，此菜单右上角的版本号也会打开它的更新内容。除这一请求外不发送任何内容。\n\n关：不检查。",
+    [UI_UPD_DAILY] = "每天",
+    [UI_UPD_LAUNCHER_NOTE] = "此游戏由 RecompLauncher 保持最新。",
+    [UI_UPD_GET] = "更新",
+    [UI_UPD_GET_AGAIN] = "重试",
+    [UI_UPD_DOWNLOADING] = "正在下载：%.0f / %.0f MB",
+    [UI_UPD_VERIFYING] = "正在校验下载",
+    [UI_UPD_UNPACKING] = "正在准备更新",
+    [UI_UPD_CANCEL] = "取消",
+    [UI_UPD_READY] = "%s 已就绪：退出游戏时安装。",
+    [UI_UPD_RESTART] = "重启并更新",
+    [UI_UPD_DROP] = "不安装",
+    [UI_UPD_SAVES_NOTE] = "先备份存档。然后 Setup 会重新构建游戏（需要几分钟），并再次启动游戏。",
+    [UI_UPD_STOPPED] = "已停止。未做任何更改。",
+    [UI_UPD_ERR_OFFLINE] = "无法连接到 GitHub。请检查网络连接；未做任何更改。",
+    [UI_UPD_ERR_DOWNLOAD] = "下载中断。未做任何更改。",
+    [UI_UPD_ERR_CHECKSUM] = "下载的文件与发布的文件不符（校验和不同），已删除。未做任何更改。",
+    [UI_UPD_ERR_DISK] = "空间不足：更新需要游戏所在磁盘有 %.1f GB 可用空间。未做任何更改。",
+    [UI_UPD_ERR_WRITE] = "无法在游戏文件夹中写入文件。未做任何更改。",
+    [UI_UPD_ERR_DAMAGED] = "无法解压下载的文件。未做任何更改。",
+    [UI_UPD_LAST_FAILED] = "更新到 %s 未完成。请运行 XCX-Setup 手动更新。",
+    [UI_UPD_LAST_NEEDS_FILES] = "更新到 %s 需要游戏文件：请运行 XCX-Setup 进行更新。",
+    [UI_UPD_BUILDING] = "正在构建 %s：%.0f%%",
+    [UI_UPD_BUILD_PAUSES] = "在标题画面时于后台构建，读取存档后暂停。",
+    [UI_UPD_BUILD_WAITING] = "游戏进行中，%s 的构建已暂停（已完成 %.0f%%）。回到标题画面后继续。",
+    [UI_UPD_BUILD_KEEP] = "游戏时继续构建",
+    [UI_UPD_BUILD_KEEP_NOTE] = "以最低优先级、使用四分之一的处理器线程运行，游戏优先。",
+    [UI_UPD_BUILD_PAUSE] = "暂停构建",
+    [UI_UPD_STAGED] = "%s 已构建完成：退出游戏时几秒内即可切换。",
+    [UI_UPD_BUILD_FAILED] = "后台构建出错停止。%s 将在退出游戏时安装，需要几分钟。",
+    [UI_UPD_SWAP_NOTE] = "先备份存档。然后新版本替换当前版本，当前版本会保留，以便返回。",
+    [UI_UPD_ROLLBACK] = "返回 %s",
+    [UI_UPD_ROLLBACK_NOTE] = "先备份存档。然后 %s 会在几秒内重新替换当前版本。",
+    [UI_UPD_KEPT] = "已保留",
+    [UI_UPD_PLATE_KEPT] = "已保留 %s",
+    [UI_UPD_TITLE_KEPT] = "XCX Recomp %s",
+    [UI_UPD_KEPT_ABOUT] = "上次更新保留了被替换的版本。如果 %s 有问题，可以在这里返回 %s。\n\n只保留一个版本：下次更新会替换它。",
+    [UI_UPD_ST_TITLE] = "更新",
+    [UI_UPD_ST_CURRENT] = "已是最新 · 检查时间：%s",
+    [UI_UPD_ST_CHECKING] = "正在检查更新...",
+    [UI_UPD_ST_NEVER] = "尚未检查：检查在标题画面进行",
+    [UI_UPD_ST_FAILED] = "上次检查失败（%s）",
+    [UI_UPD_ST_LAST_GOOD] = "上次成功检查：%s",
+    [UI_UPD_ST_SKIPPED] = "已跳过 %s",
+    [UI_UPD_ST_OFF] = "检查更新已关闭",
+    [UI_UPD_ST_OFF_HINT] = "可在“%s”页的“%s”中开启。",
+    [UI_UPD_WHY_OFFLINE] = "无法连接 GitHub。请检查网络连接。",
+    [UI_UPD_WHY_GITHUB] = "GitHub 返回了错误。请稍后再试。",
+    [UI_UPD_WHY_RATE] = "此网络的 GitHub 每小时请求上限已用完。请一小时后再试。",
+    [UI_UPD_WHY_LIST] = "无法读取 GitHub 的回应。请稍后再试。",
+    [UI_UPD_WHY_LOCAL] = "无法在此电脑上进行检查。原因见 xcx.log。",
+    [UI_UPD_CHECK_NOW] = "立即检查",
+    [UI_UPD_CHECK_NOW_WAIT] = "立即检查（%d 秒）",
+    [UI_UPD_AGO_NOW] = "刚刚",
+    [UI_UPD_AGO_MIN] = "%d 分钟前",
+    [UI_UPD_AGO_HOURS] = "%d 小时前",
+    [UI_UPD_AGO_DAY] = "昨天",
+    [UI_UPD_AGO_DAYS] = "%d 天前",
+    [UI_UPD_CARD_KIND] = "更新",
+    [UI_UPD_CARD_TITLE] = "XCX Recomp %s 已发布",
+    [UI_UPD_CARD_PRESS] = "按 %s 查看更新内容",
+    [UI_UPD_CARD_IMPORTANT] = "重要修复",
+    [UI_UPD_CARD_READY] = "XCX Recomp %s 已就绪",
+    [UI_UPD_CARD_READY_LINE] = "退出游戏时几秒内切换",
+    [UI_UPD_CARD_READY_PRESS] = "按 %s 立即更新",
+    [UI_WN_TITLE] = "%s 的新内容",
+    [UI_WN_TRY] = "试试看",
+    [UI_WN_THANKS] = "感谢制作 %s 的各位",
+    [UI_WN_ROW] = "更新后显示新内容",
+    [UI_WN_ROW_DESC] = "开：更新后首次启动游戏时，标题画面会打开一个窗口，介绍新版本的亮点、参与制作的人员以及所有更改。带有设置的亮点有“试试看”，可直接跳到该设置。每个版本只显示一次，无需联网。\n\n关：从不显示。",
+    // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
+    [UI_CAT_NEED_MISSING] = "需要 %s：未安装",
+    [UI_CAT_NEED_HAS] = "需要 %s：已安装 %s",
+    [UI_CAT_NEED_NO_VERSION] = "需要 %s：已安装的模组没有版本号",
+    [UI_CAT_NEED_BAD_RANGE] = "需要 %s：版本范围无法读取",
+    [UI_CAT_NEED_OFF] = "需要 %s：已关闭",
+    [UI_CAT_NEED_CANT_RUN] = "需要 %s，但它无法运行",
+    [UI_CAT_CONFLICT] = "与 %s 冲突",
+    [UI_CAT_VERSION_GE] = "%s 或更高版本",
+    [UI_CAT_VERSION_GT] = "高于 %s",
+    [UI_CAT_VERSION_LE] = "%s 或更低版本",
+    [UI_CAT_VERSION_LT] = "低于 %s",
+    [UI_CAT_VERSION_FROM_BEFORE] = "%s 或更高版本，低于 %s",
+    [UI_CAT_VERSION_FROM_TO] = "%s 至 %s",
+    [UI_CAT_VERSION_SERIES] = "任意 %s",
 };
-SWKBD_ONLY(text_zh_hant, "文字輸入", "請輸入名字", "Cross", "確定", "取消", "手把：A 確定，B 取消");
-SWKBD_ONLY(text_ko, "문자 입력", "이름을 입력하세요", "Cross", "확인", "취소", "컨트롤러: A 확인, B 취소");
+
+#include "i18n/de.inc"
+#include "i18n/es.inc"
+#include "i18n/fr.inc"
+#include "i18n/it.inc"
+#include "i18n/ja.inc"
+#include "i18n/ko.inc"
+#include "i18n/nl.inc"
+#include "i18n/pt.inc"
+#include "i18n/zh_hant.inc"
 
 static const Row rows[] = {
     {"en", text_en}, {"ja", text_ja}, {"fr", text_fr}, {"de", text_de}, {"it", text_it}, {"es", text_es},
-    {"nl", text_nl}, {"pt", text_pt}, {"ru", text_ru}, {"zh-Hans", text_zh_hans}, {"zh-Hant", text_zh_hant},
+    {"nl", text_nl}, {"pt", text_pt}, {"zh-Hans", text_zh_hans}, {"zh-Hant", text_zh_hant},
     {"ko", text_ko},
 };
 
@@ -2018,33 +1800,19 @@ const char *ui_text_in(const char *lang, UiTextId id) {
 
 const char *ui_text(UiTextId id) { return ui_text_in(ui_text_lang(ov_language()), id); }
 
-// 1 when the Simplified Chinese font exists and is large enough for ImGui (it rejects 100 bytes or less).
-static int zh_hans_font_ok(void) {
-    char path[512];
-    if (!plat_font_path("zh-Hans", path, sizeof path)) return 0;
-    return plat_file_size(path) > 100;
-}
-
-// 1 for the system codes that mean Simplified Chinese. zh-Hant, zh-TW, zh-HK and zh-MO are Traditional and stay out.
-static int is_zh_hans_code(const char *code) {
-    return code && (!strcmp(code, "zh") || !strcmp(code, "zh-Hans") || !strcmp(code, "zh-CN") ||
-                    !strcmp(code, "zh-SG") || !strncmp(code, "zh-Hans-", 8));
-}
-
-// The menu language, re-read when cfg_version changes. XCX_MENU_LANG "en", "ru" or Simplified Chinese (zh, zh-Hans,
-// zh-CN); zh-Hant and the other Traditional codes are English here. Anything else (unset included) follows the system
-// UI language: Russian for "ru", "ru-...", Simplified Chinese for the codes above, else English. Simplified Chinese
-// needs a system font, since the menu cannot draw Chinese without one.
+// A menu can change while the game runs. Return only stable catalog pointers, never the
+// setting buffer or a temporary normalized tag. Keep the user's selection if a font is missing.
 static const char *resolve_menu_lang(void) {
-    const char *v = cfg_value("XCX_MENU_LANG");
-    if (v && is_zh_hans_code(v)) return zh_hans_font_ok() ? "zh-Hans" : "en";
-    if (v && (!strcmp(v, "zh-Hant") || !strcmp(v, "zh-TW") || !strcmp(v, "zh-HK") || !strcmp(v, "zh-MO")))
-        return "en";
-    if (v && !strcmp(v, "ru")) return "ru";
-    if (v && !strcmp(v, "en")) return "en";
-    const char *sys = plat_ui_language();
-    if (is_zh_hans_code(sys)) return zh_hans_font_ok() ? "zh-Hans" : "en";
-    return sys && (!strcmp(sys, "ru") || !strncmp(sys, "ru-", 3)) ? "ru" : "en";
+    const char *value = cfg_value("XCX_MENU_LANG");
+    LocaleParts tag = locale_parts(value && *value ? value : plat_ui_language());
+    const char *code = !strcmp(tag.lang, "zh") ? chinese_script(tag) : tag.lang;
+    const Row *row = find_row(code);
+    if (!row || !row->text[UI_MENU_TITLE]) return "en";
+    if (!strcmp(tag.lang, "zh") || !strcmp(code, "ja") || !strcmp(code, "ko")) {
+        char path[512];
+        if (!plat_font_path(code, path, sizeof path) || plat_file_size(path) <= 100) return "en";
+    }
+    return row->lang;
 }
 
 static const char *menu_lang_cached(void) {

@@ -75,13 +75,15 @@ void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
                                   fw[i].h, fw[i].fmt, fw[i].n);
     }
     rt_log("frame %llu: submits %llu passes %llu draws %llu/%llu clears %llu copies %llu dispatches %llu; present %p "
-           "%ux%u/%#x written %d; feedback draws %llu barriers %llu restarts %llu layouts %llu wars %llu; targets%s",
+           "%ux%u/%#x written %d; feedback draws %llu barriers %llu restarts %llu layouts %llu wars %llu; "
+           "grass draws %llu draw splits %llu; targets%s",
            (unsigned long long)frame, (unsigned long long)f->submits,
            (unsigned long long)f->passes, (unsigned long long)f->draws, (unsigned long long)f->draws_seen,
            (unsigned long long)f->clears, (unsigned long long)f->copies, (unsigned long long)f->dispatches,
            p ? (const void *)p->mem : NULL, p ? p->d.width : 0, p ? p->d.height : 0, p ? (uint32_t)p->d.format : 0,
            hit, (unsigned long long)f->fb_draws, (unsigned long long)f->fb_barriers, (unsigned long long)f->fb_restarts,
-           (unsigned long long)f->fb_layouts, (unsigned long long)f->fb_wars, list);
+           (unsigned long long)f->fb_layouts, (unsigned long long)f->fb_wars, (unsigned long long)f->grass_draws,
+           (unsigned long long)f->draw_splits, list);
     memset(f, 0, sizeof *f);
     nfw = 0;
 }
@@ -573,6 +575,7 @@ void vk_exec_barrier(VkExec *ex) { barrier_to(ex, NULL, NULL, 0); }
 void vk_exec_pass_begin(VkExec *ex) {
     if (ex->in_pass) return;
     resolve_rt(ex);
+    vk_water_hist_pass(ex);   // the finished picture for the next frame's water, before bokeh blurs it (vk_water_hist.c)
     vk_bokeh_pass(ex);  // far bokeh, on the finished picture before DLSS reads it (vk_bokeh.c)
     vk_upscale_pass(ex);   // the temporal upscaler runs as the game's scaling pass begins (vk_upscale.c)
     vk_ao_pass(ex);     // the scene depth for the Ambient occlusion row (vk_ao.c)

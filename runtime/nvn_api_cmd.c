@@ -132,12 +132,72 @@ static void copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v) {
     if (v) *dst = *(const view_t *)v;
 }
 
-// ---------- texture pins
-// Recordings refer to textures by pointer, but the game may finalize or reuse an NVNtexture after recording and before
-// the submit (NVN itself captured only GPU state). Records therefore point at an immutable host copy per texture
-// initialization (tex_t.serial). The copies are kept for the whole run (MacNativeGames sweeps them for long sessions).
+// ---------- texture and program pins
+// Recordings refer to textures and programs by pointer, but the game may finalize or reuse an NVNtexture or
+// NVNprogram after recording and before the submit (NVN itself captured only GPU state). Records therefore point at
+// an immutable host copy per initialization serial. Programs also carry CPU-side 0x880-byte shader control sections
+// that the guest may free right after Finalize/SetShaders, so those are copied and deduplicated by content too.
 static PlatMutex pin_lock = PLAT_MUTEX_INIT;
+static PlatMutex ctl_lock = PLAT_MUTEX_INIT;
 static nvn_hmap pins = {.klen = 8};         // serial -> tex_t copy
+static uint64_t prog_pin_count;
+
+#define PROG_CONTROL_SIZE 0x880
+typedef struct CtlNode { struct CtlNode *next; uint64_t hash; uint8_t bytes[PROG_CONTROL_SIZE]; } CtlNode;
+static CtlNode **ctl_tab;
+static uint32_t ctl_cap, ctl_n;
+
+const void *nvn_pin_shader_control(const void *ctl) {
+    if (!ctl) return NULL;
+    uint64_t h = nvn_hm_hash(ctl, PROG_CONTROL_SIZE);
+    plat_mutex_lock_shared(&ctl_lock);
+    if (ctl_cap) {
+        for (const CtlNode *n = ctl_tab[h & (ctl_cap - 1)]; n; n = n->next)
+            if (n->hash == h && !memcmp(n->bytes, ctl, PROG_CONTROL_SIZE)) {
+                plat_mutex_unlock_shared(&ctl_lock);
+                return n->bytes;
+            }
+    }
+    plat_mutex_unlock_shared(&ctl_lock);
+    plat_mutex_lock(&ctl_lock);
+    if (!ctl_cap) {
+        ctl_cap = 2048;
+        ctl_tab = calloc(ctl_cap, sizeof *ctl_tab);
+        if (!ctl_tab) rt_fatal("nvn: out of memory (shader control cache)");
+    }
+    uint32_t idx = (uint32_t)h & (ctl_cap - 1);
+    for (const CtlNode *n = ctl_tab[idx]; n; n = n->next)
+        if (n->hash == h && !memcmp(n->bytes, ctl, PROG_CONTROL_SIZE)) {
+            plat_mutex_unlock(&ctl_lock);
+            return n->bytes;
+        }
+    if (ctl_n >= ctl_cap) {
+        uint32_t ncap = ctl_cap * 2;
+        CtlNode **ntab = calloc(ncap, sizeof *ntab);
+        if (!ntab) rt_fatal("nvn: out of memory (shader control cache grow)");
+        for (uint32_t i = 0; i < ctl_cap; i++) {
+            for (CtlNode *n = ctl_tab[i], *nx; n; n = nx) {
+                nx = n->next;
+                uint32_t ni = (uint32_t)n->hash & (ncap - 1);
+                n->next = ntab[ni];
+                ntab[ni] = n;
+            }
+        }
+        free(ctl_tab);
+        ctl_tab = ntab;
+        ctl_cap = ncap;
+        idx = (uint32_t)h & (ctl_cap - 1);
+    }
+    CtlNode *node = malloc(sizeof *node);
+    if (!node) rt_fatal("nvn: shader control copy");
+    node->hash = h;
+    memcpy(node->bytes, ctl, PROG_CONTROL_SIZE);
+    node->next = ctl_tab[idx];
+    ctl_tab[idx] = node;
+    __atomic_store_n(&ctl_n, ctl_n + 1, __ATOMIC_RELAXED);
+    plat_mutex_unlock(&ctl_lock);
+    return node->bytes;
+}
 
 static const tex_t *tex_pin(const NVNtexture *nt) {
     const tex_t *t = (const tex_t *)nt;
@@ -159,6 +219,35 @@ static const tex_t *tex_pin(const NVNtexture *nt) {
     }
     plat_mutex_unlock(&pin_lock);
     return r;
+}
+
+const prog_t *nvn_pin_program(const prog_t *src) {
+    prog_t *copy = malloc(sizeof *copy);
+    if (!copy) rt_fatal("nvn: program pin copy");
+    *copy = *src;
+    copy->pinned = copy;
+    __atomic_fetch_add(&prog_pin_count, 1, __ATOMIC_RELAXED);
+    return copy;
+}
+
+void nvn_program_pin_stats(uint64_t *progs, uint32_t *ctls) {
+    if (progs) *progs = __atomic_load_n(&prog_pin_count, __ATOMIC_RELAXED);
+    if (ctls) *ctls = __atomic_load_n(&ctl_n, __ATOMIC_RELAXED);
+}
+
+static const prog_t *prog_pin(const NVNprogram *np) {
+    const prog_t *p = (const prog_t *)np;
+    if (!p) return NULL;
+    static const prog_t empty = {.magic = NVN_PROG_MAGIC};
+    if (p->magic != NVN_PROG_MAGIC) {
+        static volatile int32_t logged;
+        if (plat_inc32(&logged) <= 8)
+            rt_log("nvn: BindProgram called with non-initialized NVNprogram %p (magic %#x, serial %llu)",
+                   (const void *)p, p->magic, (unsigned long long)p->serial);
+        return &empty;
+    }
+    const prog_t *r = __atomic_load_n(&p->pinned, __ATOMIC_ACQUIRE);
+    return r ? r : &empty;
 }
 
 // ---------- recording copies
@@ -615,7 +704,7 @@ NVN_API(nvnCommandBufferSetRenderEnableConditional) {
 }
 // void nvnCommandBufferBindProgram(NVNcommandBuffer *cmd, const NVNprogram *program, int stages)
 NVN_API(nvnCommandBufferBindProgram) {
-    *REC(cmd_of(c), OP_BIND_PROGRAM, p_bind_program) = (p_bind_program){arg_p(c, 1), (int)arg_x(c, 2)};
+    *REC(cmd_of(c), OP_BIND_PROGRAM, p_bind_program) = (p_bind_program){prog_pin(arg_p(c, 1)), (int)arg_x(c, 2)};
 }
 // void nvnCommandBufferBind{Blend,Color,ChannelMask,Multisample,Polygon,DepthStencil}State(NVNcommandBuffer *cmd,
 // const NVN*State *state): the state object's bytes are copied (p_bind_state.kind order)
@@ -686,8 +775,8 @@ NVN_API(nvnCommandBufferBindVertexBuffer) {
 static _Thread_local int ui_on_output, ui_in_rect;
 static _Thread_local uint64_t ui_pages[8];   // ui_readable's 64 KiB pages, plus one so that 0 means none
 
-// Whether a guest stack frame can be read. The walks below ask often, so each thread remembers the last pages it asked
-// about until the render target changes.
+// Whether a guest stack frame or interface object can be read. The walks below ask often, so each thread remembers the
+// last pages it asked about until the render target changes.
 static int ui_readable(uint64_t a, uint64_t n) {
     static _Thread_local unsigned next;
     uint64_t first = (a >> 16) + 1, last = ((a + n - 1) >> 16) + 1;
@@ -755,8 +844,8 @@ static int ui_caller(const Cpu *c) {
 // through a depth-sorted draw (main+0xa3cdc0) and have no node. An item whose elements draw as an ordinary subtree
 // (main+0xa3b878) is a node of its own, flagged in ui_list_item: the Skell fuel gauge under the minimap, which stayed at
 // its 16:9 place with no node (#250), but also the pause menu's lower panel, whose character pane goes to the right edge
-// with ui_edge_pane while its Skell box stays in the middle. So ui_shift moves an item only when all of it lies on one
-// side of the centre, and one it leaves there goes to ui_edge_pane as before.
+// with ui_edge_pane while its Skell box stays in the middle. So ui_shift moves an item only when all of it lies well
+// to one side of the centre, and one it leaves there goes to ui_edge_pane as before.
 #define UI_ROOT_LR (MOD_MAIN_BASE + 0xa434b4)
 #define UI_EDGE_SIDE 0.33f
 #define UI_EDGE_EXACT 0.002f   // an element end this close to a canvas edge is placed on the screen edge (ui_fit)
@@ -764,12 +853,15 @@ static int ui_caller(const Cpu *c) {
 #define UI_LIST_LR (MOD_MAIN_BASE + 0xa3b8cc)   // a node reached through the parent's list: made at run time, world labels
 #define UI_CHILD_LR (MOD_MAIN_BASE + 0xa3b878)  // an element's children, drawn in order
 static _Thread_local int ui_list_item;   // ui_node's last node is an item of a run-time list
+static _Thread_local uint64_t ui_top;    // the top component the last node hangs off: what the root loop draws
 static uint64_t ui_node(const Cpu *c) {
     uint64_t a = c->x[29], below = 0, item = 0, lr = 0, lr2 = 0;
-    ui_list_item = 0;
+    ui_list_item = 0, ui_top = 0;
     for (int d = 0; d < 16 && a && ui_readable(a, 0x48); d++) {
         const uint64_t *q = (const uint64_t *)(uintptr_t)a;
         if (q[1] == UI_ROOT_LR) {
+            // The loop's x19 is the component's list link at +0x20.
+            if (ui_readable(a + 0x58, 8) && q[11] > 0x20) ui_top = q[11] - 0x20;
             if (lr != UI_LIST_LR) return below;
             // The list item's saved register sits one frame further from the loop than a node's.
             ui_list_item = lr2 == UI_CHILD_LR && item;
@@ -779,6 +871,20 @@ static uint64_t ui_node(const Cpu *c) {
         a = q[0];
     }
     return 0;
+}
+
+// Whether the game places the last node itself. A screen of the HUD or a menu hangs off a top component as large as the
+// canvas, and the pieces inside it have their places from the layout. (The map and the Affinity Chart scroll a layer
+// two thirds as wide.) A damage number, a status text, a target marker, a Soul Voice balloon or the map's cursor is a
+// top component of its own, under a third of the canvas wide and moved to its place, mostly a projected position that
+// uifit (patches-upd.txt) already spreads to the whole frame. Narrowing lands it there, so it never goes to a side:
+// near the 16:9 border it would pass for a piece of that edge and jump outward (#526). Its bounds are in canvas widths.
+#define UI_COMPONENT (MOD_MAIN_BASE + 0x1c948b0)   // the component class's table
+#define UI_TOP_PLACED 0.5f
+static int ui_placed(void) {
+    if (!ui_top || (ui_top & 7) || !ui_readable(ui_top, 0x1d0) || *(const uint64_t *)(uintptr_t)ui_top != UI_COMPONENT) return 0;
+    const float *b = (const float *)(uintptr_t)(ui_top + 0x1c0);   // max x, max y, min x, min y
+    return b[0] - b[2] < UI_TOP_PLACED;
 }
 
 // What a node's elements add to their clip-space x once narrowed. The median of the node's element centres in the last
@@ -799,7 +905,13 @@ static uint64_t ui_node(const Cpu *c) {
 // within UI_EDGE_REACH of that side's canvas edge: the HUD that belongs on a side (the minimap, the party list, the Hint
 // and info boxes, the button prompts) ends on the canvas edge, while pieces the game places from the centre or the world
 // do not, and they moved to an edge when the median of their centres passed the side line: the right half of the battle
-// arts palette, the weapon change prompt, the Morale gauge and a targeted enemy part's marker (#121).
+// arts palette, the weapon change prompt and the Morale gauge (#121). A node the game places itself stays (ui_placed).
+//
+// Every node drawn has to be remembered from frame to frame: a new node goes by what it has drawn so far. Each damage
+// number is one, so a fight draws about 50, and with less room than that every node is new in every frame. The arts
+// palette shows it: it draws its right half first, and a recharge ring there reaches the edge line, so the pieces after
+// the ring would move to the right until the left half pulls the median back (#121). A new node takes the place of the
+// one longest gone. One that finds every place taken in this frame stays where the fit puts it.
 #define UI_EDGE_REACH 0.85f
 #define UI_EDGE_STAY 0.25f
 #define UI_EDGE_BAND 0.2f
@@ -828,30 +940,43 @@ static int ui_side_for(int side, float mid, float lo, float hi) {
     return want;
 }
 
-// A run-time list item (ui_list_item) goes to a side only if none of its elements in its last whole frame crossed the
+// A run-time list item (ui_list_item) goes to a side only if none of its elements in its last whole frame came near the
 // centre: the pause menu's lower panel has its median right of the side line although its Skell box sits in the middle.
-static int ui_list_side(int want, float lo, float hi) { return (want > 0 && lo >= 0) || (want < 0 && hi <= 0) ? want : 0; }
+// While the menu opens, the box's numbers are drawn two frames before the box itself, up to 0.17 right of the centre as
+// they slide in, so an element just past the centre counts as well (#166). The panel itself begins at 0.158, so it is
+// always left to ui_edge_pane; the Skell fuel gauge (#250) lies far beyond the line.
+#define UI_LIST_NEAR 0.25f
+static int ui_list_side(int want, float lo, float hi) {
+    return (want > 0 && lo >= UI_LIST_NEAR) || (want < 0 && hi <= -UI_LIST_NEAR) ? want : 0;
+}
 
+#define UI_NODES 128
 static float ui_shift(uint64_t node, float lo, float hi, float k) {
+    // Allocated by a thread that records the interface: 39 KB that every other thread would otherwise hold too.
     static _Thread_local struct {
         uint64_t node;
         uint32_t frame, centred;   // the frame drawn last, the first frame of its current run at the centre
         float c[UI_NODE_CENTRES], lw, rw, lo, hi;   // lo, hi: the leftmost and rightmost element ends
-        int n, have, side, hold;
-    } seen[32];
+        int n, have, side, hold, placed;
+    } *seen;
+    static _Thread_local int i;   // the last node's place: most elements follow another of their node
     int list = ui_list_item;
-    static _Thread_local unsigned next;
-    if (!node) return 0;
+    if (!node || (!seen && !(seen = calloc(UI_NODES, sizeof *seen)))) return 0;
     uint32_t frame = __atomic_load_n(&ui_frames, __ATOMIC_RELAXED);
-    int i = 0;
-    while (i < 32 && seen[i].node != node) i++;
-    if (i == 32) {
-        i = next++ % 32;
+    if (seen[i].node != node)
+        for (i = 0; i < UI_NODES - 1 && seen[i].node != node; i++) {}
+    if (seen[i].node != node) {
+        i = 0;
+        for (int j = 1; j < UI_NODES; j++)
+            if (frame - seen[j].frame > frame - seen[i].frame) i = j;
+        if (seen[i].node && seen[i].frame == frame) return 0;
         memset(&seen[i], 0, sizeof seen[i]);
         seen[i].node = node, seen[i].frame = seen[i].centred = frame, seen[i].lo = 1, seen[i].hi = -1;
+        seen[i].placed = ui_placed();
     }
     if (seen[i].frame != frame) {   // the node's last frame decides its side for this one
         int stale = frame - seen[i].frame > UI_NODE_STALE;
+        seen[i].placed = ui_placed();
         seen[i].have = !stale && seen[i].n > 0;
         if (stale) seen[i].side = seen[i].hold = 0, seen[i].centred = frame;
         if (seen[i].have) {
@@ -865,6 +990,7 @@ static float ui_shift(uint64_t node, float lo, float hi, float k) {
         }
         seen[i].frame = frame, seen[i].n = 0, seen[i].lw = seen[i].rw = 0, seen[i].lo = 1, seen[i].hi = -1;
     }
+    if (seen[i].placed) return 0;
     float centre = (lo + hi) / 2;
     if (seen[i].n < UI_NODE_CENTRES) seen[i].c[seen[i].n++] = centre;
     if (centre < -UI_EDGE_SIDE && hi - lo > seen[i].lw) seen[i].lw = hi - lo;
@@ -878,28 +1004,51 @@ static float ui_shift(uint64_t node, float lo, float hi, float k) {
 }
 
 // Elements of a menu's own list have no node, so ui_shift leaves them at their narrowed 16:9 place. A pane among them
-// that the game lays against a canvas edge is framed by a wide unturned shade ending exactly on that edge: the light
-// border of the pause menu's character pane (lower right, #166), the gradient behind the map's survey rates. Such a
-// shade (side -1 or 1 from ui_fit) and the list's elements that lie inside it move to that screen edge together, as a
-// node's would; the pane's boxes are drawn before its border, so they go by the shade's rect from the frame before, or
-// are moved once the shade comes later in their recording (ui_edge_pane). A shade over a layer that scrolls past the
-// canvas (the map's tiles, the Affinity Chart's portraits: an element of the list lay wholly off the canvas in this
-// frame or the last) instead keeps its inner end and reaches out to the screen edge (UI_PANE_STRETCH), as moving it
-// would also move the tiles under it. There only a shade in a corner of the canvas counts (the survey-rate gradient
-// ends on the top edge too): zoomed in, the map's tiles are over half the clip width wide, and a column of them landing
-// on a side edge while the map scrolls was smeared out to the screen edge for that frame (#90).
+// that the game lays against a canvas edge is framed by a wide unturned shade in a corner of the canvas, ending exactly
+// on that edge and on the top or bottom one: the light border of the pause menu's character pane (lower right, #166),
+// the gradient behind the map's survey rates. A wide piece that only reaches a side edge is no such shade: the cursor
+// box and the info panel of the Soul Voices page run 0.02 past the canvas, and the rows beside the cursor went to the
+// left screen edge with the box, the chart and the panel to the right one (#522). A corner shade (side -1 or 1 from
+// ui_fit) and the list's elements that lie inside it move to that screen edge together, as a node's would; the pane's
+// boxes are drawn before its border, so they are moved once the shade comes later in their recording (ui_edge_pane). A
+// shade over a layer that scrolls past the canvas (the map's tiles, the Affinity Chart's portraits: an element of the
+// list lay wholly off the canvas in this frame or the last) instead
+// keeps its inner end and reaches out to the screen edge (UI_PANE_STRETCH), as moving it would also move the tiles
+// under it. There too only a corner shade counts: zoomed in, the map's tiles are over half the clip width wide, and a
+// column of them landing on a side edge while the map scrolls was smeared out to the screen edge for that frame (#90).
 // Returns the side to move an element to.
 #define UI_PANE_STRETCH 2
 #define UI_PANE_MAX 4
-#define UI_PANE_SLACK 0.05f  // how far a sliding pane moves in a frame: its elements stay inside last frame's shade
+#define UI_PANE_SLACK 0.01f  // how far past a shade's inner end its elements may begin
 #define UI_PANE_ABOVE 0.1f   // clip-space height above a shade whose elements still belong to its pane (the name row)
 #define UI_PANE_PENDING 64   // elements of the recording not in a pane yet, kept for a shade that comes later in it
 typedef struct { int n, off; float lo[UI_PANE_MAX], hi[UI_PANE_MAX], ylo[UI_PANE_MAX], yhi[UI_PANE_MAX];
-                 int side[UI_PANE_MAX]; } ui_panes_t;
+                 int side[UI_PANE_MAX]; uint64_t group[UI_PANE_MAX]; } ui_panes_t;
 
-// Whether an element lies inside pane i: on the shade's side of its inner end (give or take a frame's slide) and
-// level with it or in the row just above.
-static int ui_in_pane(const ui_panes_t *p, int i, float lo, float hi, float ylo, float yhi) {
+// The elements whose children are being drawn, from the nearest one up: the saved register in each frame of the child
+// loop (ui_node).
+#define UI_GROUPS 6
+typedef struct { uint64_t of[UI_GROUPS]; } ui_groups_t;
+static ui_groups_t ui_groups(const Cpu *c) {
+    ui_groups_t g = {{0}};
+    uint64_t a = c->x[29];
+    for (int d = 0, n = 0; d < 24 && n < UI_GROUPS && a && !(a & 7) && ui_readable(a, 0x48); d++) {
+        const uint64_t *q = (const uint64_t *)(uintptr_t)a;
+        if (q[1] == UI_ROOT_LR) break;
+        if (q[1] == UI_CHILD_LR) g.of[n++] = q[8];
+        if (q[0] <= a) break;
+        a = q[0];
+    }
+    return g;
+}
+
+// Whether an element belongs to pane i: it hangs off the same parent as the shade, at any depth, and lies on the shade's
+// side of its inner end, level with it or in the row just above. The parent tells the pause menu's character pane from
+// the Skell box beside it, which slides in with its own timing and overlaps the pane's place for a frame or two (#166).
+static int ui_in_pane(const ui_panes_t *p, int i, const ui_groups_t *g, float lo, float hi, float ylo, float yhi) {
+    int same = !p->group[i];
+    for (int j = 0; j < UI_GROUPS && !same; j++) same = g->of[j] == p->group[i];
+    if (!same) return 0;
     int in = p->side[i] > 0 ? lo >= p->lo[i] - UI_PANE_SLACK : hi <= p->hi[i] + UI_PANE_SLACK;
     return in && ylo <= p->yhi[i] + UI_PANE_ABOVE && yhi >= p->ylo[i];
 }
@@ -907,13 +1056,16 @@ static int ui_in_pane(const ui_panes_t *p, int i, float lo, float hi, float ylo,
 // What an element moved after the fact changes: its uniform block (the GPU reads it when the recording is submitted), or
 // the viewport or scissor record that follows it in the recording, found by offset since the recording may grow and move.
 enum { UI_LATE_NONE, UI_LATE_BLOCK, UI_LATE_VIEWPORT, UI_LATE_SCISSOR };
-typedef struct { int kind; float *f; size_t off; float step; } ui_late_t;
+typedef struct { int kind; float *f, *done; size_t off; float step; } ui_late_t;   // done: ui_fit's record of f[3]
 
 // The pane's boxes, portrait and level rings are drawn before its shade, so the first frame of a pane has no shade to go
 // by, and which frame a box counts in depends on where the present lands in the recording (ui_frames is counted at the
 // present, on another thread). Either left the pane's first frame at its 16:9 place on some openings (#166). So an
 // element of the recording that is in no pane yet is kept, and a shade later in the same recording moves the ones inside
-// it, as it would have moved them had it come first.
+// it, as it would have moved them had it come first. The shade of the frame before is only a stand-in for an element
+// there is no room to keep: while the pane slides it is not where the pane is now. The pause menu's Skell box ends just
+// short of the character pane, 0.04 from its shade, and with last frame's shade and room for a frame's slide its
+// numbers went to the screen edge without it: the insurance count for good, the frame level while the menu closed (#166).
 static int ui_edge_pane(const Cpu *c, float lo, float hi, float ylo, float yhi, int shade, int exact, ui_late_t late) {
     static _Thread_local ui_panes_t cur, last;
     static _Thread_local uint32_t frame;
@@ -922,7 +1074,7 @@ static int ui_edge_pane(const Cpu *c, float lo, float hi, float ylo, float yhi, 
         uint64_t start;   // the recording: its command buffer and rec_start
         ui_panes_t panes;
         int n;
-        struct { ui_late_t at; float lo, hi, ylo, yhi; } el[UI_PANE_PENDING];
+        struct { ui_late_t at; ui_groups_t groups; float lo, hi, ylo, yhi; } el[UI_PANE_PENDING];
     } rec;
     uint32_t now = __atomic_load_n(&ui_frames, __ATOMIC_RELAXED);
     if (now != frame) {
@@ -936,24 +1088,30 @@ static int ui_edge_pane(const Cpu *c, float lo, float hi, float ylo, float yhi, 
         memset(&rec.panes, 0, sizeof rec.panes);
     }
     if (hi < -1 || lo > 1) cur.off = 1;
+    ui_groups_t groups = ui_groups(c);
+    if (shade && fabsf(yhi - 1) >= UI_EDGE_EXACT && fabsf(ylo + 1) >= UI_EDGE_EXACT) shade = 0;   // not in a corner
     if (shade) {
-        int corner = fabsf(yhi - 1) < UI_EDGE_EXACT || fabsf(ylo + 1) < UI_EDGE_EXACT;
-        if (cur.off || last.off) return exact && corner ? UI_PANE_STRETCH : 0;
+        if (cur.off || last.off) return exact ? UI_PANE_STRETCH : 0;
         if (cur.n < UI_PANE_MAX) {
             int i = cur.n++;
             cur.lo[i] = lo, cur.hi[i] = hi, cur.ylo[i] = ylo, cur.yhi[i] = yhi, cur.side[i] = shade;
+            cur.group[i] = groups.of[0];
         }
         if (rec.panes.n < UI_PANE_MAX) {
             int i = rec.panes.n++;
             rec.panes.lo[i] = lo, rec.panes.hi[i] = hi, rec.panes.ylo[i] = ylo, rec.panes.yhi[i] = yhi;
-            rec.panes.side[i] = shade;
+            rec.panes.side[i] = shade, rec.panes.group[i] = groups.of[0];
             size_t used = (size_t)(o->cur - o->seg);
             for (int j = 0; j < rec.n; j++) {
-                if (!rec.el[j].at.kind || !ui_in_pane(&rec.panes, i, rec.el[j].lo, rec.el[j].hi, rec.el[j].ylo, rec.el[j].yhi))
+                if (!rec.el[j].at.kind || !ui_in_pane(&rec.panes, i, &rec.el[j].groups, rec.el[j].lo, rec.el[j].hi, rec.el[j].ylo,
+                                                       rec.el[j].yhi))
                     continue;
                 ui_late_t *at = &rec.el[j].at;
                 float step = shade * at->step;
-                if (at->kind == UI_LATE_BLOCK) at->f[3] += step;
+                if (at->kind == UI_LATE_BLOCK) {
+                    if (*at->done == at->f[3]) *at->done += step;   // still known as narrowed when bound again
+                    at->f[3] += step;
+                }
                 else if (o->recording && at->off + 8 + (at->kind == UI_LATE_VIEWPORT ? sizeof(p_viewports) : sizeof(p_scissor)) <= used) {
                     op_hdr h;
                     memcpy(&h, o->seg + at->off, sizeof h);
@@ -967,13 +1125,15 @@ static int ui_edge_pane(const Cpu *c, float lo, float hi, float ylo, float yhi, 
     }
     if (last.off) return 0;
     for (int i = 0; i < rec.panes.n; i++)
-        if (ui_in_pane(&rec.panes, i, lo, hi, ylo, yhi)) return rec.panes.side[i];
-    for (int i = 0; i < last.n; i++)
-        if (ui_in_pane(&last, i, lo, hi, ylo, yhi)) return last.side[i];
-    if (late.kind && rec.n < UI_PANE_PENDING) {
+        if (ui_in_pane(&rec.panes, i, &groups, lo, hi, ylo, yhi)) return rec.panes.side[i];
+    if (rec.n < UI_PANE_PENDING) {
         int j = rec.n++;
-        rec.el[j].at = late, rec.el[j].lo = lo, rec.el[j].hi = hi, rec.el[j].ylo = ylo, rec.el[j].yhi = yhi;
+        rec.el[j].at = late, rec.el[j].groups = groups;
+        rec.el[j].lo = lo, rec.el[j].hi = hi, rec.el[j].ylo = ylo, rec.el[j].yhi = yhi;
+        return 0;
     }
+    for (int i = 0; i < last.n; i++)
+        if (ui_in_pane(&last, i, &groups, lo, hi, ylo, yhi)) return last.side[i];
     return 0;
 }
 
@@ -995,7 +1155,7 @@ static void ui_rect(const Cpu *c, float *x, float *w, float y, float h, int view
     // A list's rect inside an edge pane (the pause pane's portrait and level rings) moves with the pane.
     if (!nd || (ui_list_item && shift == 0)) {
         cmd_t *o = cmd_of(c);   // the caller records the rect next, at the end of the recording
-        ui_late_t late = {viewport ? UI_LATE_VIEWPORT : UI_LATE_SCISSOR, NULL, (size_t)(o->cur - o->seg), (1 - k) * mid};
+        ui_late_t late = {viewport ? UI_LATE_VIEWPORT : UI_LATE_SCISSOR, NULL, NULL, (size_t)(o->cur - o->seg), (1 - k) * mid};
         int side = ui_edge_pane(c, lo, hi, 1 - 2 * (y + h) / out[1], 1 - 2 * y / out[1], 0, 0, late);
         shift = side < 0 ? k - 1 : side > 0 ? 1 - k : 0;
     }
@@ -1031,8 +1191,9 @@ static void ui_fit_backdrop(const Cpu *c, uint64_t addr, float k) {
 // shade (one end on a side edge, the other on the center, its top or bottom on a canvas edge) keeps the canvas's scale
 // instead: it reaches from the screen edge to the center as at 16:9. The elements drawn under the same parent that lie
 // in its outer half (the copyright line) move to that screen edge with it. The menu row's labels lie inside the shade
-// too, but one level deeper, under their own parent, and stay; ui_edge_pane picks a pane's elements by their rect alone,
-// so it would move them. Only the title's left corner has been seen; a right one is handled the same way. A shade from
+// too, but one level deeper, under their own parent, and stay; ui_edge_pane takes elements at any depth under
+// the shade's parent, so it would move them. Only the title's left corner has been seen; a right one is handled the
+// same way. A shade from
 // the frame before also counts, for an element drawn before its shade.
 // More shades than UI_CORNER_MAX in a frame still keep their reach; only their elements stay narrowed. A frame with that
 // many exact corner shades is not one this was made for.
@@ -1133,11 +1294,12 @@ static void ui_fit(const Cpu *c, int st, uint64_t addr, uint64_t size) {
         if (corner == UI_CORNER_SHADE) return;
         if (corner) shift = corner < 0 ? k - 1 : 1 - k;
     }
-    // An unturned element of a menu's own list (no node, so no shift) that ends on a canvas edge without reaching past the
-    // centre is a pane's shade (ui_edge_pane): it and its pane move to that screen edge, or over a scrolling layer such as
-    // the map the shade keeps its inner end and reaches out to the screen edge. Only a wide one counts: the map's tiles
-    // (0.27 of the canvas width in clip space), segment outlines, icons and world markers sit on such lists and end on a
-    // canvas edge whenever they are scrolled there, and stretching one smeared it over its neighbours (#90, #91).
+    // An unturned element of a menu's own list (no node, so no shift) that ends on a canvas edge without reaching past
+    // the centre, and on the top or bottom edge, is a pane's shade (ui_edge_pane): it and its pane move to that screen
+    // edge, or over a scrolling layer such as the map the shade keeps its inner end and reaches out to the screen edge.
+    // Only a wide one counts: the map's tiles (0.27 of the canvas width in clip space), segment outlines, icons and
+    // world markers sit on such lists and end on a canvas edge whenever they are scrolled there, and stretching one
+    // smeared it over its neighbours (#90, #91).
     int right = fabsf(hi - 1) < UI_EDGE_EXACT && lo >= -UI_EDGE_EXACT, left = fabsf(lo + 1) < UI_EDGE_EXACT && hi <= UI_EDGE_EXACT;
     if (!nd || (ui_list_item && shift == 0)) {
         float y0 = f[7], y1 = f[7] + f[5];
@@ -1145,7 +1307,7 @@ static void ui_fit(const Cpu *c, int st, uint64_t addr, uint64_t size) {
         int past = (hi >= 1 - UI_EDGE_EXACT && lo >= -UI_EDGE_EXACT && lo < 1) - (lo <= UI_EDGE_EXACT - 1 && hi <= UI_EDGE_EXACT && hi > -1);
         int side = ui_edge_pane(c, lo, hi, y0 < y1 ? y0 : y1, y0 < y1 ? y1 : y0,
                                 hi - lo >= UI_EDGE_WIDE && f[1] == 0 && f[4] == 0 ? past : 0, right || left,
-                                (ui_late_t){UI_LATE_BLOCK, f, 0, 1 - k});
+                                (ui_late_t){UI_LATE_BLOCK, f, &done[slot].x[1], 0, 1 - k});
         if (side == UI_PANE_STRETCH) {
             float p = right ? (1 - lo * k) / (hi - lo) : (hi * k + 1) / (hi - lo), q = right ? 1 - p * hi : -1 - p * lo;
             f[0] *= p, f[3] = f[3] * p + q;
@@ -1252,13 +1414,25 @@ NVN_API(nvnCommandBufferDrawArrays) {
     if (TEST_HOOKS_ON() && g_test_draw_callers) draw_caller(c, (int)arg_x(c, 3), 1);
     *REC(cmd_of(c), OP_DRAW, p_draw) = (p_draw){(int)arg_x(c, 1), (int)arg_x(c, 2), (int)arg_x(c, 3), 0, 1};
 }
+// The game draws its grass from two twin functions of its grass renderer, five instanced draw calls each, the meshes of
+// Noctilum's grass among them. Their return addresses all lie in main+0x992308..0x9928f8 (the first function's at
+// 0x992308, 0x9923b4, 0x99243c, 0x9924e4 and 0x99256c, the second's at 0x992730, 0x9927ec, 0x99282c, 0x9928bc and
+// 0x9928f8), and no other draw call returns into that range (XCX_DRAW_CALLERS=1 in Noctilum, where the nearest others
+// return to main+0x99053c and main+0x9adb04). The replay narrows the AMD draw barrier to those draws
+// (vk_exec_draw.c draw_barrier_prepare).
+enum { GRASS_DRAW_LO = 0x992308, GRASS_DRAW_HI = 0x9928f8 };
+static uint32_t draw_flags(const Cpu *c) {
+    uint64_t at = c->x[30] - (MOD_MAIN_BASE + GRASS_DRAW_LO);
+    return at <= GRASS_DRAW_HI - GRASS_DRAW_LO ? DRAW_GRASS : 0;
+}
 // void nvnCommandBufferDrawArraysInstanced(NVNcommandBuffer *cmd, NVNdrawPrimitive prim, int first, int count,
 // int base_instance, int instances): zero instances draw nothing
 NVN_API(nvnCommandBufferDrawArraysInstanced) {
     int inst = (int)arg_x(c, 5);
     if (inst <= 0) return;
     if (TEST_HOOKS_ON() && g_test_draw_callers) draw_caller(c, (int)arg_x(c, 3), inst);
-    *REC(cmd_of(c), OP_DRAW, p_draw) = (p_draw){(int)arg_x(c, 1), (int)arg_x(c, 2), (int)arg_x(c, 3), (int)arg_x(c, 4), inst};
+    *REC(cmd_of(c), OP_DRAW, p_draw) = (p_draw){(int)arg_x(c, 1), (int)arg_x(c, 2), (int)arg_x(c, 3), (int)arg_x(c, 4), inst,
+                                                draw_flags(c)};
 }
 // void nvnCommandBufferDrawElements(NVNcommandBuffer *cmd, NVNdrawPrimitive prim, NVNindexType type, int count,
 // NVNbufferAddress indices)
@@ -1283,7 +1457,8 @@ NVN_API(nvnCommandBufferDrawElementsInstanced) {
     if (TEST_HOOKS_ON() && g_test_draw_callers)
         draw_caller(c, (int)arg_x(c, 3), (int)arg_x(c, 7) > 0 ? (int)arg_x(c, 7) : 1);   // replayed as one
     *REC(o, OP_DRAW_IDX, p_draw_idx) = (p_draw_idx){(int)arg_x(c, 1), (int)arg_x(c, 2), (int)arg_x(c, 3),
-                                                    (int)arg_x(c, 5), (int)arg_x(c, 6), (int)arg_x(c, 7), arg_x(c, 4)};
+                                                    (int)arg_x(c, 5), (int)arg_x(c, 6), (int)arg_x(c, 7), arg_x(c, 4),
+                                                    draw_flags(c)};
     hw_fix(o, 44);
 }
 // void nvnCommandBufferDrawElementsIndirect(NVNcommandBuffer *cmd, NVNdrawPrimitive prim, NVNindexType type,

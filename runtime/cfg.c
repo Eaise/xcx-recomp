@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "low_memory.h"
 #include "host.h"
 #include "platform/platform.h"
 
@@ -99,6 +100,15 @@ int cfg_known(const char *name) {
     return is_known(norm_key(key));
 }
 
+// The settings whose value must not be in text a player posts: a way into their room, their addresses.
+static const char *const PRIVATE_KEYS[] = {"COOP_SECRET", "COOP_ADDRESS", "COOP_START"};
+
+static int private_key(const char *key) {
+    for (size_t i = 0; i < sizeof PRIVATE_KEYS / sizeof *PRIVATE_KEYS; i++)
+        if (!strcasecmp(key, PRIVATE_KEYS[i])) return 1;
+    return 0;
+}
+
 // ---- command-line settings: --set KEY=VALUE, --fullscreen, --windowed ----------------------------------------------
 // Each becomes the environment variable XCX_<KEY>, so it has the environment's priority everywhere (over xcx.ini, the
 // device profile and the table; the menu greys it out) and a re-run of the process (memory.c reexec_or_fail) inherits
@@ -132,7 +142,8 @@ static int cmdline_set(const char *assignment, const char *flag) {
         fprintf(stderr, "%s: cannot set %s\n", flag, var);
         return 0;
     }
-    if (n_cmdline < CMDLINE_MAX) snprintf(cmdline_names[n_cmdline++], sizeof *cmdline_names, "%s=%s", var, eq + 1);
+    if (n_cmdline < CMDLINE_MAX)
+        snprintf(cmdline_names[n_cmdline++], sizeof *cmdline_names, "%s=%s", var, private_key(k) ? "(set)" : eq + 1);
     return 1;
 }
 
@@ -182,12 +193,20 @@ static char *norm_key(char *key) {
     return strncmp(key, PREFIX, PREFIX_LEN) ? key : key + PREFIX_LEN;
 }
 
+// How many of the characters at the start of s can be a key's.
+static size_t word(const char *s, size_t n) {
+    size_t i = 0;
+    while (i < n && (isalnum((unsigned char)s[i]) || s[i] == '_')) i++;
+    return i;
+}
+
 static void add(char *key, char *value, int line) {
     key = norm_key(key);
     size_t vl = strlen(value);
     if (vl >= 2 && value[0] == '"' && value[vl - 1] == '"') value[vl - 1] = 0, value++;
     if (!*key) return;
-    if (!is_known(key)) rt_log("cfg: xcx.ini line %d: unknown key '%s'", line, key);
+    // As far as it is a word: in "coop_secret ABCD1234 =" the rest is a private setting's value.
+    if (!is_known(key)) rt_log("cfg: xcx.ini line %d: unknown key '%.*s'", line, (int)word(key, strlen(key)), key);
     if (!*value) return;   // "key =" leaves the setting at its default
     for (int i = 0; i < n_entries; i++)
         if (!strcmp(entries[i].key, key)) {   // a repeated key: the later line wins
@@ -212,7 +231,8 @@ int cfg_load(const char *path) {
         char *s = trim(p);
         char *eq = strchr(s, '=');
         if (*s && *s != '#' && *s != ';' && *s != '[') {
-            if (!eq) rt_log("cfg: xcx.ini line %d: no '=' in '%s'", line, s);
+            // Not the line itself: it may be a private setting's (cfg_each_shown), and players post their logs.
+            if (!eq) rt_log("cfg: xcx.ini line %d: no '='", line);
             else {
                 *eq = 0;
                 add(trim(s), trim(eq + 1), line);
@@ -253,7 +273,7 @@ static int read_line(const char *path, char *out, size_t n) {
 }
 
 // The Steam Deck: Valve's board, product Jupiter or Galileo (/sys/class/dmi/id); SteamDeck=1, which Steam sets on it.
-static int on_steam_deck(void) {
+int cfg_on_steam_deck(void) {
     const char *env = getenv("SteamDeck");
     if (env && !strcmp(env, "1")) return 1;
     char vendor[64], product[64];
@@ -270,7 +290,7 @@ static int profile_of(void) {
     const char *set = raw_get(PREFIX "DEVICE_PROFILE");
     if (set && !strcmp(set, "deck")) p = 1;
     else if (set && *set && strcmp(set, "auto")) p = 0;
-    else p = on_steam_deck();
+    else p = cfg_on_steam_deck();
     __atomic_store_n(&profile, p, __ATOMIC_RELEASE);
     return p;
 }
@@ -286,9 +306,22 @@ static const char *raw_get(const char *name) {
     return NULL;
 }
 
+static int low_memory;
+
+int cfg_low_memory(void) { return low_memory; }
+
 const char *cfg_get(const char *name) {
     const char *v = raw_get(name);
-    if (v || strncmp(name, PREFIX, PREFIX_LEN) || !profile_of()) return v;
+    if (v || strncmp(name, PREFIX, PREFIX_LEN)) return v;
+    if (low_memory) {
+        const char *key = name + PREFIX_LEN;
+        if (!strcasecmp(key, "VMA_BLOCK_MIB")) return "16";
+        if (!strcasecmp(key, "TEX_VRAM_PRESSURE")) return "75";
+        if (!strcasecmp(key, "VRAM_HEADROOM")) return "0";
+        if (!strcasecmp(key, "XLATE_PROCS") || !strcasecmp(key, "PREWARM_XLATE") ||
+            !strcasecmp(key, "LIB_PREBUILD_THREADS") || !strcasecmp(key, "SHADER_PREPARE_THREADS")) return "1";
+    }
+    if (!profile_of()) return NULL;
     for (size_t i = 0; i < sizeof DECK / sizeof *DECK; i++)
         if (!strcasecmp(DECK[i].key, name + PREFIX_LEN)) return DECK[i].value;
     return NULL;
@@ -366,6 +399,57 @@ void cfg_each_active(void (*cb)(const char *key, const char *value, int from_env
         const char *e = getenv(var);
         if (e) cb(known[i], e, 1, ctx);
     }
+}
+
+typedef struct { void (*cb)(const char *key, const char *value, int from_env, void *ctx); void *ctx; } Shown;
+
+static void shown(const char *key, const char *value, int from_env, void *ctx) {
+    const Shown *s = ctx;
+    s->cb(key, *value && private_key(key) ? "(set)" : value, from_env, s->ctx);
+}
+
+void cfg_each_shown(void (*cb)(const char *key, const char *value, int from_env, void *ctx), void *ctx) {
+    Shown s = {cb, ctx};
+    cfg_each_active(shown, &s);
+}
+
+// Where the value of a private setting begins in this line, or 0: behind the key and its '='. The '=' may be missing and
+// the line may be commented out: the value is the player's all the same.
+static size_t private_value(const char *line, size_t n) {
+    size_t at = 0;
+    if (n && line[n - 1] == '\r') n--;
+    while (at < n && strchr(" \t#;", line[at])) at++;
+    if (n - at > PREFIX_LEN && !strncasecmp(line + at, PREFIX, PREFIX_LEN)) at += PREFIX_LEN;
+    size_t end = at + word(line + at, n - at);
+    char key[64];
+    if (end - at >= sizeof key) return 0;
+    memcpy(key, line + at, end - at);
+    key[end - at] = 0;
+    if (!private_key(key)) return 0;
+    while (end < n && strchr(" \t\r=", line[end])) end++;
+    return end < n ? end : 0;
+}
+
+char *cfg_ini_shown(const char *text, size_t n, size_t *out_n) {
+    static const char SET[] = "(set)";
+    size_t lines = 1, at = n >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3) ? 3 : 0;    // a BOM, as in cfg_load
+    for (size_t i = 0; i < n; i++) lines += text[i] == '\n';
+    char *out = malloc(n + lines * sizeof SET + 1);
+    if (!out) return NULL;
+    memcpy(out, text, at);
+    for (size_t i = at; i < n;) {
+        const char *nl = memchr(text + i, '\n', n - i);
+        size_t len = nl ? (size_t)(nl - (text + i)) : n - i, value = private_value(text + i, len);
+        size_t keep = value ? value : len;
+        memcpy(out + at, text + i, keep);
+        at += keep, i += len;
+        if (value) memcpy(out + at, SET, sizeof SET - 1), at += sizeof SET - 1;
+        if (value && text[i - 1] == '\r') out[at++] = '\r';
+        if (nl) out[at++] = '\n', i++;
+    }
+    out[at] = 0;
+    *out_n = at;
+    return out;
 }
 
 const CfgMeta *cfg_meta(const char *key) {
@@ -634,6 +718,11 @@ static char ini_path[1024];
 
 static int find_ini(void) {
     if (ini_path[0]) return 1;
+    const char *couch = getenv("XCX_COUCH_DIR");   // the second player's copy (coop_couch.c) has settings of its own
+    if (couch && *couch) {
+        snprintf(ini_path, sizeof ini_path, "%s/xcx.ini", couch);
+        return 1;
+    }
     // Test hook (test_hooks.h): XCX_INI=<file> reads and writes that file instead, so an unattended test that changes
     // settings leaves the player's xcx.ini alone. From the environment, as every test key is.
 #ifndef XCX_NO_TEST_HOOKS
@@ -652,6 +741,8 @@ static int find_ini(void) {
     snprintf(ini_path, sizeof ini_path, "%s", path);
     return 1;
 }
+
+const char *cfg_path(void) { return find_ini() ? ini_path : ""; }
 
 static int saves_held;
 
@@ -687,6 +778,9 @@ static void load_ini(void) {
 void cfg_init(void) {
     for (int i = 0; i < n_cmdline; i++) rt_log("cfg: %s from the command line (environment priority)", cmdline_names[i]);
     load_ini();
+    low_memory = !strcmp(cfg_value("XCX_LOW_MEMORY"), "1");
+    if (low_memory) rt_log("cfg: low memory: %llu MiB heap blocks, %llu MiB upload blocks, %llu MiB released textures",
+                           LOW_HEAP_BLOCK >> 20, LOW_UPLOAD_BLOCK >> 20, LOW_RELEASED_BYTES >> 20);
     if (profile_of())
         rt_log("cfg: device profile Steam Deck: defaults for the keys xcx.ini does not set (XCX_DEVICE_PROFILE=desktop "
                "turns it off)");

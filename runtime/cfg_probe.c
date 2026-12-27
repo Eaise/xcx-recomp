@@ -5,10 +5,12 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "frame_queue.h"
 #include "gfx_wsys.h"
 #include "host.h"
 #include "input.h"
 #include "input_map.h"
+#include "low_memory.h"
 #include "platform/platform.h"
 
 static int fails;
@@ -26,7 +28,7 @@ int probe_cfg(void) {
         "; another comment\r\n"
         "[frame rate]\r\n"
         "  fps60 = 0  \r\n"
-        "Realtime=0\r\n"
+        "Fps_Unlock=0\r\n"
         "[Display]\r\n"
         "GPU_name = \"My GPU 1\"\r\n"
         "XCX_Locale = de-DE\r\n"
@@ -38,15 +40,17 @@ int probe_cfg(void) {
         "last = no newline at the end";
     plat_setenv("XCX_LOCALE", NULL);
     plat_setenv("XCX_FPS60", NULL);
+    plat_setenv("XCX_FPS_UNLOCK", NULL);
+    plat_setenv("XCX_CUTSCENE_30", NULL);
     CHECK(plat_file_write(path, ini, sizeof ini - 1), "write the probe ini");
     CHECK(cfg_load(path) == 1, "load the probe ini");
     CHECK(EQ(cfg_get("XCX_FPS60"), "0"), "value read, whitespace trimmed, lower-case key");
-    CHECK(EQ(cfg_get("XCX_REALTIME"), "0"), "key without spaces, mixed case");
+    CHECK(EQ(cfg_get("XCX_FPS_UNLOCK"), "0"), "key without spaces, mixed case");
     CHECK(EQ(cfg_get("XCX_GPU_NAME"), "My GPU 1"), "quoted value, section ignored");
     CHECK(EQ(cfg_get("XCX_LOCALE"), "de-DE"), "XCX_ prefix accepted in the file");
     CHECK(cfg_get("XCX_LANG") == NULL, "empty value is unset");
     CHECK(EQ(cfg_get("XCX_TRACE"), "b"), "later line wins");
-    CHECK(cfg_get("XCX_CLOTH_REALTIME") == NULL, "absent key is NULL");
+    CHECK(cfg_get("XCX_CUTSCENE_30") == NULL, "absent key is NULL");
     CHECK(cfg_get("XCX_comment") == NULL, "comment is not a key");
     CHECK(EQ(cfg_get("XCX_NO_SUCH_SETTING"), "1"), "unknown key is still readable");
     plat_setenv("XCX_FPS60", "1");
@@ -175,9 +179,17 @@ int probe_cfg(void) {
     free(got);
     plat_file_delete(path);
 
+    plat_setenv("XCX_FRAME_QUEUE", NULL);
+    CHECK(frame_reuse_time(100, 16) == 116, "default pacing waits an extra display period");
+    cfg_set("XCX_FRAME_QUEUE", "1");
+    CHECK(frame_reuse_time(100, 16) == 100, "queue allows reuse at the presentation slot");
+    cfg_set("XCX_FRAME_QUEUE", "0");
+    CHECK(frame_reuse_time(100, 16) == 116, "disabling the queue restores the wait live");
+    CHECK(frame_reuse_time(100, 0) == 100, "no extra wait without a display period");
+
     // Defaults table: the menu's "default" marks and Reset
-    const CfgMeta *m = cfg_meta("FPS60");
-    CHECK(m && EQ(m->def, "1") && m->live, "meta: fps60 defaults to 1 and is live");
+    const CfgMeta *m = cfg_meta("FPS_UNLOCK");
+    CHECK(m && EQ(m->def, "1") && !m->live, "meta: fps_unlock defaults to 1 and needs a restart");
     m = cfg_meta("ASYNC_PREEMPT");
     CHECK(m && EQ(m->values, "0|1|2") && !m->live, "meta: async_preempt takes 0|1|2 and needs a restart");
     m = cfg_meta("STICK_DEADZONE_L");
@@ -188,6 +200,8 @@ int probe_cfg(void) {
     CHECK(m && EQ(m->def, "") && m->live, "meta: stick center has no default and is live");
     m = cfg_meta("GRASS_DISTANCE");
     CHECK(m && EQ(m->def, "1") && EQ(m->values, "1|1.5|2|3") && m->live, "meta: grass distance is 1 by default, up to 3, live");
+    m = cfg_meta("GRASS_FAR");
+    CHECK(m && EQ(m->def, "full") && EQ(m->values, "full|lighter") && m->live, "meta: far grass is full by default, live");
     m = cfg_meta("OBJECT_LOD_RANGE");
     CHECK(m && EQ(m->def, "0") && !strncmp(m->values, "0|10|", 5) && strstr(m->values, "|1000") && m->live,
           "meta: object lod range is 0 by default, up to 1000, live");
@@ -212,6 +226,9 @@ int probe_cfg(void) {
     CHECK(m && EQ(m->def, "") && EQ(m->values, "ja|en") && m->live, "meta: voice_lang is automatic (unset) by default, ja|en, live");
     m = cfg_meta("DAY_LENGTH");   // day_length.c: 24 real minutes is the game's own day
     CHECK(m && EQ(m->def, "24") && EQ(m->values, "0..1440") && m->live, "meta: day_length is 24 by default, 0..1440, live");
+    m = cfg_meta("AO");
+    CHECK(m && EQ(m->def, "original") && EQ(m->values, "original|light|medium|strong|ray") && m->live,
+          "ambient occlusion keeps the original default and offers live screen-space rays");
     m = cfg_meta("DAWN_DUSK");   // dawn_dusk.c: original is the game's own light
     CHECK(m && EQ(m->def, "original") && EQ(m->values, "original|smoothed|extended") && m->live,
           "meta: dawn_dusk is original by default, original|smoothed|extended, live");
@@ -221,6 +238,9 @@ int probe_cfg(void) {
     m = cfg_meta("BATTLE_RESULTS");   // battle_results.c
     CHECK(m && EQ(m->def, "original") && EQ(m->values, "original|streamlined") && m->live,
           "meta: battle_results is original by default, original|streamlined, live");
+    m = cfg_meta("BATTLE_SPOILS");   // battle_spoils.c
+    CHECK(m && EQ(m->def, "original") && EQ(m->values, "original|streamlined") && m->live,
+          "meta: battle_spoils is original by default, original|streamlined, live");
     // the display mode: the menu's Window, Borderless and Fullscreen; 0 and 1 of older files keep their meaning
     m = cfg_meta("FULLSCREEN");
     CHECK(m && EQ(m->def, "0") && EQ(m->values, "0|borderless|1") && m->live, "meta: fullscreen takes 0|borderless|1");
@@ -336,6 +356,23 @@ int probe_cfg(void) {
     dn[KEY_A] = 1;
     input_map_stick(dn, 0, st);
     CHECK(st[0] == -23170 && st[1] == 23170, "keys: W A is a diagonal on the unit circle");
+    input_walk_configure("lalt", 0.51);
+    dn[KEY_LALT] = dn[KEY_LEFT] = 1;
+    input_map_stick(dn, 0, st);
+    CHECK(st[0] == -11817 && st[1] == 11817, "walk: diagonal has the same movement scale");
+    input_map_stick(dn, 1, st);
+    CHECK(st[0] == -32767 && !st[1], "walk: camera stays at full speed");
+    dn[KEY_A] = dn[KEY_LEFT] = 0;
+    input_walk_configure("lalt", 0.25);
+    input_map_stick(dn, 0, st);
+    CHECK(!st[0] && st[1] == 8192, "walk: live scale change");
+    input_walk_configure("lalt", 1.5);
+    input_map_stick(dn, 0, st);
+    CHECK(st[1] == 16711, "walk: invalid scale uses the default");
+    dn[KEY_LALT] = 0;
+    input_map_stick(dn, 0, st);
+    CHECK(st[1] == 32767, "walk: releasing the modifier restores full movement");
+    input_walk_configure("none", 0.51);
     dn[KEY_W] = dn[KEY_A] = dn[KEY_S] = 1;
     dn[KEY_D] = 1;
     input_map_stick(dn, 0, st);
@@ -469,10 +506,10 @@ int probe_cfg(void) {
     CHECK(!strcmp(line, "none"), "edit: a stick direction without keys is none");
     // defaults live in the CfgMeta table: cfg_value and the typed accessors fall back to it
     cfg_load("cfg-probe-missing.ini");
-    plat_setenv("XCX_FPS60", NULL);
+    plat_setenv("XCX_FPS_UNLOCK", NULL);
     plat_setenv("XCX_MOUSE_SENS", NULL);
     plat_setenv("XCX_FREE_CORES", NULL);
-    CHECK(cfg_bool("XCX_FPS60") == 1, "default: unset FPS60 is on");
+    CHECK(cfg_bool("XCX_FPS_UNLOCK") == 1, "default: unset FPS_UNLOCK is on");
     plat_setenv("XCX_ANISO", NULL);
     CHECK(cfg_int("XCX_ANISO") == 0, "default: the game's anisotropy is kept");
     plat_setenv("XCX_ANISO", "0");
@@ -497,6 +534,29 @@ int probe_cfg(void) {
     CHECK(cfg_bool("XCX_FREE_CORES") == 1, "free_cores 1: on");
     plat_setenv("XCX_FREE_CORES", NULL);
     cfg_load("cfg-probe-missing.ini");
+    // Exercise with both --set low_memory=1 and the default. The profile never replaces explicit choices.
+    const CfgMeta *low = cfg_meta("LOW_MEMORY");
+    CHECK(low && !low->live && EQ(low->def, "0"), "low memory: opt in at startup");
+    plat_setenv("XCX_PREWARM_XLATE", NULL);
+    plat_setenv("XCX_VRAM_HEADROOM", NULL);
+    const char *keys[] = {"XCX_VMA_BLOCK_MIB", "XCX_TEX_VRAM_PRESSURE"};
+    const char *defaults[] = {"16", "75"};
+    const int n_keys = (int)(sizeof keys / sizeof *keys);
+    if (cfg_low_memory()) {
+        for (int i = 0; i < n_keys; i++) {
+            plat_setenv(keys[i], NULL);
+            CHECK(EQ(cfg_get(keys[i]), defaults[i]), "low memory supplies missing settings");
+            plat_setenv(keys[i], "0");
+            CHECK(EQ(cfg_get(keys[i]), "0"), "explicit zero takes precedence over low memory");
+            plat_setenv(keys[i], NULL);
+        }
+        CHECK(EQ(cfg_get("XCX_PREWARM_XLATE"), "1"), "low memory: one translation worker");
+        CHECK(EQ(cfg_get("XCX_VRAM_HEADROOM"), "0"), "low memory: no spare Vulkan blocks");
+    } else {
+        CHECK(!cfg_get("XCX_PREWARM_XLATE") && !cfg_get("XCX_VRAM_HEADROOM"), "default: automatic worker and block policy");
+    }
+    cfg_set("XCX_PREWARM_XLATE", "3");
+    CHECK(EQ(cfg_get("XCX_PREWARM_XLATE"), "3"), "explicit worker count overrides the memory preset");
     int listed = 0;
     for (int i = 0; cfg_meta_at(i); i++) {
         const CfgMeta *m = cfg_meta_at(i);
@@ -504,14 +564,18 @@ int probe_cfg(void) {
         listed++;
         char name[96];
         snprintf(name, sizeof name, "XCX_%s", m->key);
-        plat_setenv(name, "");
-        CHECK(EQ(cfg_value(name), m->def), "cfg_value returns the table default");
+        plat_setenv(name, NULL);
+        const char *expected = m->def;
+        if (cfg_low_memory())
+            for (int j = 0; j < n_keys; j++)
+                if (!strcmp(name, keys[j])) expected = defaults[j];
+        CHECK(EQ(cfg_value(name), expected), "cfg_value returns the effective default");
         int ok = 0;
         if (!m->values) ok = 1;
         else if (strstr(m->values, "..")) {
-            long lo = strtol(m->values, NULL, 10), hi = strtol(strstr(m->values, "..") + 2, NULL, 10);
+            double lo = strtod(m->values, NULL), hi = strtod(strstr(m->values, "..") + 2, NULL);
             double d = strtod(m->def, NULL);
-            ok = d >= (double)lo && d <= (double)hi;
+            ok = d >= lo && d <= hi;
         } else {
             size_t dl = strlen(m->def);
             for (const char *v = m->values; *v;) {

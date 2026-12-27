@@ -1,4 +1,7 @@
+#include "mod_archive.h"
 #include "mods.h"
+#include "mod_wasm.h"
+#include "mod_data_pages.h"
 // xcx.exe entry: reserves the guest address space, parses the command line and runs one mode.
 //
 //   xcx.exe [--exefs DIR] [--romfs DIR] [--profile DIR] [--set KEY=VALUE]... [--fullscreen | --windowed] <mode>
@@ -7,17 +10,16 @@
 //     --fullscreen, --windowed    --set FULLSCREEN=1, --set FULLSCREEN=0
 //     --help            this list on stdout, exit 0
 //     --selftest        layout, dispatch table and host-function registry; needs no game files
-//     --probe-loader    load and relocate the modules, check them against the measured 1.2.1 values
+//     --probe-loader    load and relocate the modules, check them against the measured XCX 2.0.0 values
 //     --probe-kernel, --probe-ipc, --probe-services, --probe-fs    host probes
 //     --probe-gfx-abi   NVN object layouts against nvn.h's reserved sizes; needs no game files
 //     --probe-nvn, --probe-nvn-tex, --probe-window, --probe-shader, --probe-vkmem, --probe-vkexec    graphics probes
-//     --probe-astc      the compute ASTC decoder against astc_decode_ldr; needs no game files
 //     --probe-movie     host VP9 movie::Decoder on one RomFS movie; skips without game data
 //     --probe-mask      the bug report's masking (pii_mask.c) of the file XCX_PROBE_MASK_IN to stdout; the comma-
 //                       separated XCX_PROBE_MASK_NAMES are masked as user names too; needs no game files
 //     --boot            run the game to the first NVN call
-//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
-//                       save's first frame) passed S seconds, then exit 0 at that present
+//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the first
+//                       present) passed S seconds, then exit 0 at that present
 //     --shot PNG        with --seconds: save that frame; env XCX_GPU=null|vulkan selects the back end
 //     (no mode)         run the game
 //
@@ -32,6 +34,8 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "coop_addon.h"
+#include "coop_couch.h"
 #include "host.h"
 #include "platform/platform.h"
 #ifdef _WIN32
@@ -42,8 +46,11 @@
 #include "bug_report.h"
 #include "creator_layout.h"
 #include "pii_mask.h"
+#include "plan_log.h"
 #include "state_log.h"
 #include "test_hooks.h"
+#include "mod_whole.h"
+#include "update_check.h"
 
 #define MAX_MODULES 16
 
@@ -81,6 +88,7 @@ static void tail_put(const char *p, size_t n) {
 }
 
 void rt_log_raw(const char *p, size_t n) {
+    if (TEST_HOOKS_ON()) test_plan_log_feed(p, n);   // a plan's log: condition (before the file's size cap)
     fwrite(p, 1, n, stderr);
     tail_put(p, n);
     int state = __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE);
@@ -157,6 +165,11 @@ static void log_open(int game) {
         cut = plat_last_sep(dir);
         char *f = strrchr(dir, '/');
         if (f > cut) cut = f;
+    }
+    const char *couch = getenv("XCX_COUCH_DIR");   // the second player's copy logs into its own folder (coop_couch.c)
+    if (game && couch && *couch) {
+        snprintf(dir, sizeof dir, "%s", couch);
+        cut = dir + strlen(dir);
     }
     if (cut && (size_t)(cut - dir) + sizeof "/logs" <= sizeof dir) {
         strcpy(cut, "/logs");
@@ -751,6 +764,12 @@ static void run_marker_clear(void) {
     if (g_marker_path[0]) plat_file_delete(g_marker_path);
 }
 
+// What every exit runs (plat_exit_hook). The room first: its other members are told at once.
+static void exit_hook(void) {
+    coop_addon_exit();
+    run_marker_clear();
+}
+
 // state: "", "freeze" or "freeze recovered". Written whole or not at all (a hard reset right after must not leave a
 // cut file); if the process began to exit meanwhile, the marker goes again.
 static void run_marker_write(const char *state) {
@@ -1087,7 +1106,8 @@ static void check_memory(void) {
     CHECK(q.state == 0 && q.base == g->alias.base && q.size == g->alias.size, "QueryMemory on the free alias region");
     CHECK(mem_map_physical(a, 0x1000) == 0 && LD64(a + 0x10) == 0 && mem_unmap_physical(a, 0x1000) == 0,
           "remapped physical memory is not zeroed");
-    CHECK(mem_map_physical(a, 0x100000000ull) == 0x10801, "MapPhysicalMemory beyond the pool is not LimitReached");
+    CHECK(mem_map_physical(a, (g->pool & ~0xfffull) + 0x100000ull) == 0x10801,
+          "MapPhysicalMemory beyond the pool is not LimitReached");
     mem_query(RT_HOSTFN_BASE + 0x40, &q);
     CHECK(q.state == 0x10 && q.base == RT_HOSTFN_BASE, "QueryMemory on the host-function window");
     mem_query(g->alias.base + g->alias.size + 0x1000, &q);
@@ -1115,6 +1135,7 @@ static int selftest(void) {
     CHECK(s.functions > 0, "no functions linked");
     Cpu *c = plat_aligned_alloc(sizeof(Cpu), 64);
     memset(c, 0, sizeof *c);
+    rt_fpcr_threshold(c);
     uint64_t r = rt_call(c, probe, 1, (uint64_t)7);
     CHECK(rt_dispatch_lookup(probe) && r == 42 && host_probe_hits == 1 && c->x[30] == 0,
           "a registered host function does not dispatch through rt_call");
@@ -1178,8 +1199,12 @@ static const char USAGE[] =
     "  --boot                     run the game to the first NVN call\n"
     "  --selftest | --probe-loader | --probe-cfg | --probe-cheats | --probe-kernel | --probe-ipc | --probe-services |\n"
     "  --probe-fs | --probe-gfx-abi | --probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem |\n"
-    "  --probe-vkexec | --probe-vkdevice | --probe-astc | --probe-movie | --probe-mask | --prepare-shaders |\n"
-    "  --warm-shaders             checks and set-up steps (runtime/main.c)\n";
+    "  --probe-vkexec | --probe-vkdevice | --probe-movie | --probe-mask | --prepare-shaders |\n"
+    "  --warm-shaders             checks and set-up steps (runtime/main.c)\n"
+    "  --check-mods               as a start does with the mods (built-in mods put in place, numbers handed out to the\n"
+    "                             profile), check every mod that is on and is all or nothing or names its game versions\n"
+    "                             against this game's files; exit 1 when one would not be applied, 2 when one can't be\n"
+    "                             told yet\n";
 
 static int usage(const char *argv0) {
     fprintf(stderr, USAGE, argv0);
@@ -1245,21 +1270,39 @@ static atomic_int restart_started;
 
 int rt_restart_started(void) { return atomic_load(&restart_started); }
 
-int rt_restart_game(void) {
+int rt_restart_claim(void) {
+    int expect = 0;
+    return atomic_compare_exchange_strong(&restart_started, &expect, 1);
+}
+
+void rt_restart_release(void) { atomic_store(&restart_started, 0); }
+
+static int restart_game(const char *split, const char *at) {
     int expect = 0;
     if (!atomic_compare_exchange_strong(&restart_started, &expect, 1)) return 1;   // under way already
-    char set[48];
-    snprintf(set, sizeof set, "XCX_RESTART_AFTER=%u", plat_process_id());
+    char after[48], couch[64], where[64];
+    snprintf(after, sizeof after, "XCX_RESTART_AFTER=%u", plat_process_id());
+    snprintf(couch, sizeof couch, "XCX_COUCH_SPLIT=%s", split ? split : "");
+    snprintf(where, sizeof where, "XCX_COUCH_AT=%s", at ? at : "");
+    const char *const set[] = {after, split ? couch : NULL, where, NULL};
     // XCX_REEXEC counts this process's own address-space retries (memory.c): the copy starts its count afresh
-    static const char *const drop[] = {"XCX_REEXEC", NULL};
-    int ok = plat_start_copy(set, drop);
+    // a game that ran split (coop_couch_env) restarts as an ordinary one
+    static const char *const drop[] = {"XCX_REEXEC", COUCH_ENV_NAMES, NULL};
+    static const char *const drop_plain[] = {"XCX_REEXEC", NULL};
+    int ok = plat_start_copy(set, coop_couch_split() ? drop : drop_plain);
     rt_log("restart: %s", ok ? "a new copy waits for this one to close" : "the new copy could not be started");
     if (ok) gfx_window_request_close();
     else atomic_store(&restart_started, 0);   // nothing started: the button may be tried again
     return ok;
 }
 
+int rt_restart_game(void) { return restart_game(NULL, NULL); }
+int rt_restart_split(const char *size, const char *at) { return restart_game(size, at); }
+
 int main(int argc, char **argv) {
+    // The archive reader (mod_archive.h): the game started this copy to open one archive. Before everything else: it
+    // needs no guest memory, settings, log or window, and it must not wait for a game that restarts.
+    if (argc == 2 && !strcmp(argv[1], MOD_ARCHIVE_ARG)) return mod_archive_serve();
     // A restart from the menu (rt_restart_game): wait for the game this replaces to close, before anything here
     // claims memory, files or the window.
     const char *after = getenv("XCX_RESTART_AFTER");
@@ -1284,6 +1327,7 @@ int main(int argc, char **argv) {
             return 0;
         }
     if (!cfg_args(&argc, argv)) return 2;
+    coop_couch_env();   // the same way: what a game split with a second player needs
     mem_init();   // first: claim the guest address space before anything else can land there; reads xcx.ini
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -1298,6 +1342,7 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     AddVectoredExceptionHandler(0, diag_handler);
 #endif
+    oe_clock_init();
     parse_trace();
     prof_start();
     // Timed guest waits (kernel.c block_inner) sleep in whole milliseconds; at the default 15.6 ms tick a 1 ms wait
@@ -1335,16 +1380,29 @@ int main(int argc, char **argv) {
     }
     if (cfg.shot && !cfg.seconds) return usage(argv[0]);
     if (cfg.seconds && mode) return usage(argv[0]);
+    if (!mode) coop_couch_lock();
     log_open(!mode);
-    plat_exit_hook(run_marker_clear);
+    plat_exit_hook(exit_hook);
     if (!mode) run_marker_check();   // after log_open: the logs have moved, xcx.1.log is the run before
     test_hooks_init();   // after the settings and the log: whether any test key is set (test_hooks.h)
     if (TEST_HOOKS_ON() && test_key_set("XCX_TEST_CREATOR_LAYOUT")) creator_layout_want(1);   // docs/creator-layout.md
     if (!mode) {
         profile_fallback(&cfg);
         cfg.boot = cfg.seconds > 0;   // --seconds starts the game like --boot, with its checkpoints
+        mod_data_pages_install();   // before the Lua mods: their register asks whether a mod.json has the page
+        upd_init();   // the update check's state file (update_check.c); the check itself waits for the title screen
+        // the installed version's notes and whether this is its first start (What's new); a driven start (--seconds, an
+        // input script, a test key) neither shows it nor records it, so the player still gets it at their own first start
+        const char *input_script = cfg_get("XCX_INPUT_SCRIPT");
+        if (!coop_couch_guest())   // the first game shows it
+            upd_whats_new_init(cfg.seconds > 0 || TEST_HOOKS_ON() || (input_script && *input_script));
+        if (cfg_bool("XCX_MOD_AUTHOR_MODE")) rt_mods_author((unsigned)plat_now_ns() | 1u);   // its seed: in the log
+        mod_wasm_init();   // mods whose script is a .wasm
         if (!cfg.shot && !cfg.seconds) rt_mods_start();
+        coop_couch_init();
+        coop_addon_init();   // after the mods (an add-on a mod registered keeps the place), before the Online mode applies
         rt_boot();
+        coop_addon_close();   // a guest that returns; every other end of the run leaves in exit_hook
         rt_mods_shutdown();
         run_marker_clear();
         return 0;
@@ -1364,12 +1422,21 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-shader")) return probe_shader();
     if (!strcmp(mode, "--probe-vkmem")) return probe_vkmem();
     if (!strcmp(mode, "--probe-vkexec")) return probe_vkexec();
-    if (!strcmp(mode, "--probe-astc")) return probe_astc();
     if (!strcmp(mode, "--probe-vkdevice")) return probe_vkdevice();
     if (!strcmp(mode, "--probe-movie")) return probe_movie();
     if (!strcmp(mode, "--probe-mask")) return probe_mask();
     if (!strcmp(mode, "--prepare-shaders")) return vk_pipeline_prepare_shaders();
     if (!strcmp(mode, "--warm-shaders")) return vk_pipeline_warm_shaders();
-    if (!strcmp(mode, "--boot")) { cfg.boot = 1; rt_boot(); return 0; }
+    if (!strcmp(mode, "--check-mods")) {   // as a start: its numbers come from the profile the game uses
+        profile_fallback(&cfg);
+        mod_data_pages_install();   // a mod's variants and "@setting:" table values read its settings page
+        return mod_whole_check_all();
+    }
+    if (!strcmp(mode, "--boot")) {
+        cfg.boot = 1;
+        mod_data_pages_install();   // as a start: mod.json pages, which variants and "@setting:" cells read
+        rt_boot();
+        return 0;
+    }
     return usage(argv[0]);
 }

@@ -164,7 +164,6 @@ class ModsTest(unittest.TestCase):
         self.assertEqual(self.states()['needy'], 'On')
         self.caps('# a build that registers none\n')
         self.assertEqual(self.states()['needy'], 'On, not loaded: needs globe, tides')
-        self.assertEqual(self.states(lang='ru')['needy'], 'Включён, не загружен: нужно globe, tides')
 
     def test_an_update_shows_under_the_requirement(self):
         self.needy('needy', '{"requires": ["globe"]}')
@@ -183,6 +182,27 @@ class ModsTest(unittest.TestCase):
         self.assertEqual({p['mid']: p['needs'] for p in row['parts']},
                          {'isle.full': {'names': 'globe', 'bad': False, 'known': True}, 'isle.extra': None})
         self.assertNotIn('needs', row)
+
+    def test_a_mod_not_applied_at_the_last_start_says_why(self):
+        # mods/mod-status.txt, written by the game at each look at the list (runtime/romfs_mods.c write_status)
+        self.needy('whole', '{"all_or_nothing": true}')
+        self.needy('old', '{"game_versions": ["1.0.1"]}')
+        self.needy('fine', '{}')
+        self.needy('resting', '{"all_or_nothing": true}', on=False)
+        (self.dest / 'mods' / mods.STATUS_FILE).write_text(
+            '# Written by xcx.exe\n'
+            'whole\tnot applied\tall or nothing, and not all of it fits this game, so none of it is used: romfs/a.bin.xpatch: x\n'
+            'old\tnot applied\tmade for game version 1.0.1; this game is 2.0.0\n'
+            'fine\tapplied\t\n'
+            'resting\tnot applied\tfrom when it was on\n', encoding='utf-8')
+        states = self.states()
+        self.assertEqual(states['whole'], 'On, not applied at the last start: all or nothing, and not all of it fits '
+                                          'this game, so none of it is used: romfs/a.bin.xpatch: x')
+        self.assertEqual(states['old'], 'On, not applied at the last start: made for game version 1.0.1; this game '
+                                        'is 2.0.0')
+        self.assertEqual((states['fine'], states['resting']), ('On', 'Off'))   # off: nothing the game said counts
+        (self.dest / 'mods' / mods.STATUS_FILE).unlink()
+        self.assertEqual(self.states()['whole'], 'On', 'the game never ran')
 
     def test_lua_mods_and_mods_without_mod_json_need_nothing(self):
         self.put('plain/romfs/x.bin', 'luamod/mod.ini')
@@ -350,16 +370,9 @@ class ModsTest(unittest.TestCase):
         rt = ROOT / 'runtime'
         stub = []
         if os.name != 'nt':
-            # linux.c's one SDL call (the clipboard), declared and defined here: the test needs no SDL3 package
-            sdl = Path(self.tmp.name) / 'sdl'
-            (sdl / 'SDL3').mkdir(parents=True)
-            (sdl / 'SDL3' / 'SDL_clipboard.h').write_text(
-                '#include <stdbool.h>\nbool SDL_SetClipboardText(const char *t);\n')
-            (sdl / 'sdl_stub.c').write_text(
-                '#include <SDL3/SDL_clipboard.h>\nbool SDL_SetClipboardText(const char *t) { (void)t; return false; }\n')
             # sha256.c asks __builtin_cpu_supports("sha"), which Ubuntu 24.04's clang 18 doesn't know ("invalid cpu
             # feature string"); the release builds with its own newer clang. The scan needs no SHA instructions, so it takes the C path.
-            stub = [f'-I{sdl}', str(sdl / 'sdl_stub.c'), '-D__builtin_cpu_supports(feature)=0']
+            stub = ['-D__builtin_cpu_supports(feature)=0']
         subprocess.run([clang(), '-O1', '-w', '-std=gnu11', f'-I{rt}', f'-I{rt / "platform"}', *stub,
                         str(ROOT / 'tests/mod_library_scan.c'), str(rt / 'romfs_mods.c'), str(rt / f'platform/{plat}.c'),
                         str(rt / 'platform/common.c'), str(rt / 'sha256.c'), *libs, '-o', str(exe)], check=True)
@@ -412,7 +425,7 @@ class ModsTest(unittest.TestCase):
         notes = []
         rows = mods.installed(self.dest, notes)
         listing = lambda root: sorted(p.relative_to(root).as_posix() for p in root.rglob('*')
-                                      if p.is_file() and p.name != 'romfs-enabled.txt')
+                                      if p.is_file() and p.name not in ('romfs-enabled.txt', mods.STATUS_FILE))
         self.assertEqual(listing(game), listing(self.dest / 'mods'))
         self.assertEqual(sorted(line.split(' ', 3)[1:3] for line in out if line.startswith('row ')),
                          sorted([m['id'], m['kind']] for m in rows))
@@ -425,15 +438,135 @@ class ModsTest(unittest.TestCase):
         self.assertEqual(lookup[1], '1')
         self.assertTrue(lookup[2].replace(chr(92), '/').endswith('/unburger-patch/romfs/bdat/a.bdat'))
 
-    def test_mods_past_the_game_list_are_counted(self):
-        # the game's list holds MODLIB_ROWS (64) rows; the rest are not dropped without a word: the tab says how many
+    def test_a_mod_json_that_names_a_script_is_a_lua_mod(self):
+        # runtime/mod_package.c reads a folder with no mod.ini whose mod.json names a script as a Lua mod; both mods
+        # managers list it as one, leave its folder where it is, and switch its script and its data together
+        mods_dir = self.dest / 'mods'
+        for folder in ('scripted', 'Bad Script'):
+            (mods_dir / folder).mkdir(parents=True)
+            (mods_dir / folder / 'mod.json').write_text('{"script": "main.lua", "flags": []}', encoding='utf-8')
+            (mods_dir / folder / 'main.lua').write_text('return {}', encoding='utf-8')
+        (mods_dir / 'compiled').mkdir()   # WebAssembly
+        (mods_dir / 'compiled' / 'mod.json').write_text('{"script": "main.wasm", "requires": ["wasm-mods"]}', encoding='utf-8')
+        (mods_dir / 'compiled' / 'main.wasm').write_bytes(b'\0asm')
+        for folder, script in (('no-name', '.wasm'), ('other', 'main.dll')):   # these name no script, so they are data alone
+            (mods_dir / folder).mkdir()
+            (mods_dir / folder / 'mod.json').write_text(json.dumps({'script': script}), encoding='utf-8')
+        (mods_dir / 'data-only').mkdir()
+        (mods_dir / 'data-only' / 'mod.json').write_text('{"flags": []}', encoding='utf-8')   # no script: data or rules alone
+        # the game finds the script in these too (runtime/mod_json.h), so neither is data alone
+        for folder, text in (('bom', '\ufeff{"script": "main.lua"}'), ('slip', '{"script": "main.lua", "flags": [,]}')):
+            (mods_dir / folder).mkdir()
+            (mods_dir / folder / 'mod.json').write_text(text, encoding='utf-8')
+        for sub in ('a/romfs', 'b/romfs'):   # not usable, so not a mod of data alone either
+            (mods_dir / 'two' / sub).mkdir(parents=True)
+            (mods_dir / 'two' / sub / 'x').write_text('x')
+        (mods_dir / 'two' / 'mod.json').write_text('{}', encoding='utf-8')
+        (mods_dir / 'Bad Data').mkdir()
+        (mods_dir / 'Bad Data' / 'mod.json').write_text('{}', encoding='utf-8')
+        (mods_dir / 'nested').mkdir()   # a "script" inside a member is not the package's script
+        (mods_dir / 'nested' / 'mod.json').write_text('{"pages": [{"script": "main.lua"}]}', encoding='utf-8')
+        linked = []   # links are not followed: neither folder is a mod of data alone
+        try:
+            for name, link, target in (('link-card', 'mod.json', 'data-only/mod.json'), ('link-files', 'romfs', 'two/a/romfs')):
+                (mods_dir / name).mkdir()
+                os.symlink(mods_dir / target, mods_dir / name / link, target_is_directory=link == 'romfs')
+                linked.append(('mods.skip_no_romfs', name))
+            (mods_dir / 'link-files' / 'mod.json').write_text('{}', encoding='utf-8')
+        except OSError:   # Windows without the right to make links
+            shutil.rmtree(mods_dir / 'link-card')
+        game = Path(self.tmp.name) / 'game'
+        shutil.copytree(mods_dir, game, symlinks=True)
+        notes = []
+        rows = {m['id']: m['kind'] for m in mods.installed(self.dest, notes)}
+        rows.pop('link-files', None)   # Setup lists any folder with a romfs, a linked one too
+        self.assertEqual(rows, {'scripted': 'lua', 'compiled': 'lua', 'bom': 'lua', 'slip': 'lua', 'data-only': 'romfs', 'nested': 'romfs',
+                                'no-name': 'romfs', 'other': 'romfs'})
+        self.assertEqual(sorted((i, p['folder']) for i, p in notes),
+                         [('mods.skip_data_name', 'Bad Data'), ('mods.skip_lua_name', 'Bad Script'), *linked,
+                          ('mods.skip_two_romfs', 'two')])
+        self.assertTrue((mods_dir / 'scripted' / 'main.lua').is_file())   # not moved
+        mods.set_enabled(self.dest, 'scripted', True)
+        self.assertEqual((mods_dir / 'enabled.txt').read_text(), 'scripted\n')
+        self.assertEqual((mods_dir / 'romfs-enabled.txt').read_text(), 'scripted\n')
+        mods.set_enabled(self.dest, 'scripted', False)
+        mods.set_enabled(self.dest, 'compiled', True)
+        self.assertEqual((mods_dir / 'enabled.txt').read_text(), 'compiled\n')
+        self.assertEqual((mods_dir / 'romfs-enabled.txt').read_text(), 'compiled\n')
+        mods.set_enabled(self.dest, 'compiled', False)
+        self.assertEqual((mods_dir / 'enabled.txt').read_text(), '')
+        self.assertEqual((mods_dir / 'romfs-enabled.txt').read_text(), '')
+        mods.set_enabled(self.dest, 'data-only', True)   # in the game-file mods' list alone
+        self.assertEqual((mods_dir / 'enabled.txt').read_text(), '')
+        self.assertEqual((mods_dir / 'romfs-enabled.txt').read_text(), 'data-only\n')
+        # the game's library (runtime/mod_library.c) reads the same folders the same way
         exe = self.scan_exe()
-        game = Path(self.tmp.name) / 'many'
-        for i in range(70):
-            (game / f'mod{i:02d}' / 'romfs' / 'bdat').mkdir(parents=True)
         out = subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(game)), capture_output=True, text=True,
                              encoding='utf-8', check=True).stdout.splitlines()
-        self.assertEqual(sum(line.startswith('row ') for line in out), 64)
+        self.assertEqual([line.split(' ', 3)[1:3] for line in out if line.startswith('row ')],
+                         [['bom', 'lua'], ['compiled', 'lua'], ['data-only', 'romfs'], ['nested', 'romfs'], ['no-name', 'romfs'],
+                          ['other', 'romfs'], ['scripted', 'lua'], ['slip', 'lua']])
+        game_notes = [line for line in out if line.startswith('note ')]
+        self.assertEqual(len(game_notes), 3 + len(linked), game_notes)
+        self.assertTrue(any('"two"' in n and 'more than one' in n for n in game_notes), game_notes)
+        self.assertTrue(any('Bad Script' in n and 'Lua mod' in n for n in game_notes), game_notes)
+        self.assertTrue(any('Bad Data' in n and 'Lua mod' not in n for n in game_notes), game_notes)
+
+    def test_no_more_than_64_lua_mods_are_on(self):
+        # the game runs the first 64 Lua mods in enabled.txt (runtime/mod_package.c); both mods managers refuse a 65th
+        # and name the ones a list edited by hand leaves off
+        mods_dir = self.dest / 'mods'
+        for i in range(66):
+            (mods_dir / f'lua{i:02d}').mkdir(parents=True)
+            (mods_dir / f'lua{i:02d}' / 'mod.ini').write_text(f'id=lua{i:02d}\napi=2\n', encoding='utf-8')
+            (mods_dir / f'lua{i:02d}' / 'main.lua').write_text('return {}', encoding='utf-8')
+        for i in range(64):
+            mods.set_enabled(self.dest, f'lua{i:02d}', True)
+        with self.assertRaises(mods.ModError) as e:
+            mods.set_enabled(self.dest, 'lua64', True)
+        self.assertEqual(e.exception.args[0], 'mods.lua_limit')
+        self.assertEqual(len(mods.read_list(mods_dir / 'enabled.txt')), 64)
+        mods.set_enabled(self.dest, 'lua00', True)   # one already on is no new one
+        game = Path(self.tmp.name) / 'game'
+        shutil.copytree(mods_dir, game)
+        exe = self.scan_exe()
+        run = lambda **env: subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(game), **env),
+                                           capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        out = run(XCX_MOD_SCAN_ON='lua64')
+        self.assertIn('message 1 lua64 stays off: only 64 Lua mods can be on at once', out)
+        self.assertNotIn('lua64', (game / 'enabled.txt').read_text())
+        # a list edited by hand past 64: the last two named, in both
+        for d in (mods_dir, game):
+            (d / 'enabled.txt').write_text(''.join(f'lua{i:02d}\n' for i in range(66)), encoding='utf-8')
+        notes = []
+        mods.installed(self.dest, notes)
+        self.assertIn(('mods.lua_over_limit', {'mods': 'lua64, lua65', 'max': 64}), notes)
+        out = run().splitlines()
+        self.assertTrue(any(line.startswith('note 1 Only 64 Lua mods run at once') and 'lua64, lua65 stay off' in line
+                            for line in out))
+        self.assertEqual([line for line in out if line.startswith('over ')], ['over lua64', 'over lua65'])   # their rows say so
+        # one over: "stays"; far over: the note names what fits and counts the rest ("and N more"), never cut mid-name
+        (game / 'enabled.txt').write_text(''.join(f'lua{i:02d}\n' for i in range(65)), encoding='utf-8')
+        self.assertTrue(any(line.startswith('note 1 Only 64 Lua mods') and 'lua64 stays off' in line for line in run().splitlines()))
+        for i in range(66, 110):
+            (game / f'lua{i:03d}').mkdir()
+            (game / f'lua{i:03d}' / 'mod.ini').write_text(f'id=lua{i:03d}\napi=2\n', encoding='utf-8')
+            (game / f'lua{i:03d}' / 'main.lua').write_text('return {}', encoding='utf-8')
+        (game / 'enabled.txt').write_text(''.join(f'lua{i:02d}\n' for i in range(66)) + ''.join(f'lua{i:03d}\n' for i in range(66, 110)),
+                                          encoding='utf-8')
+        note = [line for line in run().splitlines() if line.startswith('note 1 Only 64 Lua mods')]
+        self.assertEqual(len(note), 1)
+        self.assertRegex(note[0], r'lua\d+ and \d+ more stay off')
+
+    def test_mods_past_the_game_list_are_counted(self):
+        # the game's list holds MODLIB_ROWS (128) rows; the rest are not dropped without a word: the tab says how many
+        exe = self.scan_exe()
+        game = Path(self.tmp.name) / 'many'
+        for i in range(134):
+            (game / f'mod{i:03d}' / 'romfs' / 'bdat').mkdir(parents=True)
+        out = subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(game)), capture_output=True, text=True,
+                             encoding='utf-8', check=True).stdout.splitlines()
+        self.assertEqual(sum(line.startswith('row ') for line in out), 128)
         self.assertIn('hidden 6', out)
 
     def test_zip_for_another_game(self):

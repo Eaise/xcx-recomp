@@ -182,7 +182,6 @@ int plat_event_wait_ns(PlatEvent *e, uint64_t ns);   // 1 when the event was set
 static inline int32_t plat_inc32(volatile int32_t *p) { return __atomic_add_fetch(p, 1, PLAT_SC); }
 static inline int32_t plat_dec32(volatile int32_t *p) { return __atomic_sub_fetch(p, 1, PLAT_SC); }
 static inline int32_t plat_add32(volatile int32_t *p, int32_t v) { return __atomic_add_fetch(p, v, PLAT_SC); }
-static inline int32_t plat_xadd32(volatile int32_t *p, int32_t v) { return __atomic_fetch_add(p, v, PLAT_SC); }
 static inline int32_t plat_xchg32(volatile int32_t *p, int32_t v) { return __atomic_exchange_n(p, v, PLAT_SC); }
 static inline int32_t plat_cas32(volatile int32_t *p, int32_t xchg, int32_t cmp) {
     __atomic_compare_exchange_n(p, &cmp, xchg, 0, PLAT_SC, PLAT_SC);
@@ -230,11 +229,12 @@ void plat_mem_fault_hook(int (*fn)(uint64_t addr));
 // replaces this process with it (Linux). Environment changes made before the call are passed on.
 _Noreturn void plat_reexec(void);
 // Starts another copy of this program (this executable's own path, the same arguments) and returns at once, this
-// process going on; 1 when it started. The copy gets this process's environment with set ("NAME=value", or NULL)
-// added and the names in drop (NULL-terminated, or NULL) removed, built for the copy alone: this process's own
-// environment isn't changed, so threads reading it meanwhile see nothing move. It inherits no handles or descriptors.
+// process going on; 1 when it started. The copy gets this process's environment with set ("NAME=value" each,
+// NULL-terminated, or NULL) added and the names in drop (NULL-terminated, or NULL) removed, built for the copy
+// alone: this process's own environment isn't changed, so threads reading it meanwhile see nothing move. It inherits no
+// handles or descriptors.
 // For a restart: the copy waits for this process to end (plat_wait_process_exit) before it does anything.
-int plat_start_copy(const char *set, const char *const *drop);
+int plat_start_copy(const char *const *set, const char *const *drop);
 // Waits up to ms for process pid to end; 1 when it has (or there is no such process), 0 when it still runs.
 int plat_wait_process_exit(uint32_t pid, uint32_t ms);
 // When process pid was started, in seconds since 1970 (UTC); -1 when no such process runs. A process id is reused soon
@@ -270,7 +270,8 @@ void plat_crash_hook(void (*fn)(const PlatCrash *c));
 // frame is never counted); their count. For rt_fatal's report.
 int plat_backtrace(uintptr_t *frames, int max, int skip);
 int plat_mem_read(uint64_t addr, void *out, size_t n);    // copies n bytes, 0 instead of faulting on unmapped memory
-int plat_mem_readable(uint64_t addr, uint64_t n);         // every page of [addr, addr + n) can be read; no fault
+int plat_mem_readable(uint64_t addr, uint64_t n);         // every page of [addr, addr + n) can be read; no fault;
+                                                          // 0 for a range past the top of the address space
 void *plat_aligned_alloc(size_t size, size_t align);      // free with plat_aligned_free; NULL on failure
 void plat_aligned_free(void *p);
 
@@ -326,6 +327,9 @@ int plat_udp_send(PlatUdp *u, uint64_t to, const void *bytes, size_t n);
 // Waits up to ms for one datagram. Returns its length with *from set, 0 when none came in time, -1 on an error that
 // will not go away. A datagram longer than cap returns cap + 1 and is gone. One thread at a time.
 int plat_udp_recv(PlatUdp *u, uint64_t *from, void *buf, size_t cap, uint32_t ms);
+// The IPv4 address of this computer that its way to the internet begins at, in host order; on a home network the one
+// the other computers there reach it at. 0 without a network. Sends nothing.
+uint32_t plat_udp_own_ip4(void);
 void plat_udp_close(PlatUdp *u);            // no thread is inside plat_udp_recv or plat_udp_send
 
 // ---- files. Paths are UTF-8 with either separator; each implementation converts to what the OS wants.
@@ -336,11 +340,20 @@ int plat_full_path(const char *path, char *out, size_t cap);
 void plat_file_mkdir_p(const char *path);                 // creates every missing directory of path, itself included
 // Whole file into a malloc'd buffer with a NUL after the last byte; NULL when missing, empty or over 1 GiB.
 uint8_t *plat_file_read(const char *path, uint64_t *size);
+#ifdef _WIN32
+// Two independent reads with plat_file_read ownership. Either result may be NULL.
+uint8_t *plat_file_read_pair(const char *first, uint64_t *first_size, const char *second, uint64_t *second_size,
+                             uint8_t **other);
+#endif
 int plat_file_write(const char *path, const void *data, size_t n);   // create or truncate; 1 when all n bytes landed
 int plat_file_replace(const char *from, const char *to);  // rename, replacing to (write-through); 1 on success
 // Writes path.<pid>.<tid>.tmp, flushes it to the disk and renames it over path: a crash leaves the old file or the new
 // one, never a torn or zero-filled one. 1 on success.
 int plat_file_write_atomic(const char *path, const void *data, size_t n);
+// A file other processes may write at the same time, readers seeing the old content or the new, never a mix; nothing is
+// flushed (a crash may leave it torn: for files checked when read, such as the shader cache's). Linux: path.<pid>.<tid>
+// .tmp renamed over path. Windows: plat_file_write, whose handle shares nothing while it writes. 1 on success.
+int plat_file_write_shared(const char *path, const void *data, size_t n);
 int plat_file_flush(const char *path);                   // flushes a written file's data to the disk; 1 on success
 int plat_file_sync(FILE *f);                              // fflush, then the file's data to the disk; 1 on success
 // fseek and ftell with 64-bit offsets (a long is 32 bits on Windows).
@@ -382,6 +395,9 @@ PlatFile *plat_file_open_unbuffered(const char *path);
 // The same as plat_file_open, but the file may be renamed or deleted while it is open (Windows: FILE_SHARE_DELETE;
 // the open handle keeps reading the old file): for files a run keeps open that their owner may replace meanwhile.
 PlatFile *plat_file_open_shared(const char *path);
+// The same as plat_file_open for a file another process still writes (Windows: FILE_SHARE_WRITE, which a writer's open
+// handle requires); plat_file_id gives its size from the handle, which a stat of the folder entry lags behind.
+PlatFile *plat_file_open_live(const char *path);
 void plat_file_close(PlatFile *f);
 // Bytes read at off (0 at or past the end of the file), -1 on an I/O error, -2 when the OS refused to write into buf
 // (a read-only page).
@@ -425,6 +441,13 @@ PlatFile *plat_fs_create(const char *path, int *err);     // a new file for writ
 int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off);   // bytes written, -1 on error
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
+// An advisory lock across processes on a file opened with plat_fs_open. Threads of one process share it, so they need
+// a lock of their own as well. It covers no bytes of the file: other handles still read them. Waits up to timeout_ms:
+// PLAT_LOCK_OK, PLAT_LOCK_TIMEOUT (another process holds it, or an error), PLAT_LOCK_NONE (the file system has no
+// locks: nothing is held, and plat_file_unlock must not be called).
+enum { PLAT_LOCK_NONE = -1, PLAT_LOCK_TIMEOUT = 0, PLAT_LOCK_OK = 1 };
+int plat_file_lock(PlatFile *f, uint32_t timeout_ms);
+void plat_file_unlock(PlatFile *f);
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
@@ -469,15 +492,39 @@ int plat_os_version(char *out, size_t cap);
 // The file the process's stderr (the log) goes to, as a UTF-8 path; 0 when stderr is not a file (a console, a pipe).
 int plat_stderr_path(char *out, size_t cap);
 
-// ---- desktop: the in-game menu's "Copy system info" and "Open log folder"
+// ---- desktop: the in-game menu's "Copy system info" and "Open log folder", and the text entry's paste
 int plat_clipboard_set(const char *utf8);                 // replaces the clipboard's text; 1 on success
+// Copies the clipboard's text into out (UTF-8, at most cap - 1 bytes, which may cut a character in two, and a NUL);
+// returns the length, 0 when the clipboard has no text, cannot be read in time or cap is 0 (out is then "" when cap > 0).
+// Linux only: Windows has no caller (Dear ImGui's own handler there reads the system clipboard). On Linux both clipboard
+// functions are gfx_window_sdl.c's: SDL wants its video thread for them, which they wait for a short while at most.
+size_t plat_clipboard_get(char *out, size_t cap);
 int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+int plat_open_url(const char *url);                     // opens an https:// link in the default browser; 1 when started
+// Starts the program exe with args (NULL-terminated, not counting exe itself; may be NULL) in the folder cwd (NULL: this
+// process's), with this process's environment and no window of its own, detached: it outlives this process, inherits
+// no handles or descriptors, and nothing waits for it. 1 when it started. For the in-game update's helper
+// (runtime/update_get.c), which waits for the game to close.
+int plat_start_detached(const char *exe, const char *const *args, const char *cwd);
+// The same start, but the game keeps a hold on the process to ask whether it ended (the in-game update's background
+// build, runtime/update_get.c). low: Windows starts it at IDLE_PRIORITY_CLASS (Linux leaves the priority to the
+// program: Setup lowers itself). NULL when it did not start. plat_proc_done: 1 once it ended, with its exit code (-1
+// when unknown); 0 while it runs. plat_proc_free lets go of it; a program still running goes on.
+typedef struct PlatProc PlatProc;
+PlatProc *plat_proc_start(const char *exe, const char *const *args, const char *cwd, int low);
+int plat_proc_done(PlatProc *p, int *code);
+void plat_proc_free(PlatProc *p);
+// The bytes free to this user on the volume that holds path (an existing file or folder); -1 when unknown.
+int64_t plat_disk_free(const char *path);
 
 // ---- dynamic libraries: a library some machines lack (a GPU vendor's), loaded at run time. A bare name is searched
 // in the system directories only. NULL when missing.
 void *plat_lib_open(const char *name);
 void *plat_lib_sym(void *lib, const char *name);
 void plat_lib_close(void *lib);   // NULL: nothing
+// The file the loaded library lib was read from, as the system's loader names it (UTF-8); 0 when it does not say.
+// Not always the name asked for: another program may answer a load with its own library.
+int plat_lib_path(void *lib, char *out, size_t cap);
 
 // ---- machine load for the performance overlay (perfmon.c's sampling thread; each call can take milliseconds). A number
 // the system does not give is -1.
@@ -493,6 +540,9 @@ void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c
 // the desktop compositor's included), the same for this process's use alone (-1 where the system gives no share per
 // process), and the adapter's dedicated memory in use in MB. Any GPU vendor.
 void plat_gpu_load(PlatLoad *l, float *load_pct, float *game_pct, float *vram_used_mb);
+// Physical bytes available for optional allocations and remaining commit. Linux uses MemAvailable
+// for both. A failed reading gives zero for both so the worker releases its spares.
+uint64_t plat_memory_available(uint64_t *commit);
 // Physical memory in MB: in use and installed on the machine, and this process's working set.
 void plat_mem_info(float *used_mb, float *total_mb, float *proc_mb);
 // This process's memory in bytes: resident (the working set) and private (Windows: committed private bytes; Linux: the
@@ -514,7 +564,16 @@ typedef struct PlatChild PlatChild;
 // Children start one at a time so none inherits another pipe ends.
 PlatChild *plat_child_start(const char *exe, const char *arg, uint32_t *err);
 void plat_child_stop(PlatChild *c);                       // kills the child and frees c
+void plat_child_kill(PlatChild *c);                       // only kills it: a plat_child_write another thread waits in then fails
 void plat_child_lower(PlatChild *c);                      // Linux: nice 4 for good (background work); Windows: nothing
 int plat_child_lowers(void);                              // 1 when plat_child_lower changes anything (Linux), else 0
 int plat_child_write(PlatChild *c, const void *data, size_t n);   // 1 when all n bytes were written
 long plat_child_read(PlatChild *c, void *buf, size_t cap);        // bytes read (at least 1); 0 or negative: pipe broke
+#define PLAT_CHILD_QUIET (-2)
+long plat_child_read_for(PlatChild *c, void *buf, size_t cap, uint32_t ms);   // the same, PLAT_CHILD_QUIET when nothing came for ms
+// In a child of ours that does one risky job, first thing: at most memory_bytes of memory for good, a crash ends it at
+// once (no system dialog, no dump), stdin and stdout pass bytes as they are. 0 when the limit could not be set.
+int plat_helper_process(uint64_t memory_bytes);
+// Closes the child's stdin, waits up to ms for it to exit, kills it if it has not, frees c. Its exit code, or -1 when it
+// had to be killed.
+int plat_child_finish(PlatChild *c, uint32_t ms);

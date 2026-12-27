@@ -7,10 +7,14 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "low_memory.h"
 #include "host.h"
 #include "vk.h"
 #include "vk_upscale.h"
 #include "platform/platform.h"
+#ifdef _WIN32
+#include "vk_commit_probe.h"
+#endif
 
 static VkCtx g_vk;
 static int g_ready;
@@ -369,7 +373,6 @@ static int create_device(void) {
     if (miss) { rt_log("vk: required feature missing on %s: %s", g_vk.props.deviceName, miss); free(c); return 0; }
     if (!c->fault.deviceFault) g_vk.has_device_fault = 0;   // vkGetDeviceFaultInfoEXT needs the feature, not just the extension
     g_vk.has_buffer_device_address = c->f12.bufferDeviceAddress;
-    g_vk.has_astc_ldr = h->textureCompressionASTC_LDR;
     {
         const char *e = cfg_get("XCX_FEEDBACK");
         int layout_ok = has_fbl && has_lr && c->fbl.attachmentFeedbackLoopLayout && c->lr.dynamicRenderingLocalRead;
@@ -406,7 +409,14 @@ static int create_device(void) {
     g_vk.min_imported_host_alignment = (uint32_t)emh.minImportedHostPointerAlignment;
     vk_caps_init(&g_vk);
 
+    g_vk.heap_block = vk_large_block(cfg_int("XCX_VMA_BLOCK_MIB"), cfg_low_memory());
+    rt_log("vk: preferred large heap block %llu MiB", (unsigned long long)(g_vk.heap_block >> 20));
+    int pressure = cfg_int("XCX_TEX_VRAM_PRESSURE");
+    g_vk.texture_pressure = pressure >= 0 && pressure <= 100 ? (unsigned)pressure : 90;
+    if (g_vk.texture_pressure != 90)
+        rt_log("vk: texture pressure threshold %u%% (0 disables the budget check)", g_vk.texture_pressure);
     VmaAllocatorCreateInfo ai = {.physicalDevice = g_vk.phys, .device = g_vk.device, .instance = g_vk.instance,
+                                 .preferredLargeHeapBlockSize = g_vk.heap_block,
                                  .vulkanApiVersion = VK_API_VERSION_1_3,
                                  .flags = (g_vk.has_buffer_device_address ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0) |
                                           (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0),
@@ -429,7 +439,6 @@ static long g_errors_total;     // outlives the device so the probe can print it
 static void destroy_all(void) {
     gfx_window_release_vk();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
-    if (g_vk.device) vk_astc_release();
     if (g_vk.device) vk_crumbs_release();
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();
@@ -565,6 +574,14 @@ int probe_vkdevice(void) {
            c->has_conditional_rendering, c->has_transform_feedback, c->has_provoking_vertex, c->has_robustness2,
            c->has_device_fault, c->has_memory_budget, c->has_buffer_device_address, c->has_fragment_shader_interlock,
            c->validation);
+#ifdef _WIN32
+    if (c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && c->has_memory_budget)
+        probe_device_commit(c->phys, c->device, &c->mem_props);
+    else
+        puts("probe-vkdevice: commit unavailable (need a discrete GPU with VK_EXT_memory_budget)");
+#else
+    puts("probe-vkdevice: commit unavailable (Windows private byte count required)");
+#endif
     vk_shutdown();
     printf("probe-vkdevice: %s (validation errors %ld)\n", g_errors_total ? "FAILED" : "passed", g_errors_total);
     return g_errors_total ? 1 : 0;

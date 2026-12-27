@@ -3,26 +3,34 @@
     .venv/bin/python tools/make_release_linux.py --out build/release/XCX-Setup-linux \\
         [--appimage build/release/XCX-Setup-<version>-linux.AppImage] [--tarball build/release/XCX-Setup-<version>-linux.tar.gz]
     .venv/bin/python tools/make_release_linux.py --out build/release/XCX-Setup-linux --prove
+    .venv/bin/python tools/make_release_linux.py --out build/fsr3lib-release --fsr3-lib
+    .venv/bin/python tools/make_release_linux.py --out build/release/XCX-Setup-linux --check-fsr3-lib
 
 The same model as the Windows release (tools/make_release.py, whose download cache, unpacking and checks this reuses): the
 folder carries the setup and a toolchain, never game code; the player's machine builds the game. The runtime and game
 link against the Steam Runtime 3 "sniper" SDK sysroot (glibc 2.31). Bundled LLVM/Python dependencies require glibc 2.34;
 check_glibc verifies that package floor. Needs network access on the first run, Git, make, pkg-config, file,
-the .NET 10 SDK and Python 3.12+ with Pillow (.venv). The folder holds:
+glslangValidator (tools/fsr3lib/build.py), the .NET 10 SDK and Python 3.12+ with Pillow (.venv). The folder holds:
 
     python/    python-build-standalone 3.14 (with tkinter) + the packages of tools/requirements-installer.txt; a .pth
                file puts the folder, tools/ and recomp/ on sys.path
     llvm/      LLVM 23 (clang, lld, llvm-ar, the clang resource headers) and llvm/sysroot: the files of the sniper SDK
                sysroot the game's compile and link read, nothing else (recorded while building the runtime library)
     runtime/   libxcxrt.a and libxcxrt-v2.a (build_game.py --make-runtime-lib --sysroot, --cpu x86-64-v3 and -v2), the
-               runtime headers, romfs.c, patches.c, ov_zstd.c and mod_menu_adapter.c (compiled per install),
+               runtime headers, romfs.c, patches.c and mod_menu_adapter.c (compiled per install),
                xcx.png (the window icon), deps/ (Vulkan headers 1.4.363, VMA, zstd
                built static; SDL3, Opus and libvpx come from the sysroot)
     bin/       xcx_xlate (+ .id), hactool, ninja, xcx-unpack (tools/build_unpack.py), libSDL3.so.0 (the sysroot's;
-               the game finds it beside itself)
-    recomp/, tools/, data/, installer/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, docs/mods/, public API references and examples/mods/hello/, VERSION
+               the game finds it beside itself), libffx_fsr3_vk.so (AMD's FSR 3.1, built from the FidelityFX SDK's open
+               source by tools/fsr3lib/build.py; the setup copies it beside the game for upscaler = fsr3)
+    third_party/fsr4up-vk/   fsr4up-vk's source, which the setup's FidelityFX step builds (installer/fsr4up.py)
+    recomp/, tools/, data/, installer/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, docs/mods/, public API references and examples/mods/, VERSION
     AppRun, xcx-setup.desktop, xcx-setup.png   the AppImage entry: python/bin/python3 -m installer.gui
     xcx-setup  the start script of the unpacked folder (the tarball): runs AppRun with its arguments
+
+hactool, xcx_xlate and the Xft Tcl/Tk are built under toolchain/release-work and reused while their .built stamp
+matches (tool_stamp: their sources, the code here that builds them, the LLVM and sysroot pins); delete a tree there to
+build it again.
 
 --appimage packs the folder with appimagetool and the static type-2 runtime (no libfuse2 on the host). --tarball packs
 the same folder as XCX-Setup/ in a .tar.gz, for a launcher that deploys it unpacked (a Flatpak sandbox runs no
@@ -36,6 +44,7 @@ folder's own python runs a check-only installer pass and the window's --selftest
 """
 import argparse
 import hashlib
+import inspect
 import os
 import re
 import shutil
@@ -46,7 +55,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_game  # noqa: E402
+import build_hactool  # noqa: E402
+import build_xlate  # noqa: E402
 import make_release as mr  # noqa: E402
+from fsr3lib.build import SDK_COMMIT  # noqa: E402
+sys.path.insert(1, str(mr.ROOT))
+from installer.fsr4up import FFX_EXPORTS, NEEDED_OK, elf_dynamic  # noqa: E402
+from installer.layout import FFX_LICENSE_FILE, FSR3_SO  # noqa: E402
 
 ROOT = mr.ROOT
 MAIN_ROOT = mr.MAIN_ROOT
@@ -57,6 +72,10 @@ LLVM_VERSION = '23.1.4'
 LLVM_MAJOR = LLVM_VERSION.split('.')[0]
 SNIPER = '3.0.20261021.266025'
 SNIPER_URL = 'https://repo.steampowered.com/steamrt-images-sniper/snapshots'
+# The parts of AMD's FidelityFX SDK that tools/fsr3lib/build.py reads (its copy_sources), with the licence
+FFX_SDK_MEMBERS = ['Kits/FidelityFX/api', 'Kits/FidelityFX/backend/vk', 'Kits/FidelityFX/upscalers',
+                   'Kits/FidelityFX/framegeneration/fsr3/include/gpu/frameinterpolation/'
+                   'ffx_frameinterpolation_resources.h', 'Kits/FidelityFX/docs/license.md']
 TCLTK_VERSION = '9.0.4'
 TCLTK_URL = f'https://downloads.sourceforge.net/project/tcl/Tcl/{TCLTK_VERSION}'
 PINS = {
@@ -70,6 +89,9 @@ PINS = {
     'python-linux': ('https://github.com/astral-sh/python-build-standalone/releases/download/20261026/'
                      'cpython-3.14.10%2B20261026-x86_64-unknown-linux-gnu-install_only.tar.gz',
                      '1b38024924eb7f4cf0cab45d7b871d1f1991354190fccd2625ac7529a43786e2'),
+    # The SDK's source at the commit of its tag v2.4.0. build.py also checks a hash over the files it takes.
+    'ffx-sdk-src': (f'https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/archive/{SDK_COMMIT}.tar.gz',
+                    'd45d803a1abda1b81acec6060d434371be2e4041efe41e583836226dbcce3453'),   # 254 MB
     # Tcl/Tk's own release tarballs: uploaded once, so their checksums hold. GitHub makes its tag archives on demand,
     # and their bytes can change.
     'tcl-linux-src': (f'{TCLTK_URL}/tcl{TCLTK_VERSION}-src.tar.gz',
@@ -95,6 +117,11 @@ mr.PINS.update(PINS)   # one cache (toolchain/release-dl) and one fetch for both
 # What clang, lld and the runtime build need from the LLVM release (the rest of its 8 GB stays packed).
 LLVM_MEMBERS = [f'bin/clang-{LLVM_MAJOR}', 'bin/clang', 'bin/clang++', 'bin/lld', 'bin/ld.lld', 'bin/llvm-ar',
                 'bin/llvm-ranlib', 'bin/llvm-objcopy', 'bin/llvm-strip', f'lib/clang/{LLVM_MAJOR}/include']
+LLVM_TOP = f'LLVM-{LLVM_VERSION}-Linux-X64'   # the archive's one top folder
+LLVM_RELEASE_MEMBERS = [f'{LLVM_TOP}/{m}' for m in LLVM_MEMBERS]
+# The PR checks' Linux tests (.github/workflows/pr-checks.yml): the release's members and the sanitizer runtimes the Load
+# menu test links, unpacked into toolchain/release-work/llvm-tests.
+LLVM_TEST_MEMBERS = LLVM_RELEASE_MEMBERS + [f'{LLVM_TOP}/lib/clang/{LLVM_MAJOR}/lib/x86_64-unknown-linux-gnu']
 # The parts of the sniper SDK a C/C++ compile and link for x86_64 can read.
 SNIPER_MEMBERS = ['usr/include', 'usr/share/pkgconfig', 'usr/lib/x86_64-linux-gnu', 'usr/lib/gcc/x86_64-linux-gnu',
                   'lib/x86_64-linux-gnu', 'lib64', 'usr/share/doc/libsdl3-0', 'usr/share/doc/libopus0',
@@ -112,11 +139,16 @@ def run(cmd, **kw):
     return mr.run(cmd, **kw)
 
 
+def extract_stamp(name, members, strip=0):
+    """What tar_extract writes to a tree's .unpacked stamp: the pin and a hash of the member list."""
+    picked = hashlib.sha256('\n'.join([f'strip={strip}', *members]).encode()).hexdigest()
+    return f'{mr.PINS[name][1]} {picked}'
+
+
 def tar_extract(name, dest, members, strip=0):
     """Extract only members (path prefixes inside the archive) of a pinned tarball with the system tar, once per pin
     and member list: the stamp names both, so a tree extracted with other members is extracted again."""
-    picked = hashlib.sha256('\n'.join([f'strip={strip}', *members]).encode()).hexdigest()
-    stamp, want = dest / '.unpacked', f'{mr.PINS[name][1]} {picked}'
+    stamp, want = dest / '.unpacked', extract_stamp(name, members, strip)
     if mr.stamp_holds(stamp, want):
         return dest
     shutil.rmtree(dest, ignore_errors=True)
@@ -132,9 +164,12 @@ def tar_extract(name, dest, members, strip=0):
 
 # ---- llvm/ and the sysroot -------------------------------------------------------------------------------------------
 
+def llvm_tree():
+    return tar_extract('llvm-linux', WORK / 'llvm-linux', LLVM_RELEASE_MEMBERS, strip=1)
+
+
 def build_llvm(out):
-    top = f'LLVM-{LLVM_VERSION}-Linux-X64'
-    src = tar_extract('llvm-linux', WORK / 'llvm-linux', [f'{top}/{m}' for m in LLVM_MEMBERS], strip=1)
+    src = llvm_tree()
     dst = out / 'llvm'
     shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns('.unpacked'))
     strip(dst / 'bin', dst / 'bin' / 'llvm-strip')
@@ -156,10 +191,9 @@ def full_sysroot():
     """The sniper SDK's x86_64 compile and link files in toolchain/release-work/sniper, absolute symlinks made relative
     (the SDK points some at /lib and /usr/lib, which outside its container are the host's)."""
     root = WORK / 'sniper'
-    if (root / '.relinked').is_file() and (root / 'usr/share/pkgconfig/xproto.pc').is_file():
+    if (root / '.relinked').is_file() and mr.stamp_holds(root / '.unpacked', extract_stamp('sniper-sdk', SNIPER_MEMBERS)):
         return root
-    # Older cached SDK extractions omitted the font libraries' architecture-independent pkg-config files.
-    (root / '.unpacked').unlink(missing_ok=True)
+    (root / '.relinked').unlink(missing_ok=True)
     tar_extract('sniper-sdk', root, SNIPER_MEMBERS)
     for p in root.rglob('*'):
         if p.is_symlink() and os.readlink(p).startswith('/'):
@@ -170,18 +204,64 @@ def full_sysroot():
     return root
 
 
+def llvm_sysroot_stamp():
+    """What toolchain/release-work/llvm-linux and sniper hold: their extraction stamps and the code that relinks the
+    SDK's symlinks."""
+    return '\n'.join([extract_stamp('llvm-linux', LLVM_RELEASE_MEMBERS, strip=1),
+                      extract_stamp('sniper-sdk', SNIPER_MEMBERS), inspect.getsource(full_sysroot)])
+
+
+def tool_stamp(tool):
+    """A digest of what a tool built under toolchain/release-work reads: its sources (build_hactool.identity(),
+    build_xlate.identity(), the Tcl/Tk pins), the code here that builds it, and the LLVM and sysroot it is compiled with.
+    The host's make, pkg-config and .NET SDK are not in it. The PR checks cache each tree under a key made from it."""
+    own = {
+        'hactool': lambda: build_hactool.identity() + inspect.getsource(build_hactool_linux),
+        'xlate': lambda: build_xlate.identity() + inspect.getsource(build_xlate_linux),
+        'tcltk': lambda: '\n'.join([mr.PINS['tcl-linux-src'][1], mr.PINS['tk-linux-src'][1],
+                                    inspect.getsource(tcltk_member), inspect.getsource(build_tk_xft)]),
+    }[tool]()
+    common = [llvm_sysroot_stamp(), inspect.getsource(build_llvm), inspect.getsource(strip), inspect.getsource(sysroot_cc)]
+    return hashlib.sha256('\n'.join([tool, own, *common]).encode()).hexdigest()
+
+
+def built_stamp(dest, tool, files):
+    """The .built stamp of a tool's tree: tool_stamp, then the sha256 of each of its output files, so a file another
+    build wrote over it (a worktree on an older branch sharing toolchain/) no longer matches."""
+    return '\n'.join([tool_stamp(tool), *(f'{mr.sha256_file(dest / f)} {f}' for f in files)])
+
+
+def reuse_built(dest, tool, files):
+    """Whether dest holds tool built from today's inputs, as its .built stamp says. If not, dest is emptied for a new
+    build. Delete dest to force one."""
+    if (all((dest / f).is_file() for f in files) and
+            mr.stamp_holds(dest / '.built', built_stamp(dest, tool, files))):
+        print(f'{tool}: reusing {dest} (its inputs are unchanged)')
+        return True
+    shutil.rmtree(dest, ignore_errors=True)
+    return False
+
+
+def mark_built(dest, tool, files):
+    (dest / '.built').write_text(built_stamp(dest, tool, files))
+
+
 def sysroot_cc(llvm, sysroot):
     return f'{llvm / "bin" / "clang"} --target=x86_64-linux-gnu --sysroot={sysroot} -fuse-ld=lld'
 
 
 # ---- runtime/deps, bin/ --------------------------------------------------------------------------------------------
 
+def vulkan_headers():
+    return tar_extract('vulkan-headers-src', WORK / 'vulkan-headers', ['Vulkan-Headers-1.4.363/include',
+                                                                       'Vulkan-Headers-1.4.363/LICENSE.md'], strip=1)
+
+
 def build_deps(out, llvm, sysroot):
     d = out / 'runtime' / 'deps'
     (d / 'include' / 'vma').mkdir(parents=True, exist_ok=True)
     (d / 'lib').mkdir(parents=True, exist_ok=True)
-    vk = tar_extract('vulkan-headers-src', WORK / 'vulkan-headers', ['Vulkan-Headers-1.4.363/include',
-                                                                     'Vulkan-Headers-1.4.363/LICENSE.md'], strip=1)
+    vk = vulkan_headers()
     for sub in ('vulkan', 'vk_video'):
         shutil.copytree(vk / 'include' / sub, d / 'include' / sub)
     shutil.copy2(mr.fetch('vma-header'), d / 'include' / 'vma' / 'vk_mem_alloc.h')
@@ -195,6 +275,23 @@ def build_deps(out, llvm, sysroot):
         shutil.copy2(lib / name, d / 'include' / name)
 
 
+HACTOOL_FILES = ['hactool', 'LICENSE']
+XLATE_FILES = ['xcx_xlate', 'xcx_xlate.id']
+
+
+def build_hactool_linux(llvm, sysroot, dest):
+    if not reuse_built(dest, 'hactool', HACTOOL_FILES):
+        run([sys.executable, ROOT / 'tools' / 'build_hactool.py', '--src', WORK / 'hactool-src', '--out', dest,
+             '--cc', sysroot_cc(llvm, sysroot)])
+        mark_built(dest, 'hactool', HACTOOL_FILES)
+
+
+def build_xlate_linux(llvm, sysroot, dest):
+    if not reuse_built(dest, 'xlate', XLATE_FILES):
+        run([sys.executable, ROOT / 'tools' / 'build_xlate.py', '--out', dest, '--llvm', llvm, '--sysroot', sysroot])
+        mark_built(dest, 'xlate', XLATE_FILES)
+
+
 def build_bin(out, llvm, sysroot):
     b = out / 'bin'
     b.mkdir(parents=True, exist_ok=True)
@@ -202,11 +299,11 @@ def build_bin(out, llvm, sysroot):
     shutil.copy2(zip_dir / 'ninja', b / 'ninja')
     (b / 'ninja').chmod(0o755)
     hac = WORK / 'hactool-linux'
-    run([sys.executable, ROOT / 'tools' / 'build_hactool.py', '--src', WORK / 'hactool-src', '--out', hac,
-         '--cc', sysroot_cc(llvm, sysroot)])
+    build_hactool_linux(llvm, sysroot, hac)
     shutil.copy2(hac / 'hactool', b / 'hactool')
+    mr.copy_builder(out, 'xcx-builder')
     xl = WORK / 'xlate-linux'
-    run([sys.executable, ROOT / 'tools' / 'build_xlate.py', '--out', xl, '--llvm', llvm, '--sysroot', sysroot])
+    build_xlate_linux(llvm, sysroot, xl)
     shutil.copy2(xl / 'xcx_xlate', b / 'xcx_xlate')
     shutil.copy2(xl / 'xcx_xlate.id', b / 'xcx_xlate.id')
     import build_unpack   # bin/xcx-unpack, the mod manager's RAR reader, against the release's glibc
@@ -215,6 +312,50 @@ def build_bin(out, llvm, sysroot):
     build_unpack.smoke(exe)
     sdl = (sysroot / 'usr' / 'lib' / 'x86_64-linux-gnu' / 'libSDL3.so.0').resolve()
     shutil.copy2(sdl, b / 'libSDL3.so.0')
+
+
+# ---- FSR 3.1 -----------------------------------------------------------------------------------------------------------
+
+def ffx_sdk():
+    return tar_extract('ffx-sdk-src', WORK / 'ffx-sdk', [f'FidelityFX-SDK-{SDK_COMMIT}/{m}' for m in FFX_SDK_MEMBERS],
+                       strip=1)
+
+
+def build_fsr3lib(dest, llvm, sysroot):
+    """dest/libffx_fsr3_vk.so: FSR 3.1 from AMD's open SDK source, built by tools/fsr3lib/build.py with the folder's
+    clang against the sniper sysroot. Built here and not by the setup, as fsr4up-vk is: the setup ships no shader
+    compiler. Stops unless the library needs only glibc and the Vulkan loader and exports the five FidelityFX functions
+    and nothing else."""
+    work = WORK / 'fsr3lib'
+    # -I: Python takes no module from the working directory or the environment while it reads the downloaded source
+    run([sys.executable, '-I', ROOT / 'tools' / 'fsr3lib' / 'build.py', '--sdk', ffx_sdk(), '--out', work,
+         '--cxx', llvm / 'bin' / 'clang++', '--target', 'x86_64-linux-gnu', '--sysroot', sysroot, '--fuse-ld', 'lld',
+         '--vulkan-include', vulkan_headers() / 'include'])
+    dest.mkdir(parents=True, exist_ok=True)
+    so = dest / FSR3_SO
+    shutil.copy2(work / FSR3_SO, so)
+    needed, exported = map(set, elf_dynamic(so))
+    if needed - NEEDED_OK - {'libvulkan.so.1'} or exported != FFX_EXPORTS:
+        sys.exit(f'{so}: needs {sorted(needed)}, exports {sorted(exported)}; wanted glibc and the Vulkan loader only '
+                 f'and {sorted(FFX_EXPORTS)}')
+    print(f'{FSR3_SO}: {mr.mib(so.stat().st_size)}, needs {", ".join(sorted(needed))}')
+    print((work / 'BUILD-INFO.txt').read_text(encoding='utf-8').strip())
+
+
+def check_fsr3lib(out):
+    """Runs tests/fsr3_lib_check.c on the release folder's libffx_fsr3_vk.so: FSR 3.1 upscales known pictures and the
+    results are compared with them, which catches a library that builds but draws wrongly (another glslang, say). Needs
+    a Vulkan device; Mesa's CPU driver lavapipe will do, and is what CI has (.github/actions/software-vulkan). The
+    check is compiled with the release's own tools, since a runner has no Vulkan headers."""
+    exe = CHECK / 'fsr3_lib_check'
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    # -mf16c: the check converts _Float16, for which the sysroot's libgcc (GCC 10) has no functions
+    run([llvm_tree() / 'bin' / 'clang', '--target=x86_64-linux-gnu', f'--sysroot={full_sysroot()}', '-fuse-ld=lld',
+         '-std=c2x', '-O1', '-mf16c', '-I', vulkan_headers() / 'include', ROOT / 'tests' / 'fsr3_lib_check.c', '-o', exe,
+         '-lvulkan', '-ldl', '-lm'])
+    r = subprocess.run([str(exe), str(out / 'bin' / FSR3_SO)])
+    if r.returncode:
+        sys.exit(f'FSR 3.1 library check: exit {r.returncode}')
 
 
 # ---- runtime/ ----------------------------------------------------------------------------------------------------------
@@ -233,6 +374,7 @@ def runtime_lib(out, llvm, sysroot):
         if p.suffix in mr.RUNTIME_SUFFIXES and p.is_file():
             (rt / p.relative_to(ROOT / 'runtime')).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, rt / p.relative_to(ROOT / 'runtime'))
+    shutil.copy2(ROOT / 'runtime' / mr.FONT_LICENSE, rt / mr.FONT_LICENSE)
     for name in build_game.INSTALL_SIDE:
         shutil.copy2(ROOT / 'runtime' / name, rt / name)
     from PIL import Image   # Tk loads no .ico off Windows: the window and the AppImage take a PNG
@@ -286,6 +428,11 @@ def used_sysroot_files(out, llvm, sysroot, rtlib_build):
     arch = inc / 'x86_64-linux-gnu'
     files.update(p for p in [*inc.glob('*.h'), *arch.glob('*.h')] if p.is_file())
     for d in (arch / 'bits', arch / 'sys', arch / 'gnu', arch / 'asm', inc / 'linux', inc / 'asm-generic'):
+        files.update(p for p in d.rglob('*') if p.is_file() or p.is_symlink())
+    # libstdc++'s headers whole (12.6 MB, 1.6 MB packed): the game compiles no C++ at install time, but the setup's
+    # FidelityFX step builds fsr4up-vk's C++ library on the player's machine (installer/fsr4up.py build), and a newer
+    # fsr4up-vk pin may read other headers than today's
+    for d in (inc / 'c++', arch / 'c++'):
         files.update(p for p in d.rglob('*') if p.is_file() or p.is_symlink())
     # The C runtime whole, for PIE links (hostcheck) as well as the game's: lld's trace names the libraries a link
     # script loads but not the script (libc.so, libm.so, libgcc_s.so), and clang's GCC detection needs the crt objects
@@ -347,10 +494,16 @@ def build_tk_xft(out, llvm, sysroot):
                PKG_CONFIG_LIBDIR=os.pathsep.join(str(sysroot / p) for p in
                    ('usr/lib/x86_64-linux-gnu/pkgconfig', 'usr/share/pkgconfig')),
                PKG_CONFIG_PATH='')
+    files = ['lib/libtcl9.0.so', 'lib/libtcl9tk9.0.so']
+    reuse = reuse_built(prefix, 'tcltk', files)
     sources = {}
     for name in ('tcl', 'tk'):
+        if not reuse:   # a fresh source tree: Tcl's make keeps objects built with another compiler
+            shutil.rmtree(WORK / f'{name}-linux-src', ignore_errors=True)
         src = mr.unpack(f'{name}-linux-src', tcltk_member) / f'{name}{TCLTK_VERSION}'
-        sources[name] = src
+        sources[name] = src   # license.terms below
+        if reuse:
+            continue
         build = src / 'unix'
         options = [f'--prefix={prefix}', '--enable-shared', '--disable-zipfs', '--disable-rpath']
         if name == 'tk':
@@ -364,6 +517,8 @@ def build_tk_xft(out, llvm, sysroot):
                              capture_output=True, text=True, check=True).stdout
     if not re.search(r'\bU Xft', symbols):
         sys.exit('Tcl/Tk build has no Xft font rendering')
+    if not reuse:
+        mark_built(prefix, 'tcltk', files)
     dst = out / 'python' / 'lib'
     for name in ('libtcl9.0.so', 'libtcl9tk9.0.so'):
         shutil.copy2(lib / name, dst / name)
@@ -374,6 +529,17 @@ def build_tk_xft(out, llvm, sysroot):
     licenses.mkdir(exist_ok=True)
     for name, src in sources.items():
         shutil.copy2(src / 'license.terms', licenses / f'{name}-license.terms')
+
+
+def build_fsr4up_source(out):
+    """third_party/fsr4up-vk into the folder, for the setup's FidelityFX step (installer/fsr4up.py build). Linux only:
+    Windows takes AMD's own DLLs. A copy that does not hash to the pin stops the release, as build() would refuse it."""
+    sys.path.insert(0, str(ROOT))
+    from installer import fsr4up
+    dst = out.joinpath(*fsr4up.FSR4UP_DIR.parts)
+    shutil.copytree(ROOT.joinpath(*fsr4up.FSR4UP_DIR.parts), dst)
+    if fsr4up.tree_sha256(dst) != fsr4up.FSR4UP_TREE_SHA256:
+        sys.exit(f'{fsr4up.FSR4UP_DIR} does not hash to installer/fsr4up.py FSR4UP_TREE_SHA256')
 
 
 def build_python(out, llvm, sysroot):
@@ -405,7 +571,13 @@ def build_python(out, llvm, sysroot):
 def collect_licenses(out, sysroot):
     lic = out / 'licenses'
     import build_unpack
+    import build_wasm2c
+    import mbedtls_units
+    import xz_units
     build_unpack.copy_license(lic)
+    build_wasm2c.copy_license(lic)
+    mbedtls_units.copy_license(lic)
+    xz_units.copy_license(lic)
     lic.mkdir(parents=True, exist_ok=True)
     doc = sysroot / 'usr' / 'share' / 'doc'
     pairs = [
@@ -420,6 +592,7 @@ def collect_licenses(out, sysroot):
         (WORK / 'zstd' / 'LICENSE', 'zstd-LICENSE.txt'),
         (out / 'python' / 'lib' / f'python{sys_version(out)}' / 'LICENSE.txt', 'python-LICENSE.txt'),
         (ROOT / 'runtime' / 'shaders' / 'ffx' / 'LICENSE.txt', 'FidelityFX-FSR-LICENSE.txt'),
+        (ffx_sdk() / 'Kits' / 'FidelityFX' / 'docs' / 'license.md', FFX_LICENSE_FILE),   # bin/libffx_fsr3_vk.so
         (WORK / 'hactool-linux' / 'LICENSE', 'hactool-LICENSE.txt'),
         (mr.mng_license(), 'MacNativeGames-LICENSE.txt'),
     ]
@@ -441,6 +614,8 @@ APPRUN = '''#!/bin/sh
 # read-only mount (no bytecode written there). Its arguments go to the window: --play starts the game when this
 # release built it (installer/play.py), and what the window does not know goes on to the game.
 HERE="$(dirname "$(readlink -f "$0")")"
+# A user-installed package named installer would precede the bundled one on Python's search path.
+export PYTHONNOUSERSITE=1
 export PYTHONDONTWRITEBYTECODE=1
 export TCL_LIBRARY="$HERE/python/lib/tcl9.0"
 export TK_LIBRARY="$HERE/python/lib/tk9.0"
@@ -563,14 +738,14 @@ def check_bundle(out):
                        capture_output=True, text=True, timeout=300)
     if r.returncode:
         sys.exit(f'bundle check: window selftest exit {r.returncode}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}')
-    print('bundle check: the window built every screen in both languages and closed')
+    print('bundle check: the window built every screen and closed')
     for entry in ('AppRun', 'xcx-setup'):
         check_play(out, entry)
 
 
 FAKE_GAME = '''#!/bin/sh
 printf '%s\\n' "$@" > args.txt
-[ -z "$TCL_LIBRARY$APPDIR" ] || exit 9
+[ -z "$TCL_LIBRARY$APPDIR$PYTHONNOUSERSITE" ] || exit 9
 exit 7
 '''
 
@@ -587,7 +762,14 @@ def check_play(out, entry):
     (dest / 'xcx').write_text(FAKE_GAME)
     (dest / 'xcx').chmod(0o755)
     game = ['--fullscreen', '--set', 'FPS_LIMIT=30', '--', '--profile', 'my saves']
-    r = subprocess.run([str(out / entry), '--play', '--dest', str(dest), *game], cwd='/', capture_output=True,
+    # A conflicting installer package in the user site must not hide installer.gui in either entry.
+    user = dest / 'user'
+    version = next((out / 'python/lib').glob('python3.*/site-packages')).parent.name
+    shadow = user / 'lib' / version / 'site-packages/installer'
+    shadow.mkdir(parents=True)
+    (shadow / '__init__.py').touch()
+    env = dict(os.environ, PYTHONUSERBASE=str(user), PYTHONNOUSERSITE='')
+    r = subprocess.run([str(out / entry), '--play', '--dest', str(dest), *game], cwd='/', capture_output=True, env=env,
                        text=True, timeout=120)
     got = (dest / 'args.txt').read_text().splitlines() if (dest / 'args.txt').is_file() else None
     want = ['--fullscreen', '--set', 'FPS_LIMIT=30', '--profile', 'my saves']
@@ -637,8 +819,18 @@ def main():
     ap.add_argument('--appimage', type=Path, help='also pack the folder as this AppImage')
     ap.add_argument('--tarball', type=Path, help='also pack the folder as this .tar.gz (XCX-Setup/ inside)')
     ap.add_argument('--prove', action='store_true', help='only run the compile-and-probe check on an existing folder')
+    ap.add_argument('--fsr3-lib', action='store_true',
+                    help=f'only build {FSR3_SO} into the --out folder (kept), as the release builds it')
+    ap.add_argument('--check-fsr3-lib', action='store_true',
+                    help=f'only run tests/fsr3_lib_check.c on the {FSR3_SO} of an existing folder (needs Vulkan)')
     args = ap.parse_args()
     out = args.out.resolve()
+    if args.fsr3_lib:
+        build_fsr3lib(out, llvm_tree(), full_sysroot())
+        return
+    if args.check_fsr3_lib:
+        check_fsr3lib(out)
+        return
     if args.prove:
         prove(out)
         return
@@ -649,10 +841,12 @@ def main():
     sysroot = full_sysroot()
     build_deps(out, llvm, sysroot)
     build_bin(out, llvm, sysroot)
+    build_fsr3lib(out / 'bin', llvm, sysroot)
     rtlib = runtime_lib(out, llvm, sysroot)
     build_sysroot(out, sysroot, used_sysroot_files(out, llvm, sysroot, rtlib))
     build_python(out, llvm, sysroot)
     mr.build_sources(out)
+    build_fsr4up_source(out)
     collect_licenses(out, sysroot)
     build_entry(out)
     mr.check_folder(out)

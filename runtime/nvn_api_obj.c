@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "frame_queue.h"
 #include "gfx.h"
 #include "host.h"
 #include "nvn_api.h"
@@ -190,7 +191,7 @@ int nvn_tex_live_at(const void *mem, tex_t *out) {
 
 // Releases the back end's texture and the live entry of an initialized texture object.
 static void tex_release(tex_t *o) {
-    live_del(o);
+    if (o->in_pool) live_del(o);
     gfx_backend()->texture_release(o);
 }
 
@@ -211,15 +212,51 @@ NVN_API(nvnTextureInitialize) {
     o->has_layout = s->has_layout;
     memcpy(o->layout, s->layout, 8);
     nvn_tex_layout(&o->d, &o->L);
-    o->mem = s->pool && s->pool->mem ? s->pool->mem + s->off : NULL;
+    const pool_t *p = s->pool;
+    int pool_ok = p && p->magic == NVN_POOL_MAGIC && p->mem;
+    int in_pool = pool_ok && s->off >= 0 && (uint64_t)s->off <= p->size && o->L.size <= p->size - (uint64_t)s->off;
+    o->in_pool = (uint8_t)in_pool;
+    o->pool_flags = pool_ok ? (uint16_t)p->flags : 0;
+    o->mem = pool_ok ? (uint8_t *)((uintptr_t)p->mem + (uint64_t)s->off) : NULL;
+    if (!o->in_pool) {
+        static const char *const reasons[6] = {
+            "null pool",
+            "uninitialized pool",
+            "pool without storage",
+            "negative offset",
+            "offset past pool end",
+            "storage exceeds pool",
+        };
+        static volatile int32_t n_oob[6];
+        int why_i = !p ? 0
+                  : p->magic != NVN_POOL_MAGIC ? 1
+                  : !p->mem ? 2
+                  : s->off < 0 ? 3
+                  : (uint64_t)s->off > p->size ? 4
+                  : 5;
+        if (plat_inc32(&n_oob[why_i]) <= 16) {
+            char at[160];
+            uint64_t lr = c->x[30];
+            ldr_describe(lr >= 4 ? lr - 4 : lr, at, (int)sizeof at);
+            rt_log("nvn: texture %p (%ux%u fmt=%#x flags=%#x size=%#llx%s) quarantined (%s) at %s: "
+                   "pool %p (mem=%p size=%#llx flags=%#x) + off=%#llx -> mem=%p; "
+                   "treating as GPU-only without host storage access",
+                   (void *)o, o->d.width, o->d.height, o->d.format, o->d.flags, (unsigned long long)o->L.size,
+                   s->pkg_data ? " pkg_data skipped" : "", reasons[why_i], at, (void *)p,
+                   pool_ok ? (void *)p->mem : NULL, pool_ok ? (unsigned long long)p->size : 0ull,
+                   (unsigned)o->pool_flags, (unsigned long long)s->off, (void *)o->mem);
+        }
+    }
     if (s->pkg_data) {
-        if (!o->mem || nvn_gpu_only((uintptr_t)o->mem))
-            rt_fatal("nvn: packaged texture data without CPU-visible storage");
-        memcpy(o->mem, s->pkg_data, (size_t)o->L.size);
-        nvn_guest_written((uintptr_t)o->mem, o->L.size);
+        if (o->in_pool) {
+            if (!o->mem || nvn_gpu_only((uintptr_t)o->mem))
+                rt_fatal("nvn: packaged texture data without CPU-visible storage");
+            memcpy(o->mem, s->pkg_data, (size_t)o->L.size);
+            nvn_guest_written((uintptr_t)o->mem, o->L.size);
+        }
     }
     o->serial = nvn_new_serial();
-    live_put(o);
+    if (o->in_pool) live_put(o);
     NVN_LOG("Texture %p %ux%ux%u lv%u fmt=%#x tgt=%d flags=%#x size=%#llx", (void *)o, o->d.width, o->d.height,
             o->d.depth, o->d.levels, o->d.format, o->d.target, o->d.flags, (unsigned long long)o->L.size);
     ret_x(c, 1);
@@ -240,7 +277,8 @@ NVN_API(nvnTextureGetStorageSize) { ret_x(c, (uint32_t)(int)CTX(c)->L.size); }
 // NVNboolean nvnTextureCompare(const NVNtexture *a, const NVNtexture *b)
 NVN_API(nvnTextureCompare) {
     const tex_t *x = arg_p(c, 0), *y = arg_p(c, 1);
-    ret_x(c, !memcmp(&x->d, &y->d, sizeof x->d) && x->mem == y->mem);
+    ret_x(c, !memcmp(&x->d, &y->d, sizeof x->d) && x->mem == y->mem &&
+                 x->in_pool == y->in_pool && (x->in_pool || x->pool == y->pool));
 }
 // int nvnTextureGetRawStorageClass(const NVNtexture *t): no prototype in nvn.h. Call sites compare the result with 1
 // and set a status bit when it differs; the meaning is unverified, so 1.
@@ -420,6 +458,7 @@ NVN_API(nvnProgramInitialize) {
 }
 static void prog_release(prog_t *o) {
     if (o->serial) gfx_backend()->program_release(o);
+    __atomic_store_n(&o->pinned, NULL, __ATOMIC_RELEASE);
     o->serial = 0;
 }
 // void nvnProgramFinalize(NVNprogram *p)
@@ -434,15 +473,21 @@ static int prog_set_shaders(prog_t *o, int n, const NVNshaderData *sd) {
         return 0;
     }
     prog_release(o);
+    memset(o->sd, 0, sizeof o->sd);
     o->nstage = (uint32_t)n;
-    if (n) memcpy(o->sd, sd, (size_t)n * sizeof *sd);
-    o->serial = nvn_new_serial();
+    if (n) {
+        for (int i = 0; i < n; i++) {
+            o->sd[i].data = sd[i].data;
+            o->sd[i].control = nvn_pin_shader_control(sd[i].control);
+        }
+        o->serial = nvn_new_serial();
+        __atomic_store_n(&o->pinned, nvn_pin_program(o), __ATOMIC_RELEASE);
+    }
     NVN_LOG("ProgramSetShaders %p n=%d data0=%#llx", (void *)o, n, n ? (unsigned long long)sd[0].data : 0ull);
     return 1;
 }
 // NVNboolean nvnProgramSetShaders(NVNprogram *p, int n, const NVNshaderData *sd)
 NVN_API(nvnProgramSetShaders) {
-    NVN_BLOCKING();
     ret_x(c, prog_set_shaders(arg_p(c, 0), (int)arg_x(c, 1), arg_p(c, 2)));
 }
 // NVNboolean nvnProgramSetShadersExt(NVNprogram *p, int n, const NVNshaderDataExt *sd): no prototype in nvn.h; the
@@ -450,7 +495,6 @@ NVN_API(nvnProgramSetShaders) {
 typedef struct { NVNbufferAddress data; const void *control; uint64_t reserved; } shader_data_ext;
 _Static_assert(sizeof(shader_data_ext) == 0x18, "NVNshaderDataExt stride");
 NVN_API(nvnProgramSetShadersExt) {
-    NVN_BLOCKING();
     prog_t *o = arg_p(c, 0);
     int n = (int)arg_x(c, 1);
     const shader_data_ext *sd = arg_p(c, 2);
@@ -642,13 +686,12 @@ NVN_API(nvnWindowSetCrop) {
 }
 
 // ---------- Present pacing
-// The vsync thread ticks at a fixed 60 Hz whatever the monitor does, so one game frame lasts `interval` ticks. With
-// the real-time frame step (frame_rate.c) game speed does not depend on the interval, so a frame is shown when it is
-// ready, at most at the frame limit (XCX_FPS_LIMIT: 30 to 360 per second or the monitor's rate): holding it to the
-// 2nd or 3rd tick would only add latency and 50 ms frames.
+// The vsync thread ticks at a fixed 60 Hz whatever the monitor does, so one game frame lasts `interval` ticks. When
+// frame_rate_paced() is on (frame_rate.c, XCX 2.0.0 xcx60), the game steps the measured frame time and the pacer holds
+// each frame to the frame limit (XCX_FPS_LIMIT: 30 to 360 per second or the monitor's rate) instead of the interval.
 #define VSYNC_HZ 60ull
 static uint64_t present_period(const win_t *o) {
-    if (frame_step_realtime() || frame_rate_paced()) return frame_step_cap_ns();
+    if (frame_rate_paced()) return frame_step_cap_ns();
     return (o->interval > 0 ? (uint64_t)o->interval : 1ull) * 1000000000ull / VSYNC_HZ;
 }
 
@@ -714,8 +757,7 @@ static void acquire_gpu_wait(win_t *o, int idx) {
 }
 
 // NVNwindowAcquireTextureResult nvnWindowAcquireTexture(NVNwindow *w, NVNsync *s, int *index): blocks here, not in the
-// present, until the image's previous present plus one period has passed (the game often presents with a lock held).
-// That is the time the next frame goes to the display, so the image is free as soon as that time is reached.
+// present, until the display deadline set by nvnQueuePresentTexture (the game often presents with a lock held).
 NVN_API(nvnWindowAcquireTexture) {
     win_t *o = arg_p(c, 0);
     sync_t *s = arg_p(c, 1);
@@ -730,6 +772,7 @@ NVN_API(nvnWindowAcquireTexture) {
         perf_end(PERF_PACE, p0);
     }
     acquire_gpu_wait(o, idx);
+    oe_wait_resumed();
     // The sync means "the display no longer reads this image". Presents are copies queued in submit order, so it is
     // already satisfied: fenced = 3 with fence 0.
     if (s) {
@@ -741,8 +784,8 @@ NVN_API(nvnWindowAcquireTexture) {
 
 // void nvnQueuePresentTexture(NVNqueue *q, NVNwindow *w, int index): queues the copy and returns at once. The display
 // time comes from the pacer: the back end's present thread holds the host present until then (back-edge pacing, as the
-// Switch's display flips at vblank), so the present cadence does not follow the replay time; one period later the
-// image is free for the next acquire. Added latency: the slack of the frame (period minus its work), as on the Switch.
+// Switch's display flips at vblank). Normally the game waits one more period to reuse the image. With the frame
+// queue it can start at the slot itself, trading up to a frame of input latency for more time to draw.
 NVN_API(nvnQueuePresentTexture) {
     win_t *o = arg_p(c, 1);
     int idx = (int)arg_x(c, 2);
@@ -759,7 +802,7 @@ NVN_API(nvnQueuePresentTexture) {
     uint64_t slot = now + pace(&o->pace, now, period);
     gfx_backend()->present(t, o->crop, slot);
     o->ticket[idx] = o->presents;
-    o->avail[idx] = slot + period;
+    o->avail[idx] = frame_reuse_time(slot, period);
     o->gpu[idx] = nvn_fence_last();
     frame_step_present(slot, o->interval);   // frame_rate.c: the real-time step follows the display times
     rt_frame_presented(t, o->presents);

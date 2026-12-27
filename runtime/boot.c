@@ -3,11 +3,8 @@
 // da35b83 (MIT, Copyright (c) 2026 Peiikai).
 // The boot driver: the guest main thread runs the game's own nn::init::Start
 // with three host callbacks, the second of which runs DT_INIT of main, subsdk0 and sdk; Start then calls nnMain.
-// --boot checks two checkpoints on the way and ends at the first nvnBootstrapLoader call:
-//   SetFocusHandlingMode   called from main+0xe7a954 (1.4.3: +0xbdb48c) in nnMain, every module's constructor flag
-//                          reads 2
-//   nvnBootstrapLoader     called from main+0xe7eb2c (1.4.3: +0xbe0360) in the graphics bring-up; logs the run
-//                          statistics, exits 0
+// --boot ends at the first nvnBootstrapLoader call (main+0x953264 -> returns to main+0x953268), logs the run
+// statistics and exits 0.
 // With --seconds S the run continues past that call; rt_frame_presented ends it once the world clock passed S.
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +12,9 @@
 
 #include "achievements.h"
 #include "avatar_beard.h"
+#include "avatar_beard_fit.h"
+#include "avatar_hair.h"
+#include "creator_fit.h"
 #include "cfg.h"
 #include "cheats.h"
 #include "dev_state.h"
@@ -22,9 +22,16 @@
 #include "dev_warp.h"
 #include "fs.h"
 #include "romfs_mods.h"
+#include "builtin_mods.h"
+#include "avatar_beard_icons.h"
 #include "collect_sheets.h"
 #include "gfx.h"
 #include "minimap_tiles.h"
+#include "tutorials.h"
+#include "game_watch.h"
+#include "mod_archive.h"
+#include "mod_events.h"
+#include "mod_rules.h"
 #include "mod_state.h"
 #include "nvn_api.h"
 #include "test_hooks.h"
@@ -32,24 +39,15 @@
 #include "platform/platform.h"
 
 #define SYM_INIT_START "_ZN2nn4init5StartEmmPFvvES2_S2_"
-// main: return addresses of nnMain's SetFocusHandlingMode call (1.2.1 from this port's analysis of main; 1.4.3 from
-// MacNativeGames' scripts/verify_boot.py) and of the first nvnBootstrapLoader call, per game version.
-// XCX 2.0.0: nnMain never calls SetFocusHandlingMode, so it has no checkpoint (0); its first nvnBootstrapLoader call
-// returns to main+0x953268 (the call is at +0x953264).
-#define CHECKPOINT_RET 0ull
+// XCX DE 2.0.0: first nvnBootstrapLoader call returns to main+0x953268 (the call is at +0x953264).
 #define NVN_RET 0x953268ull
 #define CTOR_DONE 2                      // a module's constructor flag after its DT_INIT ran the init_array
 
-// The init_array sizes (1.2.1: counted in the modules; 1.4.3: DT_INIT_ARRAYSZ); MacNativeGames' boot check expects
-// the same.
+// XCX DE 2.0.0 init_array sizes (DT_INIT_ARRAYSZ of its modules).
 typedef struct { const char *name; uint64_t entries; } InitCount;
-static const InitCount inits_121[] = {{"main", 10673}, {"subsdk0", 45}, {"sdk", 116}};
-static const InitCount inits_143[] = {{"main", 10717}, {"subsdk0", 45}, {"sdk", 83}};
-// XCX DE 2.0.0 (DT_INIT_ARRAYSZ of its modules). This fork runs only XCX, so its counts are the ones checked.
 static const InitCount inits_xcx[] = {{"main", 1998}, {"subsdk0", 45}, {"sdk", 87}};
-#define expected_inits inits_xcx
 
-static volatile int32_t inits_done, checkpoint_seen;
+static volatile int32_t inits_done;
 uint64_t rt_guest_start_ns;
 
 static const RtLoaded *module_named(const char *name) {
@@ -63,7 +61,7 @@ static uint32_t ctor_state(const RtLoaded *m) { return LD32(m->ctor_flag); }
 static const char *caller(const Cpu *c, char *buf, int n) { return ldr_describe(c->x[30] - 4, buf, n); }
 
 // main.npdm META: the main thread's priority (+0xE), core (+0xF) and stack size (+0x1C). kernel.c builds the main
-// thread with the 1.2.1 values; a different npdm means a different game build.
+// thread with these values; a different npdm means a different game build.
 static void check_npdm(void) {
     size_t n;
     uint8_t *npdm = ldr_read_verified(rt_config()->exefs, "main.npdm", &n);
@@ -87,8 +85,8 @@ static void cb_loader_ready(Cpu *c) {
 // afterwards (MacNativeGames loader.c:458-462).
 static void cb_module_inits(Cpu *c) {
     if (plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: module constructors requested twice");
-    for (unsigned k = 0; k < sizeof inits_121 / sizeof *inits_121; k++) {
-        const RtLoaded *m = module_named(expected_inits[k].name);
+    for (unsigned k = 0; k < sizeof inits_xcx / sizeof *inits_xcx; k++) {
+        const RtLoaded *m = module_named(inits_xcx[k].name);
         uint64_t entries = m->init_array_size / 8;
         if (!m->init) rt_fatal("boot: %s has no DT_INIT", m->name);
         rt_log("boot: ENTER %s DT_INIT (%llu init_array entries)", m->name, (unsigned long long)entries);
@@ -96,9 +94,9 @@ static void cb_module_inits(Cpu *c) {
         uint32_t state = ctor_state(m);
         rt_logf("boot: DT_INIT %s state=%u (%llu)\n", m->name, state, (unsigned long long)entries);
         if (state != CTOR_DONE) rt_fatal("boot: %s DT_INIT left its constructor flag at %u, not 2", m->name, state);
-        if (entries != expected_inits[k].entries)
+        if (entries != inits_xcx[k].entries)
             rt_fatal("boot: %s has %llu init_array entries, this game version has %llu", m->name, (unsigned long long)entries,
-                     (unsigned long long)expected_inits[k].entries);
+                     (unsigned long long)inits_xcx[k].entries);
     }
     plat_xchg32(&inits_done, 1);
 }
@@ -108,7 +106,7 @@ static void cb_module_finis(Cpu *c) {
     rt_fatal("boot: the game asked for module finalizers (from %s): the guest exited", caller(c, lr, sizeof lr));
 }
 
-// ---- checkpoints (host.h)
+// ---- boot events (host.h)
 static void stats_line(void) {
     RtStats s = rt_stats();
     rt_logf("boot: passed (%llu SVCs, %llu threads, %llu host calls)\n", (unsigned long long)s.svcs,
@@ -120,25 +118,10 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
     const RtLoaded *main_mod = module_named("main");
     uint64_t ret = c->x[30];
     caller(c, at, sizeof at);
-    if (!strcmp(what, "checkpoint")) {
-        if (ret != main_mod->base + CHECKPOINT_RET)
-            rt_fatal("boot: checkpoint %s reached from %s, expected main+%#llx", detail, at,
-                     (unsigned long long)CHECKPOINT_RET);
-        if (!plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: checkpoint %s before DT_INIT", detail);
-        for (int i = 0; i < ldr_count(); i++)
-            if (ctor_state(ldr_module(i)) != CTOR_DONE)
-                rt_fatal("boot: checkpoint %s: %s constructor flag reads %u", detail, ldr_module(i)->name,
-                         ctor_state(ldr_module(i)));
-        plat_xchg32(&checkpoint_seen, 1);
-        rt_logf("boot: checkpoint %s from main+%#llx\n", detail, (unsigned long long)(ret - main_mod->base));
-        return;
-    }
     if (!strcmp(what, "nvn")) {
         if (ret != main_mod->base + NVN_RET)
             rt_fatal("boot: first NVN call %s(\"%s\") from %s, expected main+%#llx", "nvnBootstrapLoader", detail, at,
                      (unsigned long long)NVN_RET);
-        if (CHECKPOINT_RET && !plat_cas32(&checkpoint_seen, 0, 0))
-            rt_fatal("boot: first NVN call before the SetFocusHandlingMode checkpoint");
         rt_logf("boot: first NVN call nvnBootstrapLoader(\"%s\") from main+%#llx\n", detail,
                (unsigned long long)(ret - main_mod->base));
         if (rt_config()->seconds) return;   // --seconds: the run goes on into the world
@@ -357,7 +340,17 @@ static void hang_watch(void *arg) {
 // the freeze lasted. Once per run. A player who waits that long before opening Task Manager (which takes the focus)
 // then still has a report. Out of focus or minimized the count starts over: a game in the background may well not
 // present. Costs nothing per frame: it reads the present time hang_note_present keeps anyway.
+// A wait for the player is not a freeze either: while the host's text entry (swkbd_sdl.c, swkbd_win.c text_entry_run)
+// waits on a guest thread, the game presents nothing of its own, and the entry is in the game's own window or process,
+// so it keeps the focus. rt_freeze_watch_hold counts such waits; while one is open the count starts over, as out of
+// focus.
 static volatile int32_t g_freeze_test;   // the crash test's freeze (crash_test): counted out of focus too
+static volatile int32_t g_freeze_hold;   // waits for the player now open (rt_freeze_watch_hold)
+
+void rt_freeze_watch_hold(int on) {
+    if (on) plat_inc32(&g_freeze_hold);
+    else plat_dec32(&g_freeze_hold);
+}
 
 static void freeze_watch(void *arg) {
     int64_t limit = (int64_t)(uintptr_t)arg * 1000, seen = plat_cas64(&g_last_present_ms, 0, 0), stalled = 0,
@@ -377,7 +370,7 @@ static void freeze_watch(void *arg) {
             continue;
         }
         if (reported) continue;
-        if (!g_freeze_test && (!gfx_window_focused() || gfx_window_minimized())) {
+        if (!g_freeze_test && (!gfx_window_focused() || gfx_window_minimized() || g_freeze_hold > 0)) {
             stalled = 0;
             continue;
         }
@@ -445,7 +438,7 @@ static void crash_test(uint64_t n) {
     else *(volatile int *)(uintptr_t)0x10 = 1;
 }
 
-// A --seconds run ends at the first present after the world clock (game time since the save's first frame,
+// A --seconds run ends at the first present after the world clock (game time since the first present,
 // frame_step_world_us) passed S seconds, so a run covers the same game time at any frame rate; any other frame is
 // counted by the back end only. A test plan that ended (test_hooks_frame) ends the run the same way.
 void rt_frame_presented(const tex_t *t, uint64_t n) {
@@ -459,11 +452,20 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     rt_crowd_update();
     rt_day_length_update();
     rt_dawn_dusk_update();
+    rt_water_clock();
     rt_battle_results_update();
+    rt_battle_spoils_update();
     rt_battle_music_update();
+    rt_field_update();   // the field's HUD, while a mod's toast card waits (runtime/game_field.c)
+    game_watch_update();   // fast travels, wipes, zone moves, New LA, while a mod listens (runtime/game_watch.c)
     mod_state_update();   // a save the game loaded: its mods' state (runtime/mod_state.c)
     collect_box_update();   // the mods' collectibles in the item box (runtime/collect_box.c)
+    mod_rules_update();   // the enabled mods' rules, read again when the mods change (runtime/mod_rules.c)
+    mod_events_update();   // save.loaded, zone.entered and the mods' toasts (runtime/mod_events.c)
     avatar_beard_present();   // the creator closed: its Mustache and Beard picks to their file (runtime/avatar_beard.c)
+    avatar_hair_present();   // a kept copy of the player's avatar asked about again (runtime/avatar_hair.c)
+    avatar_beard_fit_present();   // the player's own values of a mustache and a beard on the avatar's head (runtime/avatar_beard_fit.c)
+    creator_fit_present();   // the player's own hairstyle values to their file (runtime/creator_fit.c)
     int quit = 0;
     if (TEST_HOOKS_ON()) {
         quit = test_hooks_frame(n);   // a test plan that ended asks the run to end here
@@ -485,6 +487,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     fflush(stderr);
     fs_save_flush();
     avatar_beard_flush();
+    creator_fit_flush();
     if (TEST_HOOKS_ON()) save_meta_flush();   // XCX_SAVE_META: the dumps still being written
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
@@ -527,6 +530,7 @@ void rt_boot(void) {
     ldr_load(rt_config()->exefs);
     rt_patches_init();
     rt_dawn_dusk_init();
+    builtin_mods_install();   // the mods that come with the build into the mods folder, before any game-file mod is read
     sim_online_init();   // host functions on the patch page before the seal below; the Online mode applied (sim_online.c)
     rt_aniso_init();
     frame_step_init();
@@ -540,14 +544,29 @@ void rt_boot(void) {
         test_draw_init();          // what a draw is: XCX_DRAW_HIDE, XCX_DRAW_CALLERS, the plan's framedump
         test_traces_init();        // plan lines fnrec and watch
         test_dev_grant_init();     // XCX_DEV_GRANT
+        test_fight_lab_init();     // the plan line "lab": HP, TP, arts, buffs, an enemy's place, a fight started over
         test_save_meta_init();     // XCX_SAVE_META
+        test_game_menu_init();     // the game's main menu: what it shows and where the cursor is
         test_perf_init();          // the perf stepper, plan lines "perf" and "perfstep"
+        test_avatar_init();        // plan lines "face", "facialhair", "hair" and "modify"
+        mod_archive_probe_init();  // plan line "archive"
     }
     voice_lang_init();
+    tutorials_init();   // tutorials of our features in the game's tip window (runtime/tutorials.c)
     minimap_tiles_init();   // the minimap's and map screen's grids and tiles for mods' tiles (runtime/minimap_tiles.c)
     romfs_mods_claim_also(collect_sheets_claims);   // the Collectopedia's picture sheets (runtime/collect_sheets.c)
+    if (avatar_beard_hooks_built()) romfs_mods_claim_also(avatar_beard_icons_claims);   // the creator's style pictures
     cheats_start();
     achievements_start();
+    mod_capabilities_builtin();   // the build's own capabilities (runtime/mod_state.c)
+    // game events and actions for Lua mods: the 2.0.0 game, the build with the frame hook (docs/mod-logic.md)
+    mod_capability_set("game-events", dev_warp_available());
+    // rules in a mod.json's "logic" (runtime/mod_rules.c): they run on the same events
+    mod_capability_set("mod-rules", dev_warp_available());
+    // the questions the game asks mods ("tables" and "answers" in "logic", host.answer.set)
+    mod_rules_capabilities(dev_warp_available());
+    // the runtime's feature for every hairstyle in the character creator, in a build with its hooks (docs/character-creator.md)
+    mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
     // the capabilities registered so far (mod_capability_set), for XCX Setup's Mods window (mods/capabilities.txt)
     mod_capabilities_publish();
     dev_state_start();

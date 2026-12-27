@@ -102,8 +102,8 @@ typedef struct VkExec {
     uint32_t fb_dirty;                   // attachments of the open pass written by a draw or clear since the pass began
                                          // or the last in-pass barrier
     uint32_t fb_read;                    // attachments of the open pass a draw sampled since then (write after read)
-    const void *fb_fs;                   // feedback_scan's memo: fragment shader, texture bind serial, pass serial
-    uint32_t fb_serial, fb_pass, fb_sampled;
+    const void *fb_fs;                   // feedback_scan's memo: fragment shader, texture bind serial, pass serial, slots gen
+    uint32_t fb_serial, fb_pass, fb_slots_gen, fb_sampled;
     uint32_t tex_serial, pass_serial;    // bumped by every texture or image bind and pass begin
 } VkExec;
 
@@ -140,6 +140,14 @@ uint8_t *vk_exec_scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize 
 extern int vk_lines_on;
 void vk_lines_draw(VkExec *ex);
 void vk_lines_frame(VkImage presented);
+// vk_water_hist.c (XCX_WATER_REFLECTIONS): the row's value (1 lakes and rivers, 2 the open sea too); the water draws'
+// fields from their vertex camera block (0: draw the game's shader) and their added texture; last frame's finished
+// scene, taken as the post passes begin; per present.
+int vk_water_on(void);
+int vk_water_fields(const float *c3, float *o);
+void vk_water_hist_swap(VkDescriptorImageInfo *d);
+void vk_water_hist_pass(VkExec *ex);
+void vk_water_hist_frame(void);
 // vk_bokeh.c (XCX_BOKEH): far bokeh as the game's scaling pass begins, the projection from the scene draws, per present.
 void vk_bokeh_pass(VkExec *ex);
 void vk_bokeh_draw(VkExec *ex);
@@ -169,6 +177,8 @@ typedef struct {
                                                                // their pass, in-pass barriers, pass restarts, layout
                                                                // transitions
     uint64_t fb_wars;                                          // draws and clears writing a target a draw sampled
+    uint64_t grass_draws, draw_splits;                         // draws tagged DRAW_GRASS; passes split by the draw
+                                                               // barrier (vk_exec_draw.c draw_barrier_prepare)
 } VkExecFrame;
 extern VkExecFrame vk_exec_frame;
 void vk_exec_frame_written(const tex_t *t);                    // vk_texture_gpu_written: t rendered or copied into

@@ -1,7 +1,7 @@
 # Adapted from LAS Recomp tools/gen.py @ da35b83 (MIT, Copyright (c) 2026 Peiikai).
 """Generate C for the ExeFS modules: function discovery, then parallel emission into chunked C files.
 
-Usage: gen.py --exefs build/extracted/v121/exefs --out generated/v121 [--modules main,subsdk0,sdk] [--jobs N]
+Usage: gen.py --exefs build/extracted/upd/exefs --out generated/upd [--modules main,subsdk0,sdk] [--jobs N]
               [--limit N] [--chunk-fns N] [--chunk-bytes B] [--big-fn B] [--patches FILE] [--emit-cache]
 
 Output, under --out:
@@ -54,11 +54,19 @@ sys.path.insert(0, str(ROOT / 'recomp'))
 import flags  # noqa: E402
 import mod_menu  # noqa: E402
 import appendage  # noqa: E402
+import save_pages  # noqa: E402
 import battle_results  # noqa: E402
+import battle_spoils  # noqa: E402
+import field  # noqa: E402
 import battle_music  # noqa: E402
 import dev_warp  # noqa: E402
+import grass_empty  # noqa: E402
 import render_lists  # noqa: E402
+import enemy_index  # noqa: E402
+import layout_files  # noqa: E402
+import file_cancel  # noqa: E402
 import load_menu  # noqa: E402
+import tutorials  # noqa: E402
 import romfs_mods  # noqa: E402
 import avatar_hair  # noqa: E402
 import avatar_beard  # noqa: E402
@@ -66,12 +74,14 @@ import mod_state  # noqa: E402
 import native_ui  # noqa: E402
 import regions  # noqa: E402
 import session_test  # noqa: E402
+import coop_hooks  # noqa: E402
 import jumptables  # noqa: E402
 import patches  # noqa: E402
 import regs  # noqa: E402
+import vlocals  # noqa: E402
 from check_content import GENERATED_MARKER  # noqa: E402
 from layout import layout, write as write_layout  # noqa: E402
-from lifter import hx  # noqa: E402
+from lifter import Insn, hx  # noqa: E402
 from module import Module  # noqa: E402
 
 TERMINATORS = ('b', 'br', 'ret', 'trap')
@@ -95,6 +105,12 @@ EST_SIMD = 75
 EST_SIMD_LDST = 48
 EST_FN = 38          # per function: signature, FN_ENTER, closing brace
 EST_BR_LABELS = 10   # per instruction of a function with a `br`: switch cases, or labels if it falls back
+
+
+def fn_head(name, static=False):
+    """The head of a generated function: callers pass the plain Cpu pointer, and the body works with it rebased behind an
+    empty asm (runtime/cpu.h rt_cpu_rebase), so x0-x30 and sp take 8-bit displacements. (Based on TotK Recomp.)"""
+    return f'{"static " if static else ""}void {name}(Cpu *c_) {{ Cpu *const c = rt_cpu_rebase(c_);'
 
 
 def fname(a):
@@ -246,30 +262,41 @@ class Emitter:
     """C for the functions of one module. starts is the set of every function start of the module."""
 
     def __init__(self, mod, starts, patched=None, reg_locals=regs.LOCALS, callee_saved=True, spins=None, mod_menu_hook=False,
-                 avatar_hair_hook=False):
+                 v_locals=vlocals.LOCALS):
         # Everything the emitted text depends on is also in the --emit-cache keys (generator_key, module_key,
         # chunk_key): a new argument goes into opts in main(), or into chunk_key.
         self.mod_menu_hook = mod_menu_hook and mod.name == "main"
-        self.avatar_hair = avatar_hair_hook and avatar_hair.verified(mod)
-        self.avatar_beard = avatar_hair_hook and avatar_beard.verified(mod)
+        self.avatar_hair = avatar_hair.verified(mod)
+        self.avatar_beard = avatar_beard.verified(mod)
         self.mod = mod
         self.battle_results = battle_results.verified(mod)
+        self.battle_spoils = battle_spoils.verified(mod)
+        self.field = field.verified(mod)
         self.battle_music = battle_music.verified(mod)
         self.appendage = appendage.verified(mod)
+        self.save_pages = save_pages.verified(mod)
+        self.file_cancel = file_cancel.verified(mod)
         self.load_menu = load_menu.verified(mod)
+        self.tutorials = tutorials.verified(mod)
         self.dev_warp = dev_warp.verified(mod)
+        self.grass_empty = grass_empty.verified(mod)
         self.render_lists = render_lists.verified(mod)
+        self.layout_files = layout_files.verified(mod)
+        self.enemy_index = enemy_index.verified(mod)
         self.romfs_mods = romfs_mods.verified(mod)
         self.mod_state = mod_state.verified(mod)
         self.regions = regions.verified(mod)
         self.session_test = session_test.verified(mod)
+        self.coop_hooks = coop_hooks.verified(mod)
         self.native_ui = native_ui.verified(mod)
         self.starts = starts
         self.patched = patched or {}   # {address: (set index, [replacement words])} (recomp/patches.py)
         self.spins = spins or {}       # {spin wait back-edge: its head} (recomp/patches.py `spin`)
         self.reg_locals = reg_locals   # recomp/regs.py: registers per function in C locals
         self.kept = regs.CALLEE_SAVED if callee_saved else frozenset()   # not reloaded after a call
+        self.v_locals = v_locals   # recomp/vlocals.py: V registers per function in C locals (0: all in c->v)
         self.uses_patches = False
+        self.uses_patch_math = False
         self.stats = Counter()
         self.unsupported = Counter()
 
@@ -320,7 +347,9 @@ class Emitter:
         for _, words in self.patched[a]:
             lifted = []
             for w in words:
-                if isinstance(w, tuple):   # ('to', word, index)
+                if isinstance(w, tuple) and w[0] == 'call':
+                    lifted.append(Insn('op', code=patches.emit_call_c(w)))
+                elif isinstance(w, tuple):   # ('to', word, index)
                     r = self.mod.lifter.lift(w[1], a)
                     if r.kind not in ('b', 'bcond'):
                         raise patches.PatchError(f'{a:#x}: replacement word {w[1]:08x}@{w[2]} is a {r.kind}')
@@ -451,6 +480,10 @@ class Emitter:
                 raise ValueError('Mod menu: selection function contract changed')
             labels.add(mod_menu.HANDLED)
             succ[(mod_menu.SITE - entry) // 4].append((mod_menu.HANDLED - entry) // 4)
+        for site, target in grass_empty.edges(mod, entry, end) if self.grass_empty else ():
+            labels.add(target)   # the hooks' jumps (recomp/grass_empty.py): labels to land on, edges for the planners
+            if succ is not None:
+                succ[(site - entry) // 4].append((target - entry) // 4)
         fp = self.flag_plan(insns, entry, end, tables, succ) if local else None
         if fp and fp.used:
             self.stats['local_flag_functions'] += 1
@@ -480,18 +513,30 @@ class Emitter:
             # An unresolved computed br re-enters the function through fb_<entry>, which switches on c->pc to any
             # instruction. A goto to a shared dispatch block inside the body instead turns every instruction into
             # a loop header, and clang's loop passes then take tens of seconds on one function.
+            if self.save_pages and save_pages.entry(mod, entry):
+                raise ValueError(f'Save pages: hook site {entry:#x} is in a function with an unresolved jump')
             if self.battle_results and battle_results.entry(mod, entry):
                 raise ValueError(f'Battle results: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.battle_spoils and battle_spoils.entry(mod, entry):
+                raise ValueError(f'Battle spoils: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.field and field.entry(mod, entry):
+                raise ValueError(f'field hooks: hook site {entry:#x} is in a function with an unresolved jump')
             if self.battle_music and battle_music.entry(mod, entry):
                 raise ValueError(f'Battle music: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.file_cancel and file_cancel.entry(mod, entry):
+                raise ValueError(f'File cancel: hook site {entry:#x} is in a function with an unresolved jump')
             if self.load_menu and load_menu.entry(mod, entry):
                 raise ValueError(f'Load menu: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.tutorials and tutorials.entry(mod, entry):
+                raise ValueError(f'Tutorials: hook site {entry:#x} is in a function with an unresolved jump')
             if self.dev_warp and dev_warp.entry(mod, entry):
                 raise ValueError(f'Dev warp: hook site {entry:#x} is in a function with an unresolved jump')
             if self.mod_state and mod_state.entry(mod, entry):
                 raise ValueError(f'Mod state: hook site {entry:#x} is in a function with an unresolved jump')
             if self.render_lists and render_lists.entry(mod, entry):
                 raise ValueError(f'Render lists: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.layout_files and layout_files.entry(mod, entry):
+                raise ValueError(f'Layout files: hook site {entry:#x} is in a function with an unresolved jump')
             if self.regions and regions.entry(mod, entry):
                 raise ValueError(f'Regions: hook site {entry:#x} is in a function with an unresolved jump')
             if self.avatar_hair and avatar_hair.entry(mod, entry):
@@ -500,30 +545,44 @@ class Emitter:
                 raise ValueError(f'Avatar beard: hook site {entry:#x} is in a function with an unresolved jump')
             if self.session_test and session_test.entry(mod, entry):
                 raise ValueError(f'Session test: hook site {entry:#x} is in a function with an unresolved jump')
+            if self.coop_hooks and coop_hooks.entry(mod, entry):
+                raise ValueError(f'Co-op session: hook site {entry:#x} is in a function with an unresolved jump')
             if self.native_ui and native_ui.entry(mod, entry):
                 raise ValueError(f'Native UI: hook site {entry:#x} is in a function with an unresolved jump')
             fb = f'fb_{entry:x}'
             cases = ' '.join(f'case {hx(t)}: goto L_{t:x};' for t in range(entry, end, 4))
             redispatch = f'{MUSTTAIL} {fb}(c);'
             out = [f'static void {fb}(Cpu *c);',
-                   f'void {fname(entry)}(Cpu *c) {{', f'    FN_ENTER({hx(entry)});', f'    c->pc = {hx(entry)};',
+                   fn_head(fname(entry)), f'    FN_ENTER({hx(entry)});', f'    c->pc = {hx(entry)};',
                    f'    {redispatch}', '}',
-                   f'static void {fb}(Cpu *c) {{', f'    switch (c->pc) {{ {cases} default: break; }}',
+                   fn_head(fb, static=True), f'    switch (c->pc) {{ {cases} default: break; }}',
                    f'    {MUSTTAIL} rt_dispatch(c);']
         else:
             redispatch = f'{MUSTTAIL} rt_dispatch(c);'
-            out = [f'void {fname(entry)}(Cpu *c) {{', f'    FN_ENTER({hx(entry)});']
+            out = [fn_head(fname(entry)), f'    FN_ENTER({hx(entry)});']
             if self.battle_results and (hook := battle_results.entry(mod, entry)):
+                out.append('    ' + hook)
+            if self.battle_spoils and (hook := battle_spoils.entry(mod, entry)):
+                out.append('    ' + hook)
+            if self.field and (hook := field.entry(mod, entry)):
                 out.append('    ' + hook)
             if self.battle_music and (hook := battle_music.entry(mod, entry)):
                 out.append('    ' + hook)
             if self.appendage and (hook := appendage.entry(mod, entry)):
                 out.append('    ' + hook)
+            if self.save_pages and (hook := save_pages.entry(mod, entry)):
+                out.append('    ' + hook)
+            if self.file_cancel and (hook := file_cancel.entry(mod, entry)):
+                out.append('    ' + hook)
             if self.load_menu and (hook := load_menu.entry(mod, entry)):
+                out.append('    ' + hook)
+            if self.tutorials and (hook := tutorials.entry(mod, entry)):
                 out.append('    ' + hook)
             if self.dev_warp and (hook := dev_warp.entry(mod, entry)):
                 out.append('    ' + hook)
             if self.render_lists and (hook := render_lists.entry(mod, entry)):
+                out.append('    ' + hook)
+            if self.layout_files and (hook := layout_files.entry(mod, entry)):
                 out.append('    ' + hook)
             if self.mod_state and (hook := mod_state.entry(mod, entry)):
                 out.append('    ' + hook)
@@ -535,11 +594,15 @@ class Emitter:
                 out.append('    ' + hook)
             if self.session_test and (hook := session_test.entry(mod, entry)):
                 out.append('    ' + hook)
+            if self.coop_hooks and (hook := coop_hooks.entry(mod, entry)):
+                out.append('    ' + hook)
             if self.native_ui and (hook := native_ui.entry(mod, entry)):
                 out.append('    ' + hook)
             if fp.used:
                 out.append('    ' + fp.decl())
 
+        if self.mod_menu_hook and entry == mod_menu.ROW_HANDLER:
+            out.append('    if (rt_mod_menu_row(c)) return;')
         if self.mod_menu_hook and entry in mod_menu.LIFETIME:
             out.append('    rt_mod_menu_invalidate();')
         if self.mod_menu_hook and entry == mod_menu.LABEL_ENTRY:
@@ -550,6 +613,8 @@ class Emitter:
                 refs.add(t)
                 invoke = appendage.call(mod, a, t) if self.appendage else f'{fname(t)}(c);'
                 if self.regions and (hook := regions.call(mod, a, t)):
+                    invoke = hook
+                if self.coop_hooks and (hook := coop_hooks.call(mod, a, t)):
                     invoke = hook
                 return f'c->x[30] = {hx(a + 4)}; {spill}{invoke}{reload_call}'
             self.stats['external_calls'] += 1
@@ -624,6 +689,8 @@ class Emitter:
                     text += f' {out}'
                 line += f' if (rt_patch_on[{k}]) {{ {text} }} else'
             self.uses_patches = True
+            if any(isinstance(w, tuple) and w[0] == 'call' for _, raw in self.patched[a] for w in raw):
+                self.uses_patch_math = True
             self.stats['patched_sites'] += 1
             orig = one(i, ins, a, None, out)
             if on_f and ins.kind != 'b':
@@ -634,6 +701,21 @@ class Emitter:
 
         def emit(i, line):
             body.append((i, line))
+
+        def fcmp_cond(i):
+            """A B.cond right after an FCMP/FCMPE tests the FCMP's operands directly (recomp/flags.py fcmp_cond) when
+            only the FCMP reaches it and nothing runs between them: the function keeps its flags local, and the last
+            line emitted is the FCMP's plain op line and the only line of it, so no label (a branch target, a jump
+            table case), patch site or generator hook sits on either word. The FCMP still writes the packed flags for
+            any other reader; None keeps the B.cond on them. (Based on TotK Recomp.)"""
+            if not (fp and fp.used) or i == 0 or insns[i - 1].kind != 'op' or len(body) < 1:
+                return None
+            if body[-1] != (i - 1, '    ' + op(i - 1, insns[i - 1].code)) or (len(body) > 1 and body[-2][0] == i - 1):
+                return None
+            e = flags.fcmp_cond(insns[i - 1].code or '', insns[i].cond)
+            if e:
+                self.stats['fcmp_bcond_direct'] += 1
+            return e
 
         k = None
         for i, ins in enumerate(insns):
@@ -650,6 +732,8 @@ class Emitter:
                 emit(i, '    rt_mod_menu_install(c->x[19]);')
             if self.mod_menu_hook and a == mod_menu.LABEL_TAIL:
                 emit(i, f'    if (menu_label) {{ c->x[1] = menu_label; {jump(mod_menu.RAW_SETTER,i)} }}')
+            if self.save_pages and (hook := save_pages.site(self.mod, a)):
+                emit(i, '    ' + hook)
             if a in self.patched:
                 emit(i, patch(i, ins, a))
             elif k == 'op':
@@ -662,7 +746,11 @@ class Emitter:
                     emit(i, '    ' + hook)
                 if self.regions and (hook := regions.after(mod, a)):
                     emit(i, '    ' + hook)
+                if self.enemy_index and (hook := enemy_index.after(mod, a)):
+                    emit(i, '    ' + hook)
                 if self.avatar_beard and (hook := avatar_beard.after(mod, a)):
+                    emit(i, '    ' + hook)
+                if self.grass_empty and (hook := grass_empty.after(mod, a)):
                     emit(i, '    ' + hook)
             elif k == 'trap':
                 emit(i, f'    {spill}{fx(i, ins.code)}')
@@ -671,7 +759,7 @@ class Emitter:
                 if self.spins.get(a) == ins.target and entry <= ins.target < end:
                     j = f'rt_spin_gate(c, {hx(ins.target)}); {j}'   # a pass of a spin wait
                     self.stats['spin_gates'] += 1
-                emit(i, '    ' + j if k == 'b' else f'    if ({fx(i, ins.cond)}) {{ {j} }}')
+                emit(i, '    ' + j if k == 'b' else f'    if ({fx(i, fcmp_cond(i) or ins.cond)}) {{ {j} }}')
             elif k == 'bl':
                 emit(i, '    ' + call(ins.target, a))
             elif k == 'blr':
@@ -712,6 +800,8 @@ class Emitter:
         else:
             out += [line for _, line in body]
         out.append('}')
+        if self.v_locals:
+            out = vlocals.rewrite('\n'.join(out), self.v_locals, self.stats).split('\n')
         self.stats['functions'] += 1
         self.stats['instructions'] += len(insns)
         return out, refs
@@ -721,6 +811,7 @@ def chunk_text(name, number, emitter, fns):
     """C text of one chunk. fns: [(entry, end)]."""
     body, refs = [], set()
     emitter.uses_patches = False
+    emitter.uses_patch_math = False
     for entry, end in fns:
         lines, r = emitter.function(entry, end)
         body.append('\n'.join(lines))
@@ -730,20 +821,29 @@ def chunk_text(name, number, emitter, fns):
     if emitter.uses_patches:
         protos += 'extern uint8_t rt_patch_on[];\n'
     hook_header = '#include "appendage_glyph.h"\n' if any('appendage_glyph_' in s for s in body) else ''
+    if any('rt_save_pages_' in s for s in body):
+        hook_header += '#include "save_pages.h"\n'
     if any('romfs_mod_declines' in s for s in body):
         hook_header += '#include "romfs_mods.h"\n'
     if any(call in s for call in mod_state.CALLS for s in body):
         hook_header += '#include "mod_state.h"\n'
     if any(re.search(r'\bregion_\w+\(', s) for s in body):
         hook_header += '#include "regions.h"\n'
+    if any('enemy_index_page(' in s for s in body):
+        hook_header += '#include "enemy_index.h"\n'
     if any('creator_ui_' in s for s in body):
         hook_header += '#include "creator_ui.h"\n'
     if any('avatar_hair_' in s for s in body):
         hook_header += '#include "avatar_hair.h"\n'
     if any('avatar_beard_' in s for s in body):
         hook_header += '#include "avatar_beard.h"\n'
-    return (header(f'{name} chunk {number:04d}') + '#include "cpu.h"\n#include "simd.h"\n' + hook_header + '\n' + protos + '\n'
-            + '\n\n'.join(body) + '\n')
+    if any('grass_empty_' in s for s in body):
+        hook_header += '#include "grass_empty.h"\n'
+    if emitter.uses_patch_math:
+        hook_header += '#include "patch_math.h"\n'
+    vdef = '#define RT_VLOCALS 1\n' if emitter.v_locals else ''   # runtime/simd.h: the V-locals accessors
+    return (header(f'{name} chunk {number:04d}') + vdef + '#include "cpu.h"\n#include "simd.h"\n' + hook_header + '\n'
+            + protos + '\n' + '\n\n'.join(body) + '\n')
 
 
 def write_if_changed(path, text):
@@ -853,11 +953,27 @@ def commit_available():
         return None
 
 
-def worker_budget():
+def free_physical():
+    """Physical memory free now (Windows: ullAvailPhys; MemAvailable elsewhere), or None when the system gives none.
+    Below commit_available() on Windows, which counts the free page file too."""
+    if os.name == 'nt':
+        import ctypes.wintypes as wt
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = [('dwLength', wt.DWORD), ('dwMemoryLoad', wt.DWORD)] + \
+                       [(n, ctypes.c_ulonglong) for n in ('total', 'avail', 'tpf', 'apf', 'tv', 'av', 'aev')]
+        s = MemStatus()
+        s.dwLength = ctypes.sizeof(s)
+        return s.avail if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else None
+    return commit_available()
+
+
+def worker_budget(free=False):
     """Workers for a run without --jobs: one per core, at most as many as WORKER_MEM each fits MEMORY_SHARE of
-    commit_available(). Many cores and modest memory ran the workers out of memory (#197)."""
+    commit_available() (free: of free_physical(), for Setup's build beside a running game). Many cores and modest
+    memory ran the workers out of memory (#197)."""
     cpus = os.cpu_count() or 4
-    avail = commit_available()
+    avail = free_physical() if free else commit_available()
     if avail is None:
         return cpus
     return max(1, min(cpus, int(avail * MEMORY_SHARE) // WORKER_MEM))
@@ -948,6 +1064,8 @@ def generator_key(opts):
             files.add(Path(f).resolve())
     for f in sorted(files):
         h.update(f.relative_to(ROOT).as_posix().encode() + b'\0' + f.read_bytes() + b'\0')
+    # recomp/vlocals.py reads the helpers it knows from runtime headers: their names shape the emitted text too
+    h.update(repr(sorted(vlocals.KNOWN)).encode())
     return h.hexdigest()
 
 
@@ -992,6 +1110,11 @@ def main():
     ap.add_argument('--modules', default='main,subsdk0,sdk')
     ap.add_argument('--jobs', type=int, default=0,
                     help='worker processes (default: one per core, as many as fit the memory; worker_budget())')
+    ap.add_argument('--max-jobs', type=int, default=0,
+                    help='at most this many workers, below the default (Setup\'s build beside the game)')
+    ap.add_argument('--free-memory', action='store_true',
+                    help='size the default workers by the physical memory free now, not what the system can still '
+                         'commit (Setup\'s build beside the game)')
     ap.add_argument('--limit', type=int, default=0, help='emit only the first N functions of each module')
     ap.add_argument('--chunk-fns', type=int, default=3000, help='functions per chunk at most')
     ap.add_argument('--chunk-bytes', type=int, default=3000000, help='estimated bytes of C per chunk')
@@ -1003,16 +1126,19 @@ def main():
     ap.add_argument('--no-callee-saved-trust', action='store_true',
                     help='reload X19-X29 and SP after every call too, instead of trusting AAPCS64 (slower; for '
                          'telling a broken callee from a generator bug)')
+    ap.add_argument('--v-locals', type=int, default=vlocals.LOCALS, choices=range(33), metavar='0..32',
+                    help='V registers per function kept in C locals that clang holds in XMM registers, the most used '
+                         f'ones (recomp/vlocals.py; default {vlocals.LOCALS}, 0: all in the Cpu)')
     ap.add_argument("--mod-menu-hook", action="store_true", help="validated XCX 2.0.0 registered Online-child insertion")
     ap.add_argument('--avatar-hair-hook', action='store_true',
-                    help='validated XCX 2.0.0 character creator hooks: every hairstyle of both genders on every face, the '
-                         "other gender's fitted to the head (docs/character-creator.md)")
+                    help='does nothing: every lift of the 2.0.0 main has the character creator hooks '
+                         '(docs/character-creator.md). Still accepted so that older commands work')
     ap.add_argument('--emit-cache', action='store_true',
                     help=f'skip chunks whose inputs are unchanged since the last run into --out (<mod>/{EMIT_CACHE}); '
                          'for development builds that keep --out between runs')
     args = ap.parse_args()
     opts = {'reg_locals': args.reg_locals, 'callee_saved': not args.no_callee_saved_trust, 'mod_menu_hook': args.mod_menu_hook,
-            'avatar_hair_hook': args.avatar_hair_hook}
+            'v_locals': args.v_locals}
 
     t0 = time.perf_counter()
     mods = layout(args.exefs)
@@ -1025,24 +1151,26 @@ def main():
     write_layout(mods, args.out)
     write_if_changed(args.out / 'mod_menu_config.h', '// ' + GENERATED_MARKER + '\n#pragma once\n#define MOD_MENU_HOOKS ' + str(int(args.mod_menu_hook)) + '\n')
     table = patches.load(args.patches, mods) if args.patches else patches.Table()
+    file_cancel.validate_patches(table)
     load_menu.validate_patches(table)
+    tutorials.validate_patches(table)
     dev_warp.validate_patches(table)
+    grass_empty.validate_patches(table)
     mod_state.validate_patches(table)
     romfs_mods.validate_patches(table)
     render_lists.validate_patches(table)
+    layout_files.validate_patches(table)
+    enemy_index.validate_patches(table)
     regions.validate_patches(table)
     session_test.validate_patches(table)
+    coop_hooks.validate_patches(table)
     native_ui.validate_patches(table)
     if args.mod_menu_hook:
         mod_menu.validate_patches(table)
-    if args.avatar_hair_hook:
-        avatar_hair.validate_patches(table)
-        avatar_beard.validate_patches(table)
+    avatar_hair.validate_patches(table)
+    avatar_beard.validate_patches(table)
     write_if_changed(args.out / 'patches.h', patches.header_text(table, GENERATED_MARKER))
     want = args.modules.split(',')
-    if args.avatar_hair_hook and 'main' not in want:
-        print('avatar beard: main is not in --modules: main_table.c keeps what the last lift of main wrote about the '
-              'Mustache and Beard hooks', file=sys.stderr, flush=True)
     unknown = set(want) - {n for n, _, _ in mods}
     if unknown:
         raise SystemExit(f'not in {args.exefs}: {", ".join(sorted(unknown))}')
@@ -1057,10 +1185,7 @@ def main():
         path = args.exefs / name
         mod = Module(name, path, base, 'c')
         # runtime/romfs_mods.c serves a facial hair head mod only in a build whose main_table.c says it has the hooks
-        beard_hooks = args.avatar_hair_hook and name == 'main' and avatar_beard.verified(mod)
-        if args.avatar_hair_hook and name == 'main' and not beard_hooks:
-            print('avatar beard: main is not the verified 2.0.0 build: no Mustache and Beard hooks, and facial hair head '
-                  'mods are not served', file=sys.stderr, flush=True)
+        beard_hooks = avatar_beard.verified(mod)
         patches.check(table, mod, name)
         starts, dstats = discover(mod, patches.call_targets(table, name, base))
         est = estimate_sizes(mod, starts)
@@ -1109,7 +1234,7 @@ def main():
         print(f'emit cache: {len(tasks) - len(todo)}/{len(tasks)} chunks unchanged, emitting {len(todo)}',
               file=sys.stderr, flush=True)
         tasks = todo
-    jobs = max(1, min(args.jobs or worker_budget(), len(tasks)))
+    jobs = max(1, min(args.jobs or min(worker_budget(args.free_memory), args.max_jobs or len(tasks)), len(tasks)))
     if tasks:
         print(f'{jobs} worker{"s" * (jobs > 1)}', file=sys.stderr, flush=True)
     count = [0]
@@ -1184,6 +1309,7 @@ def main():
                 'flag_entry_reads': stats['flag_entry_reads'],
                 'flag_reads_after_call': stats['flag_reads_after_call'],
                 'flag_publishing_exits': stats['flag_publishing_exits'],
+                'fcmp_bcond_direct': stats['fcmp_bcond_direct'],
                 'spin_gates': stats['spin_gates'],
                 'unsupported': stats['unsupported'],
                 'external_branches': stats['external_branches'],
@@ -1192,6 +1318,7 @@ def main():
                 'largest_chunk_bytes': max((r['bytes'] for r in rs), default=0),
                 'chunks_written': sum(r['written'] for r in rs) + table_written,
                 'stale_chunks_removed': removed,
+                **{k: v for k, v in sorted(stats.items()) if k.startswith('v_')},   # recomp/vlocals.py
             },
             'unsupported_census': dict(unsupported.most_common(50)),
             'timings': {

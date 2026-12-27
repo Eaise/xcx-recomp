@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "host.h"
 #include "input.h"
+#include "input_map.h"
 #include "kernel.h"
 #include "ov.h"
 #include "platform/platform.h"
@@ -264,6 +265,7 @@ static void probe_oe(void) {
     static const struct { const char *lang, *locale, *want; } cases[] = {
         {NULL, "en-US", "en-US"}, {NULL, "be-BY", "en-US"}, {NULL, "xx", "en-US"},     {NULL, "ja-JP", "ja"},
         {NULL, "fr-CA", "fr-CA"}, {NULL, "es-MX", "es-419"}, {NULL, "es_ES", "es"},     {NULL, "zh-Hant-TW", "zh-Hant"},
+        {NULL, "zh-Hans-TW", "zh-Hans"}, {NULL, "zh-Hant-CN", "zh-Hant"},
         {NULL, "zh-CN", "zh-Hans"}, {NULL, "en-GB", "en-GB"}, {NULL, "ru", "en-US"},    {"ja", "fr-FR", "ja"},
         {"en-US", NULL, "en-US"}, {"ru", NULL, "en-US"}, {NULL, "ru-RU", "en-US"}, {NULL, "nl-NL", "nl"},
         {"zh-CN", NULL, "zh-Hans"}, {"zh-TW", NULL, "zh-Hant"}, {"zh-Hans", NULL, "zh-Hans"}};   // ru: #58, zh: #172
@@ -665,9 +667,9 @@ static void probe_media_gfx(void) {
 // ---- software keyboard (swkbd.c): ShowKeyboardArg built by the SDK's own setters, as a game does
 enum { KB_TYPE = 0x00, KB_DISABLED = 0x1c, KB_HEADER = 0x24, KB_GUIDE = 0x1a8, KB_MAX_LEN = 0x3ac, KB_MIN_LEN = 0x3b0,
        KB_UTF8 = 0x3bd, KB_INIT_LEN = 0x3c4, STRING_SIZE = 0x7d4, SWKBD_CANCELED = 0x29f };
-#define ARG_WORK ((rt_game_version == 0 || RT_V143) ? 0x518 : 0x4d0)   // XCX and SDK 20.5 (swkbd.c)
+#define ARG_WORK 0x518   // XCX 2.0.0 SDK layout (swkbd.c)
 #define ARG_WORK_SIZE (ARG_WORK + 8)
-#define ARG_SIZE ((rt_game_version == 0 || RT_V143) ? 0x548 : 0x500)
+#define ARG_SIZE 0x548
 
 static uint64_t sdk(const char *name) {
     uint64_t a = ldr_symbol(name);
@@ -805,6 +807,18 @@ static void probe_menu_gate(void) {
     printf("menu gate: Minus alone passes, Minus+Plus is consumed and toggles once per hold, an open menu gives a neutral pad\n");
 }
 
+// ---- the menu keys F2, F3, F5 and F6: free until a button is bound to one, then the game's
+static void probe_menu_keys(void) {
+    static const int keys[] = {KEY_F2, KEY_F3, KEY_F5, KEY_F6};
+    const InputMap keep = input_map;
+    input_map_reset();
+    for (int i = 0; i < 4; i++) CHECK(input_key_free(keys[i]), "menu key %d is taken by the default binds", i);
+    input_map.keys[0].key = KEY_F5;
+    CHECK(!input_key_free(KEY_F5) && input_key_free(KEY_F6), "a bound F5 still counts as a menu key, or F6 went with it");
+    input_map = keep;
+    printf("menu keys: F2, F3, F5 and F6 are free with the default binds, and a bound one is the game's\n");
+}
+
 // ---- the Quit Game prompt's gate: L+R+ZL+ZR held for a second fires once, the game sees none of the four meanwhile
 static void probe_quit_gate(void) {
     const uint64_t l = 1ull << 6, r = 1ull << 7, zl = 1ull << 8, zr = 1ull << 9, a = 1ull, all = l | r | zl | zr;
@@ -866,45 +880,39 @@ static void probe_fonts(void) {
            (unsigned long long)size, path);
 }
 
-// The host catalog (ui_text.c): every menu id has its own English and Russian text, the software keyboard keeps its
-// game-language rows, and menu_text follows XCX_MENU_LANG.
+// Each catalog covers the host UI. The software keyboard follows the game and menu_text follows XCX_MENU_LANG.
 static void probe_menu_text(void) {
-    static const char *const langs[] = {"en", "ja", "fr", "de", "it", "es", "nl", "pt", "ru", "zh-Hans", "zh-Hant", "ko"};
+    static const char *const langs[] = {"en", "ja", "fr", "de", "it", "es", "nl", "pt", "zh-Hans", "zh-Hant", "ko"};
     for (int id = UI_MENU_FIRST; id <= UI_MENU_LAST_ID; id++) {
-        CHECK(ui_text_defined("en", (UiTextId)id) && ui_text_defined("ru", (UiTextId)id), "menu text id %d lacks en or ru", id);
-        CHECK(*ui_text_in("en", (UiTextId)id) && *ui_text_in("ru", (UiTextId)id), "menu text id %d is empty", id);
+        CHECK(ui_text_defined("en", (UiTextId)id), "menu text id %d lacks English", id);
+        CHECK(*ui_text_in("en", (UiTextId)id) && *ui_text_in("de", (UiTextId)id), "menu text id %d is empty", id);
     }
-    CHECK(!ui_text_defined("en", UI_TEXT_COUNT) && !*ui_text_in("ru", UI_TEXT_COUNT), "an id past the catalog gives text");
-    // other languages fall back to English for the menu, and keep their own keyboard texts
-    CHECK(!strcmp(ui_text_in("ja", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "ja menu text is not English");
-    CHECK(!strcmp(ui_text_in("ru", UI_SWKBD_OK), "ОК") && !strcmp(ui_text_in("de", UI_SWKBD_CANCEL), "Abbrechen") &&
+    CHECK(!ui_text_defined("en", UI_TEXT_COUNT) && !*ui_text_in("de", UI_TEXT_COUNT), "an id past the catalog gives text");
+    // Host translations keep the game's keyboard text.
+    CHECK(!strcmp(ui_text_in("xx", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "missing menu fallback");
+    CHECK(!strcmp(ui_text_in("de", UI_SWKBD_CANCEL), "Abbrechen") &&
           !strcmp(ui_text_in("en", UI_SWKBD_OK), "OK"), "keyboard texts changed");
     // language names: the same string in every row
     for (int id = UI_MENU_LANGNAME_EN; id <= UI_MENU_LANGNAME_KO; id++)
         for (size_t i = 1; i < sizeof langs / sizeof *langs; i++)
             CHECK(!strcmp(ui_text_in(langs[i], (UiTextId)id), ui_text_in("en", (UiTextId)id)), "language name %d differs in %s", id, langs[i]);
-    CHECK(!strcmp(ui_text_in("en", UI_MENU_LANGNAME_RU), "Русский"), "Russian is not shown as Russian");
+    CHECK(!strcmp(ui_text_in("en", UI_MENU_LANGNAME_DE), "Deutsch"), "German is not shown as Deutsch");
     // the overlay formats keep their conversions
-    CHECK(strstr(ui_text_in("ru", UI_MENU_OV_GAME_PCT), "%.0f%%") && strstr(ui_text_in("ru", UI_MENU_OV_MAX_MS), "%.1f"),
+    CHECK(strstr(ui_text_in("de", UI_MENU_OV_GAME_PCT), "%.0f%%") && strstr(ui_text_in("de", UI_MENU_OV_MAX_MS), "%.1f"),
           "overlay format lost its conversion");
     // menu_text follows the setting live
-    cfg_set("XCX_MENU_LANG", "ru");
-    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("ru", UI_MENU_CONTINUE), "menu_text ignores MENU_LANG=ru");
+    cfg_set("XCX_MENU_LANG", "de");
+    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("de", UI_MENU_CONTINUE), "menu_text ignores MENU_LANG=de");
     cfg_set("XCX_MENU_LANG", "en");
     CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("en", UI_MENU_CONTINUE), "menu_text did not follow MENU_LANG=en");
     cfg_set("XCX_MENU_LANG", "");
     const char *lang = menu_lang();
-    CHECK(!strcmp(lang, "en") || !strcmp(lang, "ru") || !strcmp(lang, "zh-Hans"), "menu_lang auto gives an unexpected language: %s", lang);
+    CHECK(ui_text_defined(lang, UI_MENU_TITLE), "unknown menu language: %s", lang);
     CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in(lang, UI_MENU_CONTINUE), "menu_text auto ignores the system language");
-    cfg_set("XCX_MENU_LANG", "zh-Hant");
-    CHECK(!strcmp(menu_lang(), "en"), "menu_lang zh-Hant is not English");
-    for (int id = UI_MENU_FIRST; id <= UI_MENU_LAST_ID; id++)
-        CHECK(ui_text_defined("zh-Hans", (UiTextId)id), "zh-Hans menu text id %d missing", id);
-    // past the menu range too: the Russian and Simplified Chinese menus carry every text English has
-    for (int id = 0; id < UI_TEXT_COUNT; id++)
-        if (ui_text_defined("en", (UiTextId)id))
-            CHECK(ui_text_defined("ru", (UiTextId)id) && ui_text_defined("zh-Hans", (UiTextId)id),
-                  "text id %d is in English but lacks ru or zh-Hans", id);
+    for (size_t i = 0; i < sizeof langs / sizeof *langs; i++)
+        for (int id = 0; id < UI_TEXT_COUNT; id++)
+            if (ui_text_defined("en", (UiTextId)id))
+                CHECK(*ui_text_in(langs[i], (UiTextId)id), "%s lacks text id %d after fallback", langs[i], id);
     cfg_set("XCX_MENU_LANG", "");
 }
 
@@ -920,6 +928,7 @@ static void probe_main(Cpu *c) {
     probe_media_gfx();
     probe_swkbd();
     probe_menu_text();
+    probe_menu_keys();
     probe_menu_gate();
     probe_quit_gate();
     probe_fonts();
@@ -1022,9 +1031,8 @@ int probe_services(void) {
         for (int k = 0; k < NOBS; k++)
             if (!strcmp(observers[k], n)) obs_bound++;
     }
-    for (int k = 0; k < NOV; k++)   // 1.2.1 lists no add-on content
-        CHECK(ovs[k].bound || (!RT_V143 && !strcmp(ovs[k].key, "aoc.ListAddOnContent")), "override %s matches no relocation",
-              ovs[k].name);
+    for (int k = 0; k < NOV; k++)
+        CHECK(ovs[k].bound, "override %s matches no relocation", ovs[k].name);
     for (int k = 0; k < NOBS; k++) CHECK(hostfn_observer(observers[k]), "observer %s is not linked", observers[k]);
     CHECK(obs_bound == NOBS, "%d of %d observers match a JUMP_SLOT", obs_bound, NOBS);
 

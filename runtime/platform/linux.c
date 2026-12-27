@@ -8,6 +8,8 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
+#include <poll.h>
 #include <locale.h>
 #include <pwd.h>
 #include <linux/fs.h>
@@ -20,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
@@ -29,6 +32,7 @@
 #include <sys/un.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
@@ -36,8 +40,6 @@
 #include <time.h>
 #include <unistd.h>
 #include <wctype.h>
-
-#include <SDL3/SDL_clipboard.h>
 
 #include "platform.h"
 
@@ -695,6 +697,7 @@ int plat_full_path(const char *path, char *out, size_t cap) {
 void plat_file_mkdir_p(const char *path) {
     char tmp[PATH_MAX];
     if (snprintf(tmp, sizeof tmp, "%s", path) >= (int)sizeof tmp) return;
+    if (!mkdir(tmp, 0755) || errno == EEXIST) return;   // the folder itself first: usually there (see win32.c)
     for (char *p = tmp + 1; *p; p++) {
         if (*p == '/' || *p == '\\') {
             char c = *p;
@@ -805,6 +808,19 @@ int plat_file_write_atomic(const char *path, const void *data, size_t n) {
         sync_dir_of(path);
         return 1;
     }
+    unlink(tmp);
+    return 0;
+}
+
+int plat_file_write_shared(const char *path, const void *data, size_t n) {
+    char tmp[PATH_MAX + 48];
+    int len = snprintf(tmp, sizeof tmp, "%s.%u.%u.tmp", path, plat_process_id(), plat_thread_id());
+    if (len < 0 || len >= (int)sizeof tmp) return 0;
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    int ok = write_all(fd, data, n);
+    ok = close(fd) == 0 && ok;
+    if (ok && !rename(tmp, path)) return 1;
     unlink(tmp);
     return 0;
 }
@@ -1146,13 +1162,13 @@ void plat_reexec(void) {
     _exit(70);
 }
 
-// Whether environment entry e ("NAME=value") is named name.
+// Whether environment entry e ("NAME=value") is named name, up to name's end or its own '='.
 static int env_named(const char *e, const char *name) {
-    size_t n = strlen(name);
+    size_t n = strcspn(name, "=");
     return !strncmp(e, name, n) && e[n] == '=';
 }
 
-int plat_start_copy(const char *set, const char *const *drop) {
+int plat_start_copy(const char *const *set, const char *const *drop) {
     static char args[16384];
     char *argv[256];
     int argc = 0;
@@ -1163,21 +1179,20 @@ int plat_start_copy(const char *set, const char *const *drop) {
     for (size_t i = 0; i < n && argc < 255; i += strlen(args + i) + 1) argv[argc++] = args + i;
     argv[argc] = NULL;
     if (!argc) return 0;
-    // the copy's environment: this process's, less drop and set's name, plus set; this process's own isn't touched
-    char setname[256] = "";
-    const char *eq = set ? strchr(set, '=') : NULL;
-    if (eq && (size_t)(eq - set) < sizeof setname) memcpy(setname, set, (size_t)(eq - set));
+    // the copy's environment: this process's, less drop and set's names, plus set; this process's own isn't touched
     size_t count = 0;
+    for (const char *const *s = set; s && *s; s++) count++;
     for (char **e = environ; e && *e; e++) count++;
     char **envp = malloc((count + 2) * sizeof *envp);
     if (!envp) return 0;
     size_t k = 0;
     for (char **e = environ; e && *e; e++) {
-        int skip = setname[0] && env_named(*e, setname);
+        int skip = 0;
+        for (const char *const *s = set; s && *s && !skip; s++) skip = env_named(*e, *s);
         for (const char *const *d = drop; d && *d && !skip; d++) skip = env_named(*e, *d);
         if (!skip) envp[k++] = *e;
     }
-    if (set) envp[k++] = (char *)set;
+    for (const char *const *s = set; s && *s; s++) envp[k++] = (char *)*s;
     envp[k] = NULL;
     // no descriptor of this process goes to the copy, whether or not it was opened with O_CLOEXEC
     posix_spawn_file_actions_t fa;
@@ -1245,8 +1260,9 @@ int plat_mem_read(uint64_t addr, void *out, size_t n) {
 }
 
 int plat_mem_readable(uint64_t addr, uint64_t n) {
-    uint8_t b;
     uint64_t end = addr + (n ? n : 1);
+    if (end < addr) return 0;   // a range past the top of the address space (a -1 pointer)
+    uint8_t b;
     for (uint64_t a = addr; a < end; a = (a | 4095) + 1)
         if (!plat_mem_read(a, &b, 1)) return 0;
     return 1;
@@ -1266,6 +1282,7 @@ PlatFile *plat_file_open(const char *path) {
 }
 
 PlatFile *plat_file_open_shared(const char *path) { return plat_file_open(path); }   // renames never block here
+PlatFile *plat_file_open_live(const char *path) { return plat_file_open(path); }     // nor writers, and fstat is live
 
 PlatFile *plat_file_open_unbuffered(const char *path) {
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_DIRECT);
@@ -1440,6 +1457,22 @@ int plat_file_set_size(PlatFile *f, uint64_t size) { return ftruncate(fd_of(f), 
 
 int plat_file_fsync(PlatFile *f) { return fsync(fd_of(f)) == 0; }
 
+// flock: held by the open file, released when it closes or the process dies. Tried without waiting, then again after
+// a yield or a 1 ms sleep, until timeout_ms.
+int plat_file_lock(PlatFile *f, uint32_t timeout_ms) {
+    uint64_t until = plat_now_ms() + timeout_ms;
+    for (int tries = 0;; tries++) {
+        if (!flock(fd_of(f), LOCK_EX | LOCK_NB)) return PLAT_LOCK_OK;
+        if (errno == EINTR) continue;
+        if (errno == ENOLCK || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL) return PLAT_LOCK_NONE;
+        if (errno != EWOULDBLOCK || plat_now_ms() >= until) return PLAT_LOCK_TIMEOUT;
+        if (tries < 16) sched_yield();
+        else plat_sleep_ms(1);
+    }
+}
+
+void plat_file_unlock(PlatFile *f) { flock(fd_of(f), LOCK_UN); }
+
 int plat_temp_dir(char *out, size_t cap) {
     const char *t = getenv("TMPDIR");
     if (!t || !*t) t = "/tmp";
@@ -1597,8 +1630,8 @@ void plat_exit_hook_run(void) {
     if (hook) hook();
 }
 
-// SIGHUP (the terminal closed) ends the process past plat_exit: the hook runs (main.c's only deletes a file, which is
-// safe in a signal handler), then the default action. SIGTERM (Steam's Exit game) and SIGINT are SDL's: it installs its
+// SIGHUP (the terminal closed) ends the process past plat_exit: the hook runs (main.c's wakes the co-op add-on's
+// thread when a room is up and deletes a file, both safe in a signal handler), then the default action. SIGTERM (Steam's Exit game) and SIGINT are SDL's: it installs its
 // own handlers only where they are still the default, and turns them into a window close through plat_exit. Before SDL
 // is up (the first seconds of a start) they end the process with the marker left, which the next start reports.
 static void exit_signal(int sig) {
@@ -1767,21 +1800,19 @@ int plat_random(void *out, size_t n) {
 
 // ---- desktop
 
-int plat_clipboard_set(const char *utf8) { return SDL_SetClipboardText(utf8); }
+// plat_clipboard_set and plat_clipboard_get are in gfx_window_sdl.c: SDL's clipboard belongs to the window thread.
 
 static void reap_main(void *arg) {
     waitpid((pid_t)(intptr_t)arg, NULL, 0);
 }
 
-// xdg-open picks the desktop's file manager; it runs detached, so a slow answer does not hold up the caller, and a
-// thread of its own reaps it so it does not stay a zombie.
-int plat_open_folder(const char *path) {
-    struct stat st;
-    if (stat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
+// xdg-open picks the desktop's program (file manager, browser); it runs detached, so a slow answer does not hold up the
+// caller, and a thread of its own reaps it so it does not stay a zombie.
+static int xdg_open(const char *what) {
     posix_spawnattr_t a;
     posix_spawnattr_init(&a);
     posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSID);
-    char *argv[] = {"xdg-open", (char *)path, NULL};
+    char *argv[] = {"xdg-open", (char *)what, NULL};
     pid_t pid;
     int e = posix_spawnp(&pid, "xdg-open", NULL, &a, argv, environ);
     posix_spawnattr_destroy(&a);
@@ -1790,11 +1821,25 @@ int plat_open_folder(const char *path) {
     return 1;
 }
 
+int plat_open_folder(const char *path) {
+    struct stat st;
+    if (stat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
+    return xdg_open(path);
+}
+
+// A link the menu offers (the update window's Release page): https only, to the desktop's browser through xdg-open.
+int plat_open_url(const char *url) { return strncmp(url, "https://", 8) ? 0 : xdg_open(url); }
+
 // ---- dynamic libraries
 
 void *plat_lib_open(const char *name) { return dlopen(name, RTLD_NOW | RTLD_LOCAL); }
 void *plat_lib_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
 void plat_lib_close(void *lib) { if (lib) dlclose(lib); }
+int plat_lib_path(void *lib, char *out, size_t cap) {
+    struct link_map *m = NULL;
+    if (!lib || dlinfo(lib, RTLD_DI_LINKMAP, &m) || !m || !m->l_name || !*m->l_name) return 0;
+    return (size_t)snprintf(out, cap, "%s", m->l_name) < cap;
+}
 
 // ---- machine load: /proc/stat and /proc/self/stat for the CPU, hwmon for the temperature, the amdgpu sysfs files of
 // the render device for the GPU.
@@ -1908,20 +1953,29 @@ void plat_gpu_load(PlatLoad *l, float *load_pct, float *game_pct, float *vram_us
     if (read_u64_file(path, &v)) *vram_used_mb = (float)(v >> 20);
 }
 
+static uint64_t system_memory(uint64_t *total) {
+    FILE *f = fopen("/proc/meminfo", "r");
+    if (!f) return 0;
+    char line[128];
+    unsigned long long avail = 0, k;
+    while (fgets(line, sizeof line, f)) {
+        if (total && sscanf(line, "MemTotal: %llu kB", &k) == 1) *total = k;
+        if (sscanf(line, "MemAvailable: %llu kB", &avail) == 1 && (!total || *total)) break;
+    }
+    fclose(f);
+    return avail;
+}
+
+uint64_t plat_memory_available(uint64_t *commit) {
+    *commit = system_memory(NULL) << 10;
+    return *commit;
+}
+
 void plat_mem_info(float *used_mb, float *total_mb, float *proc_mb) {
     *used_mb = *total_mb = *proc_mb = -1;
-    FILE *f = fopen("/proc/meminfo", "r");
-    if (f) {
-        char line[128];
-        unsigned long long total = 0, avail = 0, k;
-        while (fgets(line, sizeof line, f)) {
-            if (sscanf(line, "MemTotal: %llu kB", &k) == 1) total = k;
-            else if (sscanf(line, "MemAvailable: %llu kB", &k) == 1) avail = k;
-        }
-        fclose(f);
-        if (total) *total_mb = (float)(total >> 10), *used_mb = (float)((total - avail) >> 10);
-    }
-    f = fopen("/proc/self/statm", "r");
+    uint64_t total = 0, avail = system_memory(&total);
+    if (total) *total_mb = (float)(total >> 10), *used_mb = (float)((total - avail) >> 10);
+    FILE *f = fopen("/proc/self/statm", "r");
     unsigned long long size, resident;
     if (f && fscanf(f, "%llu %llu", &size, &resident) == 2) *proc_mb = (float)(resident * (uint64_t)sysconf(_SC_PAGESIZE) >> 20);
     if (f) fclose(f);
@@ -1991,6 +2045,8 @@ void plat_child_stop(PlatChild *c) {
     free(c);
 }
 
+void plat_child_kill(PlatChild *c) { kill(c->pid, SIGKILL); }   // it stays a zombie, its id its own, until stop or finish
+
 // Raising a process's nice value needs no privilege; lowering it again would, so this is for good.
 void plat_child_lower(PlatChild *c) {
     if (c && c->pid > 0) setpriority(PRIO_PROCESS, (id_t)c->pid, nice_of(PLAT_PRIO_LOWEST));
@@ -1998,14 +2054,70 @@ void plat_child_lower(PlatChild *c) {
 
 int plat_child_lowers(void) { return 1; }
 
-// A child that died makes the write fail with EPIPE; SIGPIPE is ignored for the process (main.c), as Windows has none.
-int plat_child_write(PlatChild *c, const void *data, size_t n) { return write_all(c->in, data, n); }
+int plat_child_finish(PlatChild *c, uint32_t ms) {
+    if (!c) return -1;
+    close(c->in);
+    int st = 0, code = -1;
+    for (uint32_t waited = 0;; waited += 20) {
+        pid_t r = waitpid(c->pid, &st, WNOHANG);
+        if (r == c->pid) {
+            code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+            break;
+        }
+        if (r < 0 && errno != EINTR) break;
+        if (waited >= ms) {
+            kill(c->pid, SIGKILL);
+            waitpid(c->pid, NULL, 0);
+            break;
+        }
+        plat_sleep_ms(20);
+    }
+    if (c->out >= 0) close(c->out);
+    free(c);
+    return code;
+}
+
+// A child that died makes the write fail with EPIPE. The SIGPIPE that comes with it would end the game: it is held back on
+// this thread and taken away, unless one was waiting before.
+int plat_child_write(PlatChild *c, const void *data, size_t n) {
+    sigset_t set, old, waiting;
+    sigemptyset(&set);
+    sigaddset(&set, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &set, &old);
+    sigpending(&waiting);
+    int ok = write_all(c->in, data, n);
+    if (!ok && !sigismember(&waiting, SIGPIPE)) {
+        const struct timespec now = {0, 0};
+        while (sigtimedwait(&set, NULL, &now) < 0 && errno == EINTR) {}
+    }
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    return ok;
+}
 
 long plat_child_read(PlatChild *c, void *buf, size_t cap) {
     ssize_t k;
     do k = read(c->out, buf, cap);
     while (k < 0 && errno == EINTR);
     return (long)k;
+}
+
+long plat_child_read_for(PlatChild *c, void *buf, size_t cap, uint32_t ms) {
+    const uint64_t end = plat_now_ms() + ms;
+    for (;;) {
+        const uint64_t now = plat_now_ms();
+        struct pollfd p = {.fd = c->out, .events = POLLIN};
+        int n = poll(&p, 1, now < end ? (int)(end - now) : 0);
+        if (n > 0) return plat_child_read(c, buf, cap);
+        if (n < 0 && errno != EINTR) return -1;
+        if (!n && plat_now_ms() >= end) return PLAT_CHILD_QUIET;
+    }
+}
+
+// RLIMIT_DATA counts what the process writes to (its data, the heap, private mappings), not the program's file.
+int plat_helper_process(uint64_t memory_bytes) {
+    const struct rlimit mem = {(rlim_t)memory_bytes, (rlim_t)memory_bytes};
+    prctl(PR_SET_DUMPABLE, 0);   // no dump at all: RLIMIT_CORE does not stop one that goes to a program (systemd-coredump)
+    return !setrlimit(RLIMIT_DATA, &mem);
 }
 
 // ---- local channel (platform.h plat_ipc_*): a Unix stream socket the other program listens on
@@ -2047,4 +2159,87 @@ void plat_ipc_close(PlatIpc *c) {
     if (!c) return;
     close(c->fd);
     free(c);
+}
+
+// plat_start_detached and plat_proc_start: the child's pid into *out when out is given. Its own session either way (so
+// the helper's own priority, Setup's lower_priority, also lowers its session's autogroup and never the game's); low is
+// Setup's to apply on Linux (nice is per process, and the helper lowers itself and what it starts).
+static int start_detached(const char *exe, const char *const *args, const char *cwd, pid_t *out) {
+    char *argv[64];
+    int argc = 0;
+    argv[argc++] = (char *)exe;
+    for (const char *const *a = args; a && *a && argc < 63; a++) argv[argc++] = (char *)*a;
+    argv[argc] = NULL;
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    if (posix_spawn_file_actions_init(&fa)) return 0;
+    if (posix_spawnattr_init(&at)) { posix_spawn_file_actions_destroy(&fa); return 0; }
+    // no descriptor of the game goes with it (its sockets, its log, the GPU's files)
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34))
+    posix_spawn_file_actions_addclosefrom_np(&fa, 3);
+#else
+    // older glibc (the release builds' 2.31): each open one by name; a close of one that is gone by then is ignored
+    DIR *fds = opendir("/proc/self/fd");
+    if (fds) {
+        for (struct dirent *e; (e = readdir(fds));) {
+            int fd = atoi(e->d_name);
+            if (fd >= 3 && fd != dirfd(fds)) posix_spawn_file_actions_addclose(&fa, fd);
+        }
+        closedir(fds);
+    }
+#endif
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+    if (cwd) posix_spawn_file_actions_addchdir_np(&fa, cwd);
+#else
+    (void)cwd;
+#endif
+#ifdef POSIX_SPAWN_SETSID
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID);   // its own session: the terminal or launcher closing the game's
+#endif                                                    // session does not end it
+    pid_t pid;
+    int ok = posix_spawn(&pid, exe, &fa, &at, argv, environ) == 0;
+    posix_spawnattr_destroy(&at);
+    posix_spawn_file_actions_destroy(&fa);
+    if (ok && out) *out = pid;
+    return ok;
+}
+
+int plat_start_detached(const char *exe, const char *const *args, const char *cwd) {
+    return start_detached(exe, args, cwd, NULL);   // not waited for: the helper outlives the game, and init reaps it
+}
+
+struct PlatProc {
+    pid_t pid;
+    int done, code;
+};
+
+PlatProc *plat_proc_start(const char *exe, const char *const *args, const char *cwd, int low) {
+    (void)low;
+    PlatProc *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    if (!start_detached(exe, args, cwd, &p->pid)) return free(p), NULL;
+    return p;
+}
+
+int plat_proc_done(PlatProc *p, int *code) {
+    if (!p->done) {
+        int st = 0;
+        pid_t r = waitpid(p->pid, &st, WNOHANG);
+        if (r == 0) return 0;
+        p->done = 1;
+        p->code = r < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 128 + (WIFSIGNALED(st) ? WTERMSIG(st) : 0);
+    }
+    if (code) *code = p->code;
+    return 1;
+}
+
+void plat_proc_free(PlatProc *p) {
+    // a child still running is left to run (it watches the game and stops itself); init reaps it once the game ends
+    free(p);
+}
+
+int64_t plat_disk_free(const char *path) {
+    struct statvfs v;
+    if (statvfs(path, &v)) return -1;
+    return (int64_t)v.f_bavail * (int64_t)v.f_frsize;
 }

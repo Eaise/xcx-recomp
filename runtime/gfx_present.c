@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "avatar_beard.h"
+#include "creator_fit.h"
 #include "cfg.h"
 #include "flight.h"
 #include "fs.h"
@@ -25,7 +26,9 @@
 #include "gfx_wsys.h"
 #include "nvn_api.h"
 #include "ui/menu.h"
+#include "screenshot.h"
 #include "vk.h"
+#include "update_get.h"
 #include "platform/platform.h"
 
 #define FRAMES 2
@@ -73,9 +76,12 @@ void gfx_window_focus_changed(int in) {
 void gfx_window_closed(void) {
     rt_log("gfx: window closed; exiting");
     fs_save_flush();
+    screenshot_flush();     // the presents go on meanwhile and hand a copy still pending over
     avatar_beard_flush();   // the creator's Mustache and Beard picks not written yet
+    creator_fit_flush();    // nor the player's own hairstyle values
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
+    upg_at_quit();  // an update made ready in the game: Setup's update mode starts now and waits for this process
     plat_exit(0);
 }
 
@@ -118,7 +124,8 @@ static VkFormat g_sc_fmt;
 static int g_sc_hdr;                        // HDR10 (XCX_HDR, vk_hdr.c): PQ code values in Rec. 2020
 static VkExtent2D g_sc_ext;
 static int g_sc_client[2];                  // the window client size the swapchain was made for
-static int g_scaler;                        // the last present: 0 the game image 1:1, 1 scaled by the blit, 2 by FSR
+static int g_scaler;                        // the last present: 0 the game image 1:1, 1 scaled by the blit, 2 by FSR,
+                                            // 3 by the blit and sharpened by RCAS (upscaler = rcas)
 static uint32_t g_sc_n;
 static VkImage g_sc_img[MAX_IMAGES];
 static VkImageView g_sc_view[MAX_IMAGES];   // colour attachment views for the menu overlay
@@ -141,6 +148,13 @@ static VmaAllocation g_cap_alloc;
 static uint8_t *g_cap_ptr;
 static VkDeviceSize g_cap_size;
 static int g_cap_w, g_cap_h, g_cap_valid;
+// The player's screenshot (screenshot.c): the present that is asked for one copies the swapchain image into this buffer
+// and does not wait. A later present that finds the copy's fence signalled hands the buffer to the writing thread.
+static VkBuffer g_shot_buf;
+static VmaAllocation g_shot_alloc;
+static uint8_t *g_shot_ptr;
+static VkDeviceSize g_shot_size;
+static int g_shot_slot = -1, g_shot_w, g_shot_h, g_shot_format;   // the slot whose fence the copy waits for, -1 none
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
 static uint32_t g_flip_idx;
 
@@ -310,6 +324,14 @@ static void free_capture(void) {
     g_cap_valid = 0;
 }
 
+static void free_shot(void) {
+    VkCtx *c = vk_ctx();
+    if (g_shot_buf && c) vmaDestroyBuffer(c->vma, g_shot_buf, g_shot_alloc);
+    g_shot_buf = VK_NULL_HANDLE;
+    g_shot_ptr = NULL;
+    g_shot_size = 0;
+}
+
 // Returns 1 with a usable swapchain, 0 when the window has no area (minimised). Called with g_pl held.
 // The dirty mark is taken before the window's size is read, not cleared at the end: the window thread may resize the
 // window while the swapchain is made (the fullscreen switch at the first activation lands in the device wait and
@@ -336,10 +358,11 @@ static int create_swapchain_once(void) {
     if (!ext.width || !ext.height) return 0;
     uint32_t nf = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, NULL);
-    VkSurfaceFormatKHR fmts[64];
-    if (nf > 64) nf = 64;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, fmts);
     if (!nf) return 0;
+    VkSurfaceFormatKHR *fmts = malloc((size_t)nf * sizeof *fmts);
+    if (!fmts) return 0;
+    VkResult fr = vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, fmts);
+    if ((fr != VK_SUCCESS && fr != VK_INCOMPLETE) || !nf) { free(fmts); return 0; }
     // UNORM: the blit writes the bytes the game wrote (no sRGB encode). XCX_HDR: HDR10 when the surface offers it.
     VkSurfaceFormatKHR sf = fmts[0];
     int hdr = vk_hdr_surface_format(fmts, nf, &sf), found = hdr;
@@ -347,6 +370,7 @@ static int create_swapchain_once(void) {
         if (fmts[i].format == VK_FORMAT_B8G8R8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
     for (uint32_t i = 0; i < nf && !found; i++)
         if (fmts[i].format == VK_FORMAT_R8G8B8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
+    free(fmts);
     // Two more than the minimum, so the image an acquire returns is usually free already (present_image waits for it):
     // with one more, FIFO at the frame limit of the refresh rate gave 7.8 ms of present waits per frame and paired
     // frames (issue 106); with two, none. XCX_SWAPCHAIN_IMAGES sets the count.
@@ -427,6 +451,33 @@ static int ensure_capture_buffer(void) {
     g_cap_ptr = info.pMappedData;
     g_cap_size = need;
     return g_cap_ptr != NULL;
+}
+
+// Called for a screenshot just taken from screenshot_take, so no thread reads the old buffer. Kept for the next one.
+static int ensure_shot_buffer(void) {
+    VkCtx *c = vk_ctx();
+    VkDeviceSize need = (VkDeviceSize)g_sc_ext.width * g_sc_ext.height * 4;
+    if (g_shot_ptr && g_shot_size == need) return 1;
+    free_shot();
+    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = need, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                  .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT};
+    VmaAllocationInfo info;
+    if (vmaCreateBuffer(c->vma, &bi, &ai, &g_shot_buf, &g_shot_alloc, &info) != VK_SUCCESS) {
+        g_shot_buf = VK_NULL_HANDLE;
+        return 0;
+    }
+    g_shot_ptr = info.pMappedData;
+    g_shot_size = need;
+    return g_shot_ptr != NULL;
+}
+
+// Slot's fence has signalled: a screenshot its submission copied is complete.
+static void hand_over_shot(unsigned slot) {
+    if (g_shot_slot != (int)slot) return;
+    g_shot_slot = -1;
+    vmaInvalidateAllocation(vk_ctx()->vma, g_shot_alloc, 0, VK_WHOLE_SIZE);
+    screenshot_write(g_shot_ptr, (uint32_t)g_shot_w, (uint32_t)g_shot_h, g_shot_format);
 }
 
 void vk_thumbs_enable(int n) {
@@ -684,6 +735,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         g_th_tag[g_th_pending[slot] % (uint64_t)g_th_n] = g_th_pending[slot];
         g_th_pending[slot] = 0;
     }
+    hand_over_shot(slot);
 
     int cx = 0, cy = 0, cw = w, ch = h;
     if (crop && crop[2] > 0 && crop[3] > 0) { cx = crop[0]; cy = crop[1]; cw = crop[2]; ch = crop[3]; }
@@ -700,6 +752,11 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
                   menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
     int cap = (g_capture || menu_shot) && ensure_capture_buffer();
     int thumb = g_th_n && ensure_thumbs();
+    int shot = screenshot_take();
+    if (shot && !ensure_shot_buffer()) {
+        screenshot_fail("no host-visible buffer");
+        shot = 0;
+    }
 
     VkCommandBuffer cb = g_cb[slot];
     vkResetCommandBuffer(cb, 0);
@@ -733,10 +790,11 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     VkImage psrc = encoded ? encoded : src;
     VkFormat pfmt = encoded ? VK_FORMAT_R16G16B16A16_SFLOAT : fmt;
     const int *prect = encoded ? erect : rect;
-    // FSR (XCX_UPSCALER) when the picture's rectangle is larger than the crop; else the bilinear blit
-    int fsr = general && vk_fsr_record(cb, slot, psrc, pfmt, encoded ? cw : w, encoded ? ch : h, prect, dst, to[0], to[1],
-                                       (uint32_t)to[2], (uint32_t)to[3]);
-    g_scaler = fsr ? 2 : cw != to[2] || ch != to[3];
+    // FSR (XCX_UPSCALER) when the picture's rectangle is larger than the crop, or bilinear + RCAS at any size; else the
+    // bilinear blit
+    int fsr = general ? vk_fsr_record(cb, slot, psrc, pfmt, encoded ? cw : w, encoded ? ch : h, prect, dst, to[0], to[1],
+                                      (uint32_t)to[2], (uint32_t)to[3]) : 0;
+    g_scaler = fsr ? fsr + 1 : cw != to[2] || ch != to[3];
     if (!fsr) {
         if (general)   // a GENERAL source (vk_texture.c images): earlier submissions' writes become visible to the blit here
             sync_barrier(cb, psrc, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -787,6 +845,22 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
         last_write = 0;
     }
+    if (shot) {
+        if (last != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+            sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
+                         VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy bc = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                .imageExtent = {g_sc_ext.width, g_sc_ext.height, 1}};
+        vkCmdCopyImageToBuffer(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_shot_buf, 1, &bc);
+        VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                               .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+                               .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT};
+        VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+        vkCmdPipelineBarrier2(cb, &di);
+        last = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+        last_write = 0;
+    }
     if (thumb) {
         if (last != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
             sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
@@ -818,6 +892,14 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     vk_queue_lock();
     r = vkQueueSubmit2(c->gfx_queue, 1, &si, g_fence[slot]);
     vk_queue_unlock();
+    if (shot && r != VK_SUCCESS) {
+        screenshot_fail("the present failed");
+    } else if (shot) {
+        g_shot_slot = (int)slot;
+        g_shot_w = (int)g_sc_ext.width, g_shot_h = (int)g_sc_ext.height;
+        g_shot_format = g_sc_hdr ? g_sc_fmt == VK_FORMAT_A2R10G10B10_UNORM_PACK32 ? SHOT_HDR_A2R10G10B10 : SHOT_HDR_A2B10G10R10
+                      : g_sc_fmt == VK_FORMAT_B8G8R8A8_UNORM || g_sc_fmt == VK_FORMAT_B8G8R8A8_SRGB ? SHOT_BGRA : SHOT_RGBA;
+    }
     if (r == VK_SUCCESS) {
         g_ts_written[slot] = timed;
         g_flip_on = 1;
@@ -891,6 +973,10 @@ void gfx_window_release_vk(void) {
         vk_hdr_release();
         free_capture();
         free_thumbs();
+        if (g_shot_slot >= 0) hand_over_shot((unsigned)g_shot_slot);   // the device is idle: the copy is done
+        if (screenshot_take()) screenshot_fail("the window is closing");
+        while (screenshot_busy()) plat_sleep_ms(5);                    // the thread reads the buffer
+        free_shot();
         for (int i = 0; i < FRAMES; i++) {
             vkDestroySemaphore(c->device, g_acquire[i], NULL);
             vkDestroyFence(c->device, g_acquire_fence[i], NULL);

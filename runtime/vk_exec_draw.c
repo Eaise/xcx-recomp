@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "grass_bend.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "nvn_hmap.h"
@@ -32,14 +33,16 @@
 #include "appendage_glyph.h"
 #include "vk_exec.h"
 #include "vk_upscale.h"
+#include "water.h"
 #include "platform/platform.h"
 
 #define MAX_BINDINGS 128
 #define MAX_DESC 1024
 #define CHUNK_BYTES (4u << 20)
 #define ZERO_BYTES 65536u
-#define SUPPORT_BYTES 1424u   // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...;
+#define SUPPORT_BASE 1424u    // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...;
                               // 1408: HDR parameters (support_fill)
+#define SUPPORT_MAX (SUPPORT_BASE + 4u * GRASS_BEND_FLOATS)   // then the bending grass's inputs, while it is on
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
 #define NVN_STAGE_CS 5
@@ -111,6 +114,8 @@ static struct {
     // state and no validation error.
     VkPipeState dyn;
     int dyn_valid;
+    uint32_t st_wmask[2];                // effective stencil write masks last recorded (0 when all ops are KEEP)
+    int st_wmask_valid;
     VkBuffer vb[17];                     // vertex buffers last bound
     VkDeviceSize vo[17], vsz[17], vstr[17];
     int vcls[17];                        // their pool class and pool record, for the census
@@ -118,9 +123,8 @@ static struct {
     NVNbufferRange vin[16];              // the ranges they were resolved from, under vk_mem_gen vgen
     uint64_t vgen;
     int vb_valid;
-    uint8_t support[SUPPORT_BYTES];      // last support buffer and where it lives
-    float sup_in[3];                     // the support_fill arguments it was filled from
-    VkBuffer sup_buf;
+    float sup_in[3];                     // the support_fill arguments the last support buffer was filled from, and where
+    VkBuffer sup_buf;                    // it lives (its contents: sup_last)
     VkDeviceSize sup_off;
     int sup_valid;
     uint8_t c0[3][VK_C0_BYTES];          // last c0 bank per stage (vertex, fragment, compute) and where it lives
@@ -688,6 +692,13 @@ static uint8_t type_of_handle(uint64_t h) {   // texture lock held
     return img ? (uint8_t)gfx_type_of(img, &v, hv) : 0;
 }
 
+static uint8_t type_of_storage_handle(uint64_t h) {   // texture lock held
+    view_t v;
+    int hv;
+    const VkTexImage *img = h ? vk_texture_storage_by_id_locked((int)(h & 0xfffff), &v, &hv, 0) : NULL;
+    return img ? (uint8_t)gfx_type_of(img, &v, hv) : 0;
+}
+
 // The answers of stage st for the slots in mask; the types of other slots stay zero.
 static void answers_for(VkExec *ex, int st, const uint8_t *ctl, uint32_t mask, GfxShaderAnswers *a) {
     memset(a, 0, sizeof *a);
@@ -713,8 +724,8 @@ static void answers_for(VkExec *ex, int st, const uint8_t *ctl, uint32_t mask, G
         uint64_t tt = tmiss ? token_of(h) : 0, it = imiss ? token_of(hi) : 0;
         if ((tmiss || imiss || check) && !locked) vk_texture_lock(), locked = 1, BS.ac_miss++;
         if (tmiss) c->tt[slot] = type_of_handle(h), c->tex[slot] = h, c->ttok[slot] = tt, c->tgen[slot] = gen;
-        if (imiss) c->it[slot] = type_of_handle(hi), c->img[slot] = hi, c->itok[slot] = it, c->igen[slot] = gen;
-        if (check && (type_of_handle(h) != c->tt[slot] || type_of_handle(hi) != c->it[slot]))   // XCX_SHADER_MEMO=check
+        if (imiss) c->it[slot] = type_of_storage_handle(hi), c->img[slot] = hi, c->itok[slot] = it, c->igen[slot] = gen;
+        if (check && (type_of_handle(h) != c->tt[slot] || type_of_storage_handle(hi) != c->it[slot]))   // XCX_SHADER_MEMO=check
             rt_fatal("vk_exec: kept texture types of stage %d slot %d differ from a lookup", st, slot);
         a->tex_type[slot] = c->tt[slot], a->img_type[slot] = c->it[slot];
     }
@@ -801,7 +812,7 @@ static int bind_range(VkExec *ex, uint64_t addr, uint64_t size, uint64_t align, 
     if (n > max) n = max;
     if (!n) return 0;
     if (sp.offset % align == 0) {
-        VK_MEM_USE(sp);
+        VK_MEM_USE(sp, n, !size);
         *out = (VkDescriptorBufferInfo){sp.buffer, sp.offset, n};
         if (written) vk_mem_gpu_wrote(&sp, n), vk_usnap_drop(addr, n);
         count_use(sp.cls, use, n);
@@ -1103,13 +1114,15 @@ static SubRange sampled_sub(uint64_t h) {   // texture lock held
     return img ? sub_of(img, &v, hv) : (SubRange){0};
 }
 
-// Attachments of the open pass the fragment shader fs samples; kept while the shader, the texture bindings and the
-// pass stay the same.
+// Attachments of the open pass the fragment shader fs samples; kept while the shader, the texture bindings, the
+// pass and the texture slot generation stay the same.
 static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
-    if (ex->fb_fs == fs && ex->fb_serial == ex->tex_serial && ex->fb_pass == ex->pass_serial) return ex->fb_sampled;
+    uint32_t gen = vk_texture_slots_gen();   // before any lookup
+    if (ex->fb_fs == fs && ex->fb_serial == ex->tex_serial && ex->fb_pass == ex->pass_serial && ex->fb_slots_gen == gen)
+        return ex->fb_sampled;
     const GfxShaderRes *res;
     int n = gfx_shader_resources(fs, GFX_RES_TEX, &res);
-    uint32_t m = 0, gen = vk_texture_slots_gen();   // before any lookup
+    uint32_t m = 0;
     int memo = td_mode(), locked = 0;
     for (int r = 0; r < n; r++)
         for (int k = 0; k < (res[r].count ? res[r].count : 1); k++) {
@@ -1135,15 +1148,27 @@ static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
             else f->h = 0;
         }
     if (locked) vk_texture_unlock();
-    ex->fb_fs = fs, ex->fb_serial = ex->tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_sampled = m;
+    ex->fb_fs = fs, ex->fb_serial = ex->tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_slots_gen = gen, ex->fb_sampled = m;
     return m;
 }
 
+// True when face f (0 front, 1 back) can modify stencil under state s and write mask ex->st_wmask[f].
+// vk_pipeline.c stencil_op maps values outside 2..8 (including 0 and NVN_STENCIL_OP_KEEP) to VK_STENCIL_OP_KEEP.
+static int stencil_writes_face(const VkExec *ex, const VkPipeState *s, int f) {
+    if (!s->ds.st || !(ex->st_wmask[f] & 0xff)) return 0;
+    uint8_t fail = f ? s->ds.fail_b : s->ds.fail_f;
+    uint8_t zpass = f ? s->ds.zpass_b : s->ds.zpass_f;
+    uint8_t zfail = f ? s->ds.zfail_b : s->ds.zfail_f;
+    return (fail >= 2 && fail <= 8) || (zpass >= 2 && zpass <= 8) || (zfail >= 2 && zfail <= 8);
+}
+
 // The attachments the draw with state s writes: colour targets with a nonzero effective write mask, depth with depth
-// writes or the stencil test on.
+// writes or a stencil face whose ops can modify stencil with a nonzero write mask.
 static uint32_t feedback_writes(const VkExec *ex, const VkPipeState *s) {
     uint32_t w = 0;
-    if (ex->depth.image && ((s->ds.dt && s->ds.dw) || s->ds.st)) w |= 0x100;
+    if (ex->depth.image &&
+        ((s->ds.dt && s->ds.dw) || (ex->pass_stencil && (stencil_writes_face(ex, s, 0) || stencil_writes_face(ex, s, 1)))))
+        w |= 0x100;
     for (uint32_t i = 0; i < ex->pass_ncolor; i++)
         if (ex->color[i].image && vk_pipeline_target_wmask(s, (int)i)) w |= 1u << i;
     return w;
@@ -1253,34 +1278,56 @@ static void feedback_written(VkExec *ex, const VkPipeState *s, uint32_t reads) {
 // draw's work before the depth test (its vertex stage, or the binning of its primitives) takes part; what exactly is
 // not known. A by-region barrier may name no earlier stage inside a pass, so the pass ends and begins again instead:
 // its full barrier (vk_exec_pass_begin) makes every later command wait.
-// It goes before every draw of a pass with at least four colour targets (the G-buffer) whose program differs from the
-// previous draw's. Standing in dense grass at grass distance 3, 5160x2160 on the RX 9070 under RADV 26.3: 6.6 ms of GPU
-// time a frame without it, 8.6 ms with it. A by-region barrier that also names the vertex stage as a destination (out
-// of what Vulkan allows inside a pass, but RADV 26.3 then waits before the next draw begins) stopped the flicker too,
-// at 7.7 ms. XCX_VK_DRAW_BARRIER=0/1 forces it off or on; default on RDNA 4.
+// A new pass before every draw of a pass with at least four colour targets (the G-buffer) whose program differs from
+// the previous draw's stops it. Standing in dense grass at grass distance 3, 5160x2160 on the RX 9070 under RADV 26.3:
+// 6.6 ms of GPU time a frame without it, 8.6 ms with it. A by-region barrier that also names the vertex stage as a
+// destination (out of what Vulkan allows inside a pass, but RADV 26.3 then waits before the next draw begins) stopped
+// the flicker too, at 7.7 ms.
+// Older AMD cards have the same flicker: on an RX 550 (GCN, issue 251) and on RDNA 3 (issue 310) a new pass at every
+// program change stopped it as well. So the barrier is on by default on every AMD GPU; XCX_VK_DRAW_BARRIER=0/1 forces
+// it off or on.
+// It goes only where a grass draw meets another program: before a grass draw whose program differs from the previous
+// draw's, and before the first draw of another program after a grass draw, so every grass run is ordered against the
+// draws around it as above. A split at every program change cost 3.7 ms a frame in New Los Angeles, where programs
+// change far more often than in a grass field (RX 9070 XT, 3440x1440, AMD's driver: 74 fps with it, 102 without;
+// issue 521). Grass draws are the ones the game makes from its grass renderer (nvn_api_cmd.c draw_flags).
+// XCX_VK_DRAW_BARRIER_ALL=1 (test) splits at every program change.
 enum { DRAW_BARRIER_TARGETS = 4 };
 
 static int draw_barrier_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = cfg_get("XCX_VK_DRAW_BARRIER");
-        on = e && *e ? strcmp(e, "0") != 0 : vk_caps.rdna4;
-        rt_log("vk_exec: draw barriers: %s", on ? "a new pass at each program change in G-buffer passes" : "off");
+        on = e && *e ? strcmp(e, "0") != 0 : vk_caps.amd;
+        const char *all = cfg_get("XCX_VK_DRAW_BARRIER_ALL");
+        if (on && all && *all && strcmp(all, "0") != 0) on = 2;
+        rt_log("vk_exec: draw barriers: %s", on == 2 ? "a new pass at each program change in G-buffer passes"
+                                             : on    ? "a new pass where grass meets another program in G-buffer passes"
+                                                     : "off");
     }
     return on;
 }
 
+static uint32_t draw_flags_now;   // p_draw / p_draw_idx flags of the draw being prepared (DRAW_GRASS)
+
 // Before the pipeline lookup of a draw with shaders vs and fs (prepare_draw): a new pass when the draw follows another
-// of the open pass, the pass has DRAW_BARRIER_TARGETS colour targets or more and the program changes.
+// of the open pass, the pass has DRAW_BARRIER_TARGETS colour targets or more, the program changes and this draw or
+// the previous one is grass (any draw with XCX_VK_DRAW_BARRIER_ALL).
 static void draw_barrier_prepare(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     static uint32_t last_pass;                // pass_serial of the last draw
     static const GfxShader *last_vs, *last_fs;
-    if (!draw_barrier_on() || !ex->in_pass) return;
-    if (last_pass == ex->pass_serial && ex->pass_ncolor >= DRAW_BARRIER_TARGETS && (vs != last_vs || fs != last_fs)) {
+    static int last_grass;
+    int grass = (draw_flags_now & DRAW_GRASS) != 0;
+    vk_exec_frame.grass_draws += (uint64_t)grass;   // counted with the barrier off too (XCX_TRACE=gfx)
+    int mode = draw_barrier_on();
+    if (!mode || !ex->in_pass) return;
+    if (last_pass == ex->pass_serial && ex->pass_ncolor >= DRAW_BARRIER_TARGETS && (vs != last_vs || fs != last_fs) &&
+        (mode == 2 || grass || last_grass)) {
+        vk_exec_frame.draw_splits++;
         vk_exec_pass_end(ex);
         vk_exec_pass_begin(ex);
     }
-    last_pass = ex->pass_serial, last_vs = vs, last_fs = fs;
+    last_pass = ex->pass_serial, last_vs = vs, last_fs = fs, last_grass = grass;
 }
 
 static void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
@@ -1347,15 +1394,16 @@ static void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int sto
     if (h) {
         view_t v;
         int hv;
-        const VkTexImage *img = vk_appendage_texture_locked(h, &v, &hv);
-        if (img && !(appendage_handle_tagged(h) && appendage_glyph_failure("view")))
+        const VkTexImage *img = storage ? vk_texture_storage_by_id_locked((int)(h & 0xfffff), &v, &hv, (r->flags & 4) != 0)
+                                        : vk_appendage_texture_locked(h, &v, &hv);
+        if (img && !(!storage && appendage_handle_tagged(h) && appendage_glyph_failure("view")))
             view = get_view(ex, img, &v, hv, r->type, storage), *image = img->image;
-        if (!view && appendage_handle_tagged(h)) {
+        if (!view && !storage && appendage_handle_tagged(h)) {
             appendage_glyph_note_fallback();
             img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
             if (img) view = get_view(ex, img, &v, hv, r->type, storage), *image = img->image;
         }
-        if (img && storage) vk_texture_storage_bound_locked(img);
+        if (img && view && storage) vk_texture_storage_bound_locked(img, (int)(h & 0xfffff), (r->flags & 4) != 0);
         if (img && !storage && ex->nfbl && in_fbl(ex, img->image)) layout = VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT;
         if (!storage && !separate) {
             // A depth texture sampled without a compare reads one texel on the Switch, whatever the sampler's filter:
@@ -1406,6 +1454,11 @@ static VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout layout) {
     return VK_NULL_HANDLE;
 }
 
+_Static_assert(WATER_SUPPORT_OFFSET == SUPPORT_MAX, "the water shaders' fields follow the support buffer");
+static const float *water_in;   // the draw being built has reflecting water: its fields (water.h), else NULL
+static uint8_t sup_last[SUPPORT_MAX];   // the last support buffer's contents, while B.sup_valid
+static uint32_t support_bytes(void) { return grass_bend_on() ? SUPPORT_MAX : SUPPORT_BASE; }   // the same all run
+
 static void support_in(const VkExec *ex, float in[3]) {   // what support_fill reads: viewport size, point size
     in[0] = ex->in_pass && ex->has_vp ? ex->vp[0][2] : (float)ex->pass_w;
     in[1] = ex->in_pass && ex->has_vp ? ex->vp[0][3] : (float)ex->pass_h;
@@ -1413,7 +1466,7 @@ static void support_in(const VkExec *ex, float in[3]) {   // what support_fill r
 }
 
 static void support_fill(uint8_t *b, float w, float h, float point_size) {
-    memset(b, 0, SUPPORT_BYTES);
+    memset(b, 0, support_bytes());
     float inv[4] = {w > 0 ? 2.0f / w : 0, h > 0 ? 2.0f / h : 0, 0, 0}, size[4] = {w, h, 0, 0};
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);
@@ -1425,6 +1478,9 @@ static void support_fill(uint8_t *b, float w, float h, float point_size) {
         vk_hdr_support(hdr);
         memcpy(b + 1408, hdr, 16);
     }
+    // Read by shaders/grass_bend.glsl only. It changes at presents, which no command buffer spans: a new one starts
+    // without a support buffer (cb_res), so the draws need not compare it.
+    if (grass_bend_on()) grass_bend_support(b + SUPPORT_BASE);
 }
 
 // XCX_BIND_STATS=1: bindings and descriptors per draw of each stage (Task 2.2's choice of the pushed stage), and how
@@ -1690,22 +1746,33 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         if (n_sets == 2 && i == lo[1]) d0[1] = nd;
         VkDescSlot *o = &d[nd];
         int st = nvn_stage_of(b->stage), kind = 0;   // kind: 0 buffer, 1 image, 2 texel buffer view
-        if (b->kind == VK_PIPE_SUPPORT) {
+        if (b->kind == VK_PIPE_SUPPORT && water_in && (b->stages & VK_SHADER_STAGE_FRAGMENT_BIT)) {
+            // a buffer of its own: the draws after it keep theirs
+            float in[3];
+            VkDeviceSize so;
+            support_in(ex, in);
+            uint8_t tmp[WATER_SUPPORT_END] = {0};
+            support_fill(tmp, in[0], in[1], in[2]);
+            memcpy(tmp + WATER_SUPPORT_OFFSET, water_in, WATER_FLOATS * sizeof *water_in);
+            memcpy(scratch(ex, sizeof tmp, &o->buffer.buffer, &so), tmp, sizeof tmp);
+            o->buffer.offset = so, o->buffer.range = WATER_SUPPORT_END;
+        } else if (b->kind == VK_PIPE_SUPPORT) {
             float in[3];
             support_in(ex, in);
             if (!B.sup_valid || memcmp(in, B.sup_in, sizeof in)) {   // support_fill reads only these
-                uint8_t tmp[SUPPORT_BYTES];
+                uint8_t tmp[SUPPORT_MAX];
+                const uint32_t sn = support_bytes();
                 support_fill(tmp, in[0], in[1], in[2]);
                 memcpy(B.sup_in, in, sizeof in);
-                if (!B.sup_valid || memcmp(tmp, B.support, SUPPORT_BYTES)) {   // a new buffer only when the contents changed
+                if (!B.sup_valid || memcmp(tmp, sup_last, sn)) {   // a new buffer only when the contents changed
                     VkBuffer sb;
                     VkDeviceSize so;
-                    memcpy(scratch(ex, SUPPORT_BYTES, &sb, &so), tmp, SUPPORT_BYTES);
-                    memcpy(B.support, tmp, SUPPORT_BYTES);
+                    memcpy(scratch(ex, sn, &sb, &so), tmp, sn);
+                    memcpy(sup_last, tmp, sn);
                     B.sup_buf = sb, B.sup_off = so, B.sup_valid = 1;
                 }
             }
-            o->buffer = (VkDescriptorBufferInfo){B.sup_buf, B.sup_off, SUPPORT_BYTES};
+            o->buffer = (VkDescriptorBufferInfo){B.sup_buf, B.sup_off, support_bytes()};
         } else if (b->kind == GFX_RES_UBO) {
             for (uint32_t k = 0; k < cnt; k++) o[k].buffer = ubo_info(ex, st, r->slot + (int)k);
         } else if (b->kind == GFX_RES_SSBO) {
@@ -1730,6 +1797,7 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
                     VkImage im = VK_NULL_HANDLE;
                     tex_info(ex, r, h, img, r->separate, &o[k].image, &im);
                     if (vk_ao_swap_image && im == vk_ao_swap_image && !img) vk_ao_swap(&o[k].image);   // Strong (vk_ao.c)
+                    if (slot == GFX_SLOT_WATER_HIST) vk_water_hist_swap(&o[k].image);
                     o[k].w[2] = (uint32_t)o[k].image.imageLayout;   // zero the tail padding
                 }
                 vk_texture_unlock();
@@ -1880,11 +1948,26 @@ static void record_fixed(VkExec *ex) {
     if (ex->dirty & VK_EXEC_DIRTY_STENCIL) {
         for (int f = 0; f < 2; f++) {
             VkStencilFaceFlags face = f ? VK_STENCIL_FACE_BACK_BIT : VK_STENCIL_FACE_FRONT_BIT;
+            // Clamp the dynamic write mask to 0 when all stencil ops are KEEP so drivers keep Early-Stencil active.
+            uint32_t wm = stencil_writes_face(ex, &ex->pipe, f) ? ex->st_wmask[f] : 0;
             vkCmdSetStencilCompareMask(cb, face, ex->st_vmask[f]);
-            vkCmdSetStencilWriteMask(cb, face, ex->st_wmask[f]);
+            vkCmdSetStencilWriteMask(cb, face, wm);
             vkCmdSetStencilReference(cb, face, ex->st_ref[f]);
+            B.st_wmask[f] = wm;
             ex->recorded += 3;
         }
+        B.st_wmask_valid = 1;
+    } else if (!B.st_wmask_valid || ex->pipe.ds.st) {
+        for (int f = 0; f < 2; f++) {
+            uint32_t wm = stencil_writes_face(ex, &ex->pipe, f) ? ex->st_wmask[f] : 0;
+            if (!B.st_wmask_valid || B.st_wmask[f] != wm) {
+                VkStencilFaceFlags face = f ? VK_STENCIL_FACE_BACK_BIT : VK_STENCIL_FACE_FRONT_BIT;
+                vkCmdSetStencilWriteMask(cb, face, wm);
+                B.st_wmask[f] = wm;
+                ex->recorded++;
+            }
+        }
+        B.st_wmask_valid = 1;
     }
     ex->dirty = 0;
 }
@@ -1909,8 +1992,8 @@ static void bind_vertex_buffers(VkExec *ex) {
         }
         VkMemSpan sp;
         if (!r->address || !vk_mem_resolve(r->address, 1, &sp)) continue;
-        VK_MEM_USE(sp);
         uint64_t n = r->size && r->size < sp.avail ? r->size : sp.avail;
+        VK_MEM_USE(sp, n, !r->size);
         vb[b] = sp.buffer, vo[b] = sp.offset, vsz[b] = n, vcls[b] = sp.cls, vpool[b] = sp.pool;
     }
     memcpy(B.vcls, vcls, sizeof vcls), memcpy(B.vpool, vpool, sizeof vpool);
@@ -2072,8 +2155,8 @@ int vk_exec_guest_hash(const prog_t *p, int nvn_stage, uint64_t *h, uint32_t *le
 //   that adds it to the scene).
 // The one rule for whether the Effects rows apply on this game build: only the 2.0.0 update was checked, and a build
 // with any of its world-detail sites is taken for it. The menu grays the rows by it; the draws above also need their
-// programs' hashes, which another build would not match, but the depth of field finds its draws by their targets, so
-// vk_bokeh.c read_setting asks this too.
+// programs' hashes, which another build would not match, but the depth of field finds its draws by their targets and the
+// water reflections by the shaders' structure, so vk_bokeh.c read_setting and vk_water_hist.c vk_water_on ask this too.
 int rt_effects_available(void) { return rt_grass_available() || rt_crowd_available() || rt_objlod_available(); }
 
 #define FX_AO_VS 0xabbcb083bd1f3d5full        // the full-screen vertex shader of the occlusion and its blurs
@@ -2285,6 +2368,27 @@ static int light_copy(VkExec *ex, float scale, VkDescriptorBufferInfo *out) {
     return 1;
 }
 
+// The pipeline of state s when it is built already: from the memo tables, else asked for without waiting.
+static int pipe_ready(const VkPipeState *s) {
+    if (pipe_memo_on()) {
+        if (PM.valid && !memcmp(&PM.s, s, sizeof *s)) return 1;
+        const uint32_t i = pmt_idx(s);
+        if (PMT[i].valid && !memcmp(&PMT[i].s, s, sizeof *s)) return 1;
+    }
+    const VkPipeInfo *info = NULL;
+    return vk_pipeline_graphics_async(s, &info, NULL, 0) && info;
+}
+
+// Water reflections (water.c): the fields of a draw whose shader has the version with reflections. 0: no camera.
+static int water_draw_fields(const VkExec *ex, float o[WATER_FLOATS]) {
+    const p_bind_buf *b = &ex->ubo[0][0];   // the vertex camera block (c3), read as vk_bokeh.c vk_bokeh_draw does
+    if (!b->addr || b->size != 0x300) return 0;
+    const float *f = (const float *)vk_usnap_bytes(b->addr, 0x300);
+    VkMemSpan ms;
+    if (!f && vk_mem_resolve(b->addr, 0x300, &ms)) f = (const float *)(uintptr_t)b->addr;
+    return f && vk_water_fields(f, o);
+}
+
 // Pass, shaders, pipeline, fixed state and resources for a draw. 0: the draw is skipped.
 // inst and ind only go to the frame dump: the draw's instance count (direct draws), and an indirect draw's argument
 // address (0 for a direct draw).
@@ -2377,6 +2481,15 @@ static int prepare_draw(VkExec *ex, int prim, int32_t count, int restart, uint32
     s.depth_minus_w = (uint8_t)(nvn_depth_minus_w() != 0);
     s.y_flip = 1;
     s.prim_restart = (uint8_t)(restart != 0);
+    // Reflecting water, while the row has its kind on: the rewritten shader, once its pipeline is built; the game's until then.
+    float water[WATER_FLOATS];
+    const int refl = has_fs ? vk_water_on() : 0;
+    const GfxShader *wfs = refl ? gfx_shader_water(fs, refl > 1) : NULL;
+    if (wfs && !water_draw_fields(ex, water)) wfs = NULL;
+    if (wfs) {
+        s.fs = wfs;
+        if (!pipe_ready(&s)) s.fs = fs, wfs = NULL;
+    }
     const VkPipeInfo *info = NULL;
     int pending;
     // A draw of at most 6 vertices over half the render area or more (a full-screen triangle or quad, a tile) waits for
@@ -2467,7 +2580,9 @@ static int prepare_draw(VkExec *ex, int prim, int32_t count, int restart, uint32
         mo_ovr[NVN_STAGE_FS][3] = fx_info;
         mo_ovr_on = 1, B.res_valid = 0;
     }
+    if (wfs) water_in = water, B.res_valid = 0;   // its fields and picture change every frame: always built in full
     bind_resources(ex, info);
+    water_in = NULL;
     if (fx_ovr) mo_ovr_on = 0, B.res_valid = 0;   // off again: the entries are unused until the next override sets them
     if ((fbl & ex->fb_dirty) || fb_war) feedback_barrier(ex);
     feedback_written(ex, &s, fb_reads);
@@ -2489,7 +2604,8 @@ static int prepare_draw(VkExec *ex, int prim, int32_t count, int restart, uint32
 // uniform blocks, the jittered viewport and the scene depth, tested with the game's own test and its equal case
 // (LEQUAL, GEQUAL) without writes, so only the visible surface writes its vector. Last frame's blocks:
 // vk_mvprev_find and mo_prev_block; the camera: vk_dlaa_prev_camera. A draw whose variant or pipeline is still
-// building, or whose last-frame blocks are not in the snapshot, keeps the camera's motion. XCX_DLAA_OBJMV=0 turns it
+// building, or whose last-frame blocks are not in the snapshot, keeps the camera's motion. Draws that take their matrices
+// from the game's palette (a storage buffer): "one palette per model" below. XCX_DLAA_OBJMV=0 turns it
 // off (vk_mvprev.c).
 #include "vk_mvobj_fs.h"
 static const char MO_FS_RES[] = "{\"key\":\"mvobj\",\"stage\":\"ps\",\"notes\":[],\"cbufs\":[{\"binding\":1,\"slot\":3}],"
@@ -2542,6 +2658,8 @@ static struct {
     VkPipeState *st;
     VkDescSlot *desc;
     MoVb *vb;
+    MoDraw *w;                   // the game's draws that write the matrix palette (mo_pal_writer), run before d
+    int nw, cw;
     int n, cap, nst, cst, nvb, cvb;
     uint32_t ndesc, cdesc;
     NVNbufferRange vin[17];      // the vertex ranges MQ.vb[nvb - 1] was resolved from, under vk_mem_gen vgen
@@ -2582,6 +2700,7 @@ static void mo_mask_note(uint32_t banks, const GfxShader *vs) {
 
 static void mo_drop(void) {
     if (MQ.n) MO.dropped++;
+    MQ.nw = 0;
     MQ.n = MQ.nst = MQ.nvb = 0, MQ.ndesc = 0, MQ.frame = 0;
 }
 
@@ -2589,10 +2708,13 @@ static uint64_t mo_gen = 1;   // the list's snapshot (mo_prev_cached), bumped by
 static struct { uint32_t mask, chg, n; } MF[16];   // this list's draws per position banks and changed banks
 static char fm_last[400];                          // the last executed list's, formatted (vk_mvobj_frame_masks)
 
+static void mo_slices_begin(uint64_t frame);
+
 // Starts this frame's list (the old one, never executed, is dropped).
 static void mo_begin(VkExec *ex, uint64_t frame) {
     mo_drop();
     mo_gen++;
+    mo_slices_begin(frame);
     memset(MF, 0, sizeof MF);
     MQ.frame = frame, MQ.fence = ex->fence, MQ.depth_fmt = ex->depth.format;
     memset(MQ.vin, 0, sizeof MQ.vin);
@@ -2624,106 +2746,231 @@ static VkWriteDescriptorSet mo_write(const VkPipeBinding *b, const VkDescSlot *d
     return w;
 }
 
-// Last frame's contents of the storage buffers a position reads. XCX keeps object and bone matrices in palettes: 192 KB
-// of 3x4 camera-space matrices at one address, written over in place every frame, picked by a vertex attribute
-// (index * 48); characters, vehicles and moving props take their place from there, not from a uniform block. A slot
-// stays with its object from one frame to the next. Translator patch 0010 gives such a read a second binding at
-// cb_slot + MO_SB_PREV (MotionPrevious.StoragePrevious), which mo_pal_prev binds to last frame's palette.
-//
-// The history is a GPU copy of the binding the game's draws read, taken after the frame's motion pass (pal_gh_copy),
-// and this frame's palette is that binding itself. A CPU copy cannot be used: on a discrete GPU the draws read a VRAM
-// mirror that a prologue of the submission syncs from guest memory when the GPU runs it (vk_memory.c, "VRAM mirror"),
-// milliseconds after the replay began, while the game is already rewriting the palette for its next frame. Two CPU
-// copies of a still scene differed by 0.1 to 1 pixel of motion that was never drawn, over most of the screen.
-#define MO_SB_PREV 32
-#define PAL_N 4
-#define PAL_MAX (4u << 20)
-static struct {
-    uint64_t addr, frame;          // the palette (the bound address less its alignment lead), the last frame it was used
-    VkBuffer gh[2];                // gh[gi]: last frame's palette; gh[gi ^ 1] takes this frame's at the motion pass
-    VmaAllocation ghm[2];
-    VkDescriptorBufferInfo gsrc;   // this frame's binding (the largest range seen); gsrc_frame: the frame it is of
-    uint64_t gsrc_frame, gh_frame; // gh_frame: the frame gh[gi] holds
-    int gi;
-} PAL[PAL_N];
-static uint64_t pal_full, pal_big;
+#define MO_SB_PREV 32   // translator patch 0010: a storage read's last-frame binding is at cb_slot + this
 
-static int pal_gh_alloc(int k) {
-    if (PAL[k].gh[0]) return 1;
+// ---- one palette per model
+// Characters, vehicles and moving props take their place from one matrix palette: 3x4 matrices in camera space, picked by
+// a vertex attribute (index * 48). The game has one such buffer (192 KB) and fills it on the GPU before each model: a
+// vertex shader without outputs stores view * bone for each vertex index, from slot 0 or behind the ones just written. The
+// model's draws follow, then the next model's matrices go over them. The motion pass runs when the scene is drawn and would
+// find only the last models' matrices: the others' draws would miss the place they were drawn at and fail the equal depth
+// test (#683).
+// So those writing draws are listed too (MQ.w) and run again first in the motion pass, each model's into a slice of its own
+// of SL.buf[cur]. The model's motion draws read that slice, and as last frame's palette the same model's slice of last
+// frame's buffer. A model is found again by its remap stream and matrix count, and by its bone block (c3 of the writing
+// draw), which stays in place or takes turns between two copies, as object blocks do (vk_mvprev.c). A model without a sure
+// match keeps the camera's motion. XCX_MVOBJ_SLICES=0 (test): every palette draw does.
+#define SL_BYTES (8u << 20)
+#define SL_MAX 1024
+#define SL_SSBO 2                        // the storage slot the writing shaders store through (c0 + 0x130)
+enum { SL_SELF, SL_SIDE, SL_ONLY, SL_UNSURE, SL_NEW, SL_HOWS };
+typedef struct {
+    uint64_t vb, bones;                  // the remap stream and the bone block of the group's first writing draw
+    uint32_t count, ord, step;           // its matrices; how many groups before it this frame have the same three
+    uint32_t off, ext;                   // the slice's place, and the palette bytes written so far
+    int64_t prev;                        // last frame's slice, -1 none
+} MoSlice;
+static struct {
+    VkBuffer buf[2];
+    VmaAllocation mem[2];
+    MoSlice g[2][SL_MAX];
+    int n[2], cur, now;                  // now: the group the palette holds at this point of the replay, -1 unknown
+    uint64_t frame[2], done[2];          // the frame each side's list and contents are of
+    uint32_t at;                         // the next slice's place
+    uint64_t base, end;                  // the palette in guest memory
+    uint64_t how[SL_HOWS], writers, groups, full, odd, pend, no_slice, read;
+} SL = {.now = -1};
+static struct { int on; VkDescriptorBufferInfo cur, prev, out; } slo;   // the palette bindings mo_desc gives a listed draw
+
+static int slices_on(void) {
+    static int on = -1;
+    if (on < 0) on = rt_knob("MVOBJ_SLICES", "1");
+    return on;
+}
+
+static void mo_slices_begin(uint64_t frame) {
+    if (!slices_on()) return;
+    if (SL.frame[SL.cur] != frame) SL.cur ^= 1, SL.frame[SL.cur] = frame, SL.done[SL.cur] = 0;
+    SL.n[SL.cur] = 0, SL.at = 0, SL.now = -1;
+}
+
+static int mo_desc(VkExec *ex, const VkPipeInfo *info, MoDraw *q);
+static uint32_t mo_vertex_buffers(VkExec *ex);
+
+static int sl_alloc(void) {
+    static int failed;
+    if (SL.buf[1]) return 1;
+    if (failed) return 0;
     for (int i = 0; i < 2; i++) {
-        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = PAL_MAX,
-                                 .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = SL_BYTES,
+                                 .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-        if (vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &PAL[k].gh[i], &PAL[k].ghm[i], NULL) != VK_SUCCESS) {
-            rt_log("vk_exec: per-object motion: palette history buffers on the GPU failed");
-            if (i) vmaDestroyBuffer(vk_ctx()->vma, PAL[k].gh[0], PAL[k].ghm[0]);
-            PAL[k].gh[0] = PAL[k].gh[1] = VK_NULL_HANDLE;
-            return 0;
+        if (vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &SL.buf[i], &SL.mem[i], NULL) != VK_SUCCESS) {
+            rt_log("vk_exec: per-object motion: the buffers for one palette per model failed");
+            if (i) vmaDestroyBuffer(vk_ctx()->vma, SL.buf[0], SL.mem[0]);
+            SL.buf[0] = SL.buf[1] = VK_NULL_HANDLE;
+            return failed = 1, 0;
         }
     }
     return 1;
 }
 
-// After the motion pass: this frame's palettes into the history its next frame binds.
-static void pal_gh_copy(VkCommandBuffer cb) {
-    int any = 0;
-    for (int k = 0; k < PAL_N; k++)
-        any |= PAL[k].addr && PAL[k].gsrc_frame == MQ.frame && PAL[k].gsrc.buffer && PAL[k].gsrc.range <= PAL_MAX;
-    if (!any) return;
-    VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                           .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-                           .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                           .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
-    VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
-    vkCmdPipelineBarrier2(cb, &di);
-    for (int k = 0; k < PAL_N; k++) {
-        if (!PAL[k].addr || PAL[k].gsrc_frame != MQ.frame || !PAL[k].gsrc.buffer || PAL[k].gsrc.range > PAL_MAX) continue;
-        if (!pal_gh_alloc(k)) continue;
-        VkBufferCopy bc = {PAL[k].gsrc.offset, 0, PAL[k].gsrc.range};
-        vkCmdCopyBuffer(cb, PAL[k].gsrc.buffer, PAL[k].gh[PAL[k].gi ^ 1], 1, &bc);
-        PAL[k].gi ^= 1, PAL[k].gh_frame = MQ.frame;
+// 1 for a vertex shader that fills the palette: it stores through storage slot 2 and reads the bones (c3) and view (c4).
+static int sl_writer(const GfxShader *vs) {
+    static struct { const GfxShader *vs; int is; } memo[256];
+    uint32_t i = (uint32_t)((uintptr_t)vs * 0x9E3779B97F4A7C15ull >> 56);
+    if (memo[i].vs == vs) return memo[i].is;
+    const GfxShaderRes *r, *u;
+    GfxShaderIo io[32];
+    int n = gfx_shader_resources(vs, GFX_RES_SSBO, &r), nu = gfx_shader_resources(vs, GFX_RES_UBO, &u), banks = 0, ubo;
+    for (int k = 0; k < nu; k++) banks |= u[k].slot == 3 ? 1 : u[k].slot == 4 ? 2 : 0;
+    memo[i].vs = vs;
+    return memo[i].is = n == 1 && r[0].flags & 1 && ssbo_slot(&r[0], NVN_STAGE_VS, &ubo) == SL_SSBO && !ubo && banks == 3 &&
+                        !gfx_shader_outputs(vs, io);
+}
+
+// Where the palette bytes at guest address a are bound in the slice at off (shaders translated for sbuf_align add the
+// address's low bits themselves, see ssbo_info).
+static int sl_bind(int side, uint32_t off, uint64_t a, VkDescriptorBufferInfo *o) {
+    uint64_t m = vk_caps.sbuf_align ? vk_caps.sbuf_align - 1 : 0, at = off + ((a & ~m) - (SL.base & ~m));
+    if (at % LIM.sbo_align || at + (SL.end - (a & ~m)) > SL_BYTES) return 0;
+    *o = (VkDescriptorBufferInfo){SL.buf[side], at, SL.end - (a & ~m)};
+    return 1;
+}
+
+// Last frame's slice of the model the new group g holds. A bone block takes turns between two copies every frame (in
+// New Los Angeles, the field and fights, every model was found in the other copy and none in the same block), so a model
+// whose bone block was also bound last frame, while the other copy was too, is ambiguous: that block may be a model alike
+// placed next to it, whose matrices would give wrong vectors. Such a model keeps the camera's motion; the same block
+// alone, and a lone model alike when neither copy was bound, are still taken.
+static int sl_match(MoSlice *g) {
+    const MoSlice *l = SL.g[SL.cur ^ 1];
+    int n = SL.n[SL.cur ^ 1], alike = 0, only = -1, self = -1, side = -1;
+    g->prev = -1;
+    if (SL.done[SL.cur ^ 1] + 1 != SL.frame[SL.cur]) return SL_NEW;
+    for (int i = 0; i < n; i++) {
+        if (l[i].vb != g->vb || l[i].count != g->count) continue;
+        if (l[i].ord == g->ord) alike++, only = i;
+        if (l[i].ord != g->ord) continue;
+        if (l[i].bones == g->bones) self = i;
+        else if (l[i].bones == g->bones + g->step || l[i].bones + g->step == g->bones) side = side < 0 ? i : -2;
     }
-    vkCmdPipelineBarrier2(cb, &di);
+    int k = side >= 0 && self < 0 ? side : self >= 0 && side == -1 ? self : self < 0 && side == -1 && alike == 1 ? only : -1;
+    if (k >= 0) g->prev = l[k].off;
+    return k < 0 ? (alike || self >= 0 || side != -1 ? SL_UNSURE : SL_NEW) : k == self ? SL_SELF : k == side ? SL_SIDE : SL_ONLY;
 }
 
-// The history entry of the palette at addr, claiming a free one or one idle for a second. -1: the table is full.
-static int pal_find(uint64_t addr, uint64_t frame) {
-    int k = -1;
-    for (int i = 0; i < PAL_N && k < 0; i++)
-        if (PAL[i].addr == addr) k = i;
-    for (int i = 0; i < PAL_N && k < 0; i++)
-        if (!PAL[i].addr || PAL[i].frame + 60 < frame)
-            k = i, PAL[i].addr = addr, PAL[i].gsrc_frame = PAL[i].gh_frame = 0;
-    if (k < 0) return pal_full++, -1;
-    PAL[k].frame = frame;
-    return k;
+// Lists the writing draw (its state is B.st) into the slice at off; count matrices from its first one.
+static int sl_list(VkExec *ex, const p_draw *d, uint32_t off, int count) {
+    static struct { const GfxShader *vs; VkPipeState st; const VkPipeInfo *info; } pm[16];
+    VkPipeState ms = B.st;
+    ms.fs = NULL, ms.feedback = 0, ms.raster_discard = 1, ms.depth_fmt = 0, ms.samples = 1;
+    memset(ms.color_fmt, 0, sizeof ms.color_fmt);
+    ms.color.blend_en = 0, ms.color.logic_op = 0, ms.chmask.mask = 0, ms.ms.a2c = 0;
+    ms.ds.dt = ms.ds.dw = ms.ds.st = 0;
+    uint32_t pi = (uint32_t)((uintptr_t)ms.vs * 0x9E3779B97F4A7C15ull >> 60);
+    if (!pm[pi].info || memcmp(&pm[pi].st, &ms, sizeof ms)) {
+        const VkPipeInfo *info = NULL;
+        int pending = 0;
+        VkPipeline p = vk_pipeline_graphics_async(&ms, &info, &pending, 0);
+        if (pending || !p || !info) return SL.pend++, 0;
+        pm[pi].st = ms, pm[pi].info = info;
+    }
+    MQ.w = mo_grow(MQ.w, &MQ.cw, MQ.nw + 1, sizeof *MQ.w);
+    MoDraw *q = &MQ.w[MQ.nw];
+    memset(q, 0, sizeof *q);
+    q->info = pm[pi].info, q->pipe = __atomic_load_n(&q->info->pipeline, __ATOMIC_ACQUIRE);
+    memset(&slo, 0, sizeof slo);
+    if (!q->pipe || !sl_bind(SL.cur, off, ex->ssbo[NVN_STAGE_VS][SL_SSBO].addr, &slo.out)) return SL.odd++, 0;
+    slo.on = 1;
+    int ok = mo_desc(ex, q->info, q);
+    slo.on = 0;
+    if (!ok) return SL.odd++, 0;
+    if (!MQ.nst || memcmp(&MQ.st[MQ.nst - 1], &ms, sizeof ms)) {
+        MQ.st = mo_grow(MQ.st, &MQ.cst, MQ.nst + 1, sizeof *MQ.st);
+        MQ.st[MQ.nst++] = ms;
+    }
+    q->st = (uint32_t)MQ.nst - 1;
+    q->v = draw_viewport(ex), q->sc = vk_exec_scissor(ex);
+    q->vb = mo_vertex_buffers(ex);
+    q->count = (uint32_t)count, q->instances = 1;
+    q->base_vertex = d->first, q->base_instance = (uint32_t)d->base_instance;
+    MQ.nw++;
+    return 1;
 }
 
-// The last-frame binding of a palette read: last frame's copy, or this frame's binding (no motion of its own) when
-// there is none. XCX_MVOBJ_PALCUR=1 (test): always this frame's, the motion of the uniform banks alone.
-static VkDescriptorBufferInfo mo_pal_prev(VkExec *ex, int st, const GfxShaderRes *r) {
-    GfxShaderRes o = *r;
-    o.cbuf_slot = (int8_t)(r->cbuf_slot - MO_SB_PREV);
-    VkDescriptorBufferInfo cur = ssbo_info(ex, st, &o, 0);
-    int ubo, slot = ssbo_slot(&o, st, &ubo);
-    const p_bind_buf *b = slot >= 0 && slot < 16 && !ubo ? &ex->ssbo[st][slot] : NULL;
-    if (!b || !b->addr || cur.buffer == VK_NULL_HANDLE) return cur;
-    if (cur.range == VK_WHOLE_SIZE || cur.range > PAL_MAX) return pal_big++, cur;
-    uint64_t lead = vk_caps.sbuf_align ? b->addr & (vk_caps.sbuf_align - 1) : 0;   // as ssbo_info binds it
-    int k = pal_find(b->addr - lead, MQ.frame);
-    if (k < 0) return cur;
-    if (PAL[k].gsrc_frame != MQ.frame) PAL[k].gsrc = cur, PAL[k].gsrc_frame = MQ.frame;
-    else if (PAL[k].gsrc.buffer == cur.buffer && PAL[k].gsrc.offset == cur.offset && cur.range > PAL[k].gsrc.range)
-        PAL[k].gsrc.range = cur.range;
+// After each non-indexed draw: one that fills the palette starts a model's slice or adds to it.
+static void mo_pal_writer(VkExec *ex, const p_draw *d) {
+    if (!slices_on() || !vk_mvprev_on() || MO.failed || !B.st_valid || !sl_writer(B.st.vs)) return;
+    uint64_t frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+    if (SL.done[SL.cur] == frame && SL.frame[SL.cur] == frame) return;   // this frame's motion pass is over
+    if (!sl_alloc()) return;
+    if (!__atomic_load_n(&LIM.ubo_max, __ATOMIC_ACQUIRE)) limits_init();
+    if (MQ.frame != frame || MQ.fence != ex->fence) mo_begin(ex, frame);
+    const p_bind_buf *o = &ex->ssbo[NVN_STAGE_VS][SL_SSBO], *c3 = &ex->ubo[NVN_STAGE_VS][0];
+    if (!o->addr || !o->size) return;
+    if (o->addr + o->size != SL.end || o->addr < SL.base) SL.base = o->addr, SL.end = o->addr + o->size, SL.now = -1;
+    uint64_t start = o->addr - SL.base + (uint64_t)d->first * 48, bytes = (uint64_t)d->count * 48;
+    SL.writers++;
+    MoSlice *g = SL.now >= 0 ? &SL.g[SL.cur][SL.now] : NULL;
+    int ok = d->instances <= 1 && start + bytes <= SL.end - SL.base;
+    if (ok && g && start && start >= g->ext) {   // behind what the model has: the same slice
+        ok = sl_list(ex, d, g->off, d->count);
+        if (ok) g->ext = (uint32_t)(start + bytes);
+    } else if (ok && !start) {                   // from slot 0: a new model
+        uint32_t al = vk_caps.sbuf_align > 256 ? (uint32_t)vk_caps.sbuf_align : 256;
+        int i = SL.n[SL.cur];
+        // behind the last slice kept, also when the palette's content is not known: its draws are listed
+        if (i) SL.at = (SL.g[SL.cur][i - 1].off + SL.g[SL.cur][i - 1].ext + 64 + al - 1) / al * al;
+        if (i == SL_MAX || SL.at + (SL.end - SL.base) + al > SL_BYTES) {
+            SL.full++, ok = 0;
+        } else {
+            va_st va;
+            memcpy(&va, &B.st.vattr[1], sizeof va);
+            g = &SL.g[SL.cur][i];
+            *g = (MoSlice){.vb = ex->vbuf[va.stream & 15].address + va.offset, .bones = c3->addr, .count = (uint32_t)d->count,
+                           .step = (uint32_t)((c3->size + 255) & ~255ull), .off = SL.at, .ext = (uint32_t)bytes};
+            for (int k = 0; k < i; k++) {
+                const MoSlice *e = &SL.g[SL.cur][k];
+                g->ord += e->vb == g->vb && e->count == g->count && e->bones == g->bones;
+            }
+            ok = sl_list(ex, d, g->off, d->count);
+            if (ok) SL.now = i, SL.n[SL.cur]++, SL.groups++, SL.how[sl_match(g)]++;
+        }
+    } else if (ok) {   // over part of the model's matrices, or behind ones not known
+        SL.odd++, ok = 0;
+    }
+    if (!ok) SL.now = -1;
+}
+
+// The palette bindings of a motion draw, into slo. 0: the draw has none (another buffer, no slice, or none last frame).
+// XCX_MVOBJ_PALCUR=1 (test): this frame's in place of last frame's, so the vector lacks the motion of camera and model.
+static int sl_reader(VkExec *ex) {
+    const p_bind_buf *b = &ex->ssbo[NVN_STAGE_VS][0];
+    memset(&slo, 0, sizeof slo);
+    if (SL.now < 0 || b->addr < SL.base || b->addr >= SL.end || SL.frame[SL.cur] != MQ.frame) return SL.no_slice++, 0;
+    const MoSlice *g = &SL.g[SL.cur][SL.now];
     static int palcur = -1;
     if (palcur < 0) palcur = rt_knob("MVOBJ_PALCUR", "0");
-    if (palcur || !PAL[k].gh[0] || PAL[k].gh_frame + 1 != MQ.frame) return cur;
-    return (VkDescriptorBufferInfo){PAL[k].gh[PAL[k].gi], 0, cur.range};
+    if (!sl_bind(SL.cur, g->off, b->addr, &slo.cur)) return SL.no_slice++, 0;
+    if (palcur) slo.prev = slo.cur;
+    else if (g->prev < 0 || !sl_bind(SL.cur ^ 1, (uint32_t)g->prev, b->addr, &slo.prev)) return SL.no_slice++, 0;
+    SL.read++;
+    return 1;
+}
+
+static void mo_slices_log(uint64_t frames) {
+    double f = (double)frames;
+    rt_log("vk_exec: per-object motion, one palette per model, a frame: %.1f writing draws, %.1f models (found again: same "
+           "block %.1f, other copy %.1f, only one alike %.1f; unsure %.1f, new %.1f); %.1f draws with a palette, %.1f without; "
+           "%llu left out (buffer full), %llu (other layout), %llu (pipeline building)", SL.writers / f, SL.groups / f,
+           SL.how[SL_SELF] / f, SL.how[SL_SIDE] / f, SL.how[SL_ONLY] / f, SL.how[SL_UNSURE] / f, SL.how[SL_NEW] / f, SL.read / f,
+           SL.no_slice / f, (unsigned long long)SL.full, (unsigned long long)SL.odd, (unsigned long long)SL.pend);
 }
 
 // The descriptors of a motion draw, packed into MQ.desc at q->desc without the binding caches of the command buffer
 // being replayed (B, DS, RS), which then stay true for its next draw: uniform buffers (through ubo_info, so with
-// mo_ovr), the support buffer, sampled textures, read-only storage buffers as bound and the last-frame palettes. An
+// mo_ovr), the support buffer, sampled textures, read-only storage buffers as bound and the model's palettes (slo). An
 // allocated set is written here (or the last one reused when it would hold the same); a pushed set is pushed by
 // mo_emit. 0 for a pipeline with other resources (not drawn again).
 static int mo_desc(VkExec *ex, const VkPipeInfo *info, MoDraw *q) {
@@ -2741,22 +2988,30 @@ static int mo_desc(VkExec *ex, const VkPipeInfo *info, MoDraw *q) {
         const GfxShaderRes *r = b->res;
         uint32_t cnt = b->count ? b->count : 1;
         VkDescSlot *o = &d[nd];
-        int st = nvn_stage_of(b->stage);
+        int st = nvn_stage_of(b->stage), ubo = 0;
         if (b->kind == VK_PIPE_SUPPORT) {
             float in[3];
             support_in(ex, in);
             if (!MQ.sup.buffer || memcmp(in, MQ.sup_in, sizeof in)) {
                 VkBuffer sb;
                 VkDeviceSize so;
-                support_fill(scratch(ex, SUPPORT_BYTES, &sb, &so), in[0], in[1], in[2]);
-                MQ.sup = (VkDescriptorBufferInfo){sb, so, SUPPORT_BYTES};
+                support_fill(scratch(ex, support_bytes(), &sb, &so), in[0], in[1], in[2]);
+                MQ.sup = (VkDescriptorBufferInfo){sb, so, support_bytes()};
                 memcpy(MQ.sup_in, in, sizeof in);
             }
             o->buffer = MQ.sup;
         } else if (b->kind == GFX_RES_UBO) {
             for (uint32_t k = 0; k < cnt; k++) o[k].buffer = ubo_info(ex, st, r->slot + (int)k);
-        } else if (b->kind == GFX_RES_SSBO && r->cbuf_slot >= MO_SB_PREV) {   // last frame's palette
-            for (uint32_t k = 0; k < cnt; k++) o[k].buffer = mo_pal_prev(ex, st, r);
+        } else if (b->kind == GFX_RES_SSBO && (r->flags & 1 || r->cbuf_slot >= MO_SB_PREV ||
+                                               (slo.on && ssbo_slot(r, st, &ubo) == 0 && !ubo))) {
+            // a model's palette: written (sl_list), last frame's or this frame's (sl_reader). Another buffer written, or
+            // read as of last frame, has no copy.
+            GfxShaderRes now = *r;
+            if (r->cbuf_slot >= MO_SB_PREV) now.cbuf_slot = (int8_t)(r->cbuf_slot - MO_SB_PREV);
+            int slot = ssbo_slot(&now, st, &ubo);
+            VkDescriptorBufferInfo bi = r->flags & 1 ? slo.out : r->cbuf_slot >= MO_SB_PREV ? slo.prev : slo.cur;
+            if (!slo.on || !bi.buffer || cnt != 1 || ubo || slot != (r->flags & 1 ? SL_SSBO : 0)) return 0;
+            o->buffer = bi;
         } else if (b->kind == GFX_RES_SSBO && !(r->flags & 1)) {   // read only: instance data of foliage and such
             for (uint32_t k = 0; k < cnt; k++) o[k].buffer = ssbo_info(ex, st, r, 0);
         } else if (b->kind == GFX_RES_TEX && b->type != VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER) {
@@ -2823,8 +3078,9 @@ static uint32_t mo_vertex_buffers(VkExec *ex) {
         const NVNbufferRange *r = &ex->vbuf[b];
         VkMemSpan sp;
         if (!r->address || !vk_mem_resolve(r->address, 1, &sp)) continue;
-        VK_MEM_USE(sp);
-        v->b[b] = sp.buffer, v->o[b] = sp.offset, v->sz[b] = r->size && r->size < sp.avail ? r->size : sp.avail;
+        uint64_t n = r->size && r->size < sp.avail ? r->size : sp.avail;
+        VK_MEM_USE(sp, n, !r->size);
+        v->b[b] = sp.buffer, v->o[b] = sp.offset, v->sz[b] = n;
     }
     memcpy(MQ.vin, ex->vbuf, sizeof MQ.vin);
     MQ.vgen = gen;
@@ -2833,7 +3089,7 @@ static uint32_t mo_vertex_buffers(VkExec *ex) {
 
 // Records the list into cb (the replay's command buffer, inside the motion pass's rendering), skipping what the draw
 // before already set.
-static void mo_emit(VkCommandBuffer cb) {
+static void mo_emit(VkCommandBuffer cb, const MoDraw *list, int count) {
     int dyn_vi = vk_pipeline_vertex_input_dynamic();
     VkPipeline pipe = VK_NULL_HANDLE;
     uint32_t st = UINT32_MAX, vb = UINT32_MAX;
@@ -2842,8 +3098,8 @@ static void mo_emit(VkCommandBuffer cb) {
     int pdesc[2] = {-1, -1};      // the pushed set's descriptors (MQ.desc index) under lay/pinfo, -1 none
     VkDescriptorSet bound[2] = {0};
     const MoDraw *p = NULL;
-    for (int n = 0; n < MQ.n; p = &MQ.d[n++]) {
-        const MoDraw *q = &MQ.d[n];
+    for (int n = 0; n < count; p = &list[n++]) {
+        const MoDraw *q = &list[n];
         const VkPipeInfo *info = q->info;
         if (q->pipe != pipe) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, q->pipe), pipe = q->pipe, MO.e_pipe++;
         if (q->st != st) vk_pipeline_set_dynamic(cb, &MQ.st[q->st]), st = q->st, MO.e_dyn++;
@@ -2891,21 +3147,24 @@ static void mo_emit(VkCommandBuffer cb) {
             vkCmdBindVertexBuffers2(cb, 0, 17, v->b, v->o, v->sz, dyn_vi ? NULL : v->str);
             vb = q->vb, MO.e_vb++;
         }
+        if (!q->ib) {   // a palette write: not indexed
+            vkCmdDraw(cb, q->count, q->instances, (uint32_t)q->base_vertex, q->base_instance);
+            continue;
+        }
         if (!p || q->ib != p->ib || q->ib_off != p->ib_off || q->it != p->it) vkCmdBindIndexBuffer(cb, q->ib, q->ib_off, q->it);
         vkCmdDrawIndexed(cb, q->count, q->instances, 0, q->base_vertex, q->base_instance);
         MO.e_draws++;
     }
 }
 
-static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSize ib_off, uint64_t t0);
+static int mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSize ib_off, uint64_t t0);
 static void mvobj_draw(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSize ib_off) {
     if (MO.failed || !vk_mvprev_on() || !B.st_valid) return;
     static int timed = -1;
     if (timed < 0) timed = rt_knob("MVOBJ_TIMES", "0");   // XCX_MVOBJ_TIMES=1: the summary's times (the clock reads cost)
-    if (!timed) return mvobj_draw_(ex, d, ib, ib_off, 0);
+    if (!timed) { mvobj_draw_(ex, d, ib, ib_off, 0); return; }
     uint64_t t0 = kern_now_ns();
-    mvobj_draw_(ex, d, ib, ib_off, t0);
-    MO.ns_check += kern_now_ns() - t0;
+    if (!mvobj_draw_(ex, d, ib, ib_off, t0)) MO.ns_check += kern_now_ns() - t0;
 }
 
 // XCX_MVOBJ_BANKS=1 (test): for scene draws, the words of each other uniform bank (c3, c6, c8-c16) that changed
@@ -3028,22 +3287,23 @@ static int mo_prev_cached(int index, const p_bind_buf *u, VkDescriptorBufferInfo
     return r;
 }
 
-static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSize ib_off, uint64_t t0) {
+static int mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSize ib_off, uint64_t t0) {
     mvobj_banks(ex);
     const VkExecTarget *z = &ex->depth;
-    if (!vk_upscale_scene_draw(ex) || B.st.samples > 1 || B.st.raster_discard) return;
+    if (!vk_upscale_scene_draw(ex) || B.st.samples > 1 || B.st.raster_discard) return 0;
     // solid geometry only, which tests and writes the scene depth: effects, particles and screen quads write none, and
     // drawn again they would put their motion on the surfaces behind them (DLSS takes those from the surface)
-    if (!B.st.ds.dt || !B.st.ds.dw) return;
+    if (!B.st.ds.dt || !B.st.ds.dw) return 0;
     // a vertex shader that reads a user bank besides the camera's (c4) may move on its own
     const GfxShaderRes *ur;
     int nu = gfx_shader_resources(B.st.vs, GFX_RES_UBO, &ur), reads = 0;
     for (int i = 0; i < nu; i++) reads |= ur[i].slot >= 3 && ur[i].slot <= 16 && ur[i].slot != 4;
-    if (!reads) return;
+    if (!reads) return 0;
     MO.cand++;
     uint64_t tp = t0 ? kern_now_ns() : 0;
     if (t0) MO.ns_part[0] += tp - t0, MO.n_part[0]++;
     uint64_t frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+    if (MQ.frame == frame && MQ.fence == ex->fence && !MQ.n) MQ.depth_fmt = z->format;   // begun by a palette write
     if (MQ.frame != frame || MQ.fence != ex->fence || MQ.depth_fmt != z->format) mo_begin(ex, frame);
     if (!__atomic_load_n(&LIM.ubo_max, __ATOMIC_ACQUIRE)) limits_init();
     // the variant: the translation of the same code and answers, kept per shader once found; it names the banks the
@@ -3057,7 +3317,7 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
         sf_mvprev = 0;
         if (!v || pending) {
             MO.building++;
-            return;
+            return 0;
         }
         GfxShaderIo io[32];
         uint32_t extra = gfx_shader_outputs(v, io) & ~gfx_shader_outputs(B.st.vs, io);
@@ -3069,7 +3329,7 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     uint32_t banks = vmemo[vi].banks;
     if (!banks || !(banks & ~(1u << MO_CAM))) {
         MO.no_out++;
-        return;
+        return 0;
     }
     // a position without the scene camera (c4) has a view of its own (c8 c9 c10 [c13]: its c8 is at a new address every
     // frame, last frame's is never found): drawn again it would get this frame's view and no camera motion
@@ -3078,7 +3338,7 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     if (noc4 < 0) noc4 = rt_knob("MVOBJ_NOC4", "0");   // XCX_MVOBJ_NOC4=1 (test): drawn again all the same
     if (!(banks >> MO_CAM & 1) && !noc4) {
         MO.no_out++;
-        return;
+        return 0;
     }
     // only positions that read an object's own blocks: bones (c5), place (c7) or c6. The rest (terrain and grass: c14
     // c15 c16, with or without c9) measured no better than the camera's motion (XCX_MV_CHECK, turning, those draws
@@ -3086,11 +3346,9 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     // were half the draws checked and listed. XCX_MVOBJ_ALL=1 (test) takes them again.
     static int all = -1;
     if (all < 0) all = rt_knob("MVOBJ_ALL", "0");
-    // palette draws. XCX re-packs its palettes every frame for instanced draws: their slots come from a per-instance
-    // stream rewritten each frame, so last frame's palette at the same slot is often another object's (XCX_MV_CHECK,
-    // New Los Angeles, camera still, all palette draws: object warp error 0.18 against the camera's 0.07). A draw
-    // without per-instance streams reads its slots from its mesh, which stays. XCX_MVOBJ_PALETTE: 0 none, 1 draws
-    // without per-instance streams (default), 2 all (test).
+    // palette draws. Only those whose mesh holds the palette index are drawn again: with a per-instance stream the index
+    // may come from that stream, which the game may rewrite, and last frame's is not kept (none seen in New Los Angeles).
+    // XCX_MVOBJ_PALETTE (test): 0 none, 1 draws without per-instance streams (default), 2 all.
     static int palette = -1;
     if (palette < 0) palette = rt_knob_n("MVOBJ_PALETTE", 1);
     if (banks & MO_SB && palette < 2) {
@@ -3102,12 +3360,12 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
         }
         if (inst) {
             MO.no_out++;
-            return;
+            return 0;
         }
     }
     if (!all && !(banks & (MO_OBJ | MO_SB))) {
         MO.no_out++;
-        return;
+        return 0;
     }
     // XCX_MVOBJ_ONLY=<hex bank mask> (test): only draws whose position reads no bank outside the mask (bit n: cn)
     static long only = -2;
@@ -3115,20 +3373,20 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
         const char *e = cfg_get("XCX_MVOBJ_ONLY");
         only = e && *e ? strtol(e, NULL, 16) : -1;
     }
-    if (only >= 0 && banks & ~(uint32_t)only & ~(1u << MO_CAM)) return;
+    if (only >= 0 && banks & ~(uint32_t)only & ~(1u << MO_CAM)) return 0;
     static long exact = -2;   // XCX_MVOBJ_EXACT=<hex bank mask> (test): only draws with exactly these position banks
     if (exact == -2) {
         const char *e = cfg_get("XCX_MVOBJ_EXACT");
         exact = e && *e ? strtol(e, NULL, 16) : -1;
     }
-    if (exact >= 0 && banks != (uint32_t)exact) return;
+    if (exact >= 0 && banks != (uint32_t)exact) return 0;
     mo_mask_note(banks, B.st.vs);
     // last frame's camera and blocks; held still when none of the position's blocks changed (most of the scenery)
     VkDescriptorBufferInfo cam, prevb[17];
     float jit[2];
     if (!vk_upscale_prev_camera(&cam, jit)) {
         MO.nodata++, MO.why[0]++;
-        return;
+        return 0;
     }
     static struct { uint64_t frame, key; int moving; VkDescriptorBufferInfo b[17]; uint32_t have; } memo[8192];
     uint64_t key = banks;
@@ -3139,7 +3397,8 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     if (memo[mi].frame == frame && memo[mi].key == key) {
         if (!memo[mi].moving) {
             if (t0) MO.ns_still += kern_now_ns() - tp;
-            return (void)MO.still++;
+            MO.still++;
+            return 0;
         }
         memcpy(prevb, memo[mi].b, sizeof prevb), have = memo[mi].have;
     } else {
@@ -3157,7 +3416,8 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
         memcpy(memo[mi].b, prevb, sizeof prevb), memo[mi].have = have;
         if (!moving) {
             if (t0) MO.ns_still += kern_now_ns() - tp;
-            return (void)MO.still++;
+            MO.still++;
+            return 0;
         }
     }
     if (t0) MO.ns_part[1] += kern_now_ns() - tp, MO.n_part[1]++, tp = kern_now_ns();
@@ -3166,12 +3426,12 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     const GfxShaderRes *r;
     if (gfx_shader_resources(vs, GFX_RES_IMG, &r)) {
         MO.storage++;
-        return;
+        return 0;
     }
     const GfxShader *fs = mo_fs(31 - __builtin_clz(extra));
     if (!fs) {
         MO.no_fs++;
-        return;
+        return 0;
     }
     VkPipeState ms = B.st;
     ms.vs = vs, ms.fs = fs, ms.feedback = 0;
@@ -3182,7 +3442,7 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     ms.chmask.mask = 0x3;   // r and g of target 0
     ms.ms.a2c = 0;
     // EQUAL: only the surface the draw left in the scene depth. The draw is recorded again with the bytes the game's
-    // draw read (mo_pal_prev, pal_gh_copy) and an invariant position, so its depth is bit for bit the same. The game's test with
+    // draw read (its model's palette written again, sl_list) and an invariant position, so its depth is bit for bit the same. The game's test with
     // its equal case (LESS -> LEQUAL) also passed where the draw was nearer than the final depth: occluded geometry
     // wrote its vectors over most of the screen. XCX_MVOBJ_EQUAL=0 (test): that test.
     static int eq = -1;
@@ -3213,19 +3473,21 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
     if (pmemo[pi].used && !memcmp(&pmemo[pi].st, &ms, sizeof ms)) {
         info = pmemo[pi].info;
         pipe = __atomic_load_n(&info->pipeline, __ATOMIC_ACQUIRE);   // its optimised build once swapped in
-        if (!pipe) return;
+        if (!pipe) return 0;
     } else {
         pipe = vk_pipeline_graphics_async(&ms, &info, &pending, 0);
         if (pending || !pipe || !info) {
             MO.building += pending != 0;
-            return;
+            return 0;
         }
         pmemo[pi].st = ms, pmemo[pi].p = pipe, pmemo[pi].info = info, pmemo[pi].used = 1;
     }
     plast = (int)pi;
-    uint64_t t1 = kern_now_ns();
-    if (t0) MO.ns_part[2] += t1 - tp, MO.n_part[2]++;
-    if (t0) MO.ns_check -= t1 - t0;   // counted as recording below
+    uint64_t t1 = t0 ? kern_now_ns() : 0;
+    if (t0) {
+        MO.ns_part[2] += t1 - tp, MO.n_part[2]++;
+        MO.ns_check += t1 - t0;
+    }
     // into the frame's list, past the primary's binding caches (mo_desc); mo_emit records it
     MQ.d = mo_grow(MQ.d, &MQ.cap, MQ.n + 1, sizeof *MQ.d);
     MoDraw *q = &MQ.d[MQ.n];
@@ -3244,12 +3506,17 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
         mo_ovr[NVN_STAGE_VS][bk + 15] = bk == MO_CAM ? (camcur ? ubo_info(ex, NVN_STAGE_VS, bk) : cam)
                                       : have >> bk & 1 ? prevb[bk] : ubo_info(ex, NVN_STAGE_VS, bk);
     mo_ovr[NVN_STAGE_FS][3] = MQ.par;
-    mo_ovr_on = 1;
+    if (banks & MO_SB && !sl_reader(ex)) {   // without the model's palettes: the camera's motion
+        if (t0) MO.ns_check += kern_now_ns() - t1;
+        return 1;
+    }
+    mo_ovr_on = 1, slo.on = (banks & MO_SB) != 0;
     int bound = mo_desc(ex, info, q);
-    mo_ovr_on = 0;
+    mo_ovr_on = 0, slo.on = 0;
     if (!bound) {
         MO.storage++;
-        return;
+        if (t0) MO.ns_check += kern_now_ns() - t1;
+        return 1;
     }
     q->pipe = pipe, q->info = info;
     if (!MQ.nst || memcmp(&MQ.st[MQ.nst - 1], &ms, sizeof ms)) {
@@ -3273,6 +3540,7 @@ static void mvobj_draw_(VkExec *ex, const p_draw_idx *d, VkBuffer ib, VkDeviceSi
             break;
         }
     if (t0) MO.ns_rec += kern_now_ns() - t1, MO.n_rec++;
+    return 1;
 }
 
 int vk_mvobj_execute(VkExec *ex, uint64_t cam, VkImageView mv, VkImageView depth, VkFormat depth_fmt, uint32_t w,
@@ -3325,10 +3593,8 @@ int vk_mvobj_execute(VkExec *ex, uint64_t cam, VkImageView mv, VkImageView depth
                (unsigned long long)MO.why[1], (unsigned long long)MO.why[2], (unsigned long long)MO.why[3],
                (unsigned long long)MO.why[4], (unsigned long long)LIM.ubo_align, (unsigned long long)MO.no_out,
                (unsigned long long)MO.storage, (unsigned long long)MO.no_fs, (unsigned long long)MO.other_cam);
-    if (frames % 600 == 0 && (pal_full || pal_big))
-        rt_log("vk_exec: per-object motion: palettes without history: %llu with the table full, %llu over %u bytes",
-               (unsigned long long)pal_full, (unsigned long long)pal_big, PAL_MAX);
-    if (!MQ.n) return 0;
+    if (frames % 600 == 0 && slices_on()) mo_slices_log(frames);
+    if (!MQ.n && !MQ.nw) return 0;   // palettes alone are still written: next frame's draws need them as last frame's
     static int exec = -1;
     if (exec < 0) exec = rt_knob("MVOBJ_EXEC", "1");   // XCX_MVOBJ_EXEC=0: listed, never recorded (test)
     if (!exec) {
@@ -3351,7 +3617,7 @@ int vk_mvobj_execute(VkExec *ex, uint64_t cam, VkImageView mv, VkImageView depth
         if (MQ.d[i].cam == cam) MQ.d[kept++] = MQ.d[i];
         else MO.other_cam++;
     MQ.n = kept;
-    if (!MQ.n) {
+    if (!MQ.n && !MQ.nw) {
         mo_drop();
         return 0;
     }
@@ -3365,10 +3631,26 @@ int vk_mvobj_execute(VkExec *ex, uint64_t cam, VkImageView mv, VkImageView depth
                                     .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
     VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {w, h}}, .layerCount = 1,
                           .colorAttachmentCount = 1, .pColorAttachments = &ca, .pDepthAttachment = &da};
-    vkCmdBeginRendering(cb, &ri);   // through the recorder (vk_rec.h), in order with the draws and the end
-    mo_emit(cb);
-    vkCmdEndRendering(cb);
-    pal_gh_copy(cb);   // this frame's palettes, for the next frame's motion pass
+    if (MQ.nw) {   // the models' palettes first, each into its slice; last frame's readers of that buffer are done
+        VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                               .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+                               .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                               .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
+        VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+        VkRenderingInfo rw = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {w, h}}, .layerCount = 1};
+        vkCmdPipelineBarrier2(cb, &di);
+        vkCmdBeginRendering(cb, &rw);
+        mo_emit(cb, MQ.w, MQ.nw);
+        vkCmdEndRendering(cb);
+        vkCmdPipelineBarrier2(cb, &di);
+        ex->recorded += MQ.nw;
+        MQ.nw = 0, SL.done[SL.cur] = MQ.frame;
+    }
+    if (MQ.n) {
+        vkCmdBeginRendering(cb, &ri);   // through the recorder (vk_rec.h), in order with the draws and the end
+        mo_emit(cb, MQ.d, MQ.n);
+        vkCmdEndRendering(cb);
+    }
     // the draws left their pipeline, descriptors, buffers and dynamic state bound: the next game draw sets everything
     vk_exec_draw_new_cb();
     ex->dirty = VK_EXEC_DIRTY_ALL;
@@ -3389,6 +3671,7 @@ static void bind_index(VkExec *ex, const void *data, uint64_t bytes, VkIndexType
 
 static void op_draw(VkExec *ex, const p_draw *d) {
     c0_binst = (uint32_t)d->base_instance;
+    draw_flags_now = d->flags;
     uint32_t inst = d->instances > 0 ? (uint32_t)d->instances : 1;
     if (d->count <= 0 || !prepare_draw(ex, d->prim, d->count, 0, inst, 0)) return;
     vk_exec_frame.draws++;
@@ -3414,6 +3697,7 @@ static void op_draw(VkExec *ex, const p_draw *d) {
         vkCmdDrawIndexed(ex->cb, n + 1, inst, 0, 0, (uint32_t)d->base_instance);
     } else {
         vkCmdDraw(ex->cb, n, inst, first, (uint32_t)d->base_instance);
+        mo_pal_writer(ex, d);
     }
     ex->recorded++;
 }
@@ -3439,6 +3723,7 @@ static int restart_for(const VkExec *ex, int prim, int itype) {
 
 static void op_draw_idx(VkExec *ex, const p_draw_idx *d) {
     c0_binst = (uint32_t)d->base_instance;
+    draw_flags_now = d->flags;
     static const uint32_t isize[3] = {1, 2, 4};
     if (d->itype < 0 || d->itype > 2) return warn_once(W_INDEX, "index type %d is unknown: draw skipped", d->itype);
     int restart = restart_for(ex, d->prim, d->itype);
@@ -3487,7 +3772,7 @@ static void op_draw_idx(VkExec *ex, const p_draw_idx *d) {
     } else if (sp.offset % isize[d->itype]) {
         return warn_once(W_INDEX, "index buffer %#llx is not aligned to its index size: draw skipped", (unsigned long long)d->ibuf);
     } else {
-        VK_MEM_USE(sp);
+        VK_MEM_USE(sp, bytes, 0);
         vkCmdBindIndexBuffer(ex->cb, sp.buffer, sp.offset, d->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         ex->recorded++;
         vk_mem_count(sp.cls, VK_MUSE_IB, bytes);
@@ -3503,6 +3788,7 @@ static void op_draw_idx(VkExec *ex, const p_draw_idx *d) {
 // inside a pass; gl_BaseInstance of the Vulkan draw is the argument's. Byte indices need the count to be widened: skipped.
 static void op_draw_idx_ind(VkExec *ex, const p_draw_idx_ind *d) {
     c0_binst = 0;
+    draw_flags_now = 0;
     if (d->itype != NVN_INDEX_TYPE_UNSIGNED_SHORT && d->itype != NVN_INDEX_TYPE_UNSIGNED_INT)
         return warn_once(W_INDEX, "indirect draw with index type %d: skipped", d->itype);
     VkMemSpan ib, ip;
@@ -3512,8 +3798,8 @@ static void op_draw_idx_ind(VkExec *ex, const p_draw_idx_ind *d) {
         return warn_once(W_INDEX, "index buffer %#llx is not backed or not aligned: indirect draws skipped", (unsigned long long)d->ibuf);
     if (!prepare_draw(ex, d->prim, 0x7fffffff, restart_for(ex, d->prim, d->itype), 0, d->ind)) return;
     vk_exec_frame.draws++;
-    VK_MEM_USE(ip);
-    VK_MEM_USE(ib);
+    VK_MEM_USE(ip, sizeof(VkDrawIndexedIndirectCommand), 0);
+    VK_MEM_USE(ib, ib.avail, 1);   // Only the GPU knows the indirect index count.
     vkCmdBindIndexBuffer(ex->cb, ib.buffer, ib.offset, d->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexedIndirect(ex->cb, ip.buffer, ip.offset, 1, sizeof(VkDrawIndexedIndirectCommand));
     ex->recorded += 2;
@@ -3560,7 +3846,7 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
     VkPipeline p = vk_pipeline_compute(cs, &info);
     if (!p || !info) return warn_once(W_PIPELINE, "a compute pipeline could not be created: dispatches with it are skipped");
     vk_exec_barrier(ex);
-    VK_MEM_USE(ip);
+    VK_MEM_USE(ip, sizeof(VkDispatchIndirectCommand), 0);
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     c0_dim[0] = c0_dim[1] = c0_dim[2] = 0;
     B.c0_valid[2] = 0;   // a fresh c0 range: the copy below must not change one an earlier dispatch reads
@@ -3588,7 +3874,7 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
     VkBuffer b;
     VkDeviceSize o;
     memcpy(scratch(ex, u->size, &b, &o), u->data, u->size);
-    VK_MEM_PICK(sp);
+    VK_MEM_PICK(sp, u->size);
     VkBufferCopy cp = {o, sp.offset, u->size};
     vkCmdCopyBuffer(ex->cb, b, sp.buffer, 1, &cp);
     vk_mem_gpu_wrote(&sp, u->size);

@@ -5,6 +5,9 @@ Save row into a Data row. It opens a list of two rows: Save, which opens the gam
 Load, which opens the game's own Load screen. Confirming a slot there loads that save into the running game. The sub-list
 has nine slots, so seven are left for more Data options.
 
+![The in-game main menu with the Data row open, listing Save and Load.](images/menu-load-game-data.webp)
+*Main menu Data row open: Save / Load*
+
 Status: built and checked on Linux (RADV) with scripted input and screenshots, against the 2.0.0 `main`, on a copy of
 a test profile. Loading from the menu also runs on Windows. What was seen, all with the game's own widgets, cursor,
 sounds and button icons:
@@ -85,7 +88,8 @@ so the font, size and colour are the game's. The two texts are in English only, 
 - A load ended with a positive result in every test (4 for the fourth slot in the list, 1 for the first, which fits
   "the position of the chosen slot"); the code treats every positive result as a load and a negative one as cancelled.
 - A load also tells the mod state (`mod_state_menu_load`, [mod-state.md](mod-state.md)), which then takes the loaded
-  save's state file, or starts empty without one, as for a load from the title.
+  save's state file, or starts empty without one, as for a load from the title. `mod_state_load_screen` tells it when the
+  Load screen opens and ends: a save time that moves between the two is the picked save's, not a fast travel's.
 
 ## Tests
 
