@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import savegen_fixture as F  # noqa: E402
 import gameconst as K  # noqa: E402
+from fnlayouts import LAYOUTS  # noqa: E402
 import places as P  # noqa: E402
 from rules import OBJECTIVES  # noqa: E402
 import savegen  # noqa: E402
@@ -205,8 +206,32 @@ class SiteTest(WorldCase):
         self.refused('all=3', fn_sites='all=3')
         self.refused('nla', fn_sites='nla')
         self.refused('zone 2 is named twice', fn_sites='primordia=1,2=2')
-        self.refused('zone 2 is named twice', fn_sites='all,primordia=1')
+        self.refused('fn_sites: all fills every zone, so only single sites', fn_sites='all,primordia=1')
         self.refused('site 101 is named twice', fn_sites='101=3,0101=4')
+
+    def test_a_layout_has_a_probe_for_every_site(self):
+        self.assertEqual(set(LAYOUTS), {'balanced', 'mining', 'revenue'})
+        for name, layout in LAYOUTS.items():
+            self.assertEqual(list(layout), list(W.SITE_ROWS), name)
+            self.assertLessEqual(set(layout.values()), {*range(2, 12), *range(14, 20), 22, 23, 26, 29}, name)
+        first_and_last = {name: [layout[s] for s in (101, 121, 201, 225, 301, 322, 401, 420, 501, 516)]
+                          for name, layout in LAYOUTS.items()}
+        self.assertEqual(first_and_last, {'balanced': [19, 26, 9, 19, 29, 11, 9, 26, 10, 26],
+                                          'mining': [7, 9, 8, 26, 29, 7, 11, 6, 11, 9],
+                                          'revenue': [16, 11, 7, 19, 2, 14, 3, 9, 18, 2]})
+
+    def test_a_layout_and_sites_named_beside_it(self):
+        def probes(text):
+            return {z: r['probes'] for z, r in made(fn_sites=text)[1].items() if r['probes']}
+        self.assertEqual(probes('Mining'), {2: {'101': 7, '102': 7}, 4: {'201': 8}})
+        self.assertEqual(probes('balanced'), {2: {'101': 19, '102': 6}, 4: {'201': 9}})
+        for text in ('revenue,101=5,201=0', '101=5,201=0,revenue', '201=0,revenue,only,101=5'):
+            self.assertEqual(probes(text), {2: {'101': 5, '102': 5}}, text)
+        self.assertEqual(set(made(fn_sites='mining')[1]), set(W.CONTINENTS.values()))
+        self.refused('mining=5', fn_sites='mining=5')
+        self.refused('balanced', fn_sites='balancd')
+        for text in ('mining,revenue', 'mining,all', 'mining,primordia=1', 'primordia=1,mining', '102,noctilum,mining'):
+            self.refused('mining fills every zone, so only single sites', fn_sites=text)
 
     def test_a_site_belongs_to_the_zone_with_its_hex(self):
         spec = map_spec()
@@ -540,6 +565,9 @@ class GateTest(WorldCase):
         self.assertTrue(any(n.endswith('% (not raised where the map options name the zone: 2)') for n in st.notes))
         self.assertEqual(probe(st, 102), ('u8', W.NO_PROBE))
         self.assertEqual(made(asks=[site(1)], fn_sites='102=5')[1]['gates']['probes'], {'102': ['ask 0']})
+        st, report = made(asks=[site(1), site(2), share(1)], fn_sites='mining,101=5')      # a layout is every zone
+        self.assertEqual((report[2]['probes'], report[4]['probes'], st.data_fill), ({'101': 5, '102': 7}, {'201': 8}, {}))
+        self.assertEqual(set(report['gates']['probes']), {'102', '201'})
         st, _ = made(asks=[share(3), site(2)], fn_sites='101,only')
         self.assertEqual((st.data_fill, [b[1] for b in st.bypassed[:2]]), ({}, ['FN site', 'surveyed share']))
         self.assertTrue(any(n.endswith('name the zone: 2, 4, 5, 6, 7)') for n in st.notes))
@@ -588,6 +616,9 @@ class StateTest(unittest.TestCase):
         self.assertEqual((off['map'], [b for b in off['bypassed'] if why in b]),
                          ({}, ['%s: FN site' % why, '%s: surveyed share' % why]))
         self.assertEqual([x for x in lines if x in set(off_lines)], off_lines)      # the same, with the map's added
+        lines, report = self.run_state(*sel, '--fn-sites', 'mining', '--tyrants', 'noctilum', '--survey', 'primordia=1')
+        self.assertEqual(report['map']['gates']['probes'], gates['probes'])     # the map options leave the gates on
+        self.assertEqual({z: report['map'][z]['probes'] for z in '24'}, {'2': {'101': 7, '102': 7}, '4': {'201': 8}})
         recipe = {'after': '2', 'missions': [SHARE_MISSION], 'level': '10', 'gates': 'off'}
         self.assertEqual(self.run_state(recipe=recipe), (off_lines, off))
         with self.assertRaises(SystemExit):

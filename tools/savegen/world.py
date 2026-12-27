@@ -27,13 +27,14 @@ Which hexes reach such a rate is not in the tables: every player's differ. `Zone
 import places
 from didyoumean import fail, is_number, number, unknown
 from fields import pairs
+from fnlayouts import LAYOUTS
 from gameconst import (BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED, COND_TYPES, FN_SITES, MISSION_INDEX,
                        OFFER_COL, REWARD_CLAIMED, STEP_INDEX, TASK_ID, ZONES)
 from rules import OBJECTIVES
 
 KEYS = {'landmarks': 'places found: comma list of all, zones, and kinds (landmark, unexplored, viewpoint, area)',
         'fn_sites': 'FrontierNav probes: comma list of all, <zone>, <zone>=<how many>, <site>, <site>=<probe id> (0: '
-                    'stays empty), only (no probe elsewhere)',
+                    'stays empty), only (no probe elsewhere), and one whole layout: balanced, mining or revenue',
         'tyrants': 'tyrants beaten: comma list of all, continents, and enemy rows',
         'survey': 'survey rate per zone in percent: primordia=50,noctilum=20',
         'collectopedia': 'collectibles registered: comma list of all, continents, and collectible ids'}
@@ -297,7 +298,7 @@ class World:
         self.st.notes.append('map: %d places found' % len(picked))
 
     def fn_sites(self, text):
-        beacons, named = self.t.by_id('ITM_BeaconList'), set()
+        beacons, named, full = self.t.by_id('ITM_BeaconList'), set(), ''
         for word, value in pairs(text):
             word = word.lower()
             if word == 'only':
@@ -307,17 +308,22 @@ class World:
                 for z in CONTINENTS.values():       # none on the other continents either
                     self.zone(z)
                 continue
-            zones = list(CONTINENTS.values()) if word == 'all' else zones_of(word, CONTINENTS.values())
-            if zones and word == 'all' and value:
-                fail('fn_sites all=%s: a number goes with one zone' % value)
+            layout = LAYOUTS.get(word, {})
+            whole = word == 'all' or layout
+            if whole and value:
+                fail('fn_sites %s=%s: a number goes with one zone' % (word, value))
+            zones = list(CONTINENTS.values()) if whole else zones_of(word, CONTINENTS.values())
             if zones:
+                if full or whole and any(w.startswith('zone') for w in named):
+                    fail('fn_sites: %s fills every zone, so only single sites can be named beside it' % (full or word))
+                full = word if whole else ''
                 for z in zones:
                     once(named, 'zone %d' % z, 'fn_sites')
                     zone = self.zone(z)
                     count = number('fn_sites %s' % word, value, 0, len(zone.sites)) if value else len(zone.sites)
                     for site in zone.sites[:count]:
                         if site not in zone.empty:
-                            zone.probes.setdefault(site, BASIC)
+                            zone.probes.setdefault(site, layout.get(site, BASIC))
             elif is_number(word) and int(word) in SITE_ROWS:
                 site, probe = int(word), number('fn_sites %s: probe' % word, value, 0, max(beacons)) if value else BASIC
                 once(named, 'site %d' % site, 'fn_sites')
@@ -328,7 +334,7 @@ class World:
                     zone.empty.add(site)
                     zone.probes.pop(site, None)
             else:
-                unknown('zone or FrontierNav site', word, ['all', 'only', *CONTINENTS],
+                unknown('zone or FrontierNav site', word, ['all', 'only', *CONTINENTS, *LAYOUTS],
                         'or a site number: 101-121, 201-225, 301-322, 401-420, 501-516')
 
     def tyrants(self, text):
