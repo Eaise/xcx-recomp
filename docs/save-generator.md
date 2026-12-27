@@ -290,7 +290,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   main chain.
 - **Prerequisites**: the missions each chapter's map hex requires, and the ones needed to offer those.
 - **Mission log**: every done mission is in the accepted list, in the order a player takes them.
-- **Members**: recruit flags and recruit missions. Each recruit wears the gear they join with, and it is in the
+- **Members**: recruit flags and recruit missions. A member `--members` leaves out isn't recruited, also when a scene
+  of the finished story does it. Each recruit wears the gear they join with, and it is in the
   item box.
 - **Room in the item box**: the game holds back 10 places in each of the lists for ranged weapons, melee weapons and
   armor for every member who has not joined. A state frees them for the members it recruits, for those whose joining

@@ -567,8 +567,10 @@ def story_scenes(game, a, st):
         st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
         return
     inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
+    had = set(st.flags)
     for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
         still_open(st, mid, step)
+    fields.leave_out(st, had)
     held.apply(st, game)
 
 
