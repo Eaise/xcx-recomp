@@ -14,10 +14,10 @@ What it writes, the way the game itself leaves it:
   with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
-The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
-share, party level or members, affinity) is not written unless an option sets it, such as --survey (world.py): the
-report lists it as bypassed. Those parts are only read when the game offers a chapter or a mission, which a save past
-that point no longer needs.
+The missions the next chapter asks for are done too (--next ready). The probes and survey shares these chapters and
+missions ask for are on the map (world.py; not with --gates off). Anything else a condition asks for (party level or
+members, affinity, a FrontierNav total) is not written unless an option sets it: the report lists it as bypassed. Those
+parts are only read when the game offers a chapter or a mission, which a save past that point no longer needs.
 
 Facts about the game data this relies on (2.0.0):
 - The flag store's story value is 16-bit value 1 (chapter * 1000 + step). A mission's state is the 2-bit value at
@@ -41,6 +41,7 @@ from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
 import boxitems  # noqa: E402
 import conditions  # noqa: E402
+import enemies  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
 import held  # noqa: E402
@@ -131,6 +132,8 @@ class State:
         self.notes = []
         self.data = {}             # game data offset -> (width type, value)
         self.data_or = {}          # game data offset -> bits to set in that byte, the others kept (data:<o>:u8|=)
+        self.data_fill = {}        # game data offset -> a byte to write only where the save has none (data:<o>:u8?=)
+        self.map_asks = []         # (what for, condition type, row) conditions ask of the map (world.World.meet)
         self.grants = []           # XCX_DEV_GRANT lines
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
@@ -170,6 +173,8 @@ class State:
                     self.bypassed.append((why, 'story %d..%d (save at %d)' % (sub['S_FLG_MIN'], sub['S_FLG_MAX'],
                                                                               self.story)))
             else:
+                if ty in (world.SHARE, world.PROBE):
+                    self.map_asks.append((why, ty, sub))
                 self.bypassed.append((why, COND_TYPES.get(ty, 'condition type %d' % ty)))
 
     def require_mission(self, mid, why):
@@ -232,6 +237,7 @@ class State:
         out += ['flag:%d:%d=%d' % (*k, v) for k, v in sorted(self.flags.items()) if k not in first]
         out += ['data:%x:%s=%d' % (off, ty, v) for off, (ty, v) in sorted(self.data.items())]
         out += ['data:%x:u8|=%d' % (off, v) for off, v in sorted(self.data_or.items())]
+        out += ['data:%x:u8?=%d' % (off, v) for off, v in sorted(self.data_fill.items())]
         return out
 
     def _accepted_flags(self):
@@ -387,12 +393,13 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
 RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': list, 'objectives': str,
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
-               'all_tips': bool, 'next': str, 'learned': str}
+               'all_tips': bool, 'next': str, 'learned': str, 'gates': str}
 RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
-DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
+DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'gates': 'on', 'flight': False,
+            'all_tips': False}      # else nothing
 NEXT = ('ready', 'off')
-LEARNED = ('on', 'off')
+LEARNED = GATES = ('on', 'off')
 MISSION_ONLY = ('step', 'choices', 'objectives', 'lang')
 
 
@@ -613,6 +620,8 @@ def make_state(game, a):
         unknown('learned', a.learned, LEARNED)
     if a.learned == 'on' and not a.game:
         fail('--learned on needs --game (it reads the game scripts)')
+    if a.gates not in GATES:
+        unknown('gates', a.gates, GATES)
     split = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     if a.mission:
         st = mission_state(game, a, split(a.missions))
@@ -651,10 +660,16 @@ def make_state(game, a):
     boundary_values(game, st)
     if a.all_tips:
         all_tips_seen(game, st)
-    rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    left = rules.MissionRules(game)
+    rules.apply(st, left)       # what the finished missions leave
     if st.story_rules:
         relations.apply(st, links=str(a.links).strip().lower() != 'off')
-    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
+    asks = None
+    if a.gates == 'on':
+        asks = [*st.map_asks, *world.finished_asks(st, left.task)]
+        met = {(why, COND_TYPES[ty]) for why, ty, _ in st.map_asks}         # what can't be met is reported again
+        st.bypassed = [b for b in st.bypassed if b not in met]
+    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t, asks)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -689,6 +704,9 @@ def build_parser():
     s.add_argument('--flight', action=yes_no, help='Skells can fly (and the missions leading to it done)')
     s.add_argument('--all-tips', dest='all_tips', action=yes_no,
                    help='every tutorial tip marked seen, so none opens over a test (test states only)')
+    s.add_argument('--gates', choices=GATES,
+                   help='on (default): the map has the probes and survey shares that finished chapters and missions '
+                        "ask for, and with --next ready the next chapter; off: it stays the base save's")
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
@@ -725,6 +743,11 @@ def build_parser():
     m.add_argument('query', nargs='+', help='words of the name, or for show an id')
     m.add_argument('--choices', help='show the route these choices lead through: a,b')
     m.add_argument('--lang', help='language of the names (default: xcx.ini)')
+    e = sub.add_parser('enemies', help='find enemies by name: level, hours and spawn points')
+    e.add_argument('query', nargs='+', help='words of the name, or an enemy row')
+    e.add_argument('--tyrants', action='store_true', help='only tyrants')
+    e.add_argument('--all', action='store_true', help='every kind that matches, not the first 12')
+    e.add_argument('--lang', help='language of the names (default: xcx.ini)')
     return ap
 
 
@@ -808,6 +831,12 @@ def own_grants(path):
     return first == HEADER and all(line.split(' ')[0] in grants.WORDS for line in rest)
 
 
+def allow_any_name():
+    """Names a console's code page or a pipe's default can't hold are printed anyway."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+
+
 def main(argv=None):
     a = build_parser().parse_args(argv)
     if a.cmd == 'state':
@@ -843,8 +872,7 @@ def main(argv=None):
     if a.cmd == 'mission':
         if not a.game:
             fail('mission needs --game (it reads the game text)')
-        if hasattr(sys.stdout, 'reconfigure'):      # names a console's code page or a pipe's default can't hold
-            sys.stdout.reconfigure(**{'errors': 'replace'} if sys.stdout.isatty() else {'encoding': 'utf-8'})
+        allow_any_name()
         ms, query = missions.Missions(game, a.game, a.lang), ' '.join(a.query)
         if a.what == 'find':
             if a.choices:
@@ -856,6 +884,12 @@ def main(argv=None):
                 print('%-6d %-9s %s' % (mid, ms.category(mid), name))
         else:
             print(ms.describe(ms.resolve(query), missions.choice_letters(a.choices)))
+        return
+    if a.cmd == 'enemies':
+        if not a.game:
+            fail('enemies needs --game (it reads the game text and maps)')
+        allow_any_name()
+        print(enemies.listing(enemies.Enemies(game.t, a.game, a.lang), ' '.join(a.query), a.tyrants, a.all))
         return
     st = make_state(game, a)
     lines = st.lines()

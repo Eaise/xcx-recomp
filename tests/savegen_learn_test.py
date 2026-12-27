@@ -200,15 +200,16 @@ class StateTest(LearnCase):
             return mock.patch.object(getattr(savegen, name), 'apply',
                                      lambda *a, **k: (order.append(name), real(*a, **k)))
 
-        def the_map(st, opts, tables):
+        def the_map(st, opts, tables, asks):
             order.append('world')
             seen.append((st.flags.get((1, 501)), st.party_level))       # 501: a scene of this chapter writes it
             st.flags[(1, 501)] = 0
             return {}
         with spy('held', savegen.held.apply), spy('rules', savegen.rules.apply), \
-                spy('relations', savegen.relations.apply), mock.patch.object(savegen.world, 'apply', the_map):
+                spy('relations', savegen.relations.apply), mock.patch.object(savegen.world, 'apply', the_map), \
+                mock.patch.object(savegen.world, 'finished_asks', lambda *_: order.append('asks') or []):
             flags, _, _, _ = self.made('--after', '5', '--level', '20')
-        self.assertEqual((order, seen), (['held', 'rules', 'relations', 'world'], [(1, 20)]))
+        self.assertEqual((order, seen), (['held', 'rules', 'relations', 'asks', 'world'], [(1, 20)]))
         self.assertEqual(flags[1, 501], 0)
 
     def test_the_settings_and_items_are_grant_lines(self):
