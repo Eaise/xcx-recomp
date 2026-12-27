@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classes  # noqa: E402
 from didyoumean import fail, is_number, number, unknown  # noqa: E402
-from gameconst import CHAR_NAME_BASE, CHAR_SIZE, JOINED_FLAGS, JOINING_MISSIONS  # noqa: E402
+from gameconst import CHAR_NAME_BASE, CHAR_SIZE, FLAG_COLS, JOINED_FLAGS, JOINING_MISSIONS  # noqa: E402
 
 CLASS, RANK, CLASS_EXP = 0x2F0, 0x2F4, 0x2F6
 AFF_POINTS, AFF_LEVEL, ROSTER_STATE = 0x7B0, 0x7B2, 0x7F4
@@ -113,6 +113,18 @@ def has_joined(st, pc):
     return pc in st.roster or JOINING_MISSIONS.get(pc) in st.done or any(
         ty == 1 and isinstance(sub, dict) and sub['S_FLG_MIN'] <= st.story
         for ty, sub in st.g.parts(st.g.members[pc]['in_cond']))
+
+
+def leave_out(st, had):
+    """Take back what the story's scenes set for members who have not joined in this state (`--members` leaves them
+    out): the recruit flag, and the joined flags of their scene. `had`: the flags the state had before the scenes."""
+    out = {pc for pc in st.g.members if not has_joined(st, pc)}
+    flags = {sub[FLAG_COLS[1]] for pc in out for ty, sub in st.g.parts(st.g.members[pc]['in_cond'])
+             if ty == 4 and isinstance(sub, dict) and sub[FLAG_COLS[0]] == 1}
+    flags.update(f for pcs, joined in JOINED_FLAGS.items() if out.intersection(pcs) for f in joined)
+    for f in flags:
+        if (1, f) not in had:
+            st.flags.pop((1, f), None)
 
 
 def joined_flags(st, names):

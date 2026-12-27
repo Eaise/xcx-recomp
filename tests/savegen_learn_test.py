@@ -299,6 +299,31 @@ class StateTest(LearnCase):
         self.assertFalse({(1, 501), (4, 510), (1, self.story.seen['xs05010000'])} & {*flags})
         self.assertNotIn('learn.py', ' '.join(report['notes']))
 
+    def test_a_member_left_out_is_not_recruited_by_a_scene(self):
+        """The recruit flags (2000 + pc) and joined flags a scene sets stay only for who joins in this state."""
+        gwin, irina, scene = 5, 14, [(1, f) for f in K.JOINED_FLAGS[5, 7, 14]]
+        real = learn.apply
+
+        def recruits(st, *args):
+            st.flags.update({**{(1, 2000 + pc): 1 for pc in (gwin, irina)}, **dict.fromkeys(scene, 1)})
+            return real(st, *args)
+
+        for members, kept, joined in (('Elma', [], False), ('Elma,Gwin', [gwin], False),
+                                      ('Gwin,Doug,Irina', [gwin, irina], True)):
+            with self.subTest(members), mock.patch.object(learn, 'apply', recruits):
+                flags, _, _, _ = self.made('--after', '5', '--members', members)
+                self.assertEqual([pc for pc in (gwin, irina) if flags.get((1, 2000 + pc))], kept)
+                self.assertEqual([k in flags for k in scene], [joined] * 3)
+
+    def test_leaving_out_keeps_what_the_state_already_had(self):
+        st = savegen.build_state(self.game, 5, [11])
+        key = (1, K.JOINED_FLAGS[2,][0])
+        st.flags[key] = 1
+        savegen.fields.leave_out(st, {key})
+        self.assertIn(key, st.flags)
+        savegen.fields.leave_out(st, set())
+        self.assertNotIn(key, st.flags)
+
     def test_a_second_run_replaces_its_own_grant_file(self):
         self.made('--after', '5')
         self.made('--after', '5')

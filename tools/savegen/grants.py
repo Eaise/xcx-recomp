@@ -121,7 +121,7 @@ class Grants:
         for spec in specs:
             parts = str(spec).split(':')
             if len(parts) != 3:
-                fail('gear "%s" is not <who>:<kind>:<id>' % spec)
+                fail('gear "%s" is not <who>:<kind>:<id> or keep' % spec)
             who, kind, i = self.who(parts[0]), parts[1].strip().lower(), number('gear id', parts[2], 1, 65535)
             typ = self.gear_type(kind, i)
             self.item(typ, i)
