@@ -1403,6 +1403,22 @@ static int must_ask(const ModLibRow *r, const char *dir, ModLibAsk *q) {
 
 typedef struct { ModLibRow *rows; int n, cap, over; } Scan;   // over: mods past cap, not listed
 
+// An "includes" too long for a row is left out (ini_value): the log says so once for each part, up to 16 of them.
+static void includes_left_out(const char *ini, const char *id) {
+    static char said[16][65];
+    const size_t cap = strlen(ini) + 1;   // whatever its length
+    char *any = (char *)calloc(1, cap);
+    if (any) ini_value(ini, "includes", any, cap);
+    const int there = any && any[0];
+    free(any);
+    if (!there) return;
+    int i = 0;
+    while (i < 16 && said[i][0] && strcmp(said[i], id)) i++;
+    if (i == 16 || said[i][0]) return;
+    snprintf(said[i], sizeof said[i], "%s", id);
+    rt_log("mod library: %s: \"includes\" in library.ini is over %d bytes; left out", id, (int)sizeof((ModLibRow *)0)->includes - 1);
+}
+
 static int scan_entry(const char *name, int kind, uint64_t size, void *ctx) {
     (void)size;
     Scan *s = ctx;
@@ -1433,17 +1449,24 @@ static int scan_entry(const char *name, int kind, uint64_t size, void *ctx) {
         ini_value(ini, "version", r.version, sizeof r.version);
         ini_value(ini, "group", r.group, sizeof r.group);
         ini_value(ini, "group_name", r.group_name, sizeof r.group_name);
+        ini_value(ini, "part", r.part, sizeof r.part);
+        ini_value(ini, "includes", r.includes, sizeof r.includes);
+        if (!r.includes[0]) includes_left_out(ini, name);
+        one_line(r.name), one_line(r.author), one_line(r.version), one_line(r.group_name);   // the file is the player's to edit
+        if (!r.name[0]) snprintf(r.name, sizeof r.name, "%s", name);
         if (!valid_id(r.group)) r.group[0] = 0;
         ini_value(ini, "source", r.source, sizeof r.source);
         // A mod's own description (a built-in's, or one installed by hand), for when the library has none.
         ini_value(ini, "description", r.description, sizeof r.description);
         ini_value(ini, "description.zh-Hans", r.description_zh_hans, sizeof r.description_zh_hans);
+        text_clean(r.description, 1), text_clean(r.description_zh_hans, 1);
         free(ini);
     }
     if (!r.description[0]) {   // the library's text of a mod installed from it, for when the list can't be read
         snprintf(path, sizeof path, "%s/info.ini", dir);
         char *info = (char *)plat_file_read(path, &sz);
         if (info) ini_value(info, "description", r.description, sizeof r.description);
+        text_clean(r.description, 1);
         free(info);
     }
     if (!r.version[0]) {   // a folder by hand: its own word
@@ -1491,6 +1514,8 @@ static void rescan(void) {
                 memcpy(r.source, have[k].source, sizeof r.source);
                 memcpy(r.group, have[k].group, sizeof r.group);
                 memcpy(r.group_name, have[k].group_name, sizeof r.group_name);
+                memcpy(r.part, have[k].part, sizeof r.part);
+                memcpy(r.includes, have[k].includes, sizeof r.includes);
                 if (!r.description[0]) memcpy(r.description, have[k].description, sizeof r.description);
                 memcpy(r.description_zh_hans, have[k].description_zh_hans, sizeof r.description_zh_hans);
                 have[k].id[0] = 0;   // joined
@@ -2769,7 +2794,7 @@ static int start(int type, const char *id, const InstallSet *want) {
 
 void modlib_snapshot(ModLibView *v) {
     if (!__atomic_load_n(&started, __ATOMIC_RELAXED)) start(JOB_INDEX, NULL, NULL);
-    // the rows in use only, and only after a change: a full list is about 3.2 MB, and the Mods tab asks every frame
+    // the rows in use only, and only after a change: a full list is about 3.4 MB, and the Mods tab asks every frame
     const size_t at = offsetof(ModLibView, rows), past = at + sizeof view.rows;
     plat_mutex_lock(&lock);
     if (v->generation == view.generation) {

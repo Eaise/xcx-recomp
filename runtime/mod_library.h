@@ -52,6 +52,9 @@ typedef struct {
     // from library.ini. The Mods tab lists an entry's parts together under one row that opens.
     char group[65];
     char group_name[96];
+    // The part's own key in its entry, and the keys of the parts it already holds, comma separated (library.ini).
+    char part[65];
+    char includes[400];
     // Comes with this build (builtin_mods_ours, runtime/builtin_mods.c): it can't be downloaded again, so it can
     // be turned off but not removed.
     int builtin;
