@@ -162,7 +162,7 @@ too long is ignored.
 | `group`, `group_name` | the id (64 bytes) and name (95 bytes) of the entry this mod is a part of: the Mods tab lists its parts together |
 
 XCX Setup and the game's Mods tab also write `kind` and `source`, and Setup writes `part` and `includes` for a mod that comes in
-parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](builtin-mods.md).
+parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](https://github.com/jmars125/xcx-recomp/blob/master/docs/builtin-mods.md).
 
 ## Other files and folders
 
@@ -173,6 +173,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `cheats/` | cheat files | yes |
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
+| `text/`, `tutorial/`, `art/` | words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
 | `card/` | the card's pictures | not yet |
 | `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
