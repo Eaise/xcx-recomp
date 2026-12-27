@@ -48,6 +48,7 @@ import fields  # noqa: E402
 import gameconst as K  # noqa: E402
 import grants  # noqa: E402
 import held  # noqa: E402
+import missions  # noqa: E402
 import places  # noqa: E402
 import relations  # noqa: E402
 
@@ -195,7 +196,9 @@ def spec():
         'DEF_PcList': (list(START_COLS.values()), {pc: {} for pc in range(1, 23)}),
         'WPN_PcList': (['A'], {1: {}}),
         'AMR_PcList': (['A'], {1: {}}),
-        places.LOCATIONS: (['flg', places.KIND, places.MENU_ROW],
+        world.BOXES: ([missions.TEXT_COL], {1: {}}),
+        'SEG_NormalList': (['flg_evt_stat', 'evt_clear_type', 'evt_clear_value1'], {1: {}}),
+        places.LOCATIONS: (['flg', places.KIND, places.MENU_ROW, missions.TEXT_COL],
                            {i: {'flg': f, places.KIND: 1, places.MENU_ROW: 10 + i}
                             for i, f in ((1, 2401), (2, 2402), (3, 0))}),
         held.MARK_TABLE: ([held.MARK_KIND, held.MARK_MEMBER, held.MARK_FLAG], {

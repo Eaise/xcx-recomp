@@ -95,7 +95,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
-| `--learned` | `learned` | `on` (default) or `off`: what the story ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave |
+| `--learned` | `learned` | `on` (default) or `off`: what the story ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave, and where the missions led ([below](#where-the-missions-led)) |
 | `--gates` | `gates` | `on` (default: the probes and survey shares the story asks for, [below](#what-the-story-asks-of-the-map)) or `off` |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
@@ -184,9 +184,9 @@ of this. It is also what `--bdat` does, which has no scripts to read.
 Reading the scripts takes a few seconds, about ten for the last chapters.
 
 Some values do not come from those scenes, yet nearly every save we have holds them by a given chapter. `held.py`
-lists 58 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
+lists 43 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
 
-- 26 places found, two regions and three opened treasure boxes. What was in the boxes is not granted; the report lists
+- 11 places found, two regions and three opened treasure boxes. What was in the boxes is not granted; the report lists
   them under `bypassed`.
 - Eight flags the prologue sets, and two that chapter 7's script sets. Event points of that chapter wait for those two,
   so they come only once it is finished.
@@ -200,6 +200,25 @@ Three rules come with them. From story value 3002 on, New LA's hexes show on the
 joined the party has the mark the game gives a recruit. And a region counts as discovered when a place in it is found.
 `--learned off` leaves all of this out too, though what
 [the story asks of the map](#what-the-story-asks-of-the-map) can still show New LA's hexes (`--gates off`).
+
+### Where the missions led
+
+Whoever finished a mission has been where it sends the player. A state has what follows from that for each of its
+finished missions and steps, read from the game's tables and placement files:
+
+- **Places**: the spots a step marks lie in places, and those are found. So are the places an opened treasure box stands
+  in. Steps that gather items don't count, since their items can be had elsewhere, and of a step with two exits only the
+  one taken does.
+- **Treasure boxes**: a step that marks a spot right at a box is about opening it, so the box is open. What was in it is
+  not granted, and the report says so under `bypassed`. Seven boxes in the game are like that.
+- **Map segments**: the segments a mission clears are cleared, and the regions of the places are discovered.
+
+FrontierNav sites are not among the places: a site is found with its probe. What the player found or opened on their own
+way is not in the game's files, so the rest stays the base save's. The [map options](#the-map) can add to it. The
+report's `notes` have the counts. `--learned off` and `--bdat` leave this out.
+
+Compared with 77 real saves, given only the steps each had finished, 4,485 of 4,491 places were right, and so were all
+the boxes and segments.
 
 ## Talks, people met and the Affinity Chart
 
@@ -263,8 +282,8 @@ The mission shows in the game once the game has saved and loaded the state. `--n
 
 ## The map
 
-Without these options the map is the base save's, apart from the places, hexes and boxes that
-[real saves hold by then](#what-the-story-leaves) and [what the story asks for](#what-the-story-asks-of-the-map). Each
+Without these options the map is the base save's, apart from what [real saves hold by then](#what-the-story-leaves),
+[where the missions led](#where-the-missions-led) and [what the story asks for](#what-the-story-asks-of-the-map). Each
 takes a comma list.
 
     python tools/savegen/savegen.py --game <game folder> state --after 8 --landmarks primordia,noctilum \
@@ -393,6 +412,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   the mark of each party member (same section).
 - **Talks**: the ones the story and those missions have played, the people met in them, and the links of the Affinity
   Chart they set ([above](#talks-people-met-and-the-affinity-chart)).
+- **Where the missions led**: places found, treasure boxes opened and map segments cleared
+  ([above](#where-the-missions-led)).
 - **Map**: the probes and survey rates its chapters and missions asked for, and what the [map options](#the-map) ask
   for. The rest is the base save's, apart from the places, hexes and boxes real saves hold.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
@@ -442,6 +463,7 @@ All are in `tools/savegen/`.
 - `classes.py`: what a class teaches by rank.
 - `fnlayouts.py`: the FrontierNav layouts of `--fn-sites`.
 - `boxitems.py`: the gear recruits join with, in the item box.
+- `visited.py`: the places, treasure boxes and segments the finished missions led to.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
 - `enemies.py`: enemies by name, with their levels, hours and spawn points.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.

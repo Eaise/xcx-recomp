@@ -50,6 +50,7 @@ import missions  # noqa: E402
 import points  # noqa: E402
 import relations  # noqa: E402
 import rules  # noqa: E402
+import visited  # noqa: E402
 import world  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
@@ -655,6 +656,8 @@ def make_state(game, a):
         met = {(why, COND_TYPES[ty]) for why, ty, _ in st.map_asks}         # what can't be met is reported again
         st.bypassed = [b for b in st.bypassed if b not in met]
     st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t, asks)
+    if a.learned != 'off' and a.game:
+        visited.apply(st, missions.Missions(game, a.game))      # last: the map options open treasure boxes too
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -691,13 +694,14 @@ def build_parser():
                    help='every tutorial tip marked seen, so none opens over a test (test states only)')
     s.add_argument('--gates', choices=GATES,
                    help='on (default): the map has the probes and survey shares that finished chapters and missions '
-                        "ask for, and with --next ready the next chapter; off: it stays the base save's")
+                        "ask for, and with --next ready the next chapter; off: without those")
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
     s.add_argument('--learned', choices=LEARNED,
                    help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
-                        'what real saves hold by then, and what the talks of the missions leave')
+                        'what real saves hold by then, what the talks of the missions leave, and the places, treasure '
+                        'boxes and map segments the missions led to')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
