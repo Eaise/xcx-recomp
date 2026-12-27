@@ -121,7 +121,7 @@ void rt_dev_console_command(Cpu *c);    // dev_warp.c: logs the barracks console
 void rt_dev_state_load(Cpu *c);         // dev_state.c: applies XCX_DEV_STATE before a load's accepted list is copied
 void dev_grant_frame(Cpu *c);           // dev_grant.c: XCX_DEV_GRANT's grants, from rt_dev_warp_frame behind TEST_HOOKS_ON()
 void fight_lab_frame(Cpu *c);           // fight_lab.c: the plan line "lab"'s changes, the same way
-void test_avatar_frame(Cpu *c);         // test_avatar.c: the plan line "face"'s call, the same way
+void test_avatar_frame(Cpu *c);         // test_avatar.c: the calls of the plan lines "face" and "hair", the same way
 int rt_render_job(Cpu *c);                 // render_lists.c: the render job and its command lists against the slot flip
 void rt_render_list_open(Cpu *c);
 void rt_render_list_close(Cpu *c);
