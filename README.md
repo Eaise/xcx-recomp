@@ -21,7 +21,7 @@ Report problems as issues, following [CONTRIBUTING.md](CONTRIBUTING.md). Ideas a
 
 - Native code, not emulation
 - Update 2.0.0 and the Exploration Support Package add-on content
-- XCX-Setup for Windows and Linux: builds the game from your own `.nup` with the 2.0.0 update (no keys needed), or your NSP files and `prod.keys`
+- XCX-Setup for Windows and Linux: builds the game from a folder with your extracted 2.0.0 game (`exefs` and `romfs`), or a `.nup` file of it
 - In-game settings menu (F1) and performance overlay (F10)
 - HDR10 output with peak, game and HUD brightness settings
 - Keyboard, mouse and gamepad
@@ -53,6 +53,7 @@ You can write mods in Lua, on Windows and Linux, with no compiler: settings and 
 
 You need:
 
+- **The game with its 2.0.0 update:** a folder with the extracted game (`exefs` and `romfs`), or a `.nup` file
 - **Windows:** Windows 10 or later
 - **Linux:** kernel 6.7 or later and glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35, SteamOS 3 or newer have that glibc; check the kernel with `uname -r`)
 - **Both:** an x86-64 CPU with AVX2, a GPU with Vulkan 1.3 and `VK_EXT_external_memory_host`, and about 21 GiB free during setup (18 GiB after)
@@ -63,21 +64,21 @@ On a CPU without AVX2 but with SSE4.2 and POPCNT (most since Intel Nehalem, 2008
 
 1. Download `XCX-Setup-<version>-windows.zip` from [Releases](../../releases/latest) and unpack it.
 2. Start `XCX-Setup.exe`. If SmartScreen warns about an unsigned app, choose *More info*, then *Run anyway*.
-3. Pick your game files, the language and an install folder, and press *Start*. The setup builds the game once.
+3. Pick your game folder or `.nup`, the language and an install folder, and press *Start*. The setup builds the game once.
 4. Press *Play*, or start `xcx.exe` from the install folder. Started again, `XCX-Setup.exe` opens on *Play* while the build is current.
 
 ### Linux and Steam Deck
 
 1. Download `XCX-Setup-<version>-linux.AppImage` from [Releases](../../releases/latest). On a Steam Deck, do this in Desktop Mode.
 2. Make it executable (its *Properties > Permissions*, or `chmod +x`) and start it.
-3. Pick your game files, the language and an install folder, and press *Start*. The setup builds the game once.
+3. Pick your game folder or `.nup`, the language and an install folder, and press *Start*. The setup builds the game once.
 4. Press *Play*, or start `xcx` from the install folder. *Create desktop shortcut* and *Add to applications menu* on the *Play* tab make a launcher for it.
 
 If AppImages don't run on your system, unpack `XCX-Setup-<version>-linux.tar.gz` and start `xcx-setup` in it. Use the Linux version on Linux, not the Windows one through Proton. Steam Deck settings: [docs/steam-deck.md](docs/steam-deck.md).
 
 ### Updating
 
-Download the newer Setup for your system, start it, pick the same install folder and press *Start*. On Linux, make the new AppImage executable first. Saves and settings are kept, and steps that did not change are skipped.
+Download the newer Setup for your system, start it, pick the same install folder and press *Start*. On Linux, make the new AppImage executable first. Saves and settings are kept, and steps that did not change are skipped. Setup does not ask for the game again, whatever files the folder was first installed from.
 
 ### Installing mods
 

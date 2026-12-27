@@ -198,7 +198,7 @@ class NupTest(unittest.TestCase):
     @unittest.skipUnless(zstd, 'compression.zstd needs Python 3.14')
     def test_damaged_zstd_data_in_the_romfs_says_so(self):
         path = self.write(full_game(True))
-        options = SimpleNamespace(game=path, base=None, update=None, dlc=None, keys=None)
+        options = SimpleNamespace(game=path)
         game_files.resolve(options, self.dir / 'temp')
         with path.open('r+b') as f:   # the start of the file's zstd frame
             f.seek(dict(options.extracted['files'])['g/new.dat'].offset)
@@ -213,10 +213,10 @@ class NupTest(unittest.TestCase):
                 mock.patch.object(steps.game_check, 'romfs_verified', return_value=False), \
                 mock.patch.object(steps.extracted, 'table_of', return_value=table), \
                 self.assertRaises(InstallError) as caught:
-            steps.Extract().run_extracted(ctx)
+            steps.Extract().run(ctx)
         self.assertEqual((caught.exception.id, caught.exception.params['path']), ('check.input_damaged', str(path)))
 
-    def test_add_on_content_is_written_as_hactool_would(self):
+    def test_add_on_content_is_written(self):
         found = nup.game(self.write(full_game(True)), APP)
         nup.write_tree(next(iter(found['aoc'].values())), self.dir / 'aoc' / '1')
         self.assertEqual((self.dir / 'aoc' / '1' / 'dlc' / 'one.bin').read_bytes(), b'add-on')
@@ -228,14 +228,13 @@ class NupTest(unittest.TestCase):
         with self.assertRaisesRegex(nup.NupError, 'one.bin: fails its SHA-256'):
             nup.write_tree(next(iter(found['aoc'].values())), self.dir / 'aoc' / '1')
 
-    def run_dlc(self, data=None, **options):
-        """The add-on step into self.dir/out, from the .nup data given or the options (dlc, keys)."""
-        options = SimpleNamespace(**{'dlc': None, 'keys': None, 'extracted': None} | options)
+    def run_dlc(self, data=None, folder=None):
+        """The add-on step into self.dir/out, from the .nup data given or the game folder given."""
+        options = SimpleNamespace(extracted={'folder': folder} if folder else None)
         if data is not None:
             path = self.write(data)
             options.extracted = {'nup': path, 'aoc': nup.game(path, APP)['aoc']}
         ctx = SimpleNamespace(options=options, dest=self.dir / 'out', temp=self.dir / 'temp', reporter=mock.Mock(),
-                              layout=SimpleNamespace(hactool=Path('hactool')),
                               state={'steps': {'dlc': {'key': 'k', 'indices': [1, 2]}}})
         return steps.Dlc().run(ctx)
 
@@ -278,35 +277,98 @@ class NupTest(unittest.TestCase):
             (APP + 0x1001, nup.ADDON, 0, {'romfs': {}})])), {'indices': [1]})
         self.assertTrue((self.dir / 'out' / 'aoc' / '1').is_dir())
 
-    def test_a_damaged_nsp_leaves_the_add_on_content_as_it_was(self):
+    def test_add_on_content_with_an_empty_romfs_replaces_no_files(self):
         (self.dir / 'out').mkdir()
-        nsp, keys = self.dir / 'dlc.nsp', self.dir / 'prod.keys'
-        nsp.write_bytes(b'')
-        keys.write_bytes(b'')
-        code, log = 0, ''
+        self.run_dlc(self.add_ons(b'first'))
+        self.run_dlc(pack([(APP, nup.BASE, 0, {'exefs': {'main': b'main'}, 'romfs': BASE_ROMFS}),
+                           (APP + 0x1001, nup.ADDON, 0, {'romfs': {}})]))
+        self.assertEqual(self.installed_add_on_content(), {'1/one.bin': b'first'})
 
-        def hactool(cmd, env):
-            out = Path(next(a for a in cmd if a.startswith('--romfsdir=')).split('=', 1)[1])
-            out.mkdir()
-            (out / 'one.bin').write_bytes(b'bad' if code or 'FAIL' in log else b'whole')
-            return code, log
+    def test_names_windows_would_change_are_refused(self):
+        for name in (b'NUL', b'con.txt', b'Lpt1', b'x. ', b'...'):
+            with self.subTest(name), self.assertRaises(nup.NupError):
+                nup.safe_name(name)
+        self.assertEqual(nup.safe_name(b'console.bin'), 'console.bin')
 
-        with mock.patch.multiple(steps, load_keys=mock.Mock(), hactool_prod_keys=mock.Mock(), copy_range=mock.Mock(),
-                                 plain_input=lambda ctx, path: path,
-                                 dlc_record=lambda f, path, k: (f'{APP + 0x1001:016X}', {'nca_offset': 0, 'size': 0})), \
-                mock.patch.object(steps.extract, 'run_hactool', hactool):
-            # hactool that stops part way, and one that writes all of it with a failed hash, which exits 0
-            failures = ((1, '', 'dlc.extract_failed'), (0, '    Level 5 (FAIL):\n', 'check.input_damaged'))
-            for earlier in ({}, {'1/one.bin': b'whole'}):
-                for code, log, error in failures:
-                    with self.subTest(error, earlier=earlier):
-                        with self.assertRaises(InstallError) as caught:
-                            self.run_dlc(dlc=[nsp], keys=keys)
-                        self.assertEqual(caught.exception.id, error)
-                        self.assertEqual(self.installed_add_on_content(), earlier)
-                code, log = 0, '    Level 5 (GOOD):\n'
-                self.assertEqual(self.run_dlc(dlc=[nsp], keys=keys), {'indices': [1]})
-                self.assertEqual(self.installed_add_on_content(), {'1/one.bin': b'whole'})
+    def test_a_folder_listed_twice_is_refused(self):
+        package = nup.Package.__new__(nup.Package)
+        package.dirs, package.files, package.children = [(b'a', 0, 2), (b'b', 2, 0)], [], [1, 1]
+        with self.assertRaisesRegex(nup.NupError, 'listed twice'):
+            package.tree(0)
+
+    def test_a_small_file_cannot_unfold_into_a_large_tree(self):
+        pkg = nup.Package.__new__(nup.Package)   # 300 folders that all list the same 300 files
+        n = 300
+        pkg.path, pkg.dirs = self.dir / 'x', [(b'', 0, n)] + [(b'%d' % i, n, n) for i in range(n)]
+        pkg.files = [(b'f%d' % i, 0, 0, 0, b'', nup.RAW) for i in range(n)]
+        pkg.children = [*range(1, n + 1), *range(n + 1, 2 * n + 1)]
+        with self.assertRaisesRegex(nup.NupError, 'share their entries'):
+            pkg.tree(0)
+
+    def test_the_newest_version_counts_whatever_the_order(self):
+        update = lambda version, data: (APP + 0x800, nup.UPDATE, version, {'exefs': {'main': data}, 'romfs': {'c': data}})   # noqa: E731
+        add_on = lambda version, data: (APP + 0x1001, nup.ADDON, version, {'romfs': {'x': data}})   # noqa: E731
+        base = (APP, nup.BASE, 0, {'exefs': {'main': b'base'}, 'romfs': {'c': b'base'}})
+        found = nup.game(self.write(pack([update(2, b'new'), add_on(2, b'new'), base, update(1, b'old'), add_on(1, b'old')])), APP)
+        got = found['exefs']['main'], found['romfs']['c'], found['aoc'][f'{APP + 0x1001:016X}']['x']
+        self.assertEqual([read(m) for m in got], [b'new'] * 3)
+
+    def test_sizes_past_the_limits_are_refused(self):
+        path = self.write(full_game())
+        for name, value in (('MAX_TOC', 64), ('MAX_EXEFS', 4), ('MAX_PACKAGES', 2)):
+            with self.subTest(name), mock.patch.object(nup, name, value), self.assertRaisesRegex(nup.NupError, 'too'):
+                nup.game(path, APP)
+
+    def test_tables_that_point_outside_the_file_are_refused(self):
+        """The bounds of the names, the folder entries and the data, each with a table of contents whose hash is right."""
+        whole = bytearray(full_game())
+        packages, dirs, files = struct.unpack_from('<IQQ', whole, 0x84)
+        first_dir = 0x80 + 0x30 + 0x40 * packages
+        first_file = first_dir + 0x18 * dirs
+        sized = next(p for p in range(first_file, first_file + 0x50 * files, 0x50) if struct.unpack_from('<Q', whole, p + 8)[0])
+        for at, code, value, message in ((first_file, '<I', 1 << 30, 'string pool'), (first_dir + 8, '<I', 1 << 30, 'past the table'),
+                                         (sized + 16, '<Q', 1 << 40, 'outside the file'), (sized + 16, '<Q', 0, 'outside the file')):
+            with self.subTest(message, value=value):
+                data = bytearray(whole)
+                struct.pack_into(code, data, at, value)
+                toc_size = struct.unpack_from('<Q', data, 0x10)[0]
+                data[0x18:0x38] = hashlib.sha256(data[0x80:0x80 + toc_size]).digest()
+                with self.assertRaisesRegex(nup.NupError, message):
+                    nup.Package(self.write(bytes(data)))
+
+    def test_names_that_cannot_be_written_are_refused_before_anything_is(self):
+        for names in (('a?b',), ('x' * 256,), ('A.bin', 'a.bin')):
+            with self.subTest(names[0][:9]), self.assertRaises(nup.NupError):
+                found = nup.game(self.write(full_game()), APP)
+                nup.write_tree({n: found['exefs']['main'] for n in names}, self.dir / 'names')
+            self.assertFalse((self.dir / 'names').exists())
+
+    def test_an_error_while_the_game_is_read_stops_only_a_run_that_needs_it(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(nup, 'game', side_effect=MemoryError):
+            code = cli.main(['--game', str(self.write(full_game())), '--lang', 'en-US', '--dest', str(self.dir / 'out')])
+        self.assertEqual((code, [json.loads(line)['type'] for line in out.getvalue().splitlines()][-2:]), (1, ['error', 'end']))
+
+    def test_a_table_of_contents_too_short_for_its_header_is_refused(self):
+        toc = b'short'
+        head = struct.pack('<4sHHQQ32sQQII16s32s', b'NUP\x01', 0x80, 1, 0x80, len(toc), hashlib.sha256(toc).digest(),
+                           0x100, 0x100, 1, 0, b'', b'')
+        with self.assertRaisesRegex(nup.NupError, 'too short'):
+            nup.game(self.write(head + toc + bytes(0x100 - 0x80 - len(toc))), APP)
+
+    def test_add_on_content_of_a_game_folder(self):
+        (self.dir / 'out').mkdir()
+        game = self.dir / 'game'
+        for name in ('1/one.bin', '2/sub/two.bin', 'notes/readme.txt', '2000/no.bin', '03/no.bin'):
+            (game / 'aoc' / name).parent.mkdir(parents=True)
+            (game / 'aoc' / name).write_bytes(name.encode())
+        self.assertEqual(self.run_dlc(folder=game), {'indices': [1, 2]})
+        self.assertEqual(self.installed_add_on_content(), {'1/one.bin': b'1/one.bin', '2/sub/two.bin': b'2/sub/two.bin'})
+        # none beside the game, or the install folder itself given as the game: what is there stays
+        for folder in (self.dir / 'other', self.dir / 'out'):
+            folder.mkdir(exist_ok=True)
+            self.assertEqual(self.run_dlc(folder=folder), {'indices': [1, 2]})
+            self.assertEqual(len(self.installed_add_on_content()), 2)
 
     def test_add_on_content_that_cannot_be_swapped_in_leaves_the_earlier_copy(self):
         (self.dir / 'out').mkdir()
@@ -369,48 +431,58 @@ class NupTest(unittest.TestCase):
             self.assertEqual((real / '1' / 'one.bin').read_bytes(), content)
         self.assertEqual([p.name for p in real.parent.iterdir()], ['content'])
 
-    def test_game_option_needs_no_keys_or_update(self):
+    def test_game_option(self):
         path = self.write(full_game())
-        options = SimpleNamespace(game=path, base=None, update=self.dir / 'update.nsp', dlc=None, keys=None)
+        options = SimpleNamespace(game=path)
         game_files.resolve(options, self.dir / 'temp')
-        self.assertIsNone(options.update)
         found = options.extracted
         self.assertEqual((found['exefs'] / 'main').read_bytes(), b'2.0 main')
         self.assertEqual(found['nup'], path)
         self.assertEqual([p for p, _ in found['files']], sorted(BASE_ROMFS | UPDATE_ROMFS, key=str.encode))
 
     def test_damaged_file_says_so(self):
-        options = SimpleNamespace(game=self.write(full_game()[:-1]), base=None, update=None, dlc=None, keys=None)
-        with self.assertRaises(InstallError) as caught:
+        options = SimpleNamespace(game=self.write(full_game()[:-1]))
+        game_files.resolve(options, self.dir / 'temp')
+        self.assertIsNone(options.extracted)
+        self.assertEqual(options.game_error.id, 'check.input_damaged')
+
+    def test_a_full_disk_stops_only_a_run_that_needs_the_game(self):
+        path = self.write(full_game())
+        full = OSError(errno.ENOSPC, 'No space left on device')
+        with mock.patch.object(nup, 'write_tree', side_effect=full):
+            options = SimpleNamespace(game=path)
             game_files.resolve(options, self.dir / 'temp')
-        self.assertEqual(caught.exception.id, 'check.input_damaged')
+        self.assertIsNone(options.extracted)
+        with self.assertRaises(OSError) as caught:
+            steps.Check().inputs(SimpleNamespace(options=options))
+        self.assertIs(caught.exception, full)
 
     def test_a_disk_error_before_the_steps_ends_with_the_events(self):
         path = self.write(full_game())
         blocked = self.dir / 'blocked'
         blocked.write_bytes(b'')   # a file where the temp folder should be
-        full = OSError(errno.ENOSPC, 'No space left on device')
-        for temp, error in ((self.dir / 'temp', full), (blocked, None)):
-            out = io.StringIO()
-            with self.subTest(temp.name), contextlib.redirect_stdout(out), \
-                    mock.patch.object(nup, 'write_tree', side_effect=error):
-                code = cli.main(['--game', str(path), '--lang', 'en-US', '--dest', str(self.dir / 'out'),
-                                 '--temp', str(temp)])
-            events = [json.loads(line) for line in out.getvalue().splitlines()]
-            self.assertEqual((code, [e['type'] for e in events]), (1, ['error', 'end']))
-            self.assertEqual((events[0]['id'], events[1]['result']), ('internal', 'failed'))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(['--game', str(path), '--lang', 'en-US', '--dest', str(self.dir / 'out'),
+                             '--temp', str(blocked)])
+        events = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual((code, [e['type'] for e in events]), (1, ['error', 'end']))
+        self.assertEqual((events[0]['id'], events[1]['result']), ('internal', 'failed'))
 
-    def test_window_asks_for_no_update_or_keys(self):
+    def test_a_cancel_while_the_game_is_read_ends_as_a_cancel(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(nup, 'write_tree', side_effect=KeyboardInterrupt):
+            code = cli.main(['--game', str(self.write(full_game())), '--lang', 'en-US', '--dest', str(self.dir / 'out')])
+        end = json.loads(out.getvalue().splitlines()[-1])
+        self.assertEqual((code, end['type'], end['result']), (3, 'end', 'cancelled'))
+
+    def test_window_takes_it(self):
         path = self.write(full_game())
         form = Form(base=str(path), lang='en-US', dest=str(self.dir / 'out'))
         self.assertTrue(form.nup_game())
         self.assertEqual(form.problems(), [])
         cmd = form.command('py.exe')
-        self.assertEqual(cmd[cmd.index('--base') + 1], str(path))
-        self.assertNotIn('--update', Form(base=str(path), update=str(path), lang='en-US',
-                                          dest=str(self.dir / 'out')).command('py.exe'))
-        self.assertEqual(Form(base=str(path), dlc=str(path), lang='en-US', dest=str(self.dir / 'out')).problems(),
-                         ['ui.need_keys'])   # an add-on content file beside it still opens with the keys
+        self.assertEqual(cmd[cmd.index('--game') + 1], str(path))
 
 
 if __name__ == '__main__':
