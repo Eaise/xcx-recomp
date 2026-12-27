@@ -4,7 +4,7 @@ made save must then hold (st.expect, in the report).
 
 Recipe keys (docs/save-generator.md):
     "items":     ["material:303x5", "26:303x5", "collectible:195", "precious:1x3", "battle:1"]
-                 kind or type (26 to 31) : id [x count]
+                 kind or type (25 to 29, or 31) : id [x count]
     "key_items": [103]                                   Important Items (type 29); 103 is the Skell License
     "probes":    ["2x5", "3x2"]                          Data Probes (type 28, ITM_BeaconList ids)
     "gear":      ["cross:armor:40", "cross:weapon:18", "Elma:armor:45", "bag:skell-weapon:135"]
@@ -18,7 +18,8 @@ What the game data says (2.0.0):
   stackable entries 12 bytes.
 - Ground armor: type = AMR_PcList's slot column (1 head .. 5 legs). Ground weapons: 5 + WPN_PcList's weapon column
   (6 ranged, 7 melee). Skell armor: 9 + AMR_DlList's slot column. Skell weapons: type 18 (WPN_DlList).
-  Materials 26, collectibles 27, data probes 28, important items 29, precious resources 30, battle items 31.
+  Materials 26, collectibles 27, data probes 28, important items 29, precious resources 25, battle items 31. The game
+  also takes type 30, but keeps it in another list, not the one precious resources are in.
 - Equipped gear: seven slot records of 0x34 bytes from +0xC8 of each character entry (0 Cross, then pc_id), holding
   the box item's id, its serial << 6 | type, and its own fields.
 """
@@ -32,13 +33,13 @@ from didyoumean import fail, is_number, number, unknown  # noqa: E402
 from gameconst import (  # noqa: E402
     CHAR_BASE, CHAR_SIZE, EQUIP_SLOTS, EQUIP_REC, LICENSE_ITEM, SKELL_PRESETS)
 
-KINDS = {'material': 26, 'collectible': 27, 'probe': 28, 'key': 29, 'important': 29, 'precious': 30, 'battle': 31}
+KINDS = {'material': 26, 'collectible': 27, 'probe': 28, 'key': 29, 'important': 29, 'precious': 25, 'battle': 31}
 GEAR_KINDS = ('armor', 'weapon', 'skell-armor', 'skell-weapon')
 EQUIP_SLOT = {6: 0, 7: 1, 2: 2, 1: 3, 3: 4, 4: 5, 5: 6}   # type -> slot record index (the equipment menu's order)
 DEF_FRAME, CHR_LEVEL, CHR_FUEL = '162DC154', '195A67F5', '6A3D06FE'
 TABLES = {'armor': 'AMR_PcList', 'weapon': 'WPN_PcList', 'skell-armor': 'AMR_DlList', 'skell-weapon': 'WPN_DlList',
-          26: 'ITM_MaterialList', 27: 'ITM_CollectList', 28: 'ITM_BeaconList', 29: 'ITM_PreciousList',
-          30: 'ITM_RareRscList', 31: 'ITM_BattleItem'}
+          25: 'ITM_RareRscList', 26: 'ITM_MaterialList', 27: 'ITM_CollectList', 28: 'ITM_BeaconList',
+          29: 'ITM_PreciousList', 31: 'ITM_BattleItem'}
 FUEL_MAX = 999999936     # the last float below the 1e9 where runtime/dev_grant.c stops
 WORDS = 'item', 'equip', 'skell', 'fuel', 'status'     # what the lines start with
 
@@ -106,13 +107,15 @@ class Grants:
         for spec in specs:
             kind, _, rest = str(spec).partition(':')
             kind = kind.strip()
-            typ = (number('item type (gear goes through --gear)', kind, 26, 31) if is_number(kind)
+            typ = (number('item type (gear goes through --gear)', kind, 25, 31) if is_number(kind)
                    else KINDS.get(kind.lower()))
             if typ is None and rest:
                 unknown('item kind', kind, KINDS, 'or a type number')
             if typ is None or not rest:
                 fail('item "%s" is not <kind or type>:<id>[x<count>] (kinds %s)' % (
                     spec, ', '.join(KINDS)))
+            if typ not in TABLES:
+                fail('item type %d is not supported (precious resources are 25)' % typ)
             self.item(typ, *_count(rest))
 
     def equip(self, who, typ, i):

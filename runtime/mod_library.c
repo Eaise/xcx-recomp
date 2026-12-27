@@ -400,7 +400,7 @@ static ListIds *list_ids(const char *file, int *n) {
 // The note on the Lua mods past LUA_ON_MAX. It sits with the folder notes in view.notes and is rebuilt whenever the
 // rows' marks are (mark_over_limit_locked), so it never names a mod turned off since. A list too long for the note
 // ends in "and N more".
-#define OVER_NOTE "Only " LUA_ON_TEXT " Lua mods run at once"
+#define OVER_NOTE "Only " LUA_ON_TEXT " script mods run at once"
 static void over_note_locked(const ListIds *ids, int n) {
     int k = 0;
     for (int i = 0; i < view.nnotes; i++)
@@ -1419,7 +1419,7 @@ static void set_enabled_now(const char *id, int on) {
         ListIds *ids = list_ids("enabled.txt", &n);
         free(ids);
         if (!ids || n >= LUA_ON_MAX) {   // no memory to count them: refused too, never let past the limit
-            set_message(1, "%s stays off: only " LUA_ON_TEXT " Lua mods can be on at once. Turn one off first.%s", id, NULL);
+            set_message(1, "%s stays off: only " LUA_ON_TEXT " script mods can be on at once. Turn one off first.%s", id, NULL);
             return;
         }
     }

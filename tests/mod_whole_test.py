@@ -474,6 +474,30 @@ class ModWhole(unittest.TestCase):
         self.assertIn("can't tell: m0: romfs/bdat/common/: a name of the mod's has no number yet", self.out)
         self.assertEqual(self.out[-1], 'exit 2')
 
+    def test_a_mod_without_its_library(self):
+        folder = self.mods / 'made'
+        folder.mkdir(parents=True)
+        (folder / 'mod.json').write_text('{"id": "made", "script": "main.wasm"}')
+        (self.mods / 'romfs-enabled.txt').write_text('made\n')
+        self.run_check('notice')
+        self.assertIn('waits', self.out)
+        self.assertIn('notice 1 made', self.out, 'told once it failed, however late')
+        self.run_check('check-all')
+        self.assertIn('not applied: made: its code is broken', self.out)
+        self.assertEqual(self.out[-1], 'exit 1')
+        self.run_check('check-all', 'unmade')
+        self.assertIn("can't tell: made: its code is broken", self.out, 'never ok while nobody made it')
+        self.assertEqual(self.out[-1], 'exit 2')
+
+    def test_a_mod_without_its_library_that_does_not_fit(self):
+        self.mod({'chr/thing.bin.xpatch': file_patch.make(OTHER_COPY, b'x')}, {'id': 'a', 'script': 'main.wasm', 'all_or_nothing': True})
+        (self.mods / 'm0').rename(self.mods / 'made')   # the one whose library the check program answers for
+        (self.mods / 'romfs-enabled.txt').write_text('made\n')
+        self.run_check('check-all', 'unmade')
+        self.assertTrue(any(x.startswith('not applied: made: all or nothing, and not all of it fits this game') for x in self.out), self.out)
+        self.assertFalse(any(x.startswith("can't tell: made") for x in self.out), 'one verdict')
+        self.assertEqual(self.out[-1], 'exit 1')
+
     def test_check_mods_all_fit(self):
         self.mod({'chr/thing.bin.xpatch': file_patch.make(GAME_FILE, b'y')}, {'id': 'a', 'all_or_nothing': True})
         (self.mods / 'romfs-enabled.txt').write_text('m0\n')

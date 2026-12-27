@@ -10,6 +10,7 @@
 #include "host.h"
 #include "input.h"
 #include "swkbd.h"
+#include "ui_widgets.h"
 #include "platform/platform.h"
 
 static volatile int page;   // read by guest threads (fs_host.c), written by the Save/Load screen's thread
@@ -278,18 +279,17 @@ void rt_save_pages_update(Cpu *c) {
     memcpy(c->x, saved, sizeof saved);
 }
 
-// Game functions that find a child widget by name, take it as a text widget and set its string (the row code at
-// main+0x6665c0 does the same for the date), and the name of the label that marks the auto save row. Every row has
-// one; the manual rows keep theirs hidden, and this code shows it with the slot number.
-enum { F_FIND_CHILD = 0x55f16c, F_AS_TEXT = 0x915110, F_SET_TEXT = 0x91720c, S_TYPE_LABEL = 0x17ce2ee };
+// Name of the label that marks the auto save row (every row has one; the manual rows keep theirs hidden, and this
+// code shows it with the slot number).
+enum { S_TYPE_LABEL = 0x17ce2ee };
 enum { ROW_GROUPS = 0xd8, ROW_GROUP_SIZE = 0x10 };   // per row: a widget handle that holds that row's labels
 
 static void row_label(Cpu *c, uint64_t scene, int row, const char *text) {
-    uint64_t label = rt_call(c, MAIN + F_FIND_CHILD, 2, scene + ROW_GROUPS + (uint64_t)row * ROW_GROUP_SIZE, MAIN + S_TYPE_LABEL);
-    uint64_t t = label ? rt_call(c, MAIN + F_AS_TEXT, 1, label) : 0;
+    uint64_t t = ui_find_text(c, scene + ROW_GROUPS + (uint64_t)row * ROW_GROUP_SIZE,
+                              (const char *)(uintptr_t)(MAIN + S_TYPE_LABEL));
     if (!t) return;
-    rt_call(c, MAIN + F_SET_TEXT, 2, t, (uint64_t)(uintptr_t)text);
-    rt_call(c, LD64(LD64(t) + 0x20), 2, t, 1);   // virtual +0x20: show or hide
+    ui_text_set(c, t, text);
+    ui_pane_set_visible(c, t, 1);
 }
 
 enum { TITLE_NONE, TITLE_ARMED, TITLE_HAVE };
@@ -411,13 +411,12 @@ static void title_label(Cpu *c) {
     const char *shown = load_screen && !strcmp(title.text, "Load Game") ? "Load" : title.text;
     snprintf(label, sizeof label, "%s   [ST:icon p1=l] %s [ST:icon p1=r]", shown, page);
     title.busy = 1;
-    rt_call(c, MAIN + F_SET_TEXT, 2, title.widget, (uint64_t)(uintptr_t)label);
+    ui_text_set(c, title.widget, label);
     for (int k = 0; k < 2 && frame_handle[0]; k++) {
         char spacer[MAX_SPACES + 1];
         name_spacer(name, spacer, sizeof spacer);
         const char *pane_name = k ? NAME_PANE : SPACER_PANE, *text = k ? name : spacer;
-        uint64_t pane = rt_call(c, MAIN + F_FIND_CHILD, 2, (uint64_t)(uintptr_t)frame_handle, (uint64_t)(uintptr_t)pane_name);
-        uint64_t t = pane ? rt_call(c, MAIN + F_AS_TEXT, 1, pane) : 0;
+        uint64_t t = ui_find_text(c, (uint64_t)(uintptr_t)frame_handle, pane_name);
         if (t) {
             char coloured[sizeof name + sizeof NAME_COLOUR];
             if (k) {   // the name pane only; the pane of blanks has no visible text
@@ -425,16 +424,15 @@ static void title_label(Cpu *c) {
                 snprintf(coloured, sizeof coloured, "%s%s", NAME_COLOUR, text);
                 text = coloured;
             }
-            rt_call(c, MAIN + F_SET_TEXT, 2, t, (uint64_t)(uintptr_t)text);
-            rt_call(c, LD64(LD64(t) + 0x20), 2, t, 1);   // virtual +0x20: show
+            ui_text_set(c, t, text);
+            ui_pane_set_visible(c, t, 1);
         }
     }
     title.busy = 0;
 }
 
 void rt_save_pages_rows(Cpu *c) {
-    uint64_t scene = c->x[0], saved[19];
-    memcpy(saved, c->x, sizeof saved);
+    uint64_t scene = c->x[0];
     for (int row = 1; row <= SAVE_PAGE_SLOTS; row++) {
         char text[24];
         snprintf(text, sizeof text, "No. %02d", save_pages_current() * SAVE_PAGE_SLOTS + row);
@@ -444,16 +442,14 @@ void rt_save_pages_rows(Cpu *c) {
         char text[96];
         snprintf(text, sizeof text, "%s   No. %02d", title.empty, save_pages_current() * SAVE_PAGE_SLOTS + row);
         for (int k = 0; k < 2; k++) {
-            uint64_t w = rt_call(c, MAIN + F_FIND_CHILD, 2, scene + EMPTY_GROUPS + (uint64_t)row * ROW_GROUP_SIZE,
-                                 MAIN + (k ? S_EMPTY_LABEL2 : S_EMPTY_LABEL));
-            uint64_t t = w ? rt_call(c, MAIN + F_AS_TEXT, 1, w) : 0;
+            uint64_t t = ui_find_text(c, scene + EMPTY_GROUPS + (uint64_t)row * ROW_GROUP_SIZE,
+                                      (const char *)(uintptr_t)(MAIN + (k ? S_EMPTY_LABEL2 : S_EMPTY_LABEL)));
             if (t) {
                 title.busy = 1;
-                rt_call(c, MAIN + F_SET_TEXT, 2, t, (uint64_t)(uintptr_t)text);
+                ui_text_set(c, t, text);
                 title.busy = 0;
             }
         }
     }
     title_label(c);
-    memcpy(c->x, saved, sizeof saved);
 }

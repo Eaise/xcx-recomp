@@ -205,12 +205,28 @@ class StateTest(LearnCase):
             seen.append((st.flags.get((1, 501)), st.party_level))       # 501: a scene of this chapter writes it
             st.flags[(1, 501)] = 0
             return {}
-        with spy('held', savegen.held.apply), spy('rules', savegen.rules.apply), \
+        with mock.patch.object(savegen.fields, 'leave_out', lambda *_: order.append('left out')), \
+                spy('held', savegen.held.apply), spy('rules', savegen.rules.apply), \
                 spy('relations', savegen.relations.apply), mock.patch.object(savegen.world, 'apply', the_map), \
                 mock.patch.object(savegen.world, 'finished_asks', lambda *_: order.append('asks') or []):
             flags, _, _, _ = self.made('--after', '5', '--level', '20')
-        self.assertEqual((order, seen), (['held', 'rules', 'relations', 'asks', 'world'], [(1, 20)]))
+        # held goes by who joined, so who is left out comes first
+        self.assertEqual((order, seen), (['left out', 'held', 'rules', 'relations', 'asks', 'world'], [(1, 20)]))
         self.assertEqual(flags[1, 501], 0)
+
+    def test_every_kind_of_state_asks_the_map(self):
+        """What chapters and missions ask of the map reaches it with any other option; with `--gates off` nothing."""
+        for args in (('--after', '5'), ('--at', 'ch5-step02'), ('--after', '5', '--mission', '700'),
+                     ('--after', '5', '--learned', 'off'), ('--after', '5', '--links', 'off'),
+                     ('--after', '5', '--gear', 'keep'), ('--after', '5', '--members', 'Elma'),
+                     ('--after', '5', '--landmarks', 'area')):
+            for gates, want in (((), [['one']]), (('--gates', 'off'), [None])):
+                got = []
+                with self.subTest(args + gates), mock.patch.object(
+                        savegen.world, 'finished_asks', lambda *_: ['one']), mock.patch.object(
+                        savegen.world, 'apply', lambda st, opts, tables, asks: got.append(asks) or {}):
+                    self.made(*args, *gates)
+                    self.assertEqual(got, want)
 
     def test_the_settings_and_items_are_grant_lines(self):
         _, _, grants, _ = self.made('--after', '5')

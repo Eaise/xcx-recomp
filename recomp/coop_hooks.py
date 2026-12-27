@@ -36,7 +36,8 @@ Active Members press handler (main+0x89d2bc), where an entry another game's play
 And two for battles: the append to an enemy's list of who fights it
 (main+0x52050), where the owner's player joins a fight another game's player takes up (the call at main+0x4cd0c); and an
 actor's battle counter (main+0x1f0a30), where a joined game leaves out a record's release of a row that counted on a
-character of its player's that was built again (the call at main+0x441550). And two for the owner's companions' Skells
+character of its player's that was built again, and any release that would take another character of its party below 0
+(the call at main+0x441550). And two for the owner's companions' Skells
 (step 11f): an actor's local event queue (main+0x1fdbfc), where an event the AI posts there alone for one of them is also
 published, and the set-target call of a behaviour request's receiver (main+0x1ef3fc from main+0x441c20), left out on a
 joined game for a companion's Skell whose copy already has that target.

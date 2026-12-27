@@ -29,8 +29,9 @@ enum { CAPTURE_SECONDS = 5 };
 // land on the window, not on a cell (a new capture), on Continue or as Esc closing the menu.
 static const uint64_t kDoneNs = 350000000ull;
 
-static const int kButtons[] = {B_A, B_B, B_X, B_Y, B_L, B_R, B_ZL, B_ZR, B_STICK_L, B_STICK_R, B_PLUS, B_MINUS,
-                               B_UP, B_DOWN, B_LEFT, B_RIGHT};
+// The rows in the order a player looks for them: getting around first (on the keyboard page after the directions).
+static const int kGetAround[] = {B_ZR, B_STICK_L};   // Jump, Sprint
+static const int kButtons[] = {B_A, B_B, B_X, B_Y, B_L, B_R, B_ZL, B_STICK_R, B_PLUS, B_MINUS, B_UP, B_DOWN, B_LEFT, B_RIGHT};
 static const int kMove[] = {B_SL_UP, B_SL_DOWN, B_SL_LEFT, B_SL_RIGHT};
 static const int kCamera[] = {B_SR_UP, B_SR_DOWN, B_SR_LEFT, B_SR_RIGHT};
 
@@ -39,17 +40,32 @@ static struct {
     bool reset;              // the next capture poll takes what is held as the start
     uint64_t start, done;    // plat_now_ns of the start and of the press, timeout or Esc (0 still waiting)
 } g_cap;
-static char g_note[160];     // what the last change took or swapped, after its row's description
+static char g_note[256];     // what the last change took or swapped, after its row's description
 static int g_note_action = -1;
 static bool g_note_pad;      // the note is about the controller button, else about a key
 static uint64_t g_note_until;
 
-static const char *action_label(int a) { return menu_text((UiTextId)(UI_BIND_A + a)); }
+static_assert(UI_BIND_DO_DOWN - UI_BIND_DO_A == B_DOWN && UI_BIND_ALSO_DOWN - UI_BIND_ALSO_A == B_DOWN,
+              "UI_BIND_DO_* and UI_BIND_ALSO_* follow the actions");
+static_assert(UI_BIND_DESC_DOWN - UI_BIND_DESC_LEFT == B_DOWN - B_LEFT, "UI_BIND_DESC_LEFT .. follow the actions");
+
+// The Switch button (or the direction, or Screenshot) an action stands for.
+static const char *action_button(int a) { return menu_text((UiTextId)(UI_BIND_A + a)); }
+
+// What the action does: a player at the keyboard need not know the Switch's buttons to read the rows and the messages.
+static const char *action_label(int a) { return a <= B_DOWN ? menu_text((UiTextId)(UI_BIND_DO_A + a)) : action_button(a); }
+
+// The row's second line: the button, then its other use. NULL for the actions that are no button.
+static const char *action_sub(int a, char *buf, size_t n) {
+    if (a > B_DOWN) return nullptr;
+    snprintf(buf, n, "%s \xC2\xB7 %s", action_button(a), menu_text((UiTextId)(UI_BIND_ALSO_A + a)));
+    return buf;
+}
 
 static UiTextId action_desc(int a) {
     if (a == B_SCREENSHOT) return UI_BIND_DESC_SCREENSHOT;
     if (a <= B_MINUS) return (UiTextId)(UI_BIND_DESC_A + a);
-    if (a <= B_DOWN) return UI_BIND_DESC_DPAD;
+    if (a <= B_DOWN) return (UiTextId)(UI_BIND_DESC_LEFT + (a - B_LEFT));
     return a <= B_SL_DOWN ? UI_BIND_DESC_MOVE : UI_BIND_DESC_CAMERA;
 }
 
@@ -119,7 +135,12 @@ const char *binds_pad_button(int action) {
 
 // Writes the bind_ line of every action whose line for m differs from the one set; a line at the defaults goes away.
 // The lines the environment sets stay as they are, as with cfg_reset, so none of them ends up in xcx.ini.
+// The lines only mean what the player saw under the key layout in effect, so that one is written with them when
+// Automatic picked it. Also after an edit of the controller's buttons: every line is written again, and a line that
+// named the classic keys becomes key:default, which alone would make Automatic pick the other layout.
 static void write_lines(const InputMap *m) {
+    const char *layout = input_key_layout_to_write(m);
+    if (layout && !cfg_from_env("XCX_KEY_LAYOUT")) cfg_set("XCX_KEY_LAYOUT", layout);
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[40], line[256];
         snprintf(var, sizeof var, "XCX_BIND_%s", input_action_name(a));
@@ -189,7 +210,8 @@ static void row_action(int a, const InputMap &m, int layout, bool pad) {
     snprintf(key, sizeof key, "BIND_%s", input_action_name(a));
     const char *note = g_note_action == a && g_note_pad == pad && plat_now_ns() < g_note_until ? g_note : nullptr;
     if (pad && input_pad_layout() < 0) opt_disable_next(UI_BINDS_NO_PAD);   // no press could arrive
-    int r = opt_bind_row(key, action_label(a), action_desc(a), cells, pad ? 2 : 0, pad ? 2 : 1, note);
+    char sub[128];
+    int r = opt_bind_row(key, action_label(a), action_sub(a, sub, sizeof sub), action_desc(a), cells, pad ? 2 : 0, pad ? 2 : 1, note);
     if (g_cap.action >= 0 || r < 0) return;
     if (r < 3) {
         g_cap.action = a;
@@ -266,12 +288,23 @@ static void reset_row(bool pad) {
     g_reset_sure = sure && opt_row_current() ? which : 0;
 }
 
+// Which default keys the rows below start from. Under Automatic a note names the layout in use.
+static void key_layout_row(const InputMap &m) {
+    static const UiTextId names[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_KEY_LAYOUT_XCX, UI_KEY_LAYOUT_CLASSIC};
+    char note[96];
+    snprintf(note, sizeof note, menu_text(UI_MENU_PAD_LAYOUT_IN_USE),
+             menu_text(m.key_layout == KEY_LAYOUT_CLASSIC ? UI_KEY_LAYOUT_CLASSIC : UI_KEY_LAYOUT_XCX));
+    bool named = input_key_layout_named(cfg_value("XCX_KEY_LAYOUT")) >= 0;
+    opt_choice("XCX_KEY_LAYOUT", UI_KEY_LAYOUT, names, 3, UI_KEY_LAYOUT_DESC, named ? nullptr : note);
+}
+
 void binds_rows(float scale, bool pad) {
     InputMap m;
     input_map_snapshot(&m);
     int layout = shown_layout();
     static const UiTextId cols[3] = {UI_BINDS_COL_KEY1, UI_BINDS_COL_KEY2, UI_BINDS_COL_PAD};
     opt_group(pad ? UI_BINDS_GROUP_PAD : UI_BINDS_GROUP_BUTTONS);
+    if (!pad) key_layout_row(m);
     const char *x = pad ? binds_pad_button(B_X) : nullptr;   // the button the menu reads as X, by the pad's own label
     if (pad && input_pad_layout() < 0) {
         opt_text(UI_BINDS_NO_PAD, true);
@@ -282,11 +315,14 @@ void binds_rows(float scale, bool pad) {
     } else {
         opt_text(UI_BINDS_HELP);
     }
+    if (!pad) opt_group(UI_BINDS_GROUP_MOVE);
     opt_bind_header(cols, pad ? 2 : 0, pad ? 2 : 1);
-    for (int a : kButtons) row_action(a, m, layout, pad);
-    if (!pad) {   // the controller's sticks stay sticks: only the keys have rows for the directions
-        opt_group(UI_BINDS_GROUP_MOVE);
+    if (!pad)   // the controller's sticks stay sticks: only the keys have rows for the directions
         for (int a : kMove) row_action(a, m, layout, pad);
+    for (int a : kGetAround) row_action(a, m, layout, pad);
+    if (!pad) opt_group(UI_BINDS_GROUP_ACTIONS);
+    for (int a : kButtons) row_action(a, m, layout, pad);
+    if (!pad) {
         opt_group(UI_BINDS_GROUP_CAMERA);
         for (int a : kCamera) row_action(a, m, layout, pad);
     }

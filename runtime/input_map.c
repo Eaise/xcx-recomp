@@ -15,15 +15,21 @@
 #define DIAGONAL 23170   // STICK_MAX / sqrt(2)
 #define MOUSE_FULL_CPS 3000.0
 
-#define DEFAULT_KEYS \
+// The keys that are the same in every key layout, and the ones each layout has its own way. The first key of an action is
+// the one the button prompts show.
+#define SHARED_KEYS \
     {KEY_W, B_SL_UP}, {KEY_A, B_SL_LEFT}, {KEY_S, B_SL_DOWN}, {KEY_D, B_SL_RIGHT},                  /* move */ \
     {KEY_UP, B_SR_UP}, {KEY_LEFT, B_SR_LEFT}, {KEY_DOWN, B_SR_DOWN}, {KEY_RIGHT, B_SR_RIGHT},       /* camera, second source */ \
-    {KEY_MOUSE_L, B_Y}, {KEY_MOUSE_R, B_ZL}, {KEY_Z, B_ZL}, {KEY_F, B_ZR}, {KEY_X, B_ZR}, \
-    {KEY_SPACE, B_X}, {KEY_LSHIFT, B_B}, {KEY_E, B_A}, {KEY_Q, B_L}, {KEY_R, B_R}, \
-    {KEY_LCTRL, B_STICK_L}, {KEY_C, B_STICK_R}, \
+    {KEY_E, B_A}, {KEY_Q, B_L}, {KEY_R, B_R}, {KEY_TAB, B_PLUS}, \
     {KEY_1, B_LEFT}, {KEY_2, B_UP}, {KEY_3, B_RIGHT}, {KEY_4, B_DOWN}, \
-    {KEY_TAB, B_PLUS}, {KEY_M, B_MINUS}, \
     {KEY_F12, B_SCREENSHOT}
+#define XCX_KEYS SHARED_KEYS, \
+    {KEY_MOUSE_L, B_A}, {KEY_C, B_B}, {KEY_MOUSE_R, B_B}, {KEY_F, B_X}, {KEY_MOUSE_M, B_X}, {KEY_V, B_Y}, {KEY_M, B_Y}, \
+    {KEY_LCTRL, B_ZL}, {KEY_Z, B_ZL}, {KEY_SPACE, B_ZR}, {KEY_X, B_ZR}, \
+    {KEY_LSHIFT, B_STICK_L}, {KEY_G, B_STICK_R}, {KEY_T, B_MINUS}
+#define CLASSIC_KEYS SHARED_KEYS, \
+    {KEY_MOUSE_L, B_Y}, {KEY_MOUSE_R, B_ZL}, {KEY_Z, B_ZL}, {KEY_F, B_ZR}, {KEY_X, B_ZR}, \
+    {KEY_SPACE, B_X}, {KEY_LSHIFT, B_B}, {KEY_LCTRL, B_STICK_L}, {KEY_C, B_STICK_R}, {KEY_M, B_MINUS}
 
 // By position: south is Switch B, east A, west Y, north X (Nintendo layout); the Xbox layout swaps A with B and X with Y
 // (south A, as the Xbox labels; cross A on a PlayStation pad). The triggers are ZL and ZR.
@@ -34,13 +40,17 @@
     {PAD_ZR, B_ZR}
 #define NINTENDO_PADS DEFAULT_PADS(B_B, B_A, B_Y, B_X)
 #define XBOX_PADS DEFAULT_PADS(B_A, B_B, B_X, B_Y)
-enum { DEFAULT_KEY_COUNT = 27, DEFAULT_PAD_COUNT = 16 };
-_Static_assert(sizeof (Binding[]){DEFAULT_KEYS} / sizeof (Binding) == DEFAULT_KEY_COUNT, "DEFAULT_KEY_COUNT");
+enum { XCX_KEY_COUNT = 31, CLASSIC_KEY_COUNT = 27, DEFAULT_PAD_COUNT = 16 };
+_Static_assert(sizeof (Binding[]){XCX_KEYS} / sizeof (Binding) == XCX_KEY_COUNT, "XCX_KEY_COUNT");
+_Static_assert(sizeof (Binding[]){CLASSIC_KEYS} / sizeof (Binding) == CLASSIC_KEY_COUNT, "CLASSIC_KEY_COUNT");
 
-static const InputMap defaults = {{DEFAULT_KEYS}, DEFAULT_KEY_COUNT, {{NINTENDO_PADS}, {XBOX_PADS}},
-                                  {DEFAULT_PAD_COUNT, DEFAULT_PAD_COUNT}};
-InputMap input_map = {{DEFAULT_KEYS}, DEFAULT_KEY_COUNT, {{NINTENDO_PADS}, {XBOX_PADS}},
-                      {DEFAULT_PAD_COUNT, DEFAULT_PAD_COUNT}};
+#define DEFAULT_MAP(layout, keys, count) \
+    {{keys}, count, {{NINTENDO_PADS}, {XBOX_PADS}}, {DEFAULT_PAD_COUNT, DEFAULT_PAD_COUNT}, layout}
+// One map per key layout; the gamepad tables are the same in both.
+static const InputMap defaults[KEY_LAYOUT_COUNT] = {
+    [KEY_LAYOUT_XCX] = DEFAULT_MAP(KEY_LAYOUT_XCX, XCX_KEYS, XCX_KEY_COUNT),
+    [KEY_LAYOUT_CLASSIC] = DEFAULT_MAP(KEY_LAYOUT_CLASSIC, CLASSIC_KEYS, CLASSIC_KEY_COUNT)};
+InputMap input_map = DEFAULT_MAP(KEY_LAYOUT_XCX, XCX_KEYS, XCX_KEY_COUNT);
 
 static const char *const action_names[ACTION_COUNT] = {
     "A", "B", "X", "Y", "LCLICK", "RCLICK", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN",
@@ -69,7 +79,7 @@ const char *input_key_name(int key) { return key > KEY_NONE && key < KEY_COUNT ?
 const char *input_pad_name(int pad) { return pad > PAD_NONE && pad < PAD_COUNT ? pad_names[pad] : NULL; }
 int input_action_takes_pad(int action) { return action >= 0 && (action < B_SL_LEFT || action == B_SCREENSHOT); }
 
-void input_map_reset(void) { input_map = defaults; }
+void input_map_reset(void) { input_map = defaults[KEY_LAYOUT_XCX]; }
 
 static int key_id(const char *name) {
     for (int k = KEY_A; k < KEY_COUNT; k++)
@@ -166,38 +176,96 @@ int input_map_bind(const char *button, const char *list) {
         return 0;
     }
     uint8_t list_k[INPUT_BINDING_MAX];
-    int n = key_def ? input_map_keys_of(&defaults, action, list_k, INPUT_BINDING_MAX) : 0;
+    int n = key_def ? input_map_keys_of(&defaults[input_map.key_layout], action, list_k, INPUT_BINDING_MAX) : 0;
     for (int i = 0; i < nk && n < INPUT_BINDING_MAX; i++) list_k[n++] = keys[i];
     keys_put(&input_map, action, list_k, n);
     for (int l = 0; l < PAD_LAYOUT_COUNT; l++) {   // a bind line names physical buttons: the same in every layout
         uint8_t list_p[INPUT_PAD_BINDING_MAX];
-        int c = pad_def ? input_map_pads_of(&defaults, action, l, list_p, INPUT_PAD_BINDING_MAX) : 0;
+        int c = pad_def ? input_map_pads_of(&defaults[0], action, l, list_p, INPUT_PAD_BINDING_MAX) : 0;
         for (int i = 0; i < np && c < INPUT_PAD_BINDING_MAX; i++) list_p[c++] = pads[i];
         pads_put(&input_map, l, action, list_p, c);
     }
     return 1;
 }
 
-void input_map_configure(void) {
-    input_map_reset();
+// A valid bind line that gives action other keys than the layout's own (key:default alone is the layout's own).
+static int line_changes_keys(int action, const char *list) {
+    char buf[256];
+    int valid = 0, own = 0, other = 0;
+    snprintf(buf, sizeof buf, "%s", list);
+    for (char *save = NULL, *tok = strtok_r(buf, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        tok = trim(tok);
+        if (!strncasecmp(tok, "key:", 4)) {
+            const char *name = trim(tok + 4);
+            if (!strcasecmp(name, "default")) valid = own = 1;
+            else if (key_id(name)) valid = other = 1;
+        } else if (!strncasecmp(tok, "pad:", 4) && input_action_takes_pad(action)) {
+            const char *name = trim(tok + 4);
+            valid |= !strcasecmp(name, "default") || pad_id(name);
+        } else {
+            valid |= !strcasecmp(tok, "none");
+        }
+    }
+    return valid && (other || !own);
+}
+
+static const char *bind_line(int action) {
+    char var[32];
+    snprintf(var, sizeof var, "XCX_BIND_%s", action_names[action]);
+    const char *v = cfg_get(var);
+    return v && *v ? v : NULL;
+}
+
+int input_key_layout_named(const char *setting) {
+    if (setting && !strcasecmp(setting, "xcx")) return KEY_LAYOUT_XCX;
+    if (setting && !strcasecmp(setting, "classic")) return KEY_LAYOUT_CLASSIC;
+    return -1;
+}
+
+const char *input_key_layout_name(int layout) { return layout == KEY_LAYOUT_CLASSIC ? "classic" : "xcx"; }
+
+// The screenshot doesn't count: its key is the same in every layout.
+int input_bind_lines_change_keys(void) {
     for (int a = 0; a < ACTION_COUNT; a++) {
-        char var[32];
-        snprintf(var, sizeof var, "XCX_BIND_%s", action_names[a]);
-        const char *v = cfg_get(var);
-        if (v && *v && input_map_bind(action_names[a], v)) rt_log("input: %s = %s", var + 4, v);
+        const char *v = a == B_SCREENSHOT ? NULL : bind_line(a);
+        if (v && line_changes_keys(a, v)) return 1;
     }
-    const char *own = cfg_get("XCX_BIND_SCREENSHOT");
-    if (own && *own) return;
-    uint8_t keys[INPUT_BINDING_MAX];
-    const int n = input_map_keys_of(&input_map, B_SCREENSHOT, keys, INPUT_BINDING_MAX);
-    int keep = 0;
-    for (int i = 0; i < n; i++) {
-        int taken = 0;
-        for (int j = 0; j < input_map.nkeys; j++)
-            taken |= input_map.keys[j].key == keys[i] && input_map.keys[j].action != B_SCREENSHOT;
-        if (!taken) keys[keep++] = keys[i];
+    return 0;
+}
+
+// Bind lines are written against the defaults, so a player whose lines are older than the setting keeps the classic
+// keys: under the new ones a key of theirs could press a second button.
+static int key_layout_pick(void) {
+    const int named = input_key_layout_named(cfg_get("XCX_KEY_LAYOUT"));
+    if (named >= 0) return named;
+    return input_bind_lines_change_keys() ? KEY_LAYOUT_CLASSIC : KEY_LAYOUT_XCX;
+}
+
+const char *input_key_layout_to_write(const InputMap *m) {
+    return input_key_layout_named(cfg_get("XCX_KEY_LAYOUT")) < 0 ? input_key_layout_name(m->key_layout) : NULL;
+}
+
+void input_map_configure(void) {
+    input_map = defaults[key_layout_pick()];
+    for (int a = 0; a < ACTION_COUNT; a++) {
+        const char *v = bind_line(a);
+        if (v && input_map_bind(action_names[a], v)) rt_log("input: BIND_%s = %s", action_names[a], v);
     }
-    if (keep != n) keys_put(&input_map, B_SCREENSHOT, keys, keep);
+    // An action without a line gives up the default keys that a line binds to another one. The classic layout keeps to
+    // what it always did: only the screenshot does.
+    for (int a = 0; a < ACTION_COUNT; a++) {
+        if (bind_line(a) || (input_map.key_layout == KEY_LAYOUT_CLASSIC && a != B_SCREENSHOT)) continue;
+        uint8_t keys[INPUT_BINDING_MAX];
+        const int n = input_map_keys_of(&input_map, a, keys, INPUT_BINDING_MAX);
+        int keep = 0;
+        for (int i = 0; i < n; i++) {
+            int taken = 0;
+            for (int j = 0; j < input_map.nkeys; j++)
+                taken |= input_map.keys[j].key == keys[i] && input_map.keys[j].action != a;
+            if (!taken) keys[keep++] = keys[i];
+        }
+        if (keep != n) keys_put(&input_map, a, keys, keep);
+    }
 }
 
 int input_map_set_key(InputMap *m, int action, int slot, int key) {
@@ -230,13 +298,13 @@ int input_map_set_key(InputMap *m, int action, int slot, int key) {
 static int same_set(const uint8_t *a, int na, const uint8_t *b, int nb);
 
 void input_map_reset_keys(InputMap *m) {
-    memcpy(m->keys, defaults.keys, sizeof m->keys);
-    m->nkeys = defaults.nkeys;
+    memcpy(m->keys, defaults[m->key_layout].keys, sizeof m->keys);
+    m->nkeys = defaults[m->key_layout].nkeys;
 }
 
 void input_map_reset_pads(InputMap *m) {
-    memcpy(m->pads, defaults.pads, sizeof m->pads);
-    memcpy(m->npads, defaults.npads, sizeof m->npads);
+    memcpy(m->pads, defaults[0].pads, sizeof m->pads);
+    memcpy(m->npads, defaults[0].npads, sizeof m->npads);
 }
 
 // Every action has its default gamepad buttons in layout.
@@ -245,7 +313,7 @@ static int pads_at_defaults(const InputMap *m, int layout) {
         if (!input_action_takes_pad(a)) continue;
         uint8_t p[INPUT_PAD_BINDING_MAX], dp[INPUT_PAD_BINDING_MAX];
         int np = input_map_pads_of(m, a, layout, p, INPUT_PAD_BINDING_MAX);
-        if (!same_set(p, np, dp, input_map_pads_of(&defaults, a, layout, dp, INPUT_PAD_BINDING_MAX))) return 0;
+        if (!same_set(p, np, dp, input_map_pads_of(&defaults[0], a, layout, dp, INPUT_PAD_BINDING_MAX))) return 0;
     }
     return 1;
 }
@@ -306,7 +374,7 @@ static int pads_beside_defaults(const InputMap *m, int action, uint8_t out[INPUT
     for (int l = 0; l < PAD_LAYOUT_COUNT; l++) {
         uint8_t p[INPUT_PAD_BINDING_MAX], dp[INPUT_PAD_BINDING_MAX];
         int np = input_map_pads_of(m, action, l, p, INPUT_PAD_BINDING_MAX);
-        int nd = input_map_pads_of(&defaults, action, l, dp, INPUT_PAD_BINDING_MAX);
+        int nd = input_map_pads_of(&defaults[0], action, l, dp, INPUT_PAD_BINDING_MAX);
         for (int d = 0; d < nd; d++) {   // each default once: "pad:default, pad:east" holds east twice in one layout
             uint8_t *at = memchr(p, dp[d], (size_t)np);
             if (!at) return -1;
@@ -322,12 +390,13 @@ static int pads_beside_defaults(const InputMap *m, int action, uint8_t out[INPUT
 void input_map_line(const InputMap *m, int action, char *out, size_t n) {
     uint8_t k[INPUT_BINDING_MAX], dk[INPUT_BINDING_MAX];
     int nk = input_map_keys_of(m, action, k, INPUT_BINDING_MAX);
-    int key_def = same_set(k, nk, dk, input_map_keys_of(&defaults, action, dk, INPUT_BINDING_MAX));
+    // In order too: the button prompts show the first key.
+    int key_def = nk == input_map_keys_of(&defaults[m->key_layout], action, dk, INPUT_BINDING_MAX) && !memcmp(k, dk, (size_t)nk);
     int pad_def = 1;
     for (int l = 0; l < PAD_LAYOUT_COUNT; l++) {
         uint8_t p[INPUT_PAD_BINDING_MAX], dp[INPUT_PAD_BINDING_MAX];
         int np = input_map_pads_of(m, action, l, p, INPUT_PAD_BINDING_MAX);
-        pad_def &= same_set(p, np, dp, input_map_pads_of(&defaults, action, l, dp, INPUT_PAD_BINDING_MAX));
+        pad_def &= same_set(p, np, dp, input_map_pads_of(&defaults[0], action, l, dp, INPUT_PAD_BINDING_MAX));
     }
     out[0] = 0;
     if (key_def && pad_def) return;

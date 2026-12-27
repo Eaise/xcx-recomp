@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 R = ROOT / 'runtime'
 WIN = os.name == 'nt'
-SOURCES = [HERE / 'build_mod.c', *(R / f'{n}.c' for n in ('wasm_build', 'wasm_check', 'wasm_kit', 'sha256', 'platform/tool_run',
+SOURCES = [HERE / 'build_mod.c', *(R / f'{n}.c' for n in ('wasm_build', 'wasm_check', 'wasm_key', 'wasm_kit', 'sha256', 'platform/tool_run',
                                                          'platform/common', 'platform/win32' if WIN else 'platform/linux'))]
 
 
@@ -94,8 +94,10 @@ def build(wasm, out, clang, wasm2c, sysroot=None):
     a = [os.fspath(p).encode() for p in (Path(wasm).resolve(), out, clang, wasm2c, sysroot or '/', compiler(clang))]
     if not builder(clang).build_one(*a, why, ctypes.c_size_t(400)):
         raise Refused(text(why))
-    note = out / f'{hashlib.sha256(Path(wasm).read_bytes()).hexdigest()}{".dll" if WIN else ".so"}.json'
-    return out / json.loads(note.read_text())['library']
+    name = ctypes.create_string_buffer(100)   # runtime/wasm_key.h
+    if not builder(clang).wasm_key_note(hashlib.sha256(Path(wasm).read_bytes()).hexdigest().encode(), name):
+        raise Refused('this PC has no key any more')
+    return out / json.loads((out / name.value.decode()).read_text())['library']
 
 
 def main():
