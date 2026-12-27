@@ -108,7 +108,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--items` | `items` | `<kind or type>:<id>[x<count>]` |
 | `--key-items` | `key_items` | Important Items ids |
 | `--probes` | `probes` | data probe ids |
-| `--gear` | `gear` | `<who>:<kind>:<id>`; `keep` leaves the recruits' gear as the base save has it |
+| `--gear` | `gear` | `<who>:<kind>:<id>`; `keep` leaves the recruits' gear as the base save has it; `shop` gives the party shop gear |
 | `--fuel` | `fuel` | `full` or a number; no more than the smallest maximum of the Skells granted |
 | `--landmarks` | `landmarks` | places found ([The map](#the-map)) |
 | `--fn-sites` | `fn_sites` | FrontierNav probes |
@@ -413,6 +413,12 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   money a scene gives isn't either: `--funds` sets it.
 - Cross and Elma wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
+- `--gear shop` dresses Cross and the state's members in the strongest pieces that shops sell for the state's level: of
+  the two arms makers open in a new game, and without suits that cover several places. That is what class and level
+  allow, not what a player could pay for. Cross gets weapons only when `--class` names a class. Named pieces win in
+  their place: `shop,Lin:armor:45`. A named suit also empties the places it covers, with or without `shop`,
+  and a recruit's joining suit comes off for a piece named under it. A suit worn in the base save stays on: name a
+  piece for the body too.
 - On a base save past the new game, the state also changes what is worn: a recruit who had joined there is back in the
   gear they joined with, and what they wore stays in the item box. `--gear keep` leaves it on. It can stand beside
   named pieces: with `keep,Lin:armor:45` only that piece changes. The report's `notes` name the recruits.
@@ -440,6 +446,7 @@ All are in `tools/savegen/`.
 - `sbv2dis.py`: lists the game's event scripts.
 - `fields.py`: money, division, affinity, party, class and links asked for.
 - `classes.py`: what a class teaches by rank.
+- `shopgear.py`: the shop gear of `--gear shop`.
 - `fnlayouts.py`: the FrontierNav layouts of `--fn-sites`.
 - `boxitems.py`: the gear recruits join with, in the item box.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
