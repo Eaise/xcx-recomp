@@ -16,6 +16,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -840,6 +841,25 @@ class ZipExtractTest(unittest.TestCase):
         self.assertTrue(mods.valid_id('tweaks.all'))
         for mid in ('tweaks.', 'Tweaks', '1mod', 'a' * 65, 'a b', ''):
             self.assertFalse(mods.valid_id(mid), mid)
+
+
+class RarMoveTest(unittest.TestCase):
+    def test_a_fresh_file_held_for_a_moment_is_waited_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, real, tries = Path(tmp) / 'staged' / 'romfs', os.replace, []
+
+            def unpack(_tool, _verb, _path, files, *_rest):
+                (files / 'x.bin').write_bytes(b'1')
+
+            def replace(src, dst):   # a virus scanner reads what was just written
+                tries.append(dst)
+                if len(tries) < 3:
+                    raise PermissionError(13, 'in use')
+                return real(src, dst)
+            with mock.patch.multiple(archive, kind_of=lambda _p: 'rar', unpack_tool=lambda _l: None, run_tool=unpack), \
+                    mock.patch.object(os, 'replace', replace):
+                self.assertEqual(archive.extract('a.rar', None, {'x.bin': 'bdat/x.bin'}, out, 9), 1)
+            self.assertEqual(((out / 'bdat/x.bin').read_bytes(), len(tries)), (b'1', 3))
 
 
 class IndexTest(unittest.TestCase):

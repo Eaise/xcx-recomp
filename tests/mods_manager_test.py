@@ -1063,6 +1063,27 @@ class ModsTest(unittest.TestCase):
         pics = [l[5:].split('|')[0] for l in out if l.startswith('pics ')]
         self.assertEqual(pics, ['m%03d' % i for i in range(400)])
 
+    def test_nothing_is_installed_over_a_mod_of_the_build(self):
+        folder = self.dest / 'mods' / 'ours'
+        folder.mkdir(parents=True)
+        (folder / 'mod.json').write_text('{}', encoding='utf-8')
+        (self.dest / 'mods' / 'builtin-mods.txt').write_text('ours\n', encoding='utf-8')
+        z = Path(self.tmp.name) / 'Ours.zip'
+        make_zip(z, ['romfs/bdat/x.bdat'])
+        self.assertEqual(mods.add_archive(self.dest, z), 'ours-2')
+        with self.assertRaises(mods.ModError) as e:
+            mods.add_archive(self.dest, z, 'ours')
+        self.assertEqual(e.exception.id, 'mods.id_builtin')
+        self.assertEqual([p.name for p in folder.iterdir()], ['mod.json'])
+
+    def test_an_id_setup_carries_is_refused_before_a_download(self):
+        entry = {'id': 'ours', 'kind': 'romfs', 'name': 'Ours', 'version': '1', 'url': 'https://example.invalid/x', 'sha256': '0' * 64, 'size': 1}
+        with mock.patch.object(mods, 'carried_ids', lambda: {'ours'}), \
+                mock.patch.object(mods, 'download', side_effect=AssertionError('downloaded')), \
+                self.assertRaises(mods.ModError) as e:   # its folder is missing, so only the ids Setup carries say so
+            mods.install(self.dest, entry, replace=True)
+        self.assertEqual(e.exception.id, 'mods.id_builtin')
+
     def test_credits_list_every_library_author(self):
         # runtime/mod_library.c, fetch_authors: the Credits tab's mod authors come from every library entry, also those
         # only XCX Setup installs (downloaded from their own page, in parts), once each and in the library's order, on
@@ -1364,6 +1385,34 @@ class ModsTest(unittest.TestCase):
                 self.assertEqual([(r['name'], r['enabled']) for r in mods.status(self.dest, []) if r['id'] == mid],
                                  [(name, True)])
                 self.assertEqual(self.files(mid), ['bdat/x.bdat'])
+
+    def test_an_id_that_is_no_mods_folder_is_refused(self):
+        # a wrapper folder's name would be moved away, and a mod named like a file of the manager's would take its place
+        path = Path(self.tmp.name) / 'a.zip'
+        make_zip(path, ['romfs/bdat/x.bdat'])
+        root = self.dest / 'mods'
+        root.mkdir(exist_ok=True)
+        (root / 'library.json').write_text('{}', encoding='utf-8')
+        for mid in ('romfs', 'contents', 'abcdef0123456789', 'library.json', 'library.json.new', 'enabled.txt', 'mod-status.txt',
+                    'providers-enabled.txt', 'cheats-enabled.txt'):
+            with self.subTest(mid):
+                with self.assertRaises(mods.ModError) as e:
+                    mods.add_archive(self.dest, path, mid)
+                self.assertEqual(e.exception.id, 'mods.bad_id')
+                self.assertIn(mid, mods.english_catalog()['mods.bad_id'].format(**e.exception.params))
+        self.assertEqual([p.name for p in root.iterdir()], ['library.json'])
+        named = Path(self.tmp.name) / 'library.json.zip'
+        make_zip(named, ['romfs/bdat/x.bdat'])
+        self.assertEqual(mods.add_archive(self.dest, named), 'mod-library.json')
+        self.assertEqual(mods.add_archive(self.dest, path, 'library'), 'library')
+
+    def test_a_broken_entry_leaves_the_others(self):
+        full = lambda mid, **more: dict(self.hosted(mid, {'mod.json': b'{"logic": {}}'}, kind='romfs')[0], **more)
+        lua = lambda mid, **more: dict(self.hosted(mid, {'mod.ini': b'x', 'main.lua': b'x'})[0], **more)
+        index = self.write_library([full('list', kind=['romfs']), full('dict', kind={}), full('parts', parts=7), full('word', parts=True),
+                                    lua('lua-parts', parts=7), full('library.json'), full('library.json', install=3), full('good')])
+        self.assertEqual(list(index), ['good'])
+        self.assertEqual([r['id'] for r in mods.status(self.dest, index.values())], ['good'])
 
     def test_two_archives_named_like_a_wrapper_folder_are_two_mods(self):
         for name, mid in (('romfs', 'mod-romfs'), ('ABCDEF0123456789', 'mod-abcdef0123456789')):

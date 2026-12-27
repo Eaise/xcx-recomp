@@ -161,6 +161,10 @@ too long is ignored.
 | `description` | 399 bytes; `description.zh-Hans` takes 799 |
 | `group`, `group_name` | the id (64 bytes) and name (95 bytes) of the entry this mod is a part of: the Mods tab lists its parts together |
 
+An install ends the file with `content`, a SHA-256 over the names and contents of the mod's
+other files. A folder that still matches it is replaced without a question; one that doesn't, or that has no `content`, is
+asked about first and kept. Leave it out of a file written by hand.
+
 XCX Setup and the game's Mods tab also write `kind` and `source`, and Setup writes `part` and `includes` for a mod that comes in
 parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](https://github.com/jmars125/xcx-recomp/blob/master/docs/builtin-mods.md).
 

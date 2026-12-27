@@ -641,6 +641,15 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(page.entry_state(entry), '0 of 1 parts on. Needs: globe')
         self.assertEqual([sorted(p) for p in page.bare(entry)['parts']], [['id', 'kind', 'name', 'size']] * 2)
 
+    def test_an_entry_for_a_newer_version_stays_after_an_action(self):
+        from installer import mods
+        index = Path(self.tmp.name) / 'index-4.json'
+        index.write_text(json.dumps({'format': 4, 'mods': [{'id': 'later', 'kind': 'shader-pack', 'name': 'Later', 'install': 3}]}))
+        folder = self.folder('a')
+        page = self.mods_page(folder, mods.status(folder, mods.fetch_index(str(index))))
+        self.assertEqual(list(page.shown), ['later'])
+        self.assertEqual([(e['id'], e['lacks']) for e in page.reload_now()], [('later', ['?'])])
+
     def test_enter_on_a_mod_goes_to_its_buttons(self):
         page = self.mods_page(self.folder('a'), [self.mod(n) for n in ('one', 'two', 'three', 'four')])
         row = page.shown['two']

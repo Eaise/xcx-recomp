@@ -57,8 +57,8 @@ Files you downloaded yourself are added in XCX Setup.
 
 The tab asks before it replaces a mod you put in the `mods` folder yourself or changed after it was installed. If you
 click **Replace**, your old copy is kept in `mods/.previous` in your game's folder. Nothing deletes it, so you can
-empty that folder yourself. A mod that XCX Setup or an older version of XCX Recomp installed is asked about too,
-since those don't write down what they put there.
+empty that folder yourself. A mod that an older version of XCX Recomp installed is asked about too, since
+those didn't write down what they put there.
 
 ## When to restart the game
 

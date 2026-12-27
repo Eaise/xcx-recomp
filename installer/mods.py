@@ -4,6 +4,7 @@
     python -m installer.mods --dest DIR install ID           from the library (github.com/jmars125/xcx-recomp-mods)
     python -m installer.mods --dest DIR install ID --file FILE   a library mod the player downloaded from its page
     python -m installer.mods --dest DIR add FILE [--id ID] [--top FOLDER] [--yes]   a mod archive downloaded by hand
+        install and add take --replace: yes to replacing a folder that may be somebody's only copy (it is kept)
     python -m installer.mods --dest DIR remove|enable|disable ID
 
 Two kinds of mod, as the library's index-4.json lists them (INDEX_FILE):
@@ -34,12 +35,17 @@ on and off by itself and the game's mods combine like any others; its library.in
 part, and a part that already contains others lists them (includes), so the window can warn when both are on. Files
 the player picks are matched to parts by SHA-256, whatever their names or order.
 
+A folder an install replaces is deleted only when it holds what an install put there and nobody changed since
+(library.ini's "content", copy_why). For any other one, and for another mod with the same id, AskReplace is raised first; with a
+yes the folder is kept in mods/.previous. The game does the same (runtime/mod_library.c).
+
 mods/library.json records what this manager installed (kind, version, name) so updates and removals know the kind.
 mods/capabilities.txt is the game's: what the build registered for mod.json "requires" (read_capabilities).
 mods/mod-status.txt is the game's too: each enabled mod's state at its last start (last_status), and
 mods/mod-notice.txt the set of mods its start notice last told of (runtime/mod_whole.c).
 """
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -56,6 +62,7 @@ from pathlib import Path
 
 from . import archive, mod_folders, mod_layout
 from . import state as statefile
+from .archive import rename
 from .game_paths import GamePaths
 from .events import GAME_EXE
 from .layout import is_release, mod_folders_of
@@ -94,6 +101,17 @@ class ModError(Exception):
         self.id, self.params = id, params
 
 
+class AskReplace(ModError):
+    """An install stopped before it replaced mods/<mid>: another mod has the id ('other'), the folder was put there by hand
+    ('hand'), its files changed after their install ('changed'), or it was installed before installs kept a record of
+    their files ('unknown'). The same call goes on with replace; the folder is kept in mods/.previous."""
+
+    def __init__(self, why, mid, **params):
+        full = ' '.join(t for t in (params['new'], params['version']) if t)   # an archive often says no version
+        super().__init__('mods.ask_other_nobody' if why == 'other' and not params['author'] else 'mods.ask_' + why, full=full, **params)
+        self.why, self.mid = why, mid
+
+
 def slug(text):
     """A mod id made from a folder or file name: ASCII letters and digits lowercased, anything else a '-', 'mod-' in
     front when it does not start with a letter or is a device's name, at most 64 characters. runtime/mod_library.c, slug, is the same."""
@@ -125,6 +143,10 @@ def write_text(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.new')
     tmp.write_text(text, encoding='utf-8', newline='\n')
+    replace_file(tmp, path)
+
+
+def replace_file(tmp, path):
     for attempt in range(20):
         try:
             os.replace(tmp, path)
@@ -142,7 +164,7 @@ def write_list(path, ids):
 def load_record(root):
     try:
         data = json.loads((root / 'library.json').read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
+        return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
     except (FileNotFoundError, ValueError):
         return {}
 
@@ -152,15 +174,16 @@ def save_record(root, record):
 
 
 def kind_of(root, mid, record=None):
-    rec = (record or load_record(root)).get(mid)
-    if rec:
-        return rec.get('kind')
+    """'romfs', 'lua' or None, by what is in the folder, as the game (runtime/mod_library.c, scan_entry): an update made there
+    may have changed it, and library.json is this manager's. That one is asked where the folder says nothing."""
     folder = root / mid
     if (folder / 'romfs').is_dir():
         return 'romfs'
     if (folder / 'mod.ini').is_file() or script_mod(folder):
         return 'lua'
-    return 'romfs' if data_only(folder) else None
+    if data_only(folder):
+        return 'romfs'
+    return ((load_record(root) if record is None else record).get(mid) or {}).get('kind')
 
 
 def data_only(folder):
@@ -242,6 +265,16 @@ def lua_on(root):
 TITLE_ID = mod_layout.TITLE_ID   # Xenoblade Chronicles X: Definitive Edition
 SEARCH_DEPTH = 4                  # folders below the top one in which a romfs folder is looked for
 WRAPPERS = {'romfs', 'atmosphere', 'contents'}   # top folder names that say nothing about the mod
+# The files the game and this manager keep in mods/ itself, beside the mods' folders
+MODS_FILES = ('library.json', 'enabled.txt', 'romfs-enabled.txt', 'providers-enabled.txt', 'cheats-enabled.txt', 'catalog.txt',
+              'builtin-mods.txt', 'capabilities.txt', 'carried.txt', 'mod-notice.txt', 'mod-status.txt')
+
+
+def file_of_ours(mid):
+    """Whether a folder mods/<mid> would have the name of one of those files, or of one while it is written (name.new)."""
+    return isinstance(mid, str) and any(mid == name or mid.startswith(name + '.') for name in MODS_FILES)
+
+
 
 
 is_title_id = mod_layout.is_title_id
@@ -606,6 +639,7 @@ def installed(dest, notes=None):
     root = mods_dir(dest)
     if not root.is_dir():
         return []
+    settle_leftovers(root)
     found = normalise(root)
     if notes is not None:
         notes.extend(found)
@@ -769,12 +803,14 @@ def fetch_index(source=None):
         raise ModError('mods.index_format')
     out, taken = [], set()
     for m in data['mods']:
-        if data['format'] == 4 and isinstance(m, dict) and valid_id(m.get('id')) and later(m):
+        if not isinstance(m, dict) or not valid_id(m.get('id')) or file_of_ours(m['id']):
+            continue
+        if data['format'] == 4 and later(m):
             if m['id'] not in taken:
                 taken.add(m['id'])
                 out.append(later_entry(m))
             continue
-        if not (isinstance(m, dict) and valid_id(m.get('id')) and m.get('kind') in LISTS and usable_parts(m)):
+        if m.get('kind') not in tuple(LISTS) or not usable_parts(m):   # a tuple: the kind may be a list
             continue
         ids = {m['id']} | ({p['mid'] for p in parts_of(m)} if m['kind'] == 'romfs' else set())
         if ids & taken:   # an id an earlier entry or its parts have: one mod folder can't be two entries
@@ -871,6 +907,8 @@ def usable_parts(entry):
     url, each with a name, SHA-256 and size of the right types; part ids follow the library's rule and make valid mod
     ids. An entry whose "parts" is not a non-empty list, or whose "download" is anything but "manual", is refused, as
     the game's library list refuses them. Lua entries and plain ones pass as before when their size is a number."""
+    if entry.get('parts') and not isinstance(entry['parts'], list):
+        return False
     if entry.get('kind') != 'romfs':
         return True
     if entry.get('files'):   # hosted in the library: a mod of only a mod.json
@@ -888,7 +926,7 @@ def usable_parts(entry):
     parts = parts_of(entry)
     ok = lambda p: (str(p.get('page' if is_manual(entry) else 'url') or '').startswith('https://')
                     and isinstance(p.get('name'), str) and p['name'].strip() and isinstance(p.get('sha256'), str)
-                    and SHA256.match(p['sha256']) and size_ok(p.get('size')) and valid_id(p['mid'])
+                    and SHA256.match(p['sha256']) and size_ok(p.get('size')) and valid_id(p['mid']) and not file_of_ours(p['mid'])
                     and isinstance(p.get('_includes'), list) and all(isinstance(i, str) for i in p['_includes']))
     return all(ok(p) for p in parts) and len({p['mid'] for p in parts}) == len(parts)
 
@@ -1068,6 +1106,11 @@ def write_info(staged, kind, name, author='', version='', source='', group='', p
         rows += [('group', group), ('group_name', group_name or group), ('part', part), ('includes', ','.join(includes))]
     text = ''.join(f'{k} = {clean(k, v)}\n' for k, v in rows)
     (staged / 'library.ini').write_text(text, encoding='utf-8', newline='\n')
+    if source != 'folder':   # an install, with every other file in place: a record of them (copy_why)
+        digest = copy_digest(staged)
+        if not digest:
+            raise ModError('mods.failed', detail='the files could not be read back')
+        (staged / 'library.ini').write_text(text + f'content = {digest}\n', encoding='utf-8', newline='\n')
 
 
 def read_info(folder):
@@ -1122,6 +1165,13 @@ def newer(a, b):
     return a[0] > b[0] if a[0] != b[0] else None not in (a[1], b[1]) and a[1:] > b[1:]
 
 
+# ---- whose files a mod folder holds (runtime/mod_library.c, copy_digest, copy_why, must_ask, settle: the same)
+
+DESKTOP_FILES = {'thumbs.db', 'desktop.ini', '.ds_store'}
+KEPT = '.previous'
+FROM_A_FILE = {'zip', 'rar', 'archive'}   # library.ini's "source" of an archive the player added
+
+
 def manifest_says(folder):
     """The name, author and version a mod's own mod.json gives (the author: also its card's), else its mod.ini's."""
     out = dict.fromkeys(('name', 'author', 'version'), '')
@@ -1148,19 +1198,361 @@ def manifest_says(folder):
     return out
 
 
-def place(root, mid, staged):
-    """Moves a staged mod folder to mods/<id>, in place of an older copy."""
+def copy_digest(folder):
+    """The SHA-256 over a mod's files in the order of their paths; None when something in the folder can't be read or is no plain
+    file. Its library.ini is the managers' and the desktop's files are nobody's: neither counts. As in runtime/mod_library.c."""
+    files = []
+
+    def walk(at, rel):
+        for e in os.scandir(at):
+            name = rel + e.name
+            if is_link(e.path):
+                raise OSError('a link')
+            if e.is_dir():
+                walk(e.path, name + '/')
+            elif not e.is_file():
+                raise OSError('not a file')
+            elif e.name.lower() not in DESKTOP_FILES:
+                if name.lower() == 'library.ini':
+                    continue
+                h = hashlib.sha256()
+                with open(e.path, 'rb') as f:
+                    for block in iter(lambda: f.read(CHUNK), b''):
+                        h.update(block)
+                files.append((name.encode('utf-8'), h.hexdigest()))
+    try:
+        walk(folder, '')
+    except (OSError, UnicodeEncodeError):
+        return None
+    all_ = hashlib.sha256()
+    for name, digest in sorted(files):
+        all_.update(name + b'\0' + digest.encode() + b'\n')
+    return all_.hexdigest()
+
+
+def linkish(source):
+    return source == 'library' or source.startswith('http')
+
+
+def copy_why(folder):
+    """None when folder is not there or holds what an install put there and nobody changed since; else 'hand', 'changed' or
+    'unknown' (AskReplace)."""
+    folder = Path(folder)
+    if not os.path.lexists(folder):
+        return None
+    if is_link(folder) or not folder.is_dir():
+        return 'hand'
+    info = read_info(folder)
+    if info.get('content'):
+        return None if copy_digest(folder) == info['content'] else 'changed'
+    source = info.get('source', '')
+    return 'unknown' if linkish(source) or source in FROM_A_FILE else 'hand'
+
+
+def same_words(a, b):
+    """The same text but for case, spaces and punctuation."""
+    fold = lambda t: ''.join(c.lower() if c.isascii() else c for c in t if not c.isascii() or c.isalnum())
+    return fold(a) == fold(b)
+
+
+def check_replace(root, mid, names, author, version, source, replace):
+    """Raises AskReplace when mods/<mid> has to be asked about before a mod goes in its place; replace: True or the ids the
+    player said yes to. names: what the new mod is called (an archive's file name and its own mod.json may differ).
+    Returns what place() does with the old folder: None when there is none, '' for one nobody changed, which is deleted, else
+    why it is kept (AskReplace)."""
+    if mid in reserved_ids(root):   # ours: Setup's next run would only find a stranger there
+        raise ModError('mods.id_builtin', mod=mid)
+    folder = root / mid
+    if not os.path.lexists(folder):
+        return None
+    why = copy_why(folder)
+    info, own = read_info(folder), manifest_says(folder)
+    old = {'name': info.get('name', ''), 'author': info.get('author') or own['author'],
+           'version': info.get('version') or own['version']}
+    source, had = source or 'library', info.get('source', '')
+    # a folder by hand may be called by its own name only, which says no more than the id
+    bare = had in ('', 'folder') and same_words(old['name'], mid)
+    if own['name'] and (not old['name'] or bare):
+        old['name'], bare = own['name'], False
+    old = {'name': cut(old['name'], 96), 'author': cut(old['author'], 64), 'version': cut(old['version'], 32)}
+    names, author = [cut(n, 96) for n in names if n], cut(author, 64)
+    if not (linkish(had) and had == cut(source, 200)):   # from the same listing it is the same mod, whatever it is called now
+        same_name = bool(old['name']) and any(same_words(old['name'], n) for n in names)
+        same_author = bool(old['author'] and author) and same_words(old['author'], author)
+        if (old['name'] and names and not same_name and not bare
+                or old['author'] and author and not same_author
+                or had.startswith('http') and source.startswith('http') and not (same_name and same_author)):
+            why = 'other'
+        # a file the library doesn't know and a mod of the library's are two, whatever they are called
+        if source in FROM_A_FILE and linkish(had) or linkish(source) and had in FROM_A_FILE:
+            why = 'other'
+    if why and not (replace is True or mid in (replace or ())):
+        raise AskReplace(why, mid, name=old['name'] or mid, author=old['author'], new=names[0] if names else mid,
+                         version=cut(version, 32))
+    return why or ''
+
+
+def delete_tree(path):
+    """Deletes a folder, the read-only files in it too; of a link only the link. What the game holds stays for the next listing."""
+    top = os.fspath(path)
+    if is_link(top):
+        try:
+            mod_folders.remove(top)
+        except OSError:
+            pass
+        return
+
+    def writable(func, p, _error):
+        try:
+            if func not in (os.unlink, os.remove, os.rmdir) or is_link(p):
+                return
+            if os.name != 'nt' and p != top:   # there the folder a file is in has to be writable, not the file
+                os.chmod(os.path.dirname(p), 0o700)
+            else:
+                os.chmod(p, stat.S_IREAD | stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+    shutil.rmtree(top, **{'onexc' if sys.version_info >= (3, 12) else 'onerror': writable})
+
+
+# The folders of mods/ whose names start with a dot are listed in runtime/mod_library.c (kept_path), which uses the same.
+
+def kept_path(root, mid, aside=False):
+    """Where a folder goes when it is kept: mods/.previous/<id>, or <id>~<time> when something is there already or with aside
+    (a folder that may not be whole). A link of that name is refused, as in the game: the folder stays where it is."""
+    (root / KEPT).mkdir(exist_ok=True)
+    if is_link(root / KEPT):
+        raise NotADirectoryError(errno.ENOTDIR, 'a link', os.fspath(root / KEPT))
+    if not aside and not os.path.lexists(root / KEPT / mid):
+        return root / KEPT / mid
+    name = f'{mid}~{time.strftime("%Y%m%d-%H%M%S")}'
+    n = 1
+    while os.path.lexists(root / KEPT / (name if n == 1 else f'{name}-{n}')):
+        n += 1
+    return root / KEPT / (name if n == 1 else f'{name}-{n}')
+
+
+def stamp():
+    """The time in the name of a folder moved aside, in milliseconds and never the same twice, as runtime/mod_library.c (stamp):
+    which of two came later decides what goes back."""
+    stamp.last = max(time.time_ns() // 1000000, stamp.last + 1)
+    return stamp.last
+
+
+stamp.last = 0
+
+
+def discard(root, mid, path):
+    """Deletes a folder nobody needs, renamed to .del- first as runtime/mod_library.c (discard) does: half of one under its old
+    name would pass for a copy somebody changed, and be kept. Not renamed, it stays whole for the next listing."""
+    unneeded = root / f'.del-{mid}-{stamp()}'
+    try:
+        rename(path, unneeded)
+    except OSError:
+        return
+    delete_tree(unneeded)
+
+
+def settle(root, mid, old, asked, clean=False):
+    """The folder an install moved out of the way, with the new one in place: deleted when nobody changed it, kept otherwise and
+    when the player was asked about it. clean: check_replace just found it unchanged, so its files aren't read again. What
+    can't be moved now is left for the next listing."""
+    if not asked and (clean or copy_why(old) is None):
+        discard(root, mid, old)
+        return
+    try:
+        rename(old, kept_path(root, mid))
+    except OSError:
+        pass
+
+
+# This manager's own name: the game deletes any .install- folder it finds, also one that is being filled. Not .setup-<id>, which
+# could be one of mod_folders' (.setup-new-<id>, .setup-old-<id>).
+STAGING = '.setup-install-'
+STAGING_OLD = 24 * 3600   # seconds after which a staging folder is nobody's: another Setup may be filling a newer one
+LEFTOVER = re.compile(r'\.(was|keep|gone|old)-(.+?)(?:-([0-9]{5,}))?\Z')
+OLD_NUMBERED = re.compile(r'\.old-((.+)-[0-9]+)\Z')
+
+
+def copies_of(root, mid):
+    """The names of the folders that could go back to mods/<mid> with the mod not there, the newest first; .old- in either
+    reading (settle_old)."""
+    found = [m for m in (LEFTOVER.match(p.name) for p in root.iterdir()) if m]
+    found = [m for m in found if (mid in (m[0][5:], re.sub(r'-[0-9]+\Z', '', m[0][5:])) if m[1] == 'old' else
+                                  m[1] != 'gone' and m[2] == mid and m[3])]
+    return [m[0] for m in sorted(found, key=newest_first)]
+
+
+def newest_first(m):
+    return -int(m[3] or 0), m[0]
+
+
+def newer_held(root, name, mid):
+    """Whether a newer copy of mid than this one is still there, as it could not be moved: nothing older goes back in its place.
+    .old-<mid> is mid's for certain, .old-<mid>-<ms> maybe another mod's: that one never counts as newer."""
+    copies = copies_of(root, mid)
+    return any(LEFTOVER.match(n)[3] for n in copies[:copies.index(name)] if name != f'.old-{mid}' or not n.startswith('.old-'))
+
+
+def settle_old(root, name, removed):
+    """.old-<id> of an older Setup, always an update's, or .old-<id>-<ms> of an older game, an update's or a removal's. When the
+    name ends in digits it may be either. It goes back under the id that is on and missing, or that this manager's record has
+    unless the id is in removed. Else it is kept: a removal takes the mod off the lists first, and may have deleted half of
+    it. Only an older Setup's whose mod is in place is nobody's. As runtime/mod_library.c (cleanup_old)."""
+    path, whole, m = root / name, name[5:], OLD_NUMBERED.match(name)
+    mid = m[2] if m else whole
+    on = {i for file in LISTS.values() for i in read_list(root / file)}
+    free = lambda i: valid_id(i) and not os.path.lexists(root / i)
+    if free(whole) and (whole in on or m and whole not in removed and whole in load_record(root)):
+        if not newer_held(root, name, whole):
+            os.replace(path, root / whole)
+    elif free(mid) and mid in on and not (m and os.path.lexists(root / f'.old-{mid}')):   # that one is its copy
+        if not newer_held(root, name, mid):
+            os.replace(path, root / mid)
+    elif not m and os.path.lexists(root / whole):
+        discard(root, whole, path)
+    else:
+        os.replace(path, kept_path(root, mid if valid_id(mid) else whole, aside=True))
+
+
+def settle_leftovers(root):
+    """What installs and removals that were interrupted left, by the rules of runtime/mod_library.c (cleanup): the newest copy an
+    update moved aside goes back when mods/<id> is missing, unless the mod was removed after; a removal's is deleted, and so are
+    a folder nobody needs (.del-, which says nothing about its id) and a day-old staging folder (.install-: an older version's,
+    or the game's)."""
+    try:
+        names = [p.name for p in root.iterdir()]
+    except OSError:
+        return
+    for name in names:
+        path = root / name
+        try:
+            if name.startswith('.del-') and (is_link(path) or path.is_dir()):
+                delete_tree(path)
+            elif name.startswith((STAGING, '.install-')) and path.is_dir() and not is_link(path) \
+                    and path.stat().st_mtime < time.time() - STAGING_OLD:
+                # a new script mod is in catalog.txt before it is in its place: the install may have ended in between. The id is
+                # the folder's inside, or in the name of the game's
+                for mid in {p.name for p in path.iterdir() if p.is_dir()} | {name.removeprefix('.install-')}:
+                    if valid_id(mid) and not os.path.lexists(root / mid) and not copies_of(root, mid):
+                        now_gone(root, mid)
+                delete_tree(path)
+        except (OSError, UnicodeDecodeError):
+            pass
+    found = [m for m in map(LEFTOVER.match, names) if m and (valid_id(m[2]) or OLD_NUMBERED.match(m[0]) and valid_id(m[0][5:]))]
+    removed = {}   # id -> when last
+    for m in found:
+        if m[1] == 'gone':
+            removed[m[2]] = max(int(m[3] or 0), removed.get(m[2], 0))
+    # the newest first, a removal's last: it stays while a copy it keeps from going back can't be moved
+    for m in sorted(found, key=lambda m: (m[1] == 'gone', newest_first(m))):
+        (kind, mid, at), path = m.groups(), root / m[0]
+        there = os.path.lexists(root / mid)
+        try:
+            if kind == 'old':
+                settle_old(root, m[0], removed)
+            elif kind == 'gone':
+                if not copies_of(root, mid):
+                    if not there:   # the removal may have ended before the lists were written
+                        now_gone(root, mid)
+                    delete_tree(path)
+            elif not at:
+                continue
+            elif there or removed.get(mid, -1) >= int(at):
+                if there:   # the update may have ended before the lists and the record were written
+                    now_placed(root, mid)
+                settle(root, mid, path, kind == 'keep')
+            elif not newer_held(root, m[0], mid):
+                os.replace(path, root / mid)
+        except (OSError, UnicodeDecodeError):   # the game may hold it: the next listing tries again
+            pass
+
+
+def staging(root):
+    """The folder an install is put together in. What of it can't be deleted then, such as a download that is being scanned, is
+    no failure of an install that is in place: settle_leftovers takes it a day later."""
+    return tempfile.TemporaryDirectory(dir=root, prefix=STAGING, ignore_cleanup_errors=True)
+
+
+def scripts_only(folder):
+    """A script mod without game files: mods/catalog.txt names it, so the game's Mods page shows it while it is off."""
+    return not (folder / 'romfs').is_dir() and ((folder / 'mod.ini').is_file() or script_mod(folder))
+
+
+def now_placed(root, mid, row=None):
+    """The lists and the record fit mods/<mid> as it is now: another version may bring the mod in another form (a script named in
+    mod.json, or none any more), which is switched in other lists, and on stays on. A list the mod joins is written before one
+    it leaves, so it is always in one. row: the record's, else what the folder's library.ini says. While this has not run whole,
+    the copy an update moved aside stays, and the next listing runs it again. As runtime/mod_library.c (now_placed)."""
+    folder = root / mid
+    both, alone = script_mod(folder), scripts_only(folder)
+    catalog = read_list(root / 'catalog.txt')
+    if alone and mid not in catalog:
+        write_list(root / 'catalog.txt', catalog + [mid])
+    on = {k: read_list(root / name) for k, name in LISTS.items()}
+    if any(mid in ids for ids in on.values()):
+        want = {'lua': both or alone, 'romfs': both or not alone}
+        for k in sorted(LISTS, key=lambda k: not want[k]):
+            if (mid in on[k]) != want[k]:
+                write_list(root / LISTS[k], on[k] + [mid] if want[k] else [i for i in on[k] if i != mid])
+    info = read_info(folder)
+    if not row and info.get('kind'):
+        row = {k: info.get(k, '') for k in ('kind', 'version', 'name', 'source')}
+        row.update({k: info[k] for k in ('group', 'part') if info.get(k)})
+    record = load_record(root)
+    if row and record.get(mid) != row:
+        record[mid] = row
+        save_record(root, record)
+
+
+def now_gone(root, mid):
+    """There is no mods/<mid> any more: no list names it. As runtime/mod_library.c (now_gone)."""
+    for name in ('romfs-enabled.txt', 'enabled.txt', 'catalog.txt'):
+        ids = read_list(root / name)
+        if mid in ids:
+            write_list(root / name, [i for i in ids if i != mid])
+
+
+def place(root, mid, staged, why=None, row=None):
+    """Moves a staged mod folder to mods/<id>, in place of an older copy, which goes back when that fails, and writes the
+    lists and the record (row). why: what check_replace just said of the older copy."""
     if mid in reserved_ids(root):   # ours: Setup's next run would only find a stranger there
         raise ModError('mods.id_builtin', mod=mid)
     final = root / mid
-    old = root / f'.old-{mid}'
-    if old.exists():
-        shutil.rmtree(old)
-    if final.exists():
-        os.replace(final, old)
-    os.replace(staged, final)
-    if old.exists():
-        shutil.rmtree(old, ignore_errors=True)
+    old = root / f'.{"keep" if why else "was"}-{mid}-{stamp()}'
+    had = os.path.lexists(final)
+    files = [root / n for n in (*LISTS.values(), 'catalog.txt', 'library.json')]
+    before = {} if had else {f: f.read_bytes() if f.is_file() else None for f in files}
+    if had:
+        rename(final, old)
+    elif scripts_only(staged) and mid not in (catalog := read_list(root / 'catalog.txt')):
+        write_list(root / 'catalog.txt', catalog + [mid])   # first: nothing would do it if this ended after the rename
+    try:
+        rename(staged, final)
+    except OSError:
+        try:
+            if had:
+                rename(old, final)
+            elif scripts_only(staged) and not copies_of(root, mid):   # a copy that waits to go back is still in it
+                write_list(root / 'catalog.txt', [i for i in read_list(root / 'catalog.txt') if i != mid])
+        except OSError as e:
+            if had:   # settle_leftovers does it
+                raise ModError('mods.place_back_later', mod=mid) from e
+        raise
+    try:
+        now_placed(root, mid, row)
+    except (OSError, UnicodeDecodeError):
+        if had:   # the new version is in place, and the old copy says that this is not done
+            return
+        try:   # a new mod whose install failed isn't there
+            rename(final, staged)
+            put_files_back(before)
+        except OSError:
+            pass
+        raise
+    if had:
+        settle(root, mid, old, bool(why), clean=why == '')
 
 
 def part_name(entry, part):
@@ -1170,12 +1562,12 @@ def part_name(entry, part):
 
 
 def install(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None,
-            refetch=None):
+            replace=(), refetch=None):
     """Installs or updates a library entry (install_now has the rest). When a file is not the one the entry lists, or is
     gone, the library may have moved on since its list was read: refetch(), which reads it, is asked once and the install tried
     again with the entry as it is now. What the fresh list says is checked the same."""
     try:
-        return install_now(dest, entry, progress, file, layout, files, parts, plans, matched)
+        return install_now(dest, entry, progress, file, layout, files, parts, plans, matched, replace)
     except (ModError, urllib.error.HTTPError, FileNotFoundError) as e:
         stale = e.id in ('mods.download_mismatch', 'mods.file_mismatch') if isinstance(e, ModError) else getattr(e, 'code', 404) == 404
         if not stale or not refetch:
@@ -1185,7 +1577,7 @@ def install(dest, entry, progress=None, file=None, layout=None, files=None, part
             raise ModError('mods.not_in_library', id=entry['id']) from e
         if same_files(fresh, entry):
             raise
-    return install_now(dest, fresh, progress, file, layout, files, parts)
+    return install_now(dest, fresh, progress, file, layout, files, parts, None, None, replace)
 
 
 def same_files(a, b):
@@ -1195,13 +1587,14 @@ def same_files(a, b):
     return listed(a) == listed(b)
 
 
-def install_now(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None):
+def install_now(dest, entry, progress=None, file=None, layout=None, files=None, parts=None, plans=None, matched=None, replace=()):
     """Installs or updates a library entry. A mod that was on stays on; a new one starts off.
     A manual entry (is_manual) installs from the player's downloads: file, or files, each matched to a part by
     SHA-256 (ModError 'mods.file_mismatch' when none is a part). Other entries download: every part, or the part
     ids in parts. plans: {mod id: mod_layout.Plan} read before (the window shows them first). matched: what
     match_files gave for those files already (the window matched them to show the plans), so they aren't hashed
     again here; install_part checks its copy of each anyway.
+    replace: the mod ids whose folder the player said may be replaced (AskReplace), or True for all.
     Returns {'installed': [mod ids], 'unknown': [picked paths that are no part of the entry]}."""
     mid, kind = entry['id'], entry['kind']
     root = mods_dir(dest)
@@ -1211,8 +1604,9 @@ def install_now(dest, entry, progress=None, file=None, layout=None, files=None, 
         raise ModError('mods.needs_newer', name=entry.get('name', mid))
     if lacks:
         raise ModError('mods.lacks', name=entry.get('name', mid), names=', '.join(lacks))
+    settle_leftovers(root)
     if kind != 'romfs' or entry.get('files'):
-        install_hosted(dest, entry, progress)
+        install_hosted(dest, entry, progress, replace)
         return {'installed': [mid], 'unknown': []}
     unknown = []
     if is_manual(entry):
@@ -1229,19 +1623,27 @@ def install_now(dest, entry, progress=None, file=None, layout=None, files=None, 
         gone = [i for i in parts or () if i not in [p['id'] for p, _ in todo]]
         if gone or not todo:   # the library lists other parts by now
             raise ModError('mods.not_in_library', id=', '.join(f'{mid}.{i}' for i in gone) or mid)
+    for part, _ in todo:   # every question before the first download
+        check_entry(root, entry, part['mid'], part_name(entry, part), replace)
     done = []
     for part, path in todo:
-        install_part(dest, entry, part, path, progress, layout, (plans or {}).get(part['mid']))
+        install_part(dest, entry, part, path, progress, layout, (plans or {}).get(part['mid']), replace)
         done.append(part['mid'])
     return {'installed': done, 'unknown': unknown}
 
 
-def install_part(dest, entry, part, path=None, progress=None, layout=None, plan=None):
+def check_entry(root, entry, mid, name, replace):
+    """check_replace for a library entry, or a part of it."""
+    return check_replace(root, mid, [name], entry.get('author', ''), entry.get('version', ''),
+                         ' '.join(str(entry.get('homepage') or 'library').split()), replace)
+
+
+def install_part(dest, entry, part, path=None, progress=None, layout=None, plan=None, replace=()):
     """Installs one part of a romfs entry as mods/<part mod id>: from path (the player's download), else downloaded
     from the part's url."""
     root = mods_dir(dest)
     mid = part['mid']
-    with tempfile.TemporaryDirectory(dir=root, prefix='.install-') as tmp:
+    with staging(root) as tmp:
         staged = Path(tmp) / mid
         staged.mkdir()
         copy = Path(tmp) / 'mod.download'
@@ -1265,19 +1667,18 @@ def install_part(dest, entry, part, path=None, progress=None, layout=None, plan=
         write_info(staged, 'romfs', name, entry.get('author', ''), entry.get('version', ''), source,
                    entry['id'] if part.get('id') else '', part.get('id', ''), part.get('includes', ()),
                    entry.get('name') or entry['id'])
-        place(root, mid, staged)
-    record = load_record(root)
-    record[mid] = {'kind': 'romfs', 'version': entry.get('version', ''), 'name': name, 'source': source}
-    if part.get('id'):
-        record[mid].update(group=entry['id'], part=part['id'])
-    save_record(root, record)
+        row = {'kind': 'romfs', 'version': entry.get('version', ''), 'name': name, 'source': source}
+        if part.get('id'):
+            row.update(group=entry['id'], part=part['id'])
+        place(root, mid, staged, check_entry(root, entry, mid, name, replace), row)   # again: it may have changed meanwhile
 
 
-def install_hosted(dest, entry, progress=None):
+def install_hosted(dest, entry, progress=None, replace=()):
     """Installs or updates a mod hosted in the library: its files, each checked against the index."""
     mid, kind = entry['id'], entry['kind']
     root = mods_dir(dest)
-    with tempfile.TemporaryDirectory(dir=root, prefix='.install-') as tmp:
+    check_entry(root, entry, mid, entry.get('name', mid), replace)   # before anything is downloaded
+    with staging(root) as tmp:
         staged = Path(tmp) / mid
         staged.mkdir()
         if not package_ok(entry):
@@ -1294,23 +1695,9 @@ def install_hosted(dest, entry, progress=None):
             raise ModError('mods.index_format')
         write_info(staged, kind, entry.get('name', mid), entry.get('author', ''), entry.get('version', ''),
                    entry.get('homepage') or 'library')
-        place(root, mid, staged)
-    record = load_record(root)
-    record[mid] = {'kind': kind, 'version': entry.get('version', ''), 'name': entry.get('name', mid),
-                   'source': entry.get('homepage') or 'library'}
-    save_record(root, record)
-    # an update may bring the mod in another form (a script named in mod.json, or none any more), which is switched in
-    # other lists: on stays on. runtime/mod_library.c, install, does the same.
-    on = {k: read_list(root / name) for k, name in LISTS.items()}
-    if any(mid in ids for ids in on.values()):
-        folder = root / mid
-        want = {'lua', 'romfs'} if script_mod(folder) else {'romfs'} if data_only(folder) else {'lua'}
-        for k, name in LISTS.items():
-            if (mid in on[k]) != (k in want):
-                write_list(root / name, on[k] + [mid] if k in want else [i for i in on[k] if i != mid])
-    catalog = read_list(root / 'catalog.txt')
-    if kind == 'lua' and mid not in catalog:
-        write_list(root / 'catalog.txt', catalog + [mid])
+        row = {'kind': kind, 'version': entry.get('version', ''), 'name': entry.get('name', mid),
+               'source': entry.get('homepage') or 'library'}
+        place(root, mid, staged, check_entry(root, entry, mid, entry.get('name', mid), replace), row)   # again: it may have changed
 
 
 def archive_name(path):
@@ -1326,33 +1713,33 @@ def archive_name(path):
     return stem
 
 
-def add_archive(dest, path, mid=None, name=None, plan=None, layout=None):
+def add_archive(dest, path, mid=None, name=None, plan=None, layout=None, replace=()):
     """Installs a game-file mod archive (zip or RAR) the player downloaded, by plan (default: preview's); the id
-    and name come from the file name when not given."""
+    and name come from the file name when not given. replace: as install_now's."""
     path = Path(path)
     shown = name or archive_name(path)
     root = mods_dir(dest)
+    root.mkdir(parents=True, exist_ok=True)
+    settle_leftovers(root)   # before the id: a mod it brings back has its id again
     if not mid:
         mid, taken = slug(shown), reserved_ids(root)
-        if mid in WRAPPERS or is_title_id(mid):
+        if mid in WRAPPERS or is_title_id(mid) or file_of_ours(mid):
             # as a folder name it says nothing: normalise would move the mod away. And two archives of that name are hardly
             # the same mod, so the second gets an id of its own
             mid = free_id(root, 'mod-' + mid, ours=taken)
         if mid in taken:   # named like one of our mods
             mid = free_id(root, mid, ours=taken)
-    if not valid_id(mid):
+    if not valid_id(mid) or mid in WRAPPERS or is_title_id(mid) or file_of_ours(mid):
         raise ModError('mods.bad_id', id=mid)
-    root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=root, prefix='.install-') as tmp:
+    with staging(root) as tmp:
         staged = Path(tmp) / mid
         staged.mkdir()
         unpack_romfs(path, staged, dest, plan, layout)
         source = archive.kind_of(path) or 'archive'   # 'zip' or 'rar'
         write_info(staged, 'romfs', shown, source=source)
-        place(root, mid, staged)
-    record = load_record(root)
-    record[mid] = {'kind': 'romfs', 'version': '', 'name': shown, 'source': source}
-    save_record(root, record)
+        own = manifest_says(staged)
+        place(root, mid, staged, check_replace(root, mid, [shown, own['name']], own['author'], own['version'], source, replace),
+              {'kind': 'romfs', 'version': '', 'name': shown, 'source': source})
     return mid
 
 
@@ -1367,23 +1754,37 @@ def set_enabled(dest, mid, on):
         lua = lua_on(root)
         if mid not in lua and len(lua) >= LUA_ON_MAX:
             raise ModError('mods.lua_limit', mod=mid, max=LUA_ON_MAX)
-    path = root / LISTS[kind]
-    # read once: the game's Mods tab writes the same list, and the later of two writers wins (each writes it whole)
-    listed = read_list(path)
-    ids = [i for i in listed if i != mid]
-    if not on:
-        write_list(path, ids)
-    elif mid not in listed:   # a game-file mod goes last, a Lua mod first; one already on keeps its place
-        write_list(path, ids + [mid] if kind == 'romfs' else [mid] + ids)
-    if script_mod(root / mid):   # its script (enabled.txt) and its data and rules (romfs-enabled.txt) switch together
-        other = 'lua' if kind == 'romfs' else 'romfs'
-        path = root / LISTS[other]
-        listed = read_list(path)
-        ids = [i for i in listed if i != mid]
-        if not on:
+    both = script_mod(root / mid)   # its script (enabled.txt) and its data and rules (romfs-enabled.txt) switch together
+    new = {}
+    for k, name in LISTS.items():
+        # read once: the game's Mods tab writes the same list, and the later of two writers wins (each writes it whole)
+        listed = read_list(root / name)
+        if not on and mid in listed:   # in both for any mod: another version may have left it in the one it isn't switched in
+            new[root / name] = [i for i in listed if i != mid]
+        elif on and mid not in listed and (both or k == kind):   # a game-file mod goes last, a Lua mod first; one that is on stays
+            new[root / name] = listed + [mid] if k == 'romfs' else [mid] + listed
+    before = {path: path.read_bytes() if path.is_file() else None for path in new}
+    try:
+        for path, ids in new.items():
             write_list(path, ids)
-        elif mid not in listed:
-            write_list(path, ids + [mid] if other == 'romfs' else [mid] + ids)
+    except OSError:   # both or neither
+        put_files_back(before)
+        raise
+
+
+def put_files_back(before):
+    """Gives files what they held before ({path: bytes, None for one that wasn't there})."""
+    for path, data in before.items():
+        tmp = path.with_name(path.name + '.new')
+        try:
+            tmp.unlink(missing_ok=True)   # of a write that was refused
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif path.read_bytes() != data:
+                tmp.write_bytes(data)
+                replace_file(tmp, path)
+        except OSError:
+            pass
 
 
 def remove(dest, mid):
@@ -1392,16 +1793,37 @@ def remove(dest, mid):
         raise ModError('mods.not_installed', id=mid)
     if is_builtin(dest, mid):
         raise ModError('mods.builtin', mod=mid)
-    kind = kind_of(root, mid)
-    if kind:
-        set_enabled(dest, mid, False)
-    catalog = read_list(root / 'catalog.txt')
-    if mid in catalog:
-        write_list(root / 'catalog.txt', [i for i in catalog if i != mid])
-    record = load_record(root)
-    if record.pop(mid, None) is not None:
-        save_record(root, record)
-    shutil.rmtree(root / mid)
+    files = [root / n for n in (*LISTS.values(), 'catalog.txt', 'library.json')]
+    before = {f: f.read_bytes() if f.is_file() else None for f in files}
+    gone = root / f'.gone-{mid}-{stamp()}'
+    try:
+        kind = kind_of(root, mid)
+        if kind:
+            set_enabled(dest, mid, False)
+        catalog = read_list(root / 'catalog.txt')
+        if mid in catalog:
+            write_list(root / 'catalog.txt', [i for i in catalog if i != mid])
+        record = load_record(root)
+        if record.pop(mid, None) is not None:
+            save_record(root, record)
+    except (OSError, UnicodeDecodeError) as e:
+        put_files_back(before)
+        raise ModError('mods.remove_list', mod=mid, detail=str(e)) from e
+    try:
+        rename(root / mid, gone)   # before it is deleted: never half a mod under its own name
+    except OSError as e:   # still there: on or off as it was
+        put_files_back(before)
+        raise ModError('mods.remove_held', mod=mid) from e
+    for name in copies_of(root, mid):   # or an older version would come back at the game's next start
+        try:
+            if name.startswith('.old-'):   # another mod's, going by the whole name, may go back
+                settle_old(root, name, {mid})
+            else:
+                settle(root, mid, root / name, name.startswith('.keep-'))
+        except OSError:   # held: .gone- stays to say so
+            pass
+    if not copies_of(root, mid):
+        delete_tree(gone)   # what the game holds goes at the next listing
 
 
 def status(dest, index, notes=None):
@@ -1502,11 +1924,15 @@ def main(argv=None):
     sub.choices['install'].add_argument('--file', type=Path, action='append',
                                         help='a download of a manual library entry (once per file)')
     sub.choices['install'].add_argument('--part', action='append', help='a part to download (default: all)')
+    asks = '--replace', dict(action='store_true', help="replace a folder put there by hand, or changed since its install; "
+                                                       "the old folder is kept in " + os.path.join('mods', KEPT))
+    sub.choices['install'].add_argument(asks[0], **asks[1])
     for c in ('add', 'add-zip'):
         z = sub.add_parser(c)
         z.add_argument('zip', type=Path)
         z.add_argument('--id')
         z.add_argument('--top', help='the folder of the archive that holds the game folders (after layout.several)')
+        z.add_argument(asks[0], **asks[1])
         z.add_argument('--yes', action='store_true', help='install even when the layout needs a look')
     args = ap.parse_args(argv)
     try:
@@ -1519,7 +1945,7 @@ def main(argv=None):
             entry = next((e for e in fetch_index(args.index) if e['id'] == args.id), None)
             if not entry:
                 raise ModError('mods.not_in_library', id=args.id)
-            result = install(args.dest, entry, files=args.file, parts=args.part,
+            result = install(args.dest, entry, files=args.file, parts=args.part, replace=args.replace,
                              refetch=lambda: fetch_index(args.index))
             print('installed ' + ', '.join(result['installed']))
             for path in result['unknown']:
@@ -1532,13 +1958,17 @@ def main(argv=None):
             if mod_layout.needs_confirm(p) and not args.yes:
                 print('not installed: check the lines above, then run again with --yes', file=sys.stderr)
                 return 1
-            print(f'installed {add_archive(args.dest, args.zip, args.id, plan=p)}')
+            print(f'installed {add_archive(args.dest, args.zip, args.id, plan=p, replace=args.replace)}')
         elif args.cmd == 'remove':
             remove(args.dest, args.id)
             print(f'removed {args.id}')
         else:
             set_enabled(args.dest, args.id, args.cmd == 'enable')
             print(f'{args.cmd}d {args.id}')
+    except AskReplace as e:
+        print(english_catalog()[e.id].format(**e.params), file=sys.stderr)
+        print(f'{e.id}: nothing was changed; run again with --replace to do it. The old folder is kept in {os.path.join("mods", KEPT)}', file=sys.stderr)
+        return 1
     except ModError as e:
         print(f'{e.id} {json.dumps(e.params)}', file=sys.stderr)
         return 1

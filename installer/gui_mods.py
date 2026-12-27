@@ -10,6 +10,7 @@ An entry that comes in parts (a full version and optional pieces) is one row wit
 on it takes every downloaded file the player picks, matches each to its part by SHA-256 and installs those; files
 that are no part of it can be added as mods of their own. Turning on a part that contains another one that is on (or
 the other way round) asks first."""
+import os
 import queue
 import threading
 import webbrowser
@@ -388,6 +389,24 @@ class ModsPage:
     def set_status(self, text, error=False):
         self.status.set(text=text, tone=theme.CAUTION if error else theme.TEXT)
 
+    # ---- asking before a folder is replaced, and a list read again
+
+    def run_install(self, message, work, then=None):
+        """run() for an install, work(replace): when it stops before a folder that may be somebody's only copy
+        (mods.AskReplace), Replace / Cancel, and once more with the yes."""
+        yes = set()
+
+        def ask(error):
+            if not isinstance(error, mods.AskReplace):
+                return False
+            if replace_dialog(self, error):
+                yes.add(error.mid)
+                self.run(message, lambda: work(frozenset(yes)), then, ask)
+            else:
+                self.set_status('')
+            return True
+        self.run(message, lambda: work(frozenset(yes)), then, ask)
+
     def refetch(self):
         """The library's list read again, on the worker thread: the page shows it once the job is done."""
         self.fresh = mods.fetch_index(self.index_source)
@@ -427,9 +446,9 @@ class ModsPage:
         if e['kind'] == 'romfs' and not e.get('files') and not self.ask(
                 'mods.download', name=e['name'], url=e['homepage'], size=size_text(self.cat, size)):
             return
-        self.run(self.cat('mods.installing', name=e['name']),
-                 lambda: (mods.install(self.dest, entry, self.progress, parts=parts, refetch=self.refetch),
-                          self.reload_now())[1])
+        self.run_install(self.cat('mods.installing', name=e['name']),
+                         lambda yes: (mods.install(self.dest, entry, self.progress, parts=parts, replace=yes,
+                                                   refetch=self.refetch), self.reload_now())[1], self.show)
 
     def check_manual(self, entry, paths):
         """A manual library entry's downloads: each matched to a part by SHA-256 and read, then installed as the
@@ -454,8 +473,8 @@ class ModsPage:
             files = [path for _, path in matched.values()]
             names = ', '.join(part['name'] for part, _ in matched.values())
 
-            def install():
-                mods.install(self.dest, entry, files=files, plans=plans, matched=matched)
+            def install(yes):
+                mods.install(self.dest, entry, files=files, plans=plans, matched=matched, replace=yes)
                 return self.reload_now()
 
             def done(listing):
@@ -463,7 +482,7 @@ class ModsPage:
                 if unknown and self.ask('mods.add', 'mods.unknown_files', name=entry['name'],
                                         files=', '.join(p.name for p in unknown)):
                     self.add_archives(list(unknown))
-            self.run(self.cat('mods.installing', name=names), install, done)
+            self.run_install(self.cat('mods.installing', name=names), install, done)
         self.run(self.cat('mods.checking', name=', '.join(Path(p).name for p in paths)), work, then)
 
     def add_archives(self, paths):
@@ -514,8 +533,9 @@ class ModsPage:
                 self.show(listing)
                 if after:
                     after()
-            self.run(self.cat('mods.installing', name=Path(path).name),
-                     lambda: (mods.add_archive(self.dest, path, plan=plan), self.reload_now())[1], done)
+            self.run_install(self.cat('mods.installing', name=Path(path).name),
+                             lambda yes: (mods.add_archive(self.dest, path, plan=plan, replace=yes),
+                                          self.reload_now())[1], done)
 
         def failed(error):
             if error.id != 'layout.several':
@@ -549,7 +569,8 @@ class ModsPage:
         """The list after a change, on the worker thread (the library entries stay as they were)."""
         fresh, self.fresh = self.fresh, None   # an install read the list again (refetch)
         index = fresh or [self.bare(e) for e in self.entries
-                          if e.get('url') or e.get('files') or e.get('parts') or mods.is_manual(e)]
+                          if e.get('url') or e.get('files') or e.get('parts') or mods.is_manual(e)
+                          or 'wants' in e]   # one that needs a newer version has none of those
         return self.listed(index)
 
     def listed(self, index):
@@ -559,6 +580,14 @@ class ModsPage:
         if notes:
             self.results.put(('notes', notes))
         return out
+
+
+def replace_dialog(owner, error):
+    """Before an install replaces a folder that may be somebody's only copy (mods.AskReplace): True for Replace.
+    Cancel has the cursor, and is what Escape does."""
+    cat = owner.cat
+    return ui.ask(owner.desk, cat('mods.ask_title') + '\n\n' + cat(error.id, **error.params) + '\n\n' + cat('mods.ask_kept', folder=os.path.join('mods', mods.KEPT)),
+                  cat('mods.replace'), cat('mods.cancel'), safe=True, center=False, width=1000)
 
 
 def manual_dialog(owner, entry, part=None):
