@@ -4,7 +4,7 @@
 // The model controller's facial-hair loop (main+0x32c8a4) sets their floats to 1 or 0 from two bits of the avatar
 // record, and the creator's Mustache and Beard grids have two items each (none, the face's own). The head mod that
 // tools/beard_mod.py builds gives each of the seven male heads one more component per style (higeU<n>, higeD<n>) and a
-// manifest with the style counts. While that mod is installed, this file
+// manifest with the style counts. While that mod is on (its mod.json names AVATAR_BEARD_FEATURE), this file
 //   - makes each grid one item per style long, each item and category row with the picture of its style on the face
 //     being edited (avatar_beard_icons.c; without the pictures the extra items show the game's icon of the second item),
 //   - keeps the picked item and the item under the cursor (the game keeps only on or off),
@@ -14,7 +14,8 @@
 //   - in the field, gives the player's own avatar the styles of its record's line in that file (player_model.c says
 //     which model is the player's).
 // Every other model keeps the game's own components and has the numbered ones off: they start at 1 and the game never
-// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone.
+// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone, as they
+// do while its feature is off.
 #include "avatar_beard.h"
 #include "avatar_beard_icons.h"
 #include "avatar_hair.h"
@@ -22,6 +23,7 @@
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
+#include "mod_state.h"
 #include "player_model.h"
 #include "romfs_mods.h"
 #include "test_hooks.h"
@@ -69,7 +71,7 @@ static int verbose(void) {
     return v;
 }
 
-// ---- the manifest: the style counts of the installed head mod
+// ---- the manifest: the style counts of the served head mod
 
 static const uint32_t max_style[2] = {AVATAR_BEARD_MAX_MUSTACHES, AVATAR_BEARD_MAX_BEARDS};
 static uint32_t n_style[2];     // [0] Mustache, [1] Beard: the installed mod's counts, 0 without the mod
@@ -185,7 +187,10 @@ static void manifest_probe(void) {
     else rt_log("avatar beard: no facial hair styles installed: the Mustache and Beard grids are the game's");
 }
 
-// Whether a head mod with styles is installed. The manifest is read again when the enabled mods change.
+// Whether a head mod with styles is served and an enabled mod names AVATAR_BEARD_FEATURE. The manifest is read again
+// when the enabled mods change. The feature is asked every time and never kept with it: runtime/mod_state.c reads the
+// mods' mod.json again up to half a second after that change, so a kept answer could be the old list's. Without a head
+// mod's styles nothing is asked.
 static int feature_on(void) {
     uint32_t gen = romfs_mods_generation();
     if (gen != __atomic_load_n(&probed, __ATOMIC_ACQUIRE)) {
@@ -196,7 +201,7 @@ static int feature_on(void) {
         }
         plat_mutex_unlock(&probe_lock);
     }
-    return n_style[0] + n_style[1] > 0;
+    return n_style[0] + n_style[1] > 0 && mod_state_feature(AVATAR_BEARD_FEATURE, NULL, 0);
 }
 
 int avatar_beard_installed(uint32_t n[2], uint64_t *styles) {

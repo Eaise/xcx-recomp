@@ -2,9 +2,9 @@
 
 `tools/beard_mod.py` builds a loose RomFS mod from your own game files. It rewrites the head models of the seven male creator faces so that every face carries the same list of mustache and beard styles: 4 mustaches and 8 beards. Without it, faces 0 to 2 have no (or only half) facial hair, and faces 3 to 6 have one shape of each.
 
-The mod only adds the styles to the models. Something has to switch them: each style is a component of the head that the game draws only while the component is on, and the numbered ones start on. Builds of the 2.0.0 game control them and give the creator's Mustache and Beard rows one item per style ([character-creator-beards.md](character-creator-beards.md)). On a build without those hooks the game reads its own heads instead of the mod's: the mod stays in the enabled list, its other files are served, and the log says why ([character-creator-beards.md](character-creator-beards.md), "A mod without the hooks").
+The mod only adds the styles to the models. Something has to switch them: each style is a component of the head that the game draws only while the component is on, and the numbered ones start on. Builds of the 2.0.0 game control them and give the creator's Mustache and Beard rows one item per style ([character-creator-beards.md](character-creator-beards.md)) while the mod is on. The mod's `mod.json` asks for that by name (the feature `creator-facial-hair`) and requires it, so a build without the hooks leaves the whole mod out and the log says why ([character-creator-beards.md](character-creator-beards.md), "Turning it on").
 
-The tool never switches the mod on. It writes the mod folder and stops; the mod stays inactive until you add its name to `mods/romfs-enabled.txt` (see "Installing it").
+The tool never switches the mod on. It writes the mod folder and stops; the mod stays inactive until you switch it on (see "Installing it").
 
 The output holds parts of the game's models, so it stays on your machine. Don't commit it or share it.
 
@@ -61,7 +61,7 @@ The defaults are the ones the styles were tuned with. `python tools/beard_mod.py
 
 ## Installing it
 
-Put the folder in the `mods` folder beside `xcx.exe`, so that `mods/beards/romfs/chr/fc/` holds the head files, and add the folder's name as a line of `mods/romfs-enabled.txt`. The game reads that list twice a second, so the mod switches on and off while it runs. A model that is already loaded keeps what it has until the game loads it again. The game reads the manifest again when the list changes. See [installer.md](installer.md) for the mod manager and priorities.
+Put the folder in the `mods` folder beside `xcx.exe`, so that `mods/beards/romfs/chr/fc/` holds the head files, and switch it on in the game's Mods tab or add the folder's name as a line of `mods/romfs-enabled.txt`. Keep `mod.json` beside `romfs/`: it turns the rows on. The game reads that list twice a second, so the mod switches on and off while it runs. A model that is already loaded keeps what it has until the game loads it again. The game reads the manifest again when the list changes. Switched off, the game's own facial hair comes back and the picks are kept for the next time. See [installer.md](installer.md) for the mod manager and priorities.
 
 ## The style list
 
@@ -76,6 +76,16 @@ Item n of the Mustache or Beard grid is style n, on every face. A style is the d
 | Beard | 8 | the NPC full beard (`fc181030`) |
 
 On the donor's own head a style is exactly the game's own draw. On every other head it's the donor's shape, laid on that face, so it looks like the donor's beard but not always as clean as the original.
+
+## mod.json
+
+The tool writes `mod.json` beside `romfs/` each time it builds the mod, over any that is there:
+
+```json
+{ "version": "1", "features": ["creator-facial-hair"], "requires": ["creator-facial-hair"] }
+```
+
+The mod's id is its folder's name ([mod-state.md](mod-state.md)). Without the file the game shows no Mustache or Beard rows, and `--check` says so.
 
 ## The manifest
 

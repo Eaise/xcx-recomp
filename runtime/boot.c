@@ -563,6 +563,8 @@ void rt_boot(void) {
     mod_rules_capabilities(dev_warp_available());
     // the runtime's feature for every hairstyle in the character creator, in a build with its hooks (docs/character-creator.md)
     mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
+    // and the one for Mustache and Beard styles (docs/character-creator-beards.md)
+    mod_capability_set(AVATAR_BEARD_FEATURE, avatar_beard_hooks_built());
     // the capabilities registered so far (mod_capability_set), for XCX Setup's Mods window (mods/capabilities.txt)
     mod_capabilities_publish();
     dev_state_start();

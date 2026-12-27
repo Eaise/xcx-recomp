@@ -104,7 +104,7 @@ static int line_facialhair(const char *args, uint64_t frame) {
     if (!avatar_beard_hooks_built()) {
         rt_log("menu: test facialhair %d %d: NOT set (this build has no facial hair hooks)", m, b);
     } else if (!avatar_beard_test_styles((unsigned)m, (unsigned)b, &redrawn)) {
-        rt_log("menu: test facialhair %d %d: NOT set (no facial hair head mod, or it has fewer styles)", m, b);
+        rt_log("menu: test facialhair %d %d: NOT set (no facial hair head mod on, or it has fewer styles)", m, b);
     } else {
         rt_log("menu: test facialhair %d %d: set, %d of the player's models redraw it", m, b, redrawn);
     }

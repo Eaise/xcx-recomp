@@ -1174,7 +1174,7 @@ def main():
         t = time.perf_counter()
         path = args.exefs / name
         mod = Module(name, path, base, 'c')
-        # runtime/romfs_mods.c serves a facial hair head mod only in a build whose main_table.c says it has the hooks
+        # runtime/boot.c turns the creator's capabilities on only in a build whose main_table.c says it has the hooks
         beard_hooks = avatar_beard.verified(mod)
         patches.check(table, mod, name)
         starts, dstats = discover(mod, patches.call_targets(table, name, base))

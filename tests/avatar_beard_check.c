@@ -39,6 +39,7 @@
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
+#include "mod_state.h"
 #include "player_model.h"
 #include "platform/platform.h"
 #include "rom_archive.h"
@@ -91,6 +92,12 @@ static int mod_on;
 static uint32_t generation = 1;
 uint32_t romfs_mods_generation(void) { return generation; }
 static int mod_has_sheet;   // some enabled mod ships the game's icon sheets
+// runtime/mod_state.c's answer: whether an enabled mod.json names the feature
+static int named = 1;
+int mod_state_feature(const char *feature, char *owner, size_t cap) {
+    (void)owner, (void)cap;
+    return !strcmp(feature, AVATAR_BEARD_FEATURE) && named;
+}
 int romfs_mod_file(const char *path, char *out, size_t cap) {
     if (!strncmp(path, "ui/", 3)) return mod_has_sheet;
     if (!mod_on) return 0;
@@ -611,6 +618,25 @@ static void check_main(void) {
     set_tab(5);
     tick();
     CHECK(mustache_word() == 0 && beard_word() == 0, "base selection: words %u, %u", mustache_word(), beard_word());
+
+    // the mod's styles served, but no enabled mod.json names the feature: the game's own grids, numbered components off,
+    // and nothing is written; the picks come back with the feature, asked without a change of the enabled mods
+    pick(1, 2);
+    settle();
+    int w0 = writes;
+    named = 0;
+    pick(1, 3);
+    settle();
+    CHECK(count(7, 2) == 2 && count(8, 2) == 2 && hige(3, HIGE_CALLER) == -1 && writes == w0, "feature off: the hooks still act");
+    set_comp(ctl, C_UA, 1.0f);
+    CHECK(comp(C_UA) == UNSET && comp(C_U2) == 0.0f, "feature off: the head's numbered components not off");
+    uint32_t got[2];
+    uint64_t hash;
+    CHECK(!avatar_beard_installed(got, &hash), "feature off: a head mod is on");
+    int redrawn;
+    CHECK(!avatar_beard_test_styles(1, 1, &redrawn), "feature off: the test hook dresses the player");
+    named = 1;
+    CHECK(count(7, 2) == 5 && hige(3, HIGE_CALLER) == 2, "feature on again, the same list of mods: the grids are the game's");
 
     // without the mod: the game's own grids again, and nothing is written
     no_mod();
@@ -1172,6 +1198,11 @@ static void check_pictures(void) {
     creator_up();
     CHECK(look_up() == 0 && !avatar_beard_icons_file(BEARD_KEY, NULL, 0), "no mod: a sheet is served");
     CHECK(cell_of(8, 1) == -1, "no mod: a cell is answered");
+    // the styles served, the feature not named: the game's sheets
+    manifest(ALL_STYLES);
+    named = 0;
+    CHECK(look_up() == 0 && !avatar_beard_icons_file(BEARD_KEY, NULL, 0) && cell_of(8, 1) == -1, "feature off: a sheet is served");
+    named = 1;
 
     // another layout of the game's sheet: left to the game
     manifest(ALL_STYLES);

@@ -100,6 +100,7 @@ class CheckMod(unittest.TestCase):
 
     def write(self, manifest, files=('fc121001.wimdo', 'fc121001.wismt')):
         (self.folder / bm.MANIFEST_NAME).write_text(manifest)
+        bm.write_mod_json(str(self.folder))
         (self.folder / 'romfs' / 'chr' / 'fc').mkdir(parents=True, exist_ok=True)
         for name in files:
             (self.folder / 'romfs' / 'chr' / 'fc' / name).write_bytes(b'x')
@@ -113,6 +114,19 @@ class CheckMod(unittest.TestCase):
         code, out, err = self.check()
         self.assertEqual((code, err), (0, ''))
         self.assertIn('format version 1, 2 mustache styles, 1 beard styles, 3 meshes on 1 heads', out)
+
+    def test_a_mod_that_does_not_ask_for_the_feature_fails(self):
+        self.write(bm.manifest_text(bm.DONORS_UPPER[:1], (), [mesh_line(tag='U1')]))
+        for text in (None, '{', '[]', '{"features": ["creator-facial-hair"]}', '{"requires": ["creator-facial-hair"]}',
+                     '{"features": "creator-facial-hair", "requires": ["creator-facial-hair"]}'):
+            with self.subTest(text=text):
+                if text is None:
+                    (self.folder / 'mod.json').unlink()
+                else:
+                    (self.folder / 'mod.json').write_text(text)
+                code, _, err = self.check()
+                self.assertEqual(code, 1)
+                self.assertIn('mod.json does not name creator-facial-hair', err)
 
     def test_the_donor_list_of_the_manifest_is_compared_with_this_tools(self):
         lines = [mesh_line(tag='U1'), mesh_line(tag='U2'), mesh_line(tag='D1')]
@@ -403,7 +417,7 @@ class WriteMod(unittest.TestCase):
     def assert_no_styles(self):
         """The manifest is there, says upper 0 and lower 0 and lists no mesh; the folder holds nothing else but the heads."""
         self.assertEqual(bm.parse_manifest(self.manifest.read_text()), dict(version=1, upper=0, lower=0, styles='e3b0c44298fc1c14', meshes=[]))
-        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['facial-hair-styles.txt', 'romfs'])
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['facial-hair-styles.txt', 'mod.json', 'romfs'])
 
     def test_a_finished_run_has_every_head_and_a_manifest_that_lists_them(self):
         self.write()
@@ -411,7 +425,26 @@ class WriteMod(unittest.TestCase):
         m = bm.parse_manifest(self.manifest.read_text())
         self.assertEqual((m['upper'], m['lower']), (1, 0))
         self.assertEqual([x['head'] for x in m['meshes']], list(self.HEADS))
-        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['facial-hair-styles.txt', 'romfs'])
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['facial-hair-styles.txt', 'mod.json', 'romfs'])
+
+    def test_mod_json_asks_for_the_feature_and_is_there_from_the_first_head(self):
+        self.fail_head = self.HEADS[0]
+        with self.assertRaises(RuntimeError):
+            self.write()
+        self.assertEqual(json.loads((self.folder / 'mod.json').read_text()),
+                         dict(version='1', features=['creator-facial-hair'], requires=['creator-facial-hair']))
+        self.assertTrue(bm.names_feature(str(self.folder)))
+
+    def test_a_rerun_writes_mod_json_again(self):
+        self.write()
+        (self.folder / 'mod.json').write_text('{}')
+        self.assertFalse(bm.names_feature(str(self.folder)))
+        self.write()
+        self.assertTrue(bm.names_feature(str(self.folder)))
+
+    def test_the_feature_name_is_the_runtimes(self):
+        header = (Path(bm.__file__).resolve().parents[1] / 'runtime' / 'avatar_beard.h').read_text(encoding='utf-8')
+        self.assertIn('#define AVATAR_BEARD_FEATURE "%s"' % bm.FEATURE, header)
 
     def test_a_manifest_without_styles_is_there_before_the_first_head_is_built(self):
         self.write()
@@ -547,7 +580,7 @@ class Command(unittest.TestCase):
         self.assertIn('not switched on', note)
         self.assertIn('romfs-enabled.txt', note)
         self.assertIn('character creator hooks', note)
-        self.assertIn('ignores the heads', note)
+        self.assertIn('leaves the mod out', note)
 
     def test_a_file_that_is_not_a_model_is_named(self):
         with self.assertRaisesRegex(SystemExit, r'fc111002\.wimdo is not a version 10040 model'):

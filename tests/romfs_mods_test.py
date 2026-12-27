@@ -1,8 +1,8 @@
 """runtime/romfs_mods.c's "what changed since start-up" and its file patch rules (tests/romfs_mods_check.c): mod files
 are looked at only after a list change and when the Mods tab asks, one look serves every row, bdat_merge_auto waits
 until the files stay put, a merge made ahead isn't made again and again, and between file patches and whole copies the
-higher mod's file wins. A facial hair head mod's files are the game's unless the build links the
-avatar_beard_hooks_built that gen.py writes into main_table.c (recomp/avatar_beard.py TABLE_TEXT): the check is built
+higher mod's file wins. The avatar_beard_hooks_built that gen.py writes into main_table.c (recomp/avatar_beard.py
+TABLE_TEXT) is linked over the runtime library's weak copy: the check is built
 and run both ways.
 
     python tests/romfs_mods_test.py        (needs clang: MSYS2 UCRT64, or XCX_CLANG=<path to clang>)
