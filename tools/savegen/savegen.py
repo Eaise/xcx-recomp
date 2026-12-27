@@ -44,6 +44,7 @@ import held  # noqa: E402
 import learn  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
+import relations  # noqa: E402
 import rules  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
@@ -128,6 +129,8 @@ class State:
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
         self.uncounted = set()     # objective counters that stay 0: a scene ended the step
+        self.story_rules = None    # the learn.Story the state was made with, unless --learned off
+        self.scenes = []           # the story scenes behind it: [(chapter key, scenes)]
         self.point = None          # the point inside a chapter (points.py)
         self.rewind = []           # a point's: XCX_DEV_STATE lines for a boot before it
         self.mission = None        # the mission in progress (missions.start) and the conditions of its offer
@@ -609,6 +612,8 @@ def make_state(game, a):
     if a.all_tips:
         all_tips_seen(game, st)
     rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    if st.story_rules:
+        relations.apply(st, links=str(a.links).strip().lower() != 'off')
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -647,7 +652,8 @@ def build_parser():
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
     s.add_argument('--learned', choices=LEARNED,
-                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave')
+                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
+                        'and what the talks of the missions do')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
