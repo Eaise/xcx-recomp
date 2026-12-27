@@ -202,6 +202,40 @@ class ModPageTest(unittest.TestCase):
         self.refused(self.variant(lambda p: p['text']['fr'].update(al=3)), 'not a string')
         self.refused(self.variant(lambda p: p['text']['fr'].update({'title.desc': 'x'})), 'no such text')
 
+    def test_aliases(self):
+        # a field's search words (docs/mod-settings.md), and their x- form for older builds
+        def edit(p):
+            f = p['sections'][1]['fields']
+            f[0].update(aliases=['pace', 'tempo'])
+            f[1].update({'x-aliases': ['bonus']})
+            p['text']['fr']['speed.aliases'] = ['rythme', 'célérité']
+        texts = [l[5:] for l in self.page(self.variant(edit), 'en:speed.aliases', 'en:extra.aliases',
+                                          'fr:speed.aliases').splitlines() if l.startswith('text ')]
+        self.assertEqual(texts, ['pace tempo', 'bonus', 'rythme célérité'])
+        bad = lambda **kw: self.variant(lambda p: p['sections'][1]['fields'][0].update(**kw))
+        self.refused(bad(aliases='fov'), 'not a list of at most 8 words')
+        self.refused(bad(aliases=['w'] * 9), 'not a list of at most 8 words')
+        self.refused(bad(aliases=['x' * 33]), '32 bytes at most')
+        self.refused(self.variant(lambda p: p['text']['fr'].update({'nope.aliases': ['x']})), 'no such text')
+        # a malformed x- key is an older page's free note: ignored, never a refusal
+        out = self.page(self.variant(lambda p: p['sections'][1]['fields'][0].update({'x-aliases': 'not a list'})),
+                        'en:speed.aliases')
+        self.assertIn('page 1', out)
+        self.assertEqual([l for l in out.splitlines() if l.startswith('text ')], ['text -'])
+
+    def test_an_option_named_aliases_keeps_its_translation(self):
+        # "<field>.aliases" is that option's label then, as it was before fields had search words
+        def edit(p, **more):
+            f = p['sections'][1]['fields'][0]
+            for k in ('min', 'max'):
+                f.pop(k, None)
+            f.update(type='enum', default='aliases', options=[{'id': 'aliases', 'label': 'Other names'}, {'id': 'none', 'label': 'None'}], **more)
+            p['text'] = {'fr': {'speed.aliases': 'Autres noms', 'speed.aliases.desc': 'Tous'}}
+        texts = lambda **more: [l[5:] for l in self.page(self.variant(lambda p: edit(p, **more)), 'fr:speed.aliases', 'fr:speed.aliases.desc',
+                                                         'en:speed.aliases').splitlines() if l.startswith(('text ', 'page 0'))]
+        self.assertEqual(texts(), ['Autres noms', 'Tous', '-'])
+        self.assertEqual(texts(**{'x-aliases': ['pace']}), ['Autres noms', 'Tous', '-'])   # no place for its words: not kept
+
     def test_json_errors(self):
         self.refused(None, 'not JSON', raw='{"settings": {"version": 2,}}')
         self.refused(None, 'lone surrogate', raw='{"settings": "\\ud800"}')
