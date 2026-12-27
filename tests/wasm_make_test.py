@@ -127,7 +127,7 @@ class Game(unittest.TestCase):
     def run_game(self, *what):
         """What it said, as {mod: (state, why)} of the last answers, and the text."""
         p = self.start(*what)
-        said = p.communicate(timeout=110)[0].decode('utf-8', 'replace').replace('\r', '')
+        said = p.communicate(timeout=170)[0].decode('utf-8', 'replace').replace('\r', '')   # past the 90 s of done: and the 60 s for the worker (wasm_make_check.c)
         self.assertEqual(p.returncode, 0, said)
         return {m[1]: (int(m[2]), m[3]) for m in re.finditer(r'^(?!reloads)(\S+) (\d) (.*)$', said, re.M)}, said
 
@@ -225,7 +225,7 @@ class Game(unittest.TestCase):
         words = [w for i in range(3) for w in (f'ask:m{i}', f'done:m{i}')]
         both = [self.start(*words), self.start(*words)]
         for p in both:
-            said = p.communicate(timeout=110)[0].decode()
+            said = p.communicate(timeout=170)[0].decode()
             self.assertEqual(re.findall(r'^m\d ([023])', said, re.M)[-3:], ['0'] * 3, said)
             self.assertNotIn('ready.', said)
         self.whole(3)
