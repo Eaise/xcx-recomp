@@ -24,27 +24,17 @@ static int switched;                  // under lock: the lists of mods changed, 
 static char mods_root[4096];          // set once, before the worker
 static void log_message(const char *message) { rt_log("%s",message); }
 static int cancelled(void) { return atomic_load_explicit(&stopping,memory_order_acquire); }
-// Which of them can start and stop while the game runs: mods described by a mod.json with nothing that waits for a start, and that no mod
-// on beside them needs (that one has a mod.ini, so it could not start again).
-static void mark_in_play(ModPlan *p) {
+// Which of them can start and stop while the game runs: mods described by a mod.json with nothing that waits for a start, and at the start
+// also with no mod beside them that needs them: that one has a mod.ini and runs until the next start, on what it started with. In play
+// nothing that runs needs a mod that is only now turned on.
+static void mark_in_play(ModPlan *p,int start) {
     char dir[4200];
     for(int i=0;i<p->count;++i){ModPackage *m=&p->mods[i];
         if(!m->enabled||m->rejected)continue;
         m->at_start=snprintf(dir,sizeof dir,"%s/%s",p->root,m->id)>=(int)sizeof dir||!mod_in_play(dir);
-        m->in_play=!m->at_start&&!mod_package_needed(p,i);}
+        m->in_play=!m->at_start&&!(start&&mod_package_needed(p,i));}
 }
 static void said_before(const char *message) { (void)message; }   // what is wrong with a package is logged at the first look, not at each
-// The same for one mod, by its folder in the mods folder, whether its script runs or not: for the maker of libraries (wasm_make.h).
-int rt_mods_in_play(const char *dir) {
-    char root[4200];
-    const char *a=strrchr(dir,'/'),*b=strrchr(dir,'\\'),*id=b&&(!a||b>a)?b:a;
-    if(!id||!mod_in_play(dir)||snprintf(root,sizeof root,"%.*s",(int)(id-dir),dir)>=(int)sizeof root)return 0;
-    ModPlan *p=mod_packages_look(root,said_before);
-    int yes=p!=NULL;
-    for(int i=0;p&&i<p->count;++i)if(!strcmp(p->mods[i].id,id+1)&&mod_package_needed(p,i))yes=0;
-    mod_packages_free(p);
-    return yes;
-}
 // The player turned a mod on or off, or the library updated one: read the lists again (first), once; *now is kept while scripts wait for
 // their mod's rules and data, which come in at the game's own next look at its list. How many wait.
 static int read_again(ModRuntime *runtime,ModPlan **now,int wait,int first) {
@@ -52,17 +42,18 @@ static int read_again(ModRuntime *runtime,ModPlan **now,int wait,int first) {
     if(!*now){
         *now=mod_packages_look(mods_root,first?log_message:said_before);
         if(!*now)return wait;   // the list can't be read: it may be being written
-        mark_in_play(*now);
+        mark_in_play(*now,0);
     }
     const int waiting=mod_runtime_switch(runtime,*now,wait);
     if(!waiting)mod_packages_free(*now),*now=NULL;
     return waiting;
 }
 // A script whose library is still being made at the start (runtime/wasm_make.c) is taken out of this plan, so that it comes in as one turned on
-// in play does, once the library is there. One that can't start in play stays, and says why it doesn't run.
+// in play does, once the library is there: also one that another mod needs, which can't run before the next start either way.
+// One that can't start in play stays, and says why it doesn't run.
 static int hold_back(ModPlan *p) {
     int held=0;
-    for(int i=0;i<p->count;++i){ModPackage *m=&p->mods[i];if(m->wasm&&m->in_play&&!mod_runtime_made(m))m->enabled=0,m->rejected=1,held=1;}
+    for(int i=0;i<p->count;++i){ModPackage *m=&p->mods[i];if(m->wasm&&!m->rejected&&!m->at_start&&!mod_runtime_made(m))m->enabled=0,m->rejected=1,held=1;}
     return held;
 }
 static void worker(void *unused) {
@@ -145,7 +136,7 @@ void rt_mods_start(void) {
     strcpy(mods_root,root);
     modlib_on_switch(rt_mods_look_again);
     plan=mod_packages_read(root,log_message);
-    if(plan)mark_in_play(plan);
+    if(plan)mark_in_play(plan,1);
     // The loader compares schema-2 requirements with actual linked game metadata.
     if(plan){extern const char rt_game_name[];snprintf(plan->game_id,sizeof plan->game_id,"%s",rt_game_name);}
     if(plan&&hold_back(plan)){plat_mutex_lock(&lock);switched=1;plat_mutex_unlock(&lock);}

@@ -122,6 +122,13 @@ class Switch(unittest.TestCase):
         out=self.run_host('base top','top')[1]   # top could not start again, so what it needs runs on until the next start
         self.assertNotIn('stopped in play',out)
         self.assertEqual(self.view(out,'top')[0],LOADED); self.assertEqual(self.view(out,'base')[:2],(LOADED,1))
+    def test_one_that_waits_for_the_start_needs_it(self):
+        self.mod('base'); self.mod('top',ini=True,requires='base')
+        (self.root/'step-3-base').write_text(script('base').replace('base init','base new init'),encoding='utf-8')
+        _,on,both,new,off=self.run_host('','base;base top;base top;top')   # top does not run, so base is free to
+        self.assertIn('mods: base started in play',on); self.assertNotIn(' in play',both)
+        self.assertIn('mods: base stopped in play',new); self.assertIn('base new init',new); self.assertEqual(self.view(new,'base')[:2],(LOADED,0))
+        self.assertIn('mods: base stopped in play',off); self.assertNotEqual(self.view(off,'top')[0],LOADED)
     @unittest.skipUnless(os.environ.get('MOD_SWITCH_EXE'),'tests/mods/check.py builds it')
     def test_the_real_thread(self):
         for id in 'abcde': self.mod(id)

@@ -11,7 +11,18 @@ void rt_log(const char *fmt, ...) { (void)fmt; }
 static int world, boxes, looked;   // a mod draws, and whether the game's screen state was looked at
 int rt_world_loaded(void) { return world; }
 int movie_playing(void) { return 0; }
-const RtLoaded *ldr_module(int i) { (void)i; looked++; return NULL; }   // the rest needs the game
+static int there;   // the game is loaded
+static uint32_t event;
+static uint8_t *state_at;
+const RtLoaded *ldr_module(int i) {
+    static uint8_t game[SCREEN_OBJ + 8];   // only what rt_field_update reads of it: no screen, and the event state
+    static RtLoaded m;
+    (void)i, looked++;
+    if (!there) return NULL;
+    memcpy(game + EVENT_STATE, &event, 4), m.base = (uint64_t)(uintptr_t)game;
+    state_at = game + EVENT_STATE;
+    return &m;
+}
 static uint32_t fired_kind, fired[3], family_noted;
 static int fired_n;
 void mod_event_fire(uint32_t kind, const uint32_t *a, int n) {
@@ -62,7 +73,14 @@ int main(void) {
     WANT(!looked, "looked at the game's screens for nobody");
     boxes = 1, rt_field_update();
     WANT(looked == 1, "a mod draws, and the game's screens are not looked at");
-    world = boxes = 0;
+    there = 1, event = EVENT_TALK, rt_field_update();
+    WANT(field_talk() && !field_hud_away(), "a talk: its boxes go, its notices stay");
+    memset(state_at, 0, 4), rt_field_update();
+    WANT(!field_talk() && !field_hud_away(), "after the talk");
+    *state_at = EVENT_CUTSCENE, rt_field_update();
+    WANT(!field_talk() && field_hud_away(), "a scene");
+    world = boxes = 0, rt_field_update();
+    WANT(!field_talk() && !field_hud_away(), "nobody asks");
 
     Cpu c = {0};
     c.x[1] = 0xabcd00001234ull;   // w1
