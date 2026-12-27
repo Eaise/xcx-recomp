@@ -439,8 +439,8 @@ static void sim_prompt_answer(Cpu *c) {
 }
 
 // main+0x716090 (the squad screen's constructor, x19 = the screen): the store of the card the cursor starts on, which
-// the adapter picks (rt_native_ui_first_card: Play with Friends in Co-op when the add-on serves it, else the first
-// card, the game's 0). Changes no register.
+// the adapter picks (rt_native_ui_first_card: in Co-op the first card the add-on serves, else the first card, the
+// game's 0). Changes no register.
 static void sim_squad_card(Cpu *c) {
     uint32_t card = rt_native_ui_first_card();
     *(uint32_t *)(uintptr_t)(c->x[19] + 0x90) = card;   // the instruction the site replaced: str wzr, [x19, #0x90]

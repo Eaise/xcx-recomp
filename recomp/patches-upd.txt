@@ -1182,8 +1182,8 @@ site sim_online main 4de770 d10583ff @page:x16 f9423210 d61f0200   # -> sim_onli
 site sim_online main 4dd368 a9be7bfd @page:x16 f9423610 d61f0200   # -> sim_online.c sim_squad_passcode
 site sim_online main 4de9b0 d10543ff @page:x16 f9423a10 d61f0200   # -> sim_online.c sim_join_passcode
 
-# The squad screen's first card (runtime/native_ui_adapter.c rt_native_ui_first_card): in Co-op it starts on Play with
-# Friends when the add-on serves that card. The four-card screen's object keeps the selected card at +0x90 (0 Quick
+# The squad screen's first card (runtime/native_ui_adapter.c rt_native_ui_first_card): in Co-op it starts on the first
+# card the add-on serves. The four-card screen's object keeps the selected card at +0x90 (0 Quick
 # Assignment, 1 Play with Friends, 2 Create, 3 Private; the input moves it, and the setup at main+0x718170 draws the
 # highlight and description from it). Its constructor zeroes it once per screen, with str wzr, [x19, #0x90] at
 # main+0x716090: here a call to sim_squad_card (slot 23) does that store with the card to start on, and returns to the

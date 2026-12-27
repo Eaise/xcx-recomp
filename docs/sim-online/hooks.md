@@ -98,7 +98,7 @@ goes on; it sits where the function has already saved its return address.
 
 | Site | What the game does there | What we do (host function, `runtime/sim_online.c`) |
 |---|---|---|
-| 0x716090 | the squad screen's constructor zeroes the selected card (+0x90), once per screen | `sim_squad_card` (slot 23, `blr`): stores the card `rt_native_ui_first_card` (`runtime/native_ui_adapter.c`) picks: Play with Friends in Co-op when the add-on serves that card with a handler, else the first card, as the game does |
+| 0x716090 | the squad screen's constructor zeroes the selected card (+0x90), once per screen | `sim_squad_card` (slot 23, `blr`): stores the card `rt_native_ui_first_card` (`runtime/native_ui_adapter.c`) picks: in Co-op the first card the add-on serves with a handler, else the first card, as the game does |
 
 ## Our wording
 

@@ -117,13 +117,15 @@ void rt_native_ui_route_read(void) {
     session_rows_register(ours);
 }
 // The card the squad screen's cursor starts on (sim_online.c sim_squad_card, from the screen's constructor, once per screen):
-// Play with Friends in Co-op when the add-on serves that card with a handler, so Confirm reaches the add-on; else the first
-// card, as the game does. Hybrid keeps the first card, which simulated online serves there.
+// in Co-op the first card the add-on serves with a handler, so Confirm reaches the add-on (Play with Friends, else Create
+// Private Squad, else Play in Private Squad); with none, and in every other mode, the first card, as the game does. In
+// Hybrid that one is simulated online's.
 static int card_handler(unsigned card);
 unsigned rt_native_ui_first_card(void) {
     if (online_mode() != ONLINE_COOP || !atomic_load_explicit(&cards_owned, memory_order_relaxed)) return MOD_NATIVE_QUICK_ASSIGNMENT;
-    unsigned friends = MOD_NATIVE_PLAY_WITH_FRIENDS;
-    return card_route(friends) == OWN_EXT && card_handler(friends) ? friends : MOD_NATIVE_QUICK_ASSIGNMENT;
+    for (unsigned card = MOD_NATIVE_PLAY_WITH_FRIENDS; card < MOD_NATIVE_OPTIONS; card++)
+        if (card_route(card) == OWN_EXT && card_handler(card)) return card;
+    return MOD_NATIVE_QUICK_ASSIGNMENT;
 }
 // The add-on has a handler for the card. The struct has one for the friends option and the two private-squad options; none for the first card (the quick match into a public squad).
 static int card_handler(unsigned card) {

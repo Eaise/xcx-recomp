@@ -30,8 +30,9 @@ only while the Online mode in force is Co-op or Hybrid. In Off and Simulated, an
 (`online_mode()` is Simulated then), the game keeps its story gate. Nothing is written to the save. That also opens
 the `connect` option, which is simulated online's in Hybrid, and in Co-op while the add-on doesn't serve it.
 
-In Co-op the squad screen opens with the cursor on Play with Friends when the add-on serves that card with a handler,
-so Confirm goes straight to the add-on; otherwise, and in every other mode, it opens on the first card as the game's
+In Co-op the squad screen opens with the cursor on the first card the add-on serves with a handler (Play with Friends,
+else Create Private Squad, else Play in Private Squad), so Confirm goes straight to the add-on: Create Private Squad
+with the built-in one. Without such a card, and in every other mode, it opens on the first card as the game's
 does (`rt_native_ui_first_card` in `runtime/native_ui_adapter.c`, called from the screen's constructor; set `coop_card`
 in [hooks.md](hooks.md)).
 

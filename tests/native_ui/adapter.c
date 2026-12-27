@@ -789,14 +789,15 @@ set_routes(OWN_EXT,OWN_EXT,OWN_EXT,OWN_EXT);hook(2,B+0x78bab4,0,0,&r); }
  mod_native_ui_support(1);addon_test_override=NULL;addon_test_forget();assert(!mod_native_ui_register_addon(&request));assert(!mod_ui_native_intent_submit("alpha","missing",0,NULL)&&!mod_ui_native_intent_submit("beta","host",0,NULL));
  mod_ui_shutdown();assert(!mod_ui_native_intent_submit("alpha","host",0,NULL));
  assert(busy_ons==busy_offs); // every busy window a case opened was closed again
- // The squad screen's first card: Play with Friends only in Co-op with the add-on serving that card with a handler; the first card
- // in every other case (no card of the add-on's, the card the game's, no handler, Hybrid, Simulated, Off).
+ // The squad screen's first card: in Co-op the first one the add-on serves with a handler (Play with Friends, else Create, else Private);
+ // the game's first card in every other case (no card of the add-on's, no handler, Hybrid, Simulated, Off).
  {static const OnlineAddon no_friends={.size=sizeof(OnlineAddon),.name="nf",.options=(1u<<OPT_CREATE)|(1u<<OPT_PASSCODE),.create=fake_create,.join=fake_join,.leave=fake_leave};
   addon_test_override=&fake_addon;
   mode_now=ONLINE_COOP;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_PLAY_WITH_FRIENDS);
-  set_routes(OWN_GAME,OWN_GAME,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_QUICK_ASSIGNMENT);
+  set_routes(OWN_SIM,OWN_GAME,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_CREATE_PRIVATE); // the built-in add-on's two cards
+  set_routes(OWN_SIM,OWN_GAME,OWN_GAME,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_PLAY_PRIVATE);
   set_routes(OWN_GAME,OWN_GAME,OWN_GAME,OWN_GAME);assert(rt_native_ui_first_card()==MOD_NATIVE_QUICK_ASSIGNMENT);
-  addon_test_override=&no_friends;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_QUICK_ASSIGNMENT);
+  addon_test_override=&no_friends;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_CREATE_PRIVATE);
   addon_test_override=&fake_addon;
   for(int m=ONLINE_OFF;m<=ONLINE_HYBRID;m++){mode_now=m;set_routes(OWN_SIM,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==(m==ONLINE_COOP?MOD_NATIVE_PLAY_WITH_FRIENDS:MOD_NATIVE_QUICK_ASSIGNMENT));}
   addon_test_override=NULL;addon_test_forget();mode_now=ONLINE_COOP;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_QUICK_ASSIGNMENT);}
