@@ -1,0 +1,20 @@
+{
+  "id": "reef",
+  "name": "Reef",
+  "version": "1.0.0",
+  "requires": [
+    "answer-chest-bonus",
+    "creator-hairstyles",
+    "flag-answers",
+    "game-events",
+    "mod-rules",
+    "patch-names",
+    "row-keys",
+    "row-like",
+    "row-remove",
+    "setting-flags",
+    "setting-variants",
+    "settings-pages",
+    "wasm-mods"
+  ]
+}

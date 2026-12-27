@@ -401,6 +401,85 @@ typedef enum {
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
+    // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
+    UI_CAT_NOTE_JSON_EMPTY,
+    UI_CAT_NOTE_JSON_TOP,
+    UI_CAT_NOTE_JSON_COMMA,          // %s: } or ]
+    UI_CAT_NOTE_JSON_LAST_COMMA,     // %s: } or ]
+    UI_CAT_NOTE_JSON_KEY,
+    UI_CAT_NOTE_JSON_COLON,          // %s: the key
+    UI_CAT_NOTE_JSON_VALUE,
+    UI_CAT_NOTE_JSON_QUOTE,
+    UI_CAT_NOTE_JSON_CONTROL,
+    UI_CAT_NOTE_JSON_ESCAPE,         // %s: as written
+    UI_CAT_NOTE_JSON_NUMBER,         // %s: as written
+    UI_CAT_NOTE_JSON_COMMENT,
+    UI_CAT_NOTE_JSON_OPEN,           // %s: { or [
+    UI_CAT_NOTE_JSON_AFTER,
+    UI_CAT_NOTE_JSON_DEEP,           // %s: a number
+    UI_CAT_NOTE_FILE_BIG,            // %s: a size, 1 MB
+    UI_CAT_NOTE_FILE_NUL,
+    UI_CAT_NOTE_FILE_BOM,            // in mod.ini, which is refused
+    UI_CAT_NOTE_FILE_BOM_JSON,       // in mod.json, which is read
+    UI_CAT_NOTE_FILE_UTF8,
+    UI_CAT_NOTE_UNKNOWN,             // %s: a key
+    UI_CAT_NOTE_MISSPELLED,          // %s: a key, %s: the likely one
+    UI_CAT_NOTE_IN_CARD,             // %s: a key
+    UI_CAT_NOTE_NOT_IN_CARD,         // %s: a key
+    UI_CAT_NOTE_TWICE,               // %s: a key
+    UI_CAT_NOTE_MISSING,             // %s: a key
+    UI_CAT_NOTE_TYPE,                // %s: one of the eight below
+    UI_CAT_NOTE_KIND_TEXT,
+    UI_CAT_NOTE_KIND_WHOLE,
+    UI_CAT_NOTE_KIND_BOOL,
+    UI_CAT_NOTE_KIND_LIST,
+    UI_CAT_NOTE_KIND_OBJECT,
+    UI_CAT_NOTE_KIND_TEXT_LIST,
+    UI_CAT_NOTE_KIND_TEXT_OBJECT,
+    UI_CAT_NOTE_KIND_OPTION,
+    UI_CAT_NOTE_LONG,                // %s: a number
+    UI_CAT_NOTE_EMPTY_TEXT,
+    UI_CAT_NOTE_MANY,                // %s: a number
+    UI_CAT_NOTE_FEW,                 // %s: a number
+    UI_CAT_NOTE_RANGE,               // %s, %s: the lowest and highest
+    UI_CAT_NOTE_WORD,                // %s: as written
+    UI_CAT_NOTE_WORD_LIST,           // %s: as written, %s: the words
+    UI_CAT_NOTE_WORD_LIKELY,         // %s: as written, %s: the likely one
+    UI_CAT_NOTE_ID,                  // %s: as written
+    UI_CAT_NOTE_NAME,                // %s: as written
+    UI_CAT_NOTE_TAG,                 // %s: as written
+    UI_CAT_NOTE_LINK,
+    UI_CAT_NOTE_PICTURE,             // %s: as written
+    UI_CAT_NOTE_WEBP,                // %s: the file
+    UI_CAT_NOTE_VERSION,             // %s: as written
+    UI_CAT_NOTE_FORM,                // %s: as written, %s: the form
+    UI_CAT_NOTE_NUMBERED,            // %s: a key
+    UI_CAT_NOTE_SETTINGS,            // %s: why, English
+    UI_CAT_NOTE_FOLDER_ID,           // %s: the id, %s: the folder
+    UI_CAT_NOTE_SCRIPT_NAME,         // %s: as written
+    UI_CAT_NOTE_SCRIPT_MISSING,      // %s: the file
+    UI_CAT_NOTE_SCRIPT_BIG,          // %s: the file, %s: a size
+    UI_CAT_NOTE_SCRIPT_COMPILED,     // %s: the file
+    UI_CAT_NOTE_INI_LINE,
+    UI_CAT_NOTE_DOES_NONE,           // what the game does because of it
+    UI_CAT_NOTE_DOES_CUT,
+    UI_CAT_NOTE_DOES_DEFAULT,
+    UI_CAT_NOTE_DOES_VALUE,
+    UI_CAT_NOTE_DOES_ENTRY,
+    UI_CAT_NOTE_DOES_PAGE,
+    UI_CAT_NOTE_DOES_RULES,
+    UI_CAT_NOTE_DOES_STATE,
+    UI_CAT_NOTE_DOES_SCRIPT,
+    UI_CAT_NOTE_DOES_FILE,
+    UI_CAT_NOTE_DOES_MOD,
+    UI_CAT_CHECK_WAS,                   // %s: why, English
+    UI_CAT_CHECK_RULES,                 // %s: why, English
+    UI_CAT_CHECK_REQUIRES,              // %s: names
+    UI_CAT_CHECK_OTHER_ID,              // %s: the id, %s: the folder
+    UI_CAT_CHECK_SCRIPT_LINK,           // %s: a folder or file
+    UI_CAT_CHECK_WASM_REQUIRES,
+    UI_CAT_CHECK_WASM_API,
+    UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     UI_TEXT_COUNT
 } UiTextId;
 
