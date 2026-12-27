@@ -106,9 +106,10 @@ static int session_hook(uint32_t check, Cpu *c) {
 static atomic_int cards_owned; // "an add-on owns a card": set by rt_native_ui_route_read(); 0 until then
 // Called by sim_online.c each time it fills the routing table: at start (sim_online_init, from rt_boot) and when the Online mode
 // changes in the run (the load prompt, the F1 row). Mods have loaded by then (rt_mods_start waits for them before rt_boot) and a
-// later add-on registration is refused, so only a change of mode changes it. A change out of an add-on's route waits for the
-// title while it may be in use (sim_online.c apply_blocked: in a squad, or in the world in any mode but Off); a change into one is taken at once, with these hooks idle until a screen opens. Without the
-// sim_online set (another game build) nothing calls it and every hook steps aside.
+// later add-on registration is refused, so only a change of mode changes it. A change into or out of an add-on's
+// route waits as any change does (sim_online.c apply_blocked: in the world it is taken at once only from Off), and
+// these hooks stay idle until a screen opens. Without the sim_online set (another game build) nothing
+// calls it and every hook steps aside.
 void rt_native_ui_route_read(void) {
     int ours = screen_ours();
     atomic_store_explicit(&cards_owned, ours, memory_order_relaxed);

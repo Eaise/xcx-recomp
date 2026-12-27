@@ -374,12 +374,12 @@ static const struct { int slot; const char *name; GuestFn fn; } fns[] = {
 // ---- The load's online prompt (patch set online_prompt, recomp/patches-upd.txt): the game asks at a save's load
 // whether to play online or offline, and in this port its Online choice can't reach a server. Its box offers
 // Simulated Online (Solo), Co-op (Play with Friends) and Play in Offline Mode instead, in every Online mode, and the
-// choice sets the Online mode row (xcx.ini, as the F1 menu does) and applies it at once (sim_online_apply: the load
-// comes before any squad). The game's own steps go on: an online choice connects for the mode now set, Offline loads
-// offline, and the game's Show / Hide box after it keeps its meaning. Co-op is grayed while no co-op add-on is
-// present (the message says why: sim_text.c). Hybrid is a fourth row only while the row already says Hybrid, so a
-// Hybrid player who keeps the box stays in it; anyone else sets Hybrid in the F1 menu. Without our text (the
-// text file couldn't be made) the set is off and the game's two choices stay.
+// choice sets the Online mode row (xcx.ini, as the F1 menu does) and applies it at once (apply_mode: the load comes
+// before any squad; only the wait for the next start holds here too). The game's own steps go on: an online choice
+// connects for the mode now set, Offline loads offline, and the game's Show / Hide box after it keeps its meaning.
+// Co-op is grayed while no co-op add-on is present (the message says why: sim_text.c). Hybrid is a fourth row only
+// while the row already says Hybrid, so a Hybrid player who keeps the box stays in it; anyone else sets Hybrid in the
+// F1 menu. Without our text (the text file couldn't be made) the set is off and the game's two choices stay.
 // Patch page words in the place of slots 25 and 26 (no host function may use those slots: sim_online_init checks):
 // Co-op's and Hybrid's disabled flag and whether Hybrid is offered, read by the box's build; and the latter as the
 // build read it (written there by the patch), which the answer reads, so a settings change while the box is up

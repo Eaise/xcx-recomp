@@ -4,7 +4,7 @@ In the F1 menu, **Game** tab, **Online** group, and in `xcx.ini`, section `[game
 
 | Row | `xcx.ini` | Values | Default | Applies |
 |---|---|---|---|---|
-| Online mode | `online_mode` | `off`, `simulated`, `coop`, `hybrid` | `off` | at once from Off and at the title screen; else at the title screen |
+| Online mode | `online_mode` | `off`, `simulated`, `coop`, `hybrid` | `off` | at once from Off and at the title screen; else at the title screen, or at the next start (below) |
 | Squad activity | `sim_activity` | `quiet`, `steady`, `lively` | `steady` | within a few seconds |
 
 ![The Online mode row in the F1 menu's Game tab.](../images/sim-online-mode-row.webp)
@@ -23,13 +23,13 @@ In the F1 menu, **Game** tab, **Online** group, and in `xcx.ini`, section `[game
   Quick Assignment squad simulated even when the add-on serves it; Co-op hands it to the add-on. With an add-on, both
   open Connect to Server before the story does.
 - A change switches the owner table, the patch set and our rows in the game's text together. From Off, a change
-  applies at once, in the world too, and at the title screen every change does. In the world in Simulated, Co-op or
-  Hybrid the game holds itself logged in through that mode, squad or not, so a change waits for the title screen
-  ("Applies at the title screen" under the row): a squad is never half one mode and half the other. The online prompt
-  at a load comes before that load connects, so its choice applies there. Once the game has used one of simulated
-  online's stand-in sessions, a change that turns simulated online off (to Off, or to Co-op with an add-on that serves
-  all of its options) applies at the next start, from the prompt too: Offline then loads offline, and the row says
-  "Applies at the next start".
+  applies at once, in the world too, and at the title screen any change does (but for the case below). In the world in
+  Simulated, Co-op or Hybrid the game holds itself logged in through that mode, squad or not, so a change waits for
+  the title screen ("Applies at the title screen" under the row): a squad is never half one mode and half the other.
+  The online prompt at a load comes before that load connects, so its choice applies there. Once the game has used one
+  of simulated online's stand-in sessions, a change that turns simulated online off (to Off, or to Co-op with an
+  add-on that serves all of its options) applies at the next start, from the prompt too: Offline then loads offline,
+  and the row says "Applies at the next start".
 
 ## The online prompt at a save's load
 
