@@ -8,6 +8,7 @@ those components can then show exactly one mustache and one beard on any of the 
 
     <out>/romfs/chr/fc/fc111002.wimdo, fc111002.wismt, ...
     <out>/facial-hair-styles.txt          the style counts and the vertex ranges of every style (docs/facial-hair-mod.md, "The manifest")
+    <out>/mod.json                        turns the creator's Mustache and Beard rows on while the mod is on (feature creator-facial-hair)
 
 The numbered components start visible and nothing in the game switches them, so a build that doesn't hide them shows every style at once on
 every male head that uses these seven files. Install the mod only on a build that controls them. Every build of the
@@ -1206,6 +1207,9 @@ def check_mod(folder):
     if m['meshes'] and not m['fits']:
         print('built by an older version of this tool: the styles work, but a player\'s own size, position and tilt need the mod built again')
     bad = 0
+    if not names_feature(folder):
+        print('%s: %s does not name %s in "features" and "requires": the game shows no Mustache or Beard rows. Run the tool again to write it' % (folder, MOD_JSON_NAME, FEATURE), file=sys.stderr)
+        bad += 1
     for head in heads:
         for ext in ('wimdo', 'wismt'):
             if not os.path.isfile(os.path.join(folder, 'romfs', 'chr', 'fc', '%s.%s' % (head, ext))):
@@ -1236,11 +1240,35 @@ def ranged(lo, hi):
     return parse
 
 
+# The feature the game's creator hooks need named to show the styles, and the capability a build with the hooks has for it
+# (runtime/avatar_beard.h, AVATAR_BEARD_FEATURE; docs/mod-state.md).
+MOD_JSON_NAME = 'mod.json'
+FEATURE = 'creator-facial-hair'
+
+
+def write_mod_json(folder):
+    """mod.json: the creator's rows are on while the mod is on ("features"), and a build without the hooks leaves the mod out ("requires"), so the
+    heads never draw every style at once. The mod's id is left to the folder's name."""
+    with open(os.path.join(folder, MOD_JSON_NAME), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'version': '1', 'features': [FEATURE], 'requires': [FEATURE]}, f, indent=2)
+        f.write('\n')
+
+
+def names_feature(folder):
+    """Whether the mod's mod.json names FEATURE in "features" and in "requires"."""
+    try:
+        with open(os.path.join(folder, MOD_JSON_NAME), encoding='utf-8') as f:
+            have = json.load(f)
+        return all(isinstance(have.get(key), list) and FEATURE in have[key] for key in ('features', 'requires'))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def finish_note(out):
     """What the tool says when a mod is written: it is not switched on, and what has to control the numbered components."""
-    return ('wrote %s. It is not switched on: add its folder name to mods/romfs-enabled.txt on a game build that controls the numbered facial hair components '
-            '(higeU1.., higeD1..); without one every style shows at once (docs/facial-hair-mod.md). '
-            'The mod needs a build of the 2.0.0 game that has the character creator hooks; a build without them ignores the heads (the runtime guard drops them).' % out)
+    return ('wrote %s. It is not switched on: switch it on in the game\'s Mods tab, or add its folder name to mods/romfs-enabled.txt. '
+            'Its mod.json turns on the creator\'s Mustache and Beard rows, and leaves the mod out of a build without the character creator hooks '
+            '(any game but 2.0.0; docs/facial-hair-mod.md).' % out)
 
 
 def other_heads(folder, heads):
@@ -1250,7 +1278,7 @@ def other_heads(folder, heads):
 
 
 def write_mod(folder, heads, donors, upper, lower, cfg):
-    """Writes the head files and then the manifest into the mod folder.
+    """Writes mod.json, the head files and then the manifest into the mod folder.
 
     The runtime knows a facial hair mod by its manifest and reads the styles from it, so the folder has one at every moment and it never describes
     heads that are not there. The first thing written is a manifest of a mod without styles (upper 0, lower 0), which replaces any old one before the
@@ -1260,6 +1288,7 @@ def write_mod(folder, heads, donors, upper, lower, cfg):
     out = os.path.join(folder, 'romfs', 'chr', 'fc')
     os.makedirs(out, exist_ok=True)
     write_manifest(folder, manifest_text((), (), []))
+    write_mod_json(folder)
     for name in heads:
         wimdo, wismt, what = build_head(donors[name], donors, upper, lower, cfg)
         with open(os.path.join(out, name + '.wimdo'), 'wb') as f:
