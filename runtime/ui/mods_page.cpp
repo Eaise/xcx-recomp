@@ -192,8 +192,8 @@ static bool in_play(const char *id,int at) {
     static struct { char id[65]; uint64_t gen; bool yes; } seen[2];
     if(lua_snapshot)for(int i=0;i<lua_snapshot->count;++i){const ModView &m=lua_snapshot->mods[i];if(!strcmp(m.id,id)&&(m.at_start||m.status==MOD_LOADED))return !m.at_start;}
     if(strcmp(seen[at].id,id)||library_gen!=seen[at].gen){
-        char dir[1200];snprintf(dir,sizeof dir,"%s/%s",romfs_mods_dir(),id);
-        snprintf(seen[at].id,sizeof seen[at].id,"%s",id);seen[at].gen=library_gen;seen[at].yes=mod_in_play(dir)!=0;
+        char dir[4300];const int n=snprintf(dir,sizeof dir,"%s/%s",romfs_mods_dir(),id);
+        snprintf(seen[at].id,sizeof seen[at].id,"%s",id);seen[at].gen=library_gen;seen[at].yes=n<(int)sizeof dir&&mod_in_play(dir)!=0;
     }
     return seen[at].yes;
 }

@@ -1448,9 +1448,11 @@ static void set_enabled_now(const char *id, int on) {
             return;
         }
     }
-    int ok = !strcmp(kind, "romfs") ? romfs_mods_set(id, on) : write_list("enabled.txt", id, on);
-    if (ok) {   // a mod.json that names a script: the script (enabled.txt) and the data and rules (romfs) switch together
-        if (script_mod(dir)) ok = !strcmp(kind, "romfs") ? write_list("enabled.txt", id, on) : romfs_mods_set(id, on);
+    const int data = !strcmp(kind, "romfs"), was = in_list(data ? "romfs-enabled.txt" : "enabled.txt", id);
+    int ok = data ? romfs_mods_set(id, on) : write_list("enabled.txt", id, on);
+    if (ok && script_mod(dir)) {   // a mod.json that names a script: the script (enabled.txt) and the data and rules (romfs) switch together
+        ok = data ? write_list("enabled.txt", id, on) : romfs_mods_set(id, on);
+        if (!ok && was != on) (void)(data ? romfs_mods_set(id, was) : write_list("enabled.txt", id, was));   // or neither does
     }
     if (!ok)
         set_message(1, "%s could not be turned %s: its list of mods could not be written (the log says why).", id,

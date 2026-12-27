@@ -603,16 +603,24 @@ static int start_late(ModRuntime *rt,ModPackage *p) {
     if (mod_game_loaded(&e) && !(rt->holding && rt->held.kind==e.kind)) deliver(rt,m,&e);
     return 1;
 }
+struct Known { ModRuntime *rt; ModPlan *now; };
+static int known(void *of,const char *id) {
+    const struct Known *k=of; const ModPackage *p=listed(k->now,id);
+    return (p && p->enabled) || running(k->rt,id);
+}
 int mod_runtime_switch(ModRuntime *rt,ModPlan *now,int wait) {
     if (!rt || !now || rt->stopping || (rt->cancelled && rt->cancelled())) return 0;
     int waiting=0;
     for (int n=rt->count-1;n>=0;--n) {
         ModState *m=&rt->states[rt->order[n]]; const ModPackage *p=listed(now,m->package->id);
         const int on=p && p->enabled && !p->rejected;
-        // an update of the mod is a stop and a start; its version alone changes nothing that runs
-        if (on && p->source_size==m->package->source_size && !memcmp(p->source,m->package->source,p->source_size) && !(m->unmade && mod_runtime_made(p)>0)) continue;
-        if (!m->package->in_play || m->at_start || (on && !p->in_play)) continue;
-        drop(rt,m); off_view(p&&p->rejected&&p->enabled?p:m->package,p&&p->rejected&&p->enabled?MOD_INCOMPATIBLE:MOD_DISABLED,0);
+        if (on && !p->source) continue;   // started from this very plan, which gave its source away
+        // an update of the mod is a stop and a start; its version alone changes nothing that runs. One that now has a part for the start
+        // only is stopped until then: the script would run beside data that is not its own
+        const int parts=on && p->at_start && m->package->in_play && !m->at_start;
+        if (on && !parts && p->source_size==m->package->source_size && !memcmp(p->source,m->package->source,p->source_size) && !(m->unmade && mod_runtime_made(p)>0)) continue;
+        if (!m->package->in_play || m->at_start) continue;
+        drop(rt,m); if (!on || p->in_play) off_view(p&&p->rejected&&p->enabled?p:m->package,p&&p->rejected&&p->enabled?MOD_INCOMPATIBLE:MOD_DISABLED,0);
         if (m->unmade) continue;   // it never ran
         char line[160]; snprintf(line,sizeof line,"mods: %s stopped in play",m->package->id); rt->log(line);
     }
@@ -628,6 +636,7 @@ int mod_runtime_switch(ModRuntime *rt,ModPlan *now,int wait) {
         if (there<0 || (!there && (wait || !mod_game_features_known()))) { ++waiting; off_view(p,MOD_STARTING,0); continue; }
         start_late(rt,p);
     }
+    struct Known k={rt,now}; mod_ui_only(known,&k);
     return waiting;
 }
 void mod_runtime_stop(ModRuntime *rt) {

@@ -51,6 +51,8 @@ typedef struct {
 typedef struct ModAction { uint64_t generation,session; char mod[65],field[65]; int type,value; } ModAction;
 void mod_ui_reset(const char *settings_root);
 void mod_ui_publish(const ModView *view);
+// The rows of mods that known says no to are off: one that waited, or could not run, and is on no more.
+void mod_ui_only(int (*known)(void *of,const char *id),void *of);
 void mod_ui_snapshot(ModSnapshot *out);
 // The same for a caller that takes one every frame into a snapshot of its own (static, zeroed at first, only read):
 // the views are copied again only when one was published since its last call (changes).
