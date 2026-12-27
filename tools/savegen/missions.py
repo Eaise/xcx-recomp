@@ -68,6 +68,19 @@ def text_dir(game_dir, lang=None):
     return lang_dir(lang or ini_lang(game_dir) or 'en') or LANG_DIRS['en']
 
 
+def text_table(archive, game_dir, lang, table, what):
+    """{row: text} of a table of common_ms.bdat in the game's language; what: whose names it holds, for the error."""
+    folder = text_dir(game_dir, lang)
+    path = 'bdat/%s/common_ms.bdat' % folder
+    try:
+        rows = archive.tables(path)[table][1]
+    except KeyError:
+        fail("the game files have no %s names in language folder '%s'" % (what, folder))
+    except DAMAGED as e:
+        fail('%s in the game files is damaged: %s' % (path, e))
+    return {r['_id']: r[TEXT_COL] for r in rows}
+
+
 def words(s):
     s = unicodedata.normalize('NFKC', s or '').lower().replace('\u2019', "'").replace('\u2018', "'")
     return [w for w in re.sub(r'[^\w\s]', ' ', re.sub(r"'s\b", '', s)).split() if w not in ('the', 'a', 'an')]
@@ -109,15 +122,7 @@ class Missions:
     # names
     def name(self, mid):
         if self._text is None:
-            folder = text_dir(self.game_dir, self.lang)
-            path = 'bdat/%s/common_ms.bdat' % folder
-            try:
-                rows = self.archive.tables(path)[QUEST_TEXT][1]
-            except KeyError:
-                fail("the game files have no mission names in language folder '%s'" % folder)
-            except DAMAGED as e:
-                fail('%s in the game files is damaged: %s' % (path, e))
-            self._text = {r['_id']: r[TEXT_COL] for r in rows}
+            self._text = text_table(self.archive, self.game_dir, self.lang, QUEST_TEXT, 'mission')
         return self._text.get(self.missions[mid][NAME_COL], '')
 
     def category(self, mid):
