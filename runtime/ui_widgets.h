@@ -9,7 +9,10 @@
 //   guest objects.
 // - Borrowed UTF-8 paths and strings are consumed synchronously during the call and never retained.
 // - Setting text does not change visibility; call ui_pane_set_visible explicitly when needed.
-// - Every helper preserves the caller's full Cpu state, FPCR/FPSR, and nested host_depth.
+// - Every helper preserves the caller's full Cpu state and guest FPCR/FPSR, and raises
+//   kern_host_depth across rt_call so async preemption (ap_try in kernel.c) does not treat a
+//   nested entry-hook call with live host frames and borrowed stack strings as top-level game
+//   code; kern_host_left yields on return to depth 0.
 #pragma once
 
 #include <stdint.h>

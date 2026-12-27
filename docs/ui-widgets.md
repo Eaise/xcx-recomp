@@ -10,7 +10,7 @@ Status: everything here was checked on Linux with scripted input and screenshots
 - An entry hook sits on the first instruction of a function. It may call guest functions with `rt_call(c, fn, n, ...)`.
 - A hook in the middle of a function may only read and write memory or values. The function's registers live in C locals there, so a call would use stale registers.
 - `rt_call` passes integer registers only. Float arguments go in `c->v[i]` (`__uint128_t v[32]`) before the call.
-- A hook that calls the guest saves `c->x[0..18]` first and restores them after. The interrupted function then keeps its own registers.
+- A hook that calls the guest directly with `rt_call` saves `c->x[0..18]` first and restores them after (the helpers in `runtime/ui_widgets.h` save and restore the full `Cpu` and guest FP state for you). The interrupted function then keeps its own registers.
 - Guest addresses are host pointers, so `LD8/16/32/64` read them. A module offset is added to `MAIN = 0x7000000000`.
 
 ## C helpers (`runtime/ui_widgets.h`)
