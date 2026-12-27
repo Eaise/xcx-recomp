@@ -69,8 +69,9 @@ The exit code is 0 when everything held, 1 with a mismatch, and 2 when a file ca
 that made the save.
 
 Items and Skells count as held when there are at least as many as asked. If the base save already had them, that says
-nothing about the grant. A character's EXP may be up to 100 higher than asked, because finding a place gives some, and
-`fuel` too, because a Skell that nobody rides fills up slowly.
+nothing about the grant. A site that has a probe only for [the story](#what-the-story-asks-of-the-map) counts as held
+with any probe, as the base save's own stays. A character's EXP may be up to 100 higher than asked, because finding a
+place gives some, and `fuel` too, because a Skell that nobody rides fills up slowly.
 
 ## Options
 
@@ -95,6 +96,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
 | `--learned` | `learned` | `on` (default) or `off`: what the story ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave |
+| `--gates` | `gates` | `on` (default: the probes and survey shares the story asks for, [below](#what-the-story-asks-of-the-map)) or `off` |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
@@ -196,7 +198,8 @@ on, two from chapter 12 on.
 
 Three rules come with them. From story value 3002 on, New LA's hexes show on the map. From 3010 on, everyone who has
 joined the party has the mark the game gives a recruit. And a region counts as discovered when a place in it is found.
-`--learned off` leaves all of this out too.
+`--learned off` leaves all of this out too, though what
+[the story asks of the map](#what-the-story-asks-of-the-map) can still show New LA's hexes (`--gates off`).
 
 ## Talks, people met and the Affinity Chart
 
@@ -260,8 +263,9 @@ The mission shows in the game once the game has saved and loaded the state. `--n
 
 ## The map
 
-Without these options the map stays the base save's, apart from the places, hexes and boxes that
-[real saves hold by then](#what-the-story-leaves). Each takes a comma list.
+Without these options the map is the base save's, apart from the places, hexes and boxes that
+[real saves hold by then](#what-the-story-leaves) and [what the story asks for](#what-the-story-asks-of-the-map). Each
+takes a comma list.
 
     python tools/savegen/savegen.py --game <game folder> state --after 8 --landmarks primordia,noctilum \
         --fn-sites primordia=12,203=2 --survey primordia=60,noctilum=30 --tyrants primordia --collectopedia primordia \
@@ -299,6 +303,33 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   New LA's districts. After the last chapter it is up to 24% there.
 - **Rewards** of the survey and the Collectopedia are marked claimed but not granted, and neither are the contents of
   the boxes. The report lists them under `bypassed`.
+
+### What the story asks of the map
+
+Some chapters start only with a probe at a certain FrontierNav site or with a survey rate, and so do some missions. A
+state has what its finished chapters and missions asked for, and with `--next ready` what the next chapter asks for. A
+mission or chapter in progress counts with what it takes to start it.
+
+- **From the game's tables**: chapter 5 needs a probe at site 301 and chapter 9 one at 403. Chapters 4, 6, 7, 10 and 11
+  need 15% of Primordia, 20% of Noctilum, 25% of Oblivia, 15% of Sylvalum and 10% of Cauldros, and chapter 8 needs 10%
+  of all of Mira, the average of its eleven zones. Mission 1326, which chapter 10 needs, asks for 15% of all of Mira.
+- **Our choice**: the game doesn't say which hexes make up a rate. The generator beats the tyrants on shown hexes up to
+  the party's level (the recommended one with `--level keep`), then puts a basic probe at the next free site by number,
+  and repeats that until the rate is there. For all of Mira it works on the continent with the lowest rate. It opens no
+  treasure boxes, so what is in them can still be found. A rate out of reach that way changes nothing (`--survey` opens
+  boxes too, and can get further). The averages for chapters 8 and 10 raise continents that later chapters ask about,
+  often past what those need.
+- **Seen in saves**: every save we compared has a probe at site 116 from the end of chapter 2 on, though nothing we
+  know of asks for it. A state has one too.
+- **The base save loses nothing**: probes go only to sites without one, and what the save has beyond that stays. Its
+  rate can be higher than the report's. Survey rewards stay there to collect. The state lines for the probes
+  (`data:<offset>:u8?=`) need a game that knows them. An older one logs them as not understood and writes the rest:
+  hexes shown and tyrants beaten, but no probes. Use `--gates off` there.
+- **The options win**: a zone that `--fn-sites`, `--tyrants` or `--survey` names is exactly as they say.
+- **The report** has the sites and rates under `map.gates`, each with who asked for it. What can't be reached is under
+  `bypassed`, and so are conditions about FrontierNav totals. One finished mission is missing there: 148, whose survey
+  rate only its giver's condition asks for (`--mission 148` lists it).
+- **`--gates off`** leaves all of it out.
 
 ## Enemies
 
@@ -352,21 +383,22 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   the mark of each party member (same section).
 - **Talks**: the ones the story and those missions have played, the people met in them, and the links of the Affinity
   Chart they set ([above](#talks-people-met-and-the-affinity-chart)).
-- **Map**: what the [map options](#the-map) ask for. Without them it is the base save's, apart from the
-  places, hexes and boxes real saves hold.
+- **Map**: the probes and survey rates its chapters and missions asked for, and what the [map options](#the-map) ask
+  for. The rest is the base save's, apart from the places, hexes and boxes real saves hold.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
 
 - A state is for testing at that point of the story, not for playing on: the next chapter can ask for more than its
   missions (next item).
-- What a condition asks for besides missions and the story is not written: the surveyed share, the party's level and
-  members, probes, affinity (`--survey` and `--fn-sites` can set the share and the probes). The report lists those under
-  `bypassed`, also when these options set them, and the choices the generator made under `notes`.
+- What a condition asks for besides missions, the story, probes and survey shares is not written: the party's level and
+  members, affinity, FrontierNav totals. The report lists those under `bypassed`, also when an option sets them, and the
+  choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map apart from the places above and the [map options](#the-map), side missions the state doesn't name, and people
-  met only by talking to them (three aside, [above](#what-the-story-leaves)) are the base save's.
+- The map apart from the places above, the [map options](#the-map) and what the story asks for, side missions the state
+  doesn't name, and people met only by talking to them (three aside, [above](#what-the-story-leaves)) are the base
+  save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
 - Cross and Elma wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
