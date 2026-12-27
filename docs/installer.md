@@ -94,6 +94,9 @@ the paths live outside it:
   any system: set it to make the AppImage remember. Under RecompLauncher (`RECOMPLAUNCHER=1` with
   `RECOMPLAUNCHER_DATA` set) it is `setup.json` in the launcher's data folder for the game, on every system, so the
   launcher keeps it with the game.
+- The install folder's `xcx-install.json` records `"setup"`, the Setup that last built the game or started it with Play: its folder, or the
+  `.AppImage` file. The game takes Clang and `wasm2c` from there to make mods with a `.wasm` ready ([wasm-mods.md](wasm-mods.md)). A
+  Setup that was moved is found again once Play in it has started the game.
 - The install folder's `xcx-install.json` records `"paths"`, the files the last run named (`--game` as given, not what
   it resolved to; a run given only `--dest` keeps them). The CLI writes them, so a run from RecompLauncher or a script
   counts too, and picking another install folder in the window fills the empty fields from that folder.
@@ -125,9 +128,10 @@ what is in `mods/`:
   are on when listed in `mods/enabled.txt` and apply when the game starts.
 - Game-file mods are listed by link: the manager downloads the archive from the author's page (GameBanana), checks
   its size and SHA-256, and unpacks its `romfs/` (or `romfs/mod/`) folder into `mods/<id>/romfs/`; `exefs/` is left
-  out. **Add archive...** does the same for a zip or RAR the player downloaded. An archive of a Lua mod (`main.lua`
-  beside a `mod.ini`, or the script beside the `mod.json` that names it) is refused with how to add it by hand
-  ([lua-mods.md](lua-mods.md)), also when it brings game files, since its script would be left out. A Lua mod in
+  out. **Add archive...** does the same for a zip or RAR the player downloaded. An archive of a script mod (`main.lua`
+  beside a `mod.ini`, or the `.lua` or `.wasm` script beside the `mod.json` that names it) is refused with how to add it
+  by hand ([lua-mods.md](lua-mods.md), [wasm-mods.md](wasm-mods.md)), also when it brings game files, since its script
+  would be left out. A script mod in
   another folder than the game files' (`mod/bdat/` and `extra/main.lua`, or one beside `romfs/`) is left out and named,
   like other files. A copy that an older Setup added as game files has to be removed in Setup first: its record in
   `mods/library.json` would still list the mod as game files. Game-file mods are on when listed in
@@ -517,7 +521,8 @@ recomp/, tools/       the lifter and the build, extraction and shader scripts th
 llvm/                 llvm-mingw, x86_64-only subset (Apache-2.0 with LLVM exception; mingw-w64 parts permissive)
 runtime/              libxcxrt.a, libxcxrt-v2.a (CPUs without AVX2) and the headers the generated code and
                       modules.c/romfs.c/patches.c include
-bin/                  xcx_xlate.exe, hactool.exe, xcx-builder.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods)
+bin/                  xcx_xlate.exe, hactool.exe, xcx-builder.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods),
+                      wasm2c.exe (the game runs it to make mods with a .wasm ready, wasm-mods.md)
 data/                 expected hashes; no shader list (XCX's seed is the census, tools/shader_census.py)
 THIRD_PARTY_NOTICES.md
 xcx.ini.example, VERSION  the default ini; the release string (the repository's VERSION plus the commit)
@@ -558,7 +563,7 @@ llvm/                 LLVM 23 (clang, lld, llvm-ar) and llvm/sysroot: the files 
                       step's C++ build of fsr4up-vk
 runtime/              libxcxrt.a, libxcxrt-v2.a, headers, the install-side sources, xcx.png; deps/ with
                       the Vulkan headers, VMA and a static zstd
-bin/                  xcx_xlate, hactool, xcx-builder, ninja, libSDL3.so.0, xcx-unpack (RAR mods), libffx_fsr3_vk.so (FSR 3.1, built
+bin/                  xcx_xlate, hactool, xcx-builder, ninja, libSDL3.so.0, xcx-unpack (RAR mods), wasm2c (mods with a .wasm), libffx_fsr3_vk.so (FSR 3.1, built
                       from AMD's open source by tools/fsr3lib/build.py; CI runs tests/fsr3_lib_check.c on it)
 ```
 
