@@ -289,7 +289,7 @@ whose requirements aren't met says that, and its files aren't read.
 | a new location with its label written by hand: a row put on `FLD_Location` with `"$name"`, or with a key or a `name` the game's table lacks, whose `ID` or `name` is not `"@label:"`; a record of `arrangement_locationdata` with a label that is no location of the game's (in neither the game's file for that zone nor its `FLD_Location`) | for a row, `"$name": "<name>"` and `"@label:<name>"` as its `name`, with no key; for a record, `"@label:<name>"`; the row declared in `mod.json`'s `rows` ("Labels of new locations") |
 | a key written by hand on a row added to a table of the game's, but for the cases in "Row keys" | no key on a row with `"$name"` or a label; else `"$name"` where other rows point at it, `"$key": "<name>"` where nothing does; `"$of": "<mod id>/<name>"` for a row another mod adds |
 
-Numbers of things the game has are fine everywhere: rows edited by `"$id"` or left out of a whole copy, the game's
+Numbers of things the game has are fine everywhere: rows edited or removed by `"$id"`, the game's
 regions, zones (their `gimmick/<zone>/` folders are below 20000), enemies, flags and items, a raster or zone table that
 only changes the game's own regions, whole placement files of the game's zones. So are positions and map pieces, which
 hold no such numbers, and the game's own location labels.
@@ -404,7 +404,7 @@ In a file patch ([file-patches.md](file-patches.md), "Numbers of the mod's own f
   zone with labels of its own is not looked at (the location's row in `FLD_Location` is), nor is a spare row of the
   game's given another key or label in a whole copy. A set's item list is told by its spelled name (`Litemlist20005`),
   not by its hash as a file name.
-- XCX Setup's Mods window doesn't make this check: it shows a mod left out for its numbers or keys as on.
+- XCX Setup's Mods tab doesn't make this check: it shows a mod left out for its numbers or keys as on.
 - A flag or row number in a column the check doesn't list is not noticed ("Only names for what a mod adds").
 - A mod without a `mod.json` may still number its region sets (`FLD_RegionSet<id>`, a `gimmick/<number>/` folder,
   [regions.md](regions.md)): such a set is never moved, and two such mods that pick the same number share it. What the

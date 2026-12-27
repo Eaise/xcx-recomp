@@ -1,6 +1,7 @@
 #include "../mods.h"
 // Windows implementation of platform.h: CreateThread, QueryPerformanceCounter, high-resolution waitable timers,
 // SRW locks and condition variables.
+#include <fcntl.h>
 #include <io.h>
 #include <signal.h>
 #include <stdio.h>
@@ -629,6 +630,34 @@ void plat_file_mkdir_p(const char *path) {
     CreateDirectoryW(tmp, NULL);
 }
 
+typedef struct {
+    const char *path;
+    uint64_t *size;
+    uint8_t *data;
+} FileRead;
+
+static void CALLBACK read_second(PTP_CALLBACK_INSTANCE instance, void *arg, PTP_WORK work) {
+    (void)instance;
+    (void)work;
+    FileRead *r = arg;
+    r->data = plat_file_read(r->path, r->size);
+}
+
+uint8_t *plat_file_read_pair(const char *first, uint64_t *first_size, const char *second, uint64_t *second_size,
+                             uint8_t **other) {
+    FileRead r = {second, second_size, NULL};
+    PTP_WORK work = CreateThreadpoolWork(read_second, &r, NULL);
+    if (work) SubmitThreadpoolWork(work);
+    uint8_t *data = plat_file_read(first, first_size);
+    if (work) {
+        // Both paths and the result belong to the caller. Join even when the first read failed.
+        WaitForThreadpoolWorkCallbacks(work, FALSE);
+        CloseThreadpoolWork(work);
+    } else if (data) r.data = plat_file_read(second, second_size);
+    *other = r.data;
+    return data;
+}
+
 uint8_t *plat_file_read(const char *path, uint64_t *size) {
     wchar_t w[WPATH];
     if (!widen(path, w, WPATH)) return NULL;
@@ -746,7 +775,7 @@ int plat_file_stat(const char *path, int64_t *size, int64_t *mtime_ns) {
     WIN32_FILE_ATTRIBUTE_DATA d;
     if (!widen(path, w, WPATH) || !GetFileAttributesExW(w, GetFileExInfoStandard, &d)) return 0;
     *size = (int64_t)(((uint64_t)d.nFileSizeHigh << 32) | d.nFileSizeLow);
-    *mtime_ns = (int64_t)(((uint64_t)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime) * 100;
+    *mtime_ns = (int64_t)((((uint64_t)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime) * 100u);
     return 1;
 }
 
@@ -1118,35 +1147,39 @@ void plat_reexec(void) {
     ExitProcess(code);
 }
 
-// Whether environment entry e ("NAME=value") is named name (ASCII, case-insensitive as Windows compares them).
+// Whether environment entry e ("NAME=value") is named name, up to name's end or its own '=' (ASCII, case-insensitive as
+// Windows compares them).
 static int env_named(const wchar_t *e, const char *name) {
     size_t i = 0;
-    for (; name[i]; i++)
+    for (; name[i] && name[i] != '='; i++)
         if (towupper(e[i]) != (wchar_t)toupper((unsigned char)name[i])) return 0;
     return e[i] == L'=';
 }
 
-int plat_start_copy(const char *set, const char *const *drop) {
+int plat_start_copy(const char *const *set, const char *const *drop) {
     // the exe by its own path: the command line's first word may be relative or unquoted
     wchar_t exe[32768];
     DWORD n = GetModuleFileNameW(NULL, exe, (DWORD)(sizeof exe / sizeof *exe));
     if (!n || n >= sizeof exe / sizeof *exe) return 0;
-    // the copy's environment block: this process's, less drop and set's name, plus set
+    // the copy's environment block: this process's, less drop and set's names, plus set
     wchar_t *cur = GetEnvironmentStringsW();
     if (!cur) return 0;
-    wchar_t wset[4096] = L"";
-    if (set && !MultiByteToWideChar(CP_UTF8, 0, set, -1, wset, (int)(sizeof wset / sizeof *wset))) {
-        FreeEnvironmentStringsW(cur);
-        return 0;
+    wchar_t wset[4096];   // set's entries, each with its terminator
+    size_t set_n = 0;
+    for (const char *const *s = set; s && *s; s++) {
+        int len = MultiByteToWideChar(CP_UTF8, 0, *s, -1, wset + set_n, (int)(sizeof wset / sizeof *wset - set_n));
+        if (!len) {
+            FreeEnvironmentStringsW(cur);
+            return 0;
+        }
+        set_n += (size_t)len;
     }
-    char setname[256] = "";
-    const char *eq = set ? strchr(set, '=') : NULL;
-    if (eq && (size_t)(eq - set) < sizeof setname) memcpy(setname, set, (size_t)(eq - set));
     size_t total = 0;
     for (const wchar_t *e = cur; *e; e += wcslen(e) + 1) total += wcslen(e) + 1;
-    wchar_t *block = malloc((total + wcslen(wset) + 2) * sizeof *block), *w = block;
+    wchar_t *block = malloc((total + set_n + 2) * sizeof *block), *w = block;
     for (const wchar_t *e = cur; block && *e; e += wcslen(e) + 1) {
-        int skip = setname[0] && env_named(e, setname);
+        int skip = 0;
+        for (const char *const *s = set; s && *s && !skip; s++) skip = env_named(e, *s);
         for (const char *const *d = drop; d && *d && !skip; d++) skip = env_named(e, *d);
         if (skip) continue;
         size_t len = wcslen(e) + 1;
@@ -1155,11 +1188,8 @@ int plat_start_copy(const char *set, const char *const *drop) {
     }
     FreeEnvironmentStringsW(cur);
     if (!block) return 0;
-    if (wset[0]) {
-        size_t len = wcslen(wset) + 1;
-        memcpy(w, wset, len * sizeof *w);
-        w += len;
-    }
+    memcpy(w, wset, set_n * sizeof *w);
+    w += set_n;
     *w++ = 0;
     if (w == block + 1) *w = 0;   // an empty block still needs its two terminators
     STARTUPINFOW si = {.cb = sizeof si};
@@ -1529,6 +1559,14 @@ PlatFile *plat_file_open_shared(const char *path) {
     wchar_t w[WPATH];
     if (!widen(path, w, WPATH)) return NULL;
     HANDLE h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, NULL);
+    return h == INVALID_HANDLE_VALUE ? NULL : (PlatFile *)h;
+}
+
+PlatFile *plat_file_open_live(const char *path) {
+    wchar_t w[WPATH];
+    if (!widen(path, w, WPATH)) return NULL;
+    HANDLE h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, NULL);
     return h == INVALID_HANDLE_VALUE ? NULL : (PlatFile *)h;
 }
@@ -2011,6 +2049,12 @@ void *plat_lib_open(const char *name) {
 
 void *plat_lib_sym(void *lib, const char *name) { return lib ? (void *)GetProcAddress((HMODULE)lib, name) : NULL; }
 void plat_lib_close(void *lib) { if (lib) FreeLibrary((HMODULE)lib); }
+int plat_lib_path(void *lib, char *out, size_t cap) {
+    wchar_t w[WPATH];
+    DWORD n = lib ? GetModuleFileNameW((HMODULE)lib, w, WPATH) : 0;
+    if (!n || n >= WPATH) return 0;
+    return WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL) != 0;
+}
 
 // ---- machine load: GetSystemTimes for the CPU, PDH (pdh.dll, loaded on first use) for the thermal zones and the GPU
 // engine and adapter memory counters that Task Manager reads.
@@ -2277,15 +2321,34 @@ void plat_child_stop(PlatChild *c) {
     CloseHandle(c->in);
     CloseHandle(c->out);
     TerminateProcess(c->proc, 1);
+    WaitForSingleObject(c->proc, 5000);   // it is gone a moment later, and only then are the files it had open free to delete
     CloseHandle(c->proc);
     free(c);
 }
+
+void plat_child_kill(PlatChild *c) { TerminateProcess(c->proc, 1); }
 
 // Nothing on Windows: its priority classes are strict, so a below-normal translator gets almost no CPU while the game
 // and anything else keep the cores busy (the background pass ran about ten times slower on a loaded PC), and a game
 // draw that needs the shader it holds would wait with it. The pass's own threads already run below the game's.
 void plat_child_lower(PlatChild *c) { (void)c; }
 int plat_child_lowers(void) { return 0; }
+
+int plat_child_finish(PlatChild *c, uint32_t ms) {
+    if (!c) return -1;
+    CloseHandle(c->in);
+    DWORD code = (DWORD)-1;
+    if (WaitForSingleObject(c->proc, ms) == WAIT_OBJECT_0) {
+        GetExitCodeProcess(c->proc, &code);
+    } else {
+        TerminateProcess(c->proc, 1);
+        WaitForSingleObject(c->proc, 5000);   // as in plat_child_stop
+    }
+    if (c->out != INVALID_HANDLE_VALUE) CloseHandle(c->out);
+    CloseHandle(c->proc);
+    free(c);
+    return (int)code;
+}
 
 int plat_child_write(PlatChild *c, const void *data, size_t n) {
     DWORD put = 0;
@@ -2296,4 +2359,112 @@ long plat_child_read(PlatChild *c, void *buf, size_t cap) {
     DWORD got = 0;
     if (!ReadFile(c->out, buf, (DWORD)cap, &got, NULL)) return -1;
     return (long)got;
+}
+
+// An anonymous pipe has no timed read: ask what is there, every 2 ms.
+long plat_child_read_for(PlatChild *c, void *buf, size_t cap, uint32_t ms) {
+    for (uint64_t end = GetTickCount64() + ms;;) {
+        DWORD there = 0;
+        if (!PeekNamedPipe(c->out, NULL, 0, NULL, &there, NULL)) return -1;   // closed, and all of it read
+        if (there) return plat_child_read(c, buf, cap);
+        if (GetTickCount64() >= end) return PLAT_CHILD_QUIET;
+        Sleep(2);
+    }
+}
+
+int plat_helper_process(uint64_t memory_bytes) {
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    _setmode(0, _O_BINARY);
+    _setmode(1, _O_BINARY);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+                                               .ProcessMemoryLimit = (SIZE_T)memory_bytes};
+    HANDLE job = CreateJobObjectW(NULL, NULL);   // kept until the process ends
+    return job && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li) &&
+           AssignProcessToJobObject(job, GetCurrentProcess());
+}
+
+// Appends one argument to a command line, quoted the way CommandLineToArgvW and the C runtime split it: backslashes
+// count only before a quote, where they are doubled.
+static size_t cmd_append(wchar_t *cmd, size_t at, size_t cap, const wchar_t *a) {
+    int quote = !*a || wcspbrk(a, L" \t\"") != NULL;
+    if (at && at < cap) cmd[at++] = L' ';
+    if (quote && at < cap) cmd[at++] = L'"';
+    for (const wchar_t *p = a;; p++) {
+        size_t bs = 0;
+        while (*p == L'\\') p++, bs++;
+        size_t times = !*p ? (quote ? 2 * bs : bs) : *p == L'"' ? 2 * bs + 1 : bs;
+        for (size_t i = 0; i < times && at < cap; i++) cmd[at++] = L'\\';
+        if (!*p) break;
+        if (at < cap) cmd[at++] = *p;
+    }
+    if (quote && at < cap) cmd[at++] = L'"';
+    return at;
+}
+
+// plat_start_detached and plat_proc_start: the process handle into *proc when proc is given (else closed); low starts
+// it at IDLE_PRIORITY_CLASS.
+static int start_detached(const char *exe, const char *const *args, const char *cwd, int low, HANDLE *proc) {
+    enum { CAP = 32768 };   // CreateProcessW's limit for a command line
+    wchar_t *cmd = malloc(CAP * sizeof *cmd), wexe[WPATH], wcwd[WPATH], wa[WPATH];
+    if (!cmd || !widen(exe, wexe, WPATH) || (cwd && !widen(cwd, wcwd, WPATH))) return free(cmd), 0;
+    size_t at = cmd_append(cmd, 0, CAP, wexe);
+    for (const char *const *a = args; a && *a; a++) {
+        if (!widen(*a, wa, WPATH)) return free(cmd), 0;
+        at = cmd_append(cmd, at, CAP, wa);
+    }
+    if (at >= CAP) return free(cmd), 0;
+    cmd[at] = 0;
+    STARTUPINFOW si = {.cb = sizeof si};
+    PROCESS_INFORMATION pi;
+    // CREATE_NO_WINDOW: a console program (python.exe) gets no console window; the game it starts makes its own window.
+    // Out of the game's job first: a launcher's job that ends its processes when the game ends would end this one
+    // too. A job that forbids leaving it refuses that (access denied); then it starts inside the job.
+    DWORD flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | (low ? IDLE_PRIORITY_CLASS : 0);
+    BOOL ok = CreateProcessW(wexe, cmd, NULL, NULL, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, NULL, cwd ? wcwd : NULL,
+                             &si, &pi);
+    if (!ok && GetLastError() == ERROR_ACCESS_DENIED)
+        ok = CreateProcessW(wexe, cmd, NULL, NULL, FALSE, flags, NULL, cwd ? wcwd : NULL, &si, &pi);
+    free(cmd);
+    if (!ok) return 0;
+    CloseHandle(pi.hThread);
+    if (proc) *proc = pi.hProcess;
+    else CloseHandle(pi.hProcess);
+    return 1;
+}
+
+int plat_start_detached(const char *exe, const char *const *args, const char *cwd) {
+    return start_detached(exe, args, cwd, 0, NULL);
+}
+
+struct PlatProc {
+    HANDLE h;
+};
+
+PlatProc *plat_proc_start(const char *exe, const char *const *args, const char *cwd, int low) {
+    PlatProc *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    if (!start_detached(exe, args, cwd, low, &p->h)) return free(p), NULL;
+    return p;
+}
+
+int plat_proc_done(PlatProc *p, int *code) {
+    if (WaitForSingleObject(p->h, 0) != WAIT_OBJECT_0) return 0;
+    DWORD c = 1;
+    GetExitCodeProcess(p->h, &c);
+    // an exception or a kill ends a process with an NTSTATUS (0xC0000005 and the like): one plain failure code
+    if (code) *code = c > 255 ? 255 : (int)c;
+    return 1;
+}
+
+void plat_proc_free(PlatProc *p) {
+    if (!p) return;
+    CloseHandle(p->h);
+    free(p);
+}
+
+int64_t plat_disk_free(const char *path) {
+    wchar_t w[WPATH];
+    ULARGE_INTEGER avail;
+    if (!widen(path, w, WPATH) || !GetDiskFreeSpaceExW(w, &avail, NULL, NULL)) return -1;
+    return (int64_t)avail.QuadPart;
 }

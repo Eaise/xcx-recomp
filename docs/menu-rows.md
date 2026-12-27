@@ -42,7 +42,7 @@ The eight main rows, with the number of children:
 | Party | 9 | 7 shown on a new save; the two Skell rows are hidden until the game's Skell flag (see below) is set |
 | Missions, Map, Active Members | none | open their screen |
 | Intel | 6 | |
-| Online | 5 | the mod menu appends a sixth row when it is built in and a page is registered |
+| Online | 5 | the mod menu appends a row when it is built in and a page is registered, and one for the runtime's own row (co-op's Return to Squad Leader, [sim-online/world.md](sim-online/world.md) "The range") |
 | Save | none (see menu-load-game.md: it becomes the Data row with two children) | opens the Save screen |
 | System | 6 | has the red new-item dot |
 
@@ -95,6 +95,7 @@ game restarts from the slot.
 
 Run the game on a copy of a test profile, never the real one. `XCX_INPUT_SCRIPT=<file>` replays buttons (lines of
 `tick BUTTON frames`, 60 Hz ticks; start-up is slow, so the first presses need generous gaps); `XCX_SHOTS=<from>-<to>:<step>`
-with `XCX_SHOTS_DIR` writes screenshots (480x270); `XCX_FPS_LIMIT=60` keeps the ticks steady. A throwaway entry hook that
-logs `x0`, `x1` and `x30` shows which function asks what, and an entry hook on `0x839910` can call the text lookup above
-for a list of ids. Keep such hooks out of the tree.
+with `XCX_SHOTS_DIR` writes screenshots (480x270); `XCX_FPS_LIMIT=60` keeps the ticks steady. With the
+test hooks on, the log lists the message id and label of each row of every list the menu shows, and a plan's
+`gamemenu` line reaches a row by either ([testing.md](testing.md#the-games-main-menu)). A throwaway entry hook that
+logs `x0`, `x1` and `x30` shows which function asks what. Keep such hooks out of the tree.

@@ -33,17 +33,10 @@ class ModWhole(unittest.TestCase):
         b, rt = Path(cls.build.name), ROOT / 'runtime'
         plat = 'win32' if os.name == 'nt' else 'linux'
         libs = ['-lwinmm', '-lbcrypt'] if os.name == 'nt' else ['-lpthread', '-lm', '-ldl']
-        stub = []
-        if os.name != 'nt':   # linux.c's one SDL call, without an SDL3 package
-            (b / 'sdl/SDL3').mkdir(parents=True)
-            (b / 'sdl/SDL3/SDL_clipboard.h').write_text('#include <stdbool.h>\nbool SDL_SetClipboardText(const char *t);\n')
-            (b / 'sdl/stub.c').write_text('#include <SDL3/SDL_clipboard.h>\n'
-                                          'bool SDL_SetClipboardText(const char *t) { (void)t; return false; }\n')
-            stub = ['-I%s' % (b / 'sdl'), str(b / 'sdl/stub.c')]
         cls.exe = b / ('mod_whole_check' + ('.exe' if os.name == 'nt' else ''))
         subprocess.run([clang(), '-std=gnu11', '-O1', '-Wall',
                         '-DFILE_PATCH_NO_SERVE', '-DXCX_MOD_PAGES_TESTING', '-I%s' % rt, '-I%s' % (rt / 'platform'),
-                        *stub, str(ROOT / 'tests/mod_whole_check.c'),
+                        str(ROOT / 'tests/mod_whole_check.c'),
                         *(str(rt / f) for f in ('mod_whole.c', 'mod_state.c', 'mod_ids.c', 'bdat_merge.c', 'gimk_merge.c',
                                                 'file_patch.c', 'mod_data_pages.c', 'mod_page.c', 'mod_settings.c',
                                                 'platform/common.c', 'platform/%s.c' % plat)),
@@ -76,8 +69,8 @@ class ModWhole(unittest.TestCase):
             p.write_bytes(data if isinstance(data, bytes) else (data if isinstance(data, str) else json.dumps(data)).encode())
         return d.name
 
-    def run_check(self, *args, mounted=True):
-        env = dict(os.environ, XCX_MOD_DIR=str(self.mods))
+    def run_check(self, *args, mounted=True, **more):
+        env = dict(os.environ, XCX_MOD_DIR=str(self.mods), **more)
         env.pop('XCX_TEST_GAME', None)
         if mounted:
             env['XCX_TEST_GAME'] = str(self.game)
@@ -95,6 +88,14 @@ class ModWhole(unittest.TestCase):
 
     def tables(self):
         return [x for x in self.out if x.startswith('table ')]
+
+    # ---- capabilities (what a "requires" of them does: tests/mod_state_test.py)
+
+    def test_check_mods_registers_the_creator_hairstyles_as_the_build_has_them(self):
+        """on in a build with the character creator's hooks, off in one without (docs/character-creator.md)"""
+        self.assertIn('log mods: capability creator-hairstyles on', self.run_check('check-all'))
+        self.assertIn('log mods: capability creator-hairstyles off',
+                      self.run_check('check-all', XCX_TEST_NO_CREATOR_HOOKS='1'))
 
     # ---- game_versions
 

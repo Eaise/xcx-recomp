@@ -41,17 +41,9 @@ class RomfsModsTest(unittest.TestCase):
         libs = ['-lwinmm', '-lbcrypt'] if os.name == 'nt' else ['-lpthread', '-lm', '-ldl']
         rt = ROOT / 'runtime'
         stub = []
-        if os.name != 'nt':   # linux.c's one SDL call, without an SDL3 package (as the workflow's compile step)
-            sdl = tmp / 'sdl'
-            (sdl / 'SDL3').mkdir(parents=True)
-            (sdl / 'SDL3' / 'SDL_clipboard.h').write_text(
-                '#include <stdbool.h>\nbool SDL_SetClipboardText(const char *text);\n')
-            (sdl / 'sdl_stub.c').write_text(
-                '#include <stdbool.h>\nbool SDL_SetClipboardText(const char *text) { (void)text; return 0; }\n')
-            stub = [f'-I{sdl}', str(sdl / 'sdl_stub.c')]
         if hooks:   # the part of main_table.c that gen.py writes for a build with the Mustache and Beard hooks
             table = tmp / 'main_table.c'
-            table.write_text('// main_table.c of a build lifted with --avatar-hair-hook, as gen.py writes it\n' +
+            table.write_text('// main_table.c of a build of the 2.0.0 main, as gen.py writes it\n' +
                              avatar_beard.TABLE_TEXT)
             stub.append(str(table))
         subprocess.run([clang(), '-std=gnu11', '-O1', '-Wall', f'-I{rt}', f'-I{rt / "platform"}', *stub,
@@ -61,6 +53,7 @@ class RomfsModsTest(unittest.TestCase):
         for mid in ('a', 'b'):
             (mods / mid / 'romfs' / 'bdat').mkdir(parents=True)
             (mods / mid / 'romfs' / 'bdat' / 'x.bdat').write_text(f"{mid}'s copy")
+        (mods / 'a' / 'romfs' / 'bdat' / 'y.bdat').write_text("a's own table")   # a lone mod's table
         for zone, kind, mid, name in (('1501', 'locationdata', 'a', None), ('1501', 'npcpopdata', 'a', None),
                                       ('1501', 'locationdata', 'b', 'r.json'), ('1501', 'npcpopdata', 'b', 'r.json'),
                                       ('1502', 'npcpopdata', 'b', 'r.json'), ('1504', 'itempopdata', 'a', None),

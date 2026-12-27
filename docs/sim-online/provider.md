@@ -27,8 +27,8 @@ does not read the game's packets, and no size here is smaller than the game's: a
 
 ## Start and end
 
-Each member tells every other one, four times a second, whether its player stands in the world and whether its session
-is up.
+Each member tells every other one, four times a second, whether its player stands in the world, whether its session
+is up and whether its player rides its Skell (the last for [players.md](players.md), "Riding").
 
 1. The creator starts the session once its own player has stood in the world for two seconds and another member's
    world is up.
@@ -47,6 +47,9 @@ is up.
 After a close the game may still hold parts of the session for a moment. They are freed when it lets go of them, and
 until then every hook goes on answering for the session, however long that takes: the game may end it as late as at the
 title. After ten seconds a log line says so, and a new room is left with the toast until the old session is gone.
+
+A play session sends only into the room it was begun for. It still says goodbye while it closes, and in a room that
+started again another player may be at that station: their new session would take the old packet and never complete.
 
 Messages the game cannot take yet, from a member it has not been shown, wait in memory: up to 512 for each station, so
 one station cannot use up another's place. Of a repeated session message only the latest waits.
@@ -74,8 +77,9 @@ value as it is then.
 | 0x4568d0 | queues a record for the other games | left out for an online mission's own state |
 | 0x128bc0 | a fast travel to a skip travel id | noted when the map asks for it (the call at 0x562bcc), for the others to make too ([world.md](world.md)) |
 | 0x38fdc8 | a lift platform's update | the platform follows the other games' platforms of its lift ([world.md](world.md), "Lifts") |
-| 0x383e40 | a placement's spawning update | held on a game that joined while the session is up, so its waiting spawns stay queued ([enemies.md](enemies.md)) |
-| 0x384c60 | an enemy's spawn | from a placement: a network enemy on the owner's game ([enemies.md](enemies.md)) |
+| 0x383e40 | a placement's spawning update | held on a game that joined while the session is up, so its waiting spawns stay queued; a boss's spawner runs once the owner's copy of its enemy is near ([enemies.md](enemies.md)) |
+| 0x384c60 | an enemy's spawn | from a placement: a network enemy on the owner's game; a joined game's boss is answered with the owner's copy ([enemies.md](enemies.md), "Bosses") |
+| 0x383cd0 | a spawner's condition method | "passes" on the owner's game for a spawner it asked for another game's boss, while that request stands ([enemies.md](enemies.md), "Bosses") |
 | 0xfcc90, 0x384f70 | an enemy body's factory, and a placement's set-up of the body it spawned | noted, so that an enemy from before the session can get its object |
 | 0x43b77c | the step after an enemy's object was read | the owner's enemy is noted, to be built as a copy |
 
@@ -112,6 +116,7 @@ has one call that returns at once. No site is in a path that runs per draw or pe
 for the add-on, and up to three other members whose messages the test hands in. It covers the start's conditions as host
 and as joiner, stations that come, leave and come back, the order of packets, sends and budgets per station, the session
 messages with repeats and a late member, a start that is refused or never up, a session the game closes or does not let
-go of, the bound on each station's waiting packets, the hooks on another thread, and that what was allocated is freed.
+go of, that a session sends nothing into a later room, the bound on each station's waiting packets, the hooks on another
+thread, and that what was allocated is freed.
 
 It does not show that the game accepts the session. That needs two copies of the game.
