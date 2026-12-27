@@ -14,9 +14,10 @@ What it writes, the way the game itself leaves it:
   with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
-The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed share,
-party level or members, affinity) is not written: the report lists it as bypassed. Those parts are only read when the
-game offers a chapter or a mission, which a save past that point no longer needs.
+The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
+share, party level or members, affinity) is not written unless an option sets it, such as --survey (world.py): the
+report lists it as bypassed. Those parts are only read when the game offers a chapter or a mission, which a save past
+that point no longer needs.
 
 Facts about the game data this relies on (2.0.0):
 - The flag store's story value is 16-bit value 1 (chapter * 1000 + step). A mission's state is the 2-bit value at
@@ -42,9 +43,13 @@ import boxitems  # noqa: E402
 import conditions  # noqa: E402
 import fields  # noqa: E402
 import grants  # noqa: E402
+import held  # noqa: E402
+import learn  # noqa: E402
 import missions  # noqa: E402
 import points  # noqa: E402
+import relations  # noqa: E402
 import rules  # noqa: E402
+import world  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
     STORY_THOUSANDS, STORY_RECRUITS, BEFORE_ANY_POINT, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES,
@@ -129,11 +134,16 @@ class State:
         self.grants = []           # XCX_DEV_GRANT lines
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
+        self.uncounted = set()     # objective counters that stay 0: a scene ended the step
+        self.story_rules = None    # the learn.Story the state was made with, unless --learned off
+        self.scenes = []           # the story scenes behind it: [(chapter key, scenes)]
         self.point = None          # the point inside a chapter (points.py)
         self.rewind = []           # a point's: XCX_DEV_STATE lines for a boot before it
         self.mission = None        # the mission in progress (missions.start) and the conditions of its offer
         self.mission_offer = ()
         self.mission_items = {}    # (item type, id) -> count granted for it
+        self.party_level = None    # the level the map goes by (set_levels)
+        self.map = {}              # the report's `map` (world.apply)
 
     def set_mission(self, mid, value, why):
         r = self.g.q[mid]
@@ -238,18 +248,20 @@ class State:
 
 
 def set_levels(st, level, rec):
-    """Cross and the recruited members at a level ('rec' = the recommended level, a number, or 'keep')."""
+    """Cross and the recruited members at a level ('rec' = the recommended level, a number, or 'keep'). Returns the
+    level, for 'keep' the recommended one, since the base save's isn't known here."""
     if level == 'keep':
-        return
+        return rec
     lv = rec if level == 'rec' else number('level (rec, keep or a number)', level, 1, LEVEL_MAX)
     if not lv:
-        return
+        return rec
     for k in [0] + sorted(st.roster):
         n = CHAR_NAME_BASE + k * CHAR_SIZE
         st.data[n + CHAR_LEVEL] = ('u16', lv)
         st.data[n + CHAR_EXP] = ('u32', 0)
     st.notes.append('level %d for Cross and members %s' % (
         lv, ','.join(MEMBER_NAMES.get(k, str(k)) for k in sorted(st.roster)) or 'none'))
+    return lv
 
 
 def shop_gear(st, a):
@@ -375,11 +387,12 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
 RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': list, 'objectives': str,
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
-               'all_tips': bool, 'next': str}
-RECIPE_KEYS.update({k: 'field' for k in fields.KEYS})
+               'all_tips': bool, 'next': str, 'learned': str}
+RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
 DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
 NEXT = ('ready', 'off')
+LEARNED = ('on', 'off')
 MISSION_ONLY = ('step', 'choices', 'objectives', 'lang')
 
 
@@ -447,8 +460,8 @@ def all_tips_seen(game, st):
     st.notes.append('all %d tutorial tips marked seen (--all-tips: a test state, not for a player save)' % n)
 
 
-def still_open(st, mid):
-    """A mission the finished chapters started and did not finish: taken, at its first step."""
+def still_open(st, mid, at=None):
+    """A mission the finished chapters started and did not finish: taken, at its first step or the step row `at`."""
     st.done.pop(mid, None)
     st.flags[(2, st.g.q[mid][MISSION_INDEX])] = 1
     st.flags[(1, TAKEN_BASE + mid)] = 1
@@ -456,8 +469,14 @@ def still_open(st, mid):
         if row[STEP_INDEX]:
             st.flags[(2, row[STEP_INDEX])] = 0 if n else 1
             st.flags[(1, TAKEN_BASE + row['_id'])] = 0 if n else 1
+    left = rules.MissionRules(st.g)
+    for r in [r['_id'] for r in st.g.chain(mid)] if at else ():
+        if r == at:
+            st.flags.update({(2, st.g.q[r][STEP_INDEX]): 1, (1, TAKEN_BASE + r): 1})
+            break
+        rules.merge(st.flags, {k: v for k, v in left.finished_step(r).items() if v or k in st.flags})
     st.take(mid)
-    st.notes.append('mission %d: under way at the end of the chapter' % mid)
+    st.notes.append('mission %d: under way at %s' % (mid, 'its step r%d' % at if at else 'the end of the chapter'))
 
 
 def start_chapter(st, key, row=None):
@@ -555,6 +574,19 @@ def check_mission(st):
                             q, lo, hi, have)))
 
 
+def story_scenes(game, a, st):
+    """`learned: on`: what the scenes of the story so far leave (learn.py), and what real saves hold (held.py)."""
+    if not a.game:
+        st.notes.append('what the story scenes leave is not written: that needs --game (it is read from the scripts)')
+        return
+    inside = [(k, st.point['row'] if st.point else st.g.chain(CHAPTER_ROWS[k])[0]['_id']) for k in st.started]
+    had = set(st.flags)
+    for mid, step in learn.apply(st, missions.Missions(game, a.game), *inside).items():
+        still_open(st, mid, step)
+    fields.leave_out(st, had)
+    held.apply(st, game)
+
+
 def make_state(game, a):
     """The state a `state` command's options (and recipe) ask for."""
     if a.at is not None and not a.at.strip():
@@ -577,6 +609,10 @@ def make_state(game, a):
             setattr(a, k, v)
     if a.next not in NEXT:
         unknown('next', a.next, NEXT)
+    if a.learned not in (None, *LEARNED):
+        unknown('learned', a.learned, LEARNED)
+    if a.learned == 'on' and not a.game:
+        fail('--learned on needs --game (it reads the game scripts)')
     split = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     if a.mission:
         st = mission_state(game, a, split(a.missions))
@@ -592,9 +628,12 @@ def make_state(game, a):
         st.flags[(1, FLIGHT_FLAG)] = 1  # missions are finished in all of those
         for mid in (LICENSE_MISSION, MODULE_MISSION):
             st.require_mission(mid, 'flight')
-    set_levels(st, a.level, st.rec_level)
-    if st.story in OPEN_AT_END and not (st.mission and st.mission['id'] == OPEN_AT_END[st.story]):
-        still_open(st, OPEN_AT_END[st.story])
+    if a.learned != 'off':
+        story_scenes(game, a, st)
+    st.party_level = set_levels(st, a.level, st.rec_level)
+    mid = OPEN_AT_END.get(st.story)
+    if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
+        still_open(st, mid)
     gear = [x.lower() if x.lower() in (KEEP_GEAR, SHOP_GEAR) else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
@@ -613,6 +652,9 @@ def make_state(game, a):
     if a.all_tips:
         all_tips_seen(game, st)
     rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    if st.story_rules:
+        relations.apply(st, links=str(a.links).strip().lower() != 'off')
+    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -650,6 +692,9 @@ def build_parser():
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
+    s.add_argument('--learned', choices=LEARNED,
+                   help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
+                        'what real saves hold by then, and what the talks of the missions leave')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
@@ -661,14 +706,16 @@ def build_parser():
                    "keep: the recruits' gear stays the base save's; shop: the best shop gear for level and class" % (
                        ', '.join(grants.GEAR_KINDS)))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
-    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel (default: <out>.grant.txt when '
-                   'needed)')
+    s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
+                   '<out>.grant.txt when needed)')
     s.add_argument('--out', help='dev state file (default: print)')
     s.add_argument('--report', help='JSON report: what was satisfied and what was bypassed')
     s.add_argument('--recipe', help='a recipe JSON file (tools/savegen/recipes; docs/save-generator.md): its keys fill '
                    'the options not given on the command line')
     for k in fields.KEYS:   # game data fields (fields.py): amounts, ids, or name=value lists
         s.add_argument('--' + k, help=fields.KEYS[k])
+    for k in world.KEYS:    # the map (world.py)
+        s.add_argument('--' + k.replace('_', '-'), help=world.KEYS[k])
     sub.add_parser('chapters', help='list chapters with their end story values')
     pt = sub.add_parser('points', help='list the points inside a chapter, or inside every chapter')
     pt.add_argument('chapter', nargs='?', help='1-12, 13.1-13.3')
@@ -859,7 +906,7 @@ def write_files(a, st, lines, out, grant_out, first, report, written):
             'level': st.data.get(CHAR_NAME_BASE + CHAR_LEVEL, (0, None))[1],
             'fields': {k: getattr(a, k) for k in fields.KEYS if getattr(a, k) not in (None, '')},
             'data': {'%x' % off: [ty, v] for off, (ty, v) in sorted(st.data.items())}, 'grants': st.grants,
-            'expect': st.expect, 'missions_done': {str(k): v for k, v in sorted(st.done.items())},
+            'expect': st.expect, 'map': st.map, 'missions_done': {str(k): v for k, v in sorted(st.done.items())},
             'flags': len(st.flags), 'bypassed': bypassed, 'notes': st.notes}, indent=1))
         written.append(report)
 
