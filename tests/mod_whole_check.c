@@ -136,7 +136,9 @@ int romfs_mods_priority(char (*ids)[65], int cap) {
     free(t);
     return k;
 }
+static int made = ROMFS_MOD_BUILDING;   // mod "made"'s .wasm (runtime/wasm_make.c): at first still being made ready
 int romfs_mods_unmet(const char *id, char *why, size_t cap) {
+    if (!strcmp(id, "made")) return snprintf(why, cap, "its code is broken"), made;
     return romfs_mods_unmet_of(mod_whole_refused(id, why, cap, NULL, 1));
 }
 
@@ -152,6 +154,12 @@ int main(int argc, char **argv) {
         int before = mod_whole_notice(first, sizeof first);
         at_title = 1;
         int n = mod_whole_notice(first, sizeof first);
+        if (n < 0) {   // not told while the answer may still change
+            printf("waits\n");
+            made = ROMFS_MOD_UNBUILT;
+            plat_sleep_ms(1050);
+            n = mod_whole_notice(first, sizeof first);
+        }
         printf("before %d\nnotice %d %s\n", before, n, n > 0 ? first : "-");
         return 0;
     }
@@ -166,6 +174,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(argv[1], "check-all")) {
+        made = argc > 2 ? ROMFS_MOD_BUILDING : ROMFS_MOD_UNBUILT;
         int r = mod_whole_check_all();
         printf("exit %d\n", r);
         return 0;

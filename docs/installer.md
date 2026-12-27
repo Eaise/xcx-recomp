@@ -577,7 +577,8 @@ bin/                  xcx_xlate, hactool, xcx-builder, ninja, libSDL3.so.0, xcx-
 - Nothing else goes outside the install folder: the setup's tools get `TMPDIR` in the temp folder
   (`installer/cli.py`), the game's settings, saves, logs, mods and caches live beside `xcx`, and the AppImage
   remembers no install folder unless `XCX_SETUP_RECENT` names a file for it (`installer/recent.py`). The one exception is the system's own font cache: the setup
-  window's Tk asks fontconfig for fonts, and fontconfig may refresh `~/.cache/fontconfig` as it would for any program.
+  window's Tk asks fontconfig for fonts, and fontconfig may refresh `~/.cache/fontconfig` as it would for any program. The game itself writes
+  one file elsewhere, and only once a mod made of WebAssembly is on: its key, `~/.local/share/xcx-recomp/script-mods.key` ([wasm-mods.md](wasm-mods.md)).
 - The window cancels through SIGTERM to the CLI's process group (the CLI handles
   it as Ctrl+Break on Windows) and opens the finished folder with `xdg-open`.
 - Requirements beyond Windows': Linux 6.7 or later (the write watch, `docs/building.md`) and glibc 2.34.

@@ -183,6 +183,7 @@ TESTS = [
     (['tests/wasm2c_test.py', '-v'], BOTH, [], "tools/build_wasm2c.py: WABT's files against their pins, and that the built wasm2c needs nothing beside it"),
     (['tests/wasm_mod_build_test.py', '-v'], BOTH, [], "the builder of WebAssembly mods: what it refuses, that a built mod is stopped, its tools' limits"),
     (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
+    (['tests/wasm_make_test.py', '-v'], BOTH, [r'XCX_SMALL_DISK', r'an AppImage is a Linux thing'], "runtime/wasm_make.c: the game makes mods' libraries itself, whatever a player's PC does to it"),
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
     (['tests/game_watch_test.py', '-v'], BOTH, [], "runtime/game_watch.c: fast travel, wipe, zone move and New LA on a made-up "
      'game memory'),

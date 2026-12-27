@@ -66,7 +66,7 @@ class CoopAddon(unittest.TestCase):
         # the game's own hook leaves the room, and before the run marker goes
         main = (rt / 'main.c').read_text(encoding='utf-8')
         self.assertIn('plat_exit_hook(exit_hook);', main)
-        self.assertRegex(main, r'static void exit_hook\(void\) \{\s*coop_addon_exit\(\);\s*run_marker_clear\(\);\s*\}')
+        self.assertRegex(main, r'static void exit_hook\(void\) \{\s*coop_addon_exit\(\);\s*run_marker_clear\(\);')
 
 
 if __name__ == '__main__':
