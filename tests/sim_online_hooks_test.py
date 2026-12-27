@@ -117,6 +117,8 @@ def slot_check():
         f = line.split('#', 1)[0].split()
         if len(f) < 5 or f[0] != 'site' or f[1] not in SETS:
             continue
+        if any(w.lower().startswith('d63f') for w in f[5:-1]):
+            bad.append(f'recomp/patches-upd.txt:{n}: main+{f[3]} has a blr before its last word (recomp/gen.py refuses it)')
         for i, w in enumerate(f[:-1]):
             if not w.startswith('@page:x'):
                 continue
@@ -133,6 +135,15 @@ def slot_check():
     if not loads:
         bad.append('recomp/patches-upd.txt: no page slot loads found in the sets (the check reads nothing)')
     return bad, loads
+
+
+def kept_check():
+    """No host function of sim_online.c writes x19-x28: the generated caller keeps them in locals across the call
+    (recomp/regs.py CALLEE_SAVED), so the write is lost and the game goes on with the old value."""
+    src = (ROOT / 'runtime' / 'sim_online.c').read_text(encoding='utf-8')
+    return [f'runtime/sim_online.c:{n}: writes x{m.group(1)}, which the generated caller does not read back: return it '
+            'in x0 and move it at the site' for n, line in enumerate(src.splitlines(), 1)
+            for m in re.finditer(r'\bx\[(19|2[0-8])\]\s*(?:[-+|&^*/]|<<|>>)?=(?!=)', line)]
 
 
 def main():
@@ -162,7 +173,7 @@ def main():
                             'is a row the card hooks (#420) borrow')
     bad += text_bad
     slot_bad, n_loads = slot_check()
-    bad += slot_bad
+    bad += slot_bad + kept_check()
     if not slot_bad:
         print(f'ok: {n_loads} page slot loads of those sets each reach a host function of sim_online.c')
     if not text_bad:

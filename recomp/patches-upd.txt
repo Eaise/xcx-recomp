@@ -1208,10 +1208,11 @@ site online_prompt main 78b290 52825c02 52828142 9100a3e0 aa1403e1 @page:x3 b944
 site online_prompt main 78b294 9100a3e0 @page:x16 b944ce11 b904d211 34000011@10 52828162 9100a3e0 aa1403e1 b944ca03 2a1503e4 97f8c5c5
 site online_prompt main 78b298 aa1403e1 52825c02 9100a3e0 aa1403e1
 # State 4, the answer (w20: the choice, 1-based; Offline is 3, or 4 after a Hybrid row): sim_prompt_answer sets the
-# Online mode from it, applies it in the run, leaves w20 = 1 for both online choices (the game's "Online" test below)
-# and 2 for Offline, and does the original load of x0 (the box's owner, [x21]). The update saved x30 in its prologue.
-# Slot 24.
+# Online mode from it, applies it in the run and returns w0 = 1 for an online choice, 2 for Offline. The next site
+# moves that to w20 for the game's "Online" test below, then does the first site's original load of x0 (the box's owner,
+# [x21]) and its own call, which closes the box. The update saved x30 in its prologue. Slot 24.
 site online_prompt main 78b2dc f94002a0 @page:x16 f9426210 d63f0200   # -> sim_online.c sim_prompt_answer
+site online_prompt main 78b2e0 94067b71 2a0003f4 f94002a0 94067b71
 
 # Squad tasks (runtime/squad_local.c): the squad task manager's "task live" check (main+0x17c740: a
 # task is set at M+0x1c and the online layer holds a squad session) answers yes whenever a task is set, so a task

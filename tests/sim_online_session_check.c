@@ -79,21 +79,20 @@ void plat_mutex_lock(PlatMutex *m) { (void)m; }
 void plat_mutex_unlock(PlatMutex *m) { (void)m; }
 _Noreturn void rt_fatal(const char *fmt, ...) { puts(fmt); exit(1); }
 
-// The prompt's answer: x20 the choice (1-based) as the box gives it; returns the mode set ("" none) and x20 after.
-static const char *answer(unsigned pick, int hybrid_row, int with_coop, uint64_t *x20) {
-    static uint64_t owner = 0x1234;
+// The prompt's answer: x20 the choice (1-based) as the box gives it; returns the mode set ("" none), and in game the
+// answer in x0 (1 online, 2 offline), which the site moves to x20.
+static const char *answer(unsigned pick, int hybrid_row, int with_coop, uint64_t *game) {
     Cpu c;
     memset(&c, 0, sizeof c);
     c.x[20] = pick;
-    c.x[21] = (uint64_t)(uintptr_t)&owner;
     coop = with_coop;
     mode_set = hybrid_row ? ONLINE_HYBRID : ONLINE_OFF;
     prompt_page();
     memcpy(page + PROMPT_HYBRID_SHOWN, page + PROMPT_HYBRID, 4);   // as the box's build stores it
     set_to[0] = 0;
     sim_prompt_answer(&c);
-    *x20 = c.x[20];
-    if (c.x[0] != owner) set_to[0] = '?';   // the replaced load of x0 must still happen
+    *game = c.x[0];
+    if (c.x[20] != pick) set_to[0] = '?';   // a callee-saved register: the generated caller would not see it change
     return set_to;
 }
 
@@ -258,12 +257,11 @@ int main(void) {
     coop = 1, mode_set = ONLINE_COOP, ver++;
     sim_online_poll();
     CHECK(applied == ONLINE_COOP && !GET(coop_load));
-    static uint64_t box_owner;
     Cpu pc = {0};
-    pc.x[20] = 2, pc.x[21] = (uint64_t)(uintptr_t)&box_owner;   // Co-op picked (the row already says Co-op: kept)
+    pc.x[20] = 2;   // Co-op picked (the row already says Co-op: kept)
     memset(page + PROMPT_HYBRID_SHOWN, 0, 4);
     sim_prompt_answer(&pc);
-    CHECK(GET(coop_load) && pc.x[20] == 1);
+    CHECK(GET(coop_load) && pc.x[0] == 1);
     mode_set = ONLINE_SIMULATED, ver++;
     for (int i = 0; i < 5; i++) sim_online_poll();
     CHECK(applied == ONLINE_COOP && sim_online_pending() == 1);

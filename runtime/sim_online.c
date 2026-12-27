@@ -382,8 +382,8 @@ static const struct { int slot; const char *name; GuestFn fn; } fns[] = {
 // comes before any squad). The game's own steps go on: an online choice connects for the mode now set, Offline loads
 // offline, and the game's Show / Hide box after it keeps its meaning. Co-op is grayed while no co-op add-on is
 // present (the message says why: sim_text.c). Hybrid is a fourth row only while the row already says Hybrid, so a
-// Hybrid player who keeps the box stays in it; anyone else sets Hybrid in the F1 menu. Without our text (another game
-// language) the set is off and the game's two choices stay.
+// Hybrid player who keeps the box stays in it; anyone else sets Hybrid in the F1 menu. Without our text (the
+// text file couldn't be made) the set is off and the game's two choices stay.
 // Patch page words in the place of slots 25 and 26 (no host function may use those slots: sim_online_init checks):
 // Co-op's and Hybrid's disabled flag and whether Hybrid is offered, read by the box's build; and the latter as the
 // build read it (written there by the patch), which the answer reads, so a settings change while the box is up
@@ -407,8 +407,9 @@ static void prompt_page(void) {
 }
 
 // main+0x78b2dc (load scene, state 4, once the box has an answer): x20 = the choice, 1-based (Simulated, Co-op, then
-// Hybrid when offered, then Offline). Leaves x20 = 1 for an online choice and 2 for Offline (the game's test that
-// follows) and does the instruction the site replaced, ldr x0, [x21].
+// Hybrid when offered, then Offline). Returns 1 for an online choice and 2 for Offline, which the next site moves to x20
+// for the game's test that follows. Not written to x20 here: the generated code keeps x19-x28 in locals across a call,
+// as the ABI has the callee preserve them (recomp/regs.py), so a write to them is lost.
 // The ONLINE_* mode of a choice (1 Simulated, 2 Co-op, 3 Hybrid, 4 Offline).
 static int pick_mode(unsigned pick) {
     return pick == 1 ? ONLINE_SIMULATED : pick == 2 ? ONLINE_COOP : pick == 3 ? ONLINE_HYBRID : ONLINE_OFF;
@@ -433,9 +434,8 @@ static void sim_prompt_answer(Cpu *c) {
             rt_log("sim online: load prompt: %s picked%s%s", modes[pick], keep ? " (the row kept as it is)" : "",
                    now ? "" : GET(waiting) == WAIT_START ? " (applies at the next start)" : " (waits for the title)");
         }
-        c->x[20] = pick == 4 ? 2 : 1;
     }
-    c->x[0] = *(const uint64_t *)(uintptr_t)c->x[21];
+    c->x[0] = pick >= 1 && pick <= 4 ? (pick == 4 ? 2 : 1) : (uint32_t)c->x[20];
 }
 
 // main+0x716090 (the squad screen's constructor, x19 = the screen): the store of the card the cursor starts on, which
