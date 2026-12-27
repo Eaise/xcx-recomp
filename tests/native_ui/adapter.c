@@ -17,7 +17,6 @@ void fnprof_hit(uint64_t a,uint64_t b,uint64_t c){(void)a;(void)b;(void)c;}
 void rt_dispatch(Cpu *c){(void)c;abort();}
 // The Online routing (runtime/online_route.c) is not linked: the fixture sets the Online mode and who owns each option. set_routes also does
 // what rt_boot does once the route is set (rt_native_ui_route_read), so every case starts from a route the adapter has read.
-static int connecting;void online_addon_connecting(void){connecting++;} // sim_online.c: the add-on's connect began
 static int route_table[OPT_COUNT],mode_now;int online_owner(int opt){return opt>=0&&opt<OPT_COUNT?route_table[opt]:OWN_GAME;}int online_mode(void){return mode_now;}
 static RtLoaded main_mod={"main",0x7000000000ull,0x3000000ull,0,0,0,0,0,0};const RtLoaded *ldr_module(int i){return i==0?&main_mod:NULL;} // the answer table's view of main
 static int ext_on_now;int online_ext_on(void){return ext_on_now;} // the one session flag: the add-on's online_ext_session (sim_online.c is not linked)
@@ -801,10 +800,9 @@ set_routes(OWN_EXT,OWN_EXT,OWN_EXT,OWN_EXT);hook(2,B+0x78bab4,0,0,&r); }
   addon_test_override=&fake_addon;
   for(int m=ONLINE_OFF;m<=ONLINE_HYBRID;m++){mode_now=m;set_routes(OWN_SIM,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==(m==ONLINE_COOP?MOD_NATIVE_PLAY_WITH_FRIENDS:MOD_NATIVE_QUICK_ASSIGNMENT));}
   addon_test_override=NULL;addon_test_forget();mode_now=ONLINE_COOP;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);assert(rt_native_ui_first_card()==MOD_NATIVE_QUICK_ASSIGNMENT);}
- // The connect step answered for the add-on tells simulated online its connection began (a mode change then waits for the title);
- // in Hybrid the step stays simulated online's and says nothing.
- {addon_test_override=&fake_addon;int n0=connecting;mode_now=ONLINE_COOP;route_table[OPT_CONNECT]=OWN_GAME;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);
-  assert(hook(1,B+0x78b8e4,0,0,&r)&&r==1&&connecting==n0+1);
-  route_table[OPT_CONNECT]=OWN_SIM;mode_now=ONLINE_HYBRID;set_routes(OWN_SIM,OWN_EXT,OWN_EXT,OWN_EXT);assert(!hook(1,B+0x78b8e4,0,0,&r)&&connecting==n0+1);}
+ // The connect step is answered for the add-on in Co-op; in Hybrid it stays simulated online's.
+ {addon_test_override=&fake_addon;mode_now=ONLINE_COOP;route_table[OPT_CONNECT]=OWN_GAME;set_routes(OWN_GAME,OWN_EXT,OWN_EXT,OWN_EXT);
+  assert(hook(1,B+0x78b8e4,0,0,&r)&&r==1);
+  route_table[OPT_CONNECT]=OWN_SIM;mode_now=ONLINE_HYBRID;set_routes(OWN_SIM,OWN_EXT,OWN_EXT,OWN_EXT);assert(!hook(1,B+0x78b8e4,0,0,&r));}
  puts("native ui adapter: callers, story/online/flag/idle answers, confirm edge, animation, inert options, owner fault, withdrawal, first card");
 }

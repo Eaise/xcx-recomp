@@ -25,7 +25,7 @@ anywhere; sockets, name lookups and TLS still fail on the host as before.
   overlap.
 - **Our wording.** `runtime/sim_text.c` makes, at every start, a copy of the game's text file in which a few lines of
   the online tutorials, squad screen messages and Quick Assignment's description, and the load's online prompt's rows,
-  are our own sentences (keyed by table and row id), in all nine of the game's languages (the prompt in English). Nothing
+  are our own sentences (keyed by table and row id), in all nine of the game's languages. Nothing
   of the game's text is shipped. A line stays the game's, or changes to its hybrid wording, when an add-on serves an
   option it speaks for ([coop.md](coop.md#wording)).
 

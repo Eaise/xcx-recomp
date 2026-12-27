@@ -138,12 +138,13 @@ def slot_check():
 
 
 def kept_check():
-    """No host function of sim_online.c writes x19-x28: the generated caller keeps them in locals across the call
-    (recomp/regs.py CALLEE_SAVED), so the write is lost and the game goes on with the old value."""
+    """No host function of sim_online.c writes x19-x29: the generated caller keeps them in locals across the call
+    (recomp/regs.py CALLEE_SAVED), so the write is lost and the game goes on with the old value. SP is left out: a hook
+    that answers for a function past its frame push pops that frame."""
     src = (ROOT / 'runtime' / 'sim_online.c').read_text(encoding='utf-8')
     return [f'runtime/sim_online.c:{n}: writes x{m.group(1)}, which the generated caller does not read back: return it '
             'in x0 and move it at the site' for n, line in enumerate(src.splitlines(), 1)
-            for m in re.finditer(r'\bx\[(19|2[0-8])\]\s*(?:[-+|&^*/]|<<|>>)?=(?!=)', line)]
+            for m in re.finditer(r'\bx\[(19|2[0-9])\]\s*(?:[-+|&^*/]|<<|>>)?=(?!=)', line)]
 
 
 def main():

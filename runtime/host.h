@@ -352,7 +352,6 @@ int sim_online_joined(void);                                // the player is in 
 int sim_online_connected(void);                             // logged in (Connect to Server) or in a squad
 int sim_online_available(void);                             // this build has the sim_online patch set (2.0.0)
 int sim_online_active(void);                                // the set is on this run (Online mode)
-void online_addon_connecting(void);                         // sim_online.c: the add-on's connect step was answered (screen hooks)
 int sim_online_pending(void);                               // a change of the row waits (for the title: in a squad)
 int sim_online_prompt_on(void);                             // the load's online prompt is ours (patch set online_prompt)
 void sim_online_prompt_off(const char *why);                // ... the game's two choices instead

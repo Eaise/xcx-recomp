@@ -10,12 +10,12 @@ collide.
 ## The four modes
 
 One row in the F1 menu, **Game > Online > Online mode**, also set by the online prompt at a save's load
-([settings.md](settings.md)). It applies at once, except while the player is connected (by Connect to Server, or in
-a squad), or while a co-op add-on runs the mode (Co-op, Hybrid) in the world or since its connection began at the
-load: then at the title screen. Once the game has used one of simulated
-online's stand-in sessions, a change that turns simulated online off (to Off, or to Co-op with an add-on that serves all of its options)
-applies at the next start. The
-row says which under its value.
+([settings.md](settings.md)). From Off, a change applies at once, in the world too, and at the title screen every
+change does. In the world in Simulated, Co-op or Hybrid the game holds itself logged in through that mode, squad or
+not, so a change waits for the title screen ("Applies at the title screen" under the row): a squad is never half one
+mode and half the other. The online prompt at a load comes before that load connects, so its choice applies there.
+Once the game has used one of simulated online's stand-in sessions, a change that turns simulated online off (to Off,
+or to Co-op with an add-on that serves all of its options) applies at the next start ("Applies at the next start").
 
 | Mode | What the player gets |
 |---|---|

@@ -45,14 +45,9 @@ static int apply_mode(const char *why, int at_load);
 // written whole with relaxed atomics.
 static int joined, connected_seen, ext_session;
 static unsigned ext_generation; // counts the add-on's sessions: one more each time one begins
-// The add-on's connection has begun (Co-op or Hybrid picked at this load's prompt, or the connect step answered for
-// the add-on: online_addon_connecting, from the screen hooks): until the world is left it may be connecting (the
-// load's connect steps, its squad screen), which none of the flags above sees, so a change waits for the title.
-static int coop_load;
 static uint64_t joined_at;
 #define GET(v) __atomic_load_n(&(v), __ATOMIC_RELAXED)
 #define SET(v, x) __atomic_store_n(&(v), (x), __ATOMIC_RELAXED)
-void online_addon_connecting(void) { SET(coop_load, 1); }
 static unsigned long calls[SIM_NSLOTS];
 
 static uint64_t now_s(void) {
@@ -83,9 +78,6 @@ static void log_call(int slot, const char *what, Cpu *c) {
                (unsigned long long)(c->x[30] - ldr_module(0)->base));
 }
 
-// The title screen itself, not a load started from it: nothing connects there.
-static int at_title(void) { return romfs_mods_at_title() && !romfs_mods_menu_loading(); }
-
 // main+0x4e3ae4 (online manager, logged in): network up, client library connected, game session ready. The site is
 // the function's second instruction (main+0x4e3ae8), after its frame push (stp x29, x30, [sp, #-0x20]!), so the
 // first instruction stays the game's: a checked entry hook there (one of the screen hooks) runs first and this
@@ -94,8 +86,7 @@ static void sim_logged_in(Cpu *c) {
     c->sp += 0x20;
     int ours = sim_owns(OPT_CONNECT);
     log_call(0, ours ? "logged in? yes" : "logged in? no (Connect to Server is not ours)", c);
-    // The title screen asks this over and over without connecting: counted there, a change of the mode would never apply
-    if (ours && !at_title()) SET(connected_seen, 1);
+    if (ours) SET(connected_seen, 1);
     c->x[0] = (uint64_t)ours;
 }
 
@@ -435,7 +426,6 @@ static void sim_prompt_answer(Cpu *c) {
             keep |= online_mode_setting() == pick_mode(pick);   // unchanged: xcx.ini isn't rewritten at each load
             if (!keep) cfg_set("XCX_ONLINE_MODE", modes[pick]), cfg_save();   // a few ms, behind the loading box
             int now = apply_mode("the load prompt", 1);
-            if (pick != 4 && (online_mode() == ONLINE_COOP || online_mode() == ONLINE_HYBRID)) SET(coop_load, 1);
             rt_log("sim online: load prompt: %s picked%s%s", modes[pick], keep ? " (the row kept as it is)" : "",
                    now ? "" : GET(waiting) == WAIT_START ? " (applies at the next start)" : " (waits for the title)");
         }
@@ -644,7 +634,7 @@ static int wanted_mode(void) {
     return (m == ONLINE_COOP || m == ONLINE_HYBRID) && !online_coop_available() ? ONLINE_SIMULATED : m;
 }
 int sim_online_pending(void) { return GET(waiting); }
-// Why a change to mode `to` can't be taken now (0: it can). at_load: the load's online prompt, before this world
+// Why a change to mode `to` can't be taken now (0: it can). at_load: the load's online prompt, before this load
 // connects.
 static int apply_blocked(int to, int at_load) {
     // Off turns the sim_online set off, and so does Co-op when the add-on serves all of simulated online's options. Once
@@ -652,15 +642,12 @@ static int apply_blocked(int to, int at_load) {
     // update reaches into Nintendo's library): not until the next start.
     int set_off = !online_mode_uses_sim(to);
     if (set_off && GET(handed_out)) return WAIT_START;
-    // In a squad, or connected by Connect to Server (the game's online state belongs to the mode that connected). At
-    // the load's prompt "logged in" was only asked at the title, before this load connects: no reason to wait.
-    if (GET(joined) || (GET(connected_seen) && !at_load) || GET(ext_session)) return WAIT_TITLE;
-    // Co-op or Hybrid since this load's prompt, or in the world in either: the add-on's own connection, which we can't
-    // see. (The prompt's own answer comes before this load connects.)
-    int addon_mode = online_mode() == ONLINE_COOP || online_mode() == ONLINE_HYBRID;
-    if (addon_mode && GET(coop_load) && !at_load) return WAIT_TITLE;
-    if (!rt_world_loaded() || at_load) return 0;
-    return addon_mode ? WAIT_TITLE : 0;
+    if (GET(joined) || GET(ext_session)) return WAIT_TITLE;
+    if (at_load || online_mode() == ONLINE_OFF) return 0;
+    // In the world, or on the way into it, the game holds itself logged in through the mode it runs in, squad or not (it
+    // asks all the time, and an add-on may be connecting unseen): that mode stays until the title. The title asks too,
+    // but nothing there hangs on the answer.
+    return rt_world_loaded() || romfs_mods_menu_loading() ? WAIT_TITLE : 0;
 }
 // Takes a change of the Online mode row now: the owner table and the patch set again, our rows in the game's text.
 // Returns 1 when the run now runs as the row says, 0 when the change waits (asked again at each poll). The poll's
@@ -673,6 +660,7 @@ static int apply_mode(const char *why, int at_load) {
     SET(waiting, wait), SET(waiting_to, to);
     if (to != was && !wait) {
         online_owners_init();   // logs the new owners
+        SET(connected_seen, 0);   // answered in the mode just left
         sim_text_refresh();
         static const char *const names[] = {"off", "simulated", "coop", "hybrid"};
         rt_log("sim online: switched in the run (%s): online mode %s -> %s", why, names[was], names[online_mode()]);
@@ -687,11 +675,10 @@ void sim_online_poll(void) {
     static int was_loaded;   // the controller-read thread only
     int loaded = rt_world_loaded();
     if (was_loaded && !loaded) {    // back at the title: held party entries end with the world, and a co-op room
-        party_slots_reset(), SET(coop_load, 0);
+        party_slots_reset();
         coop_addon_title();
     }
     was_loaded = loaded;
-    if (GET(coop_load) && at_title()) SET(coop_load, 0);   // a load left before its world showed
     if (sim_set < 0) return;
     static unsigned seen_version;
     unsigned v = cfg_version();

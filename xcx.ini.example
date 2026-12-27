@@ -204,10 +204,10 @@
 # Online mode (the Game tab, group Online): off (default) leaves online play as the game has it. simulated lets
 # Connect to Server join a squad that lives on this computer, with no server; online play itself does not connect to
 # the internet (the separate update_check setting below still checks GitHub unless off). coop and hybrid hand all or
-# part of online play to a co-op add-on (docs/sim-online/coop.md); without one they run as simulated. Applies at once;
-# while connected or in a squad, or in co-op or hybrid in the world or since the add-on began connecting at the load, at
-# the title screen (once a simulated session was used, a change that turns simulated online off at the next start). The
-# online prompt at a save's load sets it too. Game version 2.0.0 only.
+# part of online play to a co-op add-on (docs/sim-online/coop.md); without one they run as simulated. A change applies at
+# once from off and at the title screen; in the world in the other modes, at the title screen (once a simulated session
+# was used, a change that turns simulated online off at the next start). The online prompt at a save's load sets it too.
+# Game version 2.0.0 only.
 # online_mode = off
 # Co-op players (the Game tab, under Online mode, with the built-in co-op add-on on): how many players a room you
 # create takes, you included: 2 (default), 3 or 4. A room keeps the number until it ends.

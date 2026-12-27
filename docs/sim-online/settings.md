@@ -4,7 +4,7 @@ In the F1 menu, **Game** tab, **Online** group, and in `xcx.ini`, section `[game
 
 | Row | `xcx.ini` | Values | Default | Applies |
 |---|---|---|---|---|
-| Online mode | `online_mode` | `off`, `simulated`, `coop`, `hybrid` | `off` | at once; connected or in a squad, at the title screen |
+| Online mode | `online_mode` | `off`, `simulated`, `coop`, `hybrid` | `off` | at once from Off and at the title screen; else at the title screen |
 | Squad activity | `sim_activity` | `quiet`, `steady`, `lively` | `steady` | within a few seconds |
 
 ![The Online mode row in the F1 menu's Game tab.](../images/sim-online-mode-row.webp)
@@ -22,29 +22,33 @@ In the F1 menu, **Game** tab, **Online** group, and in `xcx.ini`, section `[game
   options the add-on doesn't serve are simulated, so Connect to Server and Quick Assignment work. Hybrid keeps the
   Quick Assignment squad simulated even when the add-on serves it; Co-op hands it to the add-on. With an add-on, both
   open Connect to Server before the story does.
-- A change applies at once: the owner table, the patch set and our rows in the game's text follow it. While you are
-  connected (by Connect to Server, or in a squad), or while a co-op add-on runs the mode (Co-op, Hybrid) in the
-  world or since its connection began at the load, it waits for the title screen ("Applies at the title screen" under the row), so a squad is never half one
-  mode and half the other. Once the game has used one of simulated online's stand-in sessions, a change to Off, or
-  to Co-op with an add-on that serves all of simulated online's options, applies at the next start ("Applies at the
-  next start").
+- A change switches the owner table, the patch set and our rows in the game's text together. From Off, a change
+  applies at once, in the world too, and at the title screen every change does. In the world in Simulated, Co-op or
+  Hybrid the game holds itself logged in through that mode, squad or not, so a change waits for the title screen
+  ("Applies at the title screen" under the row): a squad is never half one mode and half the other. The online prompt
+  at a load comes before that load connects, so its choice applies there. Once the game has used one of simulated
+  online's stand-in sessions, a change that turns simulated online off (to Off, or to Co-op with an add-on that serves
+  all of its options) applies at the next start, from the prompt too: Offline then loads offline, and the row says
+  "Applies at the next start".
 
 ## The online prompt at a save's load
 
-Once a save has online play unlocked (mid Chapter 3), the game asks at each load how to play, unless its own
-Preferred Play Style setting (System > Settings > Online) says otherwise. In every Online mode, Off included, the
-box offers **Simulated Online (Solo)**, **Co-op (Play with Friends)** and **Play in Offline Mode**. The choice sets the
-Online mode row (and `xcx.ini`) and applies at once: Simulated Online connects into a simulated squad, Co-op hands what
-the co-op add-on serves to it (the connection too, when it serves that), Offline loads offline. With an add-on, Co-op opens the squad screen on the
-first card the add-on serves (Create Private Squad with the built-in one, which makes a room friends join with its
-passcode; Play in Private Squad joins one). Without an add-on, Co-op is grayed and the message says "coming soon", as the
-F1 row does. The game's next question, whether to show the box at every load, keeps its meaning: Hide after an online choice
+Once a save has online play unlocked (mid Chapter 3), the game asks at each load how to play, unless its own Preferred
+Play Style setting (System > Settings > Online) says otherwise. In every Online mode, Off included, the box offers
+**Simulated Online (Solo)**, **Co-op (Play with Friends)** and **Play in Offline Mode**. The choice sets the Online
+mode row (and `xcx.ini`) and applies at that load, but for the stand-in session case above. Simulated Online connects
+into a simulated squad, Co-op hands what the co-op add-on serves to it (the connection too, when it serves that),
+Offline loads offline. With an add-on, Co-op opens the squad screen on the first card the add-on serves (Create
+Private Squad with the built-in one, which makes a room friends join with its passcode; Play in Private Squad joins
+one). Without an add-on, Co-op is grayed and the message says "coming soon", as the F1 row does.
+
+The game's next question, whether to show the box at every load, keeps its meaning: Hide after an online choice
 connects at every load in the mode the row holds. Hybrid is set in the F1 menu; the box offers it (third, before
 Offline) only when the row already says Hybrid, so a Hybrid player who keeps the box can stay in it. The box is in the
 game's language, all nine of them; `XCX_ONLINE_PROMPT=0` keeps the game's two-choice box.
 
-![The question shown at the first start about the online mode.](../images/sim-online-first-start.webp)
-*The first-start question*
+![The online prompt at a load with the row on Hybrid: Simulated Online, Co-op, Hybrid and Play in Offline Mode.](../images/sim-online-first-start.webp)
+*The prompt at a load; the Hybrid row shows only while the Online mode is Hybrid*
 
 ## Squad activity
 

@@ -837,7 +837,6 @@ int rt_native_ui_hook(unsigned id, Cpu *c) {
         // In Hybrid the connect option stays simulated online's: its patch on this function (+4e3ae8, sim_logged_in) must run, so
         // this yes (which skips the function) is given only when simulated online does not own the connect option.
         if (online_owner(OPT_CONNECT) == OWN_SIM) return 0;
-        online_addon_connecting(); // the add-on's connection starts: a change of the Online mode waits for the title (sim_online.c)
         c->x[0] = 1;
         return 1;
     case HOOK_FLAG: // the named flag the connect state machine's state 18 tests before building squad screen

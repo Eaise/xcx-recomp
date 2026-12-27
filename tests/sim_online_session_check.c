@@ -43,8 +43,7 @@ static uint8_t page[0x1000];
 void *rt_patch_page(void) { return page; }
 static int world;
 int rt_world_loaded(void) { return world; }
-static int title, menu_loading;   // the title screen's files came last; a load from the menu runs (which sets title too)
-int romfs_mods_at_title(void) { return title; }
+static int menu_loading;   // a load from the game's menu runs
 int romfs_mods_menu_loading(void) { return menu_loading; }
 int test_key_set(const char *name) { (void)name; return 0; }
 const char *test_key(const char *name) { (void)name; return NULL; }
@@ -211,12 +210,20 @@ int main(void) {
     leave("check");
     sim_online_poll();
     CHECK(applied == ONLINE_SIMULATED && !sim_online_pending());
-    // Connected by Connect to Server but not in a squad: it waits too.
-    SET(connected_seen, 1);
+    // In the world in Simulated, no squad: it waits too, for the title; from Off a change in the world is taken at once.
+    world = 1;
     mode_set = ONLINE_OFF, ver++;
     sim_online_poll();
-    CHECK(applied == ONLINE_SIMULATED && sim_online_pending());
-    leave("check");
+    CHECK(applied == ONLINE_SIMULATED && sim_online_pending() == 1);
+    world = 0;
+    sim_online_poll();
+    CHECK(applied == ONLINE_OFF && !sim_online_pending());
+    world = 1;
+    mode_set = ONLINE_SIMULATED, ver++;
+    sim_online_poll();
+    CHECK(applied == ONLINE_SIMULATED && !sim_online_pending());
+    world = 0;
+    mode_set = ONLINE_OFF, ver++;
     sim_online_poll();
     CHECK(applied == ONLINE_OFF && !sim_online_pending());
     // Once the game holds a stand-in session, turning the set off (Off) waits for the next start, even after leaving;
@@ -256,64 +263,45 @@ int main(void) {
     leave("check");
     sim_online_poll();
     CHECK(applied == ONLINE_SIMULATED && route_reads == r0 + 2);
-    // Co-op picked at the load's prompt: the add-on may be connecting before the world shows, so a change waits until
-    // the world is left; the prompt's own answer is never held by it.
-    coop = 1, mode_set = ONLINE_COOP, ver++;
-    sim_online_poll();
-    CHECK(applied == ONLINE_COOP && !GET(coop_load));
-    Cpu pc = {0};
-    pc.x[20] = 2;   // Co-op picked (the row already says Co-op: kept)
-    memset(page + PROMPT_HYBRID_SHOWN, 0, 4);
-    sim_prompt_answer(&pc);
-    CHECK(GET(coop_load) && pc.x[0] == 1);
-    // The row on Simulated, whose "logged in?" the game already asked at the title: the prompt's Co-op and Offline
-    // apply at this load all the same. In the world the same answer holds a change back.
-    SET(coop_load, 0);
-    applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, SET(connected_seen, 1);
-    CHECK(apply_mode("check", 1) && applied == ONLINE_COOP);
-    applied = ONLINE_SIMULATED, mode_set = ONLINE_OFF, SET(connected_seen, 1);
-    CHECK(apply_mode("check", 1) && applied == ONLINE_OFF);
-    applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, SET(connected_seen, 1);
-    CHECK(!apply_mode("check", 0) && applied == ONLINE_SIMULATED && sim_online_pending() == 1);
-    // The title screen asks "logged in?" on every frame: a change there applies all the same, and one that waited in the
-    // world applies on the return to it. A load, from the title or from the menu, counts the question again.
+    // At the load's prompt the world's files are read already, and the title has asked "logged in?": the pick is taken at
+    // once from every mode to every other, and then holds until the title. Nothing asked before it sticks: from Off a
+    // change in the world is taken.
+    static const int all[] = {ONLINE_OFF, ONLINE_SIMULATED, ONLINE_COOP, ONLINE_HYBRID};
     Cpu lc = {0};
     int set_was = set_on;
-    owner = OWN_SIM, set_on = 1, calls[0] = 3;   // 3: past the calls that are logged, which need the main module
-    SET(connected_seen, 0);
-    int menu_was = menu_loading;
-    title = 1, applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, ver++;
-    for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
-    CHECK(lc.x[0] == 1 && applied == ONLINE_COOP && !sim_online_pending());
-    title = 0, sim_logged_in(&lc);
-    CHECK(GET(connected_seen));
-    mode_set = ONLINE_SIMULATED;
-    CHECK(!apply_mode("check", 0) && sim_online_pending() == 1);
-    title = 1, sim_online_poll();
-    for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
-    CHECK(applied == ONLINE_SIMULATED && !sim_online_pending());
-    menu_loading = 1, sim_logged_in(&lc);
-    CHECK(GET(connected_seen));
-    menu_loading = menu_was, SET(connected_seen, 0);
-    // A Co-op load left before its world showed holds nothing back at the title.
-    SET(coop_load, 1), sim_online_poll();
-    CHECK(!GET(coop_load));
-    title = 0, owner = OWN_GAME, set_on = set_was;
-    SET(connected_seen, 0), applied = ONLINE_COOP, SET(coop_load, 1);
-    mode_set = ONLINE_SIMULATED, ver++;
-    for (int i = 0; i < 5; i++) sim_online_poll();
-    CHECK(applied == ONLINE_COOP && sim_online_pending() == 1);
-    CHECK(apply_blocked(ONLINE_OFF, 1) == 0);
-    world = 1;   // the world shows (in the world in Co-op: still held), then the player goes back to the title
+    owner = OWN_SIM, calls[0] = 3;   // 3: past the calls that are logged, which need the main module
+    coop = 1, world = 1;
+    for (int from = 0; from < 4; from++)
+        for (int to = 0; to < 4; to++) {
+            if (from == to) continue;
+            world = 1, applied = all[from], set_on = applied != ONLINE_OFF;
+            sim_logged_in(&lc);
+            mode_set = all[to];
+            CHECK(apply_mode("check", 1) && applied == all[to] && !sim_online_pending());
+            set_on = applied != ONLINE_OFF;
+            sim_logged_in(&lc);
+            mode_set = all[from], ver++;
+            for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
+            CHECK(applied == (all[to] == ONLINE_OFF ? all[from] : all[to]));
+            CHECK(sim_online_pending() == (all[to] == ONLINE_OFF ? 0 : 1));
+            // A load from the game's menu reads the world again: still held. Back at the title it applies, though the
+            // title asks on every frame.
+            world = 0, menu_loading = 1;
+            for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
+            CHECK(sim_online_pending() == (all[to] == ONLINE_OFF ? 0 : 1));
+            menu_loading = 0;
+            for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
+            CHECK(applied == all[from] && !sim_online_pending());
+        }
+    // The prompt's answer to the game: Co-op picked (the row already says Co-op: kept) loads online.
+    applied = mode_set = ONLINE_COOP, world = 1;
+    Cpu pc = {0};
+    pc.x[20] = 2;
+    memset(page + PROMPT_HYBRID_SHOWN, 0, 4);
+    sim_prompt_answer(&pc);
+    CHECK(pc.x[0] == 1);
+    world = 0, owner = OWN_GAME, set_on = set_was, applied = mode_set = ONLINE_SIMULATED;
     sim_online_poll();
-    CHECK(applied == ONLINE_COOP && GET(coop_load));
-    world = 0;
-    sim_online_poll();
-    CHECK(applied == ONLINE_SIMULATED && !sim_online_pending() && !GET(coop_load));
-    // The add-on's connect step answered by the screen hooks starts the hold too (a load whose prompt isn't ours).
-    online_addon_connecting();
-    CHECK(GET(coop_load));
-    SET(coop_load, 0);
     coop = 0;
     sim_set = -1;
 

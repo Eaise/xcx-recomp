@@ -19,7 +19,8 @@ static int active, available = 1, prompt_on, owners[OPT_COUNT];
 int sim_online_active(void) { return active; }
 int sim_online_available(void) { return available; }
 int sim_online_prompt_on(void) { return prompt_on; }
-int online_coop_available(void) { return 0; }
+static int coop;
+int online_coop_available(void) { return coop; }
 int plat_mem_readable(uint64_t addr, size_t n) { return addr && n; }
 int online_owner(int opt) { return opt >= 0 && opt < OPT_COUNT ? owners[opt] : OWN_GAME; }
 int sim_owns(int opt) { return online_owner(opt) == OWN_SIM; }
@@ -234,6 +235,26 @@ static void check_prompt_rows(int lang) {   // in every language of the game
     int done;
     active = 0, prompt_on = 1;
     n = file(f, one_of(s, ls), &ls, 1);
+    // Without a co-op add-on the message says why Co-op is grayed; with one, that it plays with friends.
+    for (coop = 1; coop >= 0; coop--) {
+        uint8_t *m = apply(f, n, texts_in(lang), &outn, &done);
+        CHECK(m && done == 4);
+        if (!m) continue;
+        const uint8_t *t = m + at(m + 16);
+        int seen = 0;
+        for (int k = 0; k < NLINES; k++) {
+            if (lines[k].kind != PROMPT_COOP && lines[k].kind != PROMPT_NO_COOP) continue;
+            for (uint32_t r = 0; r < 5; r++) {
+                if (ids[r] != lines[k].row) continue;
+                const char *got = (const char *)t + at(t + 40) + at(t + at(t + 32) + 8 * r + 4);
+                CHECK(!strcmp(got, lines[k].text[lang]) == (lines[k].kind == (coop ? PROMPT_COOP : PROMPT_NO_COOP)));
+                seen++;
+            }
+        }
+        CHECK(seen == 2);
+        free(m);
+    }
+    coop = 0;
     uint8_t *o = apply(f, n, texts_in(lang), &outn, &done);
     CHECK(o && done == 4);
     int msg = -1;

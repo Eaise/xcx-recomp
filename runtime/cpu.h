@@ -137,7 +137,7 @@ void rt_layout_files_update(Cpu *c);
 int rt_native_ui_hook(unsigned id, Cpu *c);
 // Whether an add-on owns a squad screen card, read again each time sim_online.c fills the routing table (native_ui_adapter.c).
 void rt_native_ui_route_read(void);
-// The card the squad screen's cursor starts on (native_ui_adapter.c): Play with Friends in Co-op when the add-on serves it, else 0.
+// The card the squad screen's cursor starts on (native_ui_adapter.c): in Co-op the first one the add-on serves, else 0.
 unsigned rt_native_ui_first_card(void);
 void rt_dispatch(Cpu *c);                 // call function at c->pc
 void rt_spin_gate(Cpu *c, uint64_t head);  // a pass of a spin wait loop (kernel.c, recomp/patches.py `spin`)
