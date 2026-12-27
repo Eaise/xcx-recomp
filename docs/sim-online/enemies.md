@@ -237,7 +237,44 @@ from the hits above:
   quests; whether a tyrant the joiner kills is marked defeated in its save is not shown.
 - **Joining during a fight.** The main menu, where the Online screen is, does not open in a battle (+ opens the battle's
   item list, `fk1`), and `coop_start` joins when a save loads, so a game joins out of battle and retires no enemy it is
-  fighting. Not shown: an owner in a battle when a game joins.
+  fighting. An owner can be in a battle when a game joins: see "A fight that began before".
+
+### A fight that began before (14b)
+
+A game that joins while the others fight missed what was sent before it was there. Two things followed, both seen in runs
+on one PC:
+
+- **Counters below 0.** The joiner got the owner's releases of the running fight and none of its +1s, so the copies of
+  the other characters in its party entries ended at -1. Its own player's count was guarded already.
+- **No reward.** The battle start (event 0x14) is published once, when the enemy takes up the fight, and the record
+  reader drops a record whose actor is not there. A copy built later never got the battle flag (+0xb6, bit 5), and the
+  death handler rewards a game only with that flag ("A copy defeated"). A joiner that attacked a running fight damaged
+  the enemy and got nothing for it.
+
+The fix, both halves:
+
+- **Releases.** On a joined game a record's release that would take the count of any character in this game's party
+  entries (or its Skell) below 0 is left out, as it is for this game's player.
+- **The list of fights.** The owner tells each joined game which of its shared enemies are fighting, by their objects'
+  ids (`TYPE_FIGHTS`, at most 64), when the set changes and every second, also when it is empty. It is how things are
+  now, like the lifts and the bosses, not the game's own record. Each joined game gives the battle start to its own copy
+  with the game's event handler (main+0x1f07dc, on this game only), in this way:
+  - A copy gets it once, and only while its battle flag is clear: the handler does not test the flag.
+  - A copy gets it only once its motion part is ready (main+0x1f8068, the handler's own test), so an enemy whose copy is
+    still being built waits.
+  - A copy that was there and ready when its enemy first showed up in the list is left to the game's own record, which
+    may still be on its way. The first list a game gets is the exception: its fights began before the game listened.
+  - A copy that is built again (after a travel) needs it again.
+  - An enemy that leaves the list (dead, or the fight ended) is forgotten. A start that came from the list and left the
+    list again is logged, in case a list runs behind the game's own record of the end of a fight.
+
+Rewards are as the game has them: the death handler still wants the flag and this game's participation, so a joiner that
+only stands there gets nothing. At each death of a copy the log has both, the copy's +0xb6 and the combat manager's
++0x2e8.
+
+**Known limits.** A copy that joined in the middle stays at 0 for rows it never saw. If the owner adds a row and then
+releases an older one, the count can reach 0 while the copy still fights. A game that sits in the room for a long time is
+covered too: a copy built after its travel gets the start from the list.
 
 ### The game's own checks
 
@@ -364,6 +401,13 @@ targeted the nearest of them and fought it: the enemy took damage and hit back (
 placement's update, the joiner's own enemies did not come back after it left: only ten spawned in 85 s, all of them
 the evening's new ones. With the final code (no plan line), the owner's game quit, which ended the room for the
 joiner: it retired its 57 copies, and its picture 50 s later shows its own three enemies beside it again.
+
+Fights that began before (`fights_of_the_owner()`, `fights_on_a_joined_game()`): the owner sends an empty list, then the
+fighting enemy's id, unchanged only once a second, a dead or ended one gone; a joined game starts the ready copy of the
+first list, waits for one that is not ready, leaves one with the flag and a dead one, starts each once, starts a copy
+built again, leaves a new fight's ready copy to the game's record, starts a copy built after its fight began, ignores an
+older list and logs a start whose fight left the list; a release below 0 on another character or a Skell of this party
+is left out.
 
 Bosses (`bosses()`): the request's encoding and the rules; on a joined game a plain spawner and a boss's spawner held,
 the requests sent for the two boss spawners waiting, the next enemy taken from the node whose time came, a spawner with

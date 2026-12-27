@@ -117,5 +117,25 @@ int main(void) {
     file_is("accepted=clear\naccept=301\naccept=300\n"), load(10000), look1(), look1(), look1(), step();
     printf("== a mission taken out\n");
     file_is("unaccept=7\naccept=300\n"), load(11000), look1(), look1(), look1(), step();
+    printf("== only where the field is empty\n");   // 5 bytes, then 5 fields of 2 bytes and 5 of 4
+    struct fields { uint8_t b[6]; uint16_t h[5]; uint32_t w[5]; } now;
+    static const struct fields held = {
+        {0, 0xFE, 0x80, 0x7F, 1}, {0, 0xFFFF, 0x8000, 0x80, 5}, {0, 0xFFFFFFFF, 0x80000000, 0x8000, 5}};
+    file_is("data:9000:u8?=9\ndata:9001:u8?=9\ndata:9002:u8?=9\ndata:9003:u8?=9\ndata:9004:u8?=9\n"
+            "data:9006:u16?=9\ndata:9008:u16?=9\ndata:900a:u16?=9\ndata:900c:u16?=9\ndata:900e:u16?=9\n"
+            "data:9010:u32?=9\ndata:9014:u32?=9\ndata:9018:u32?=9\ndata:901c:u32?=9\ndata:9020:u32?=9\n"
+            "data:9024:u8?9\ndata:9024:u8?=256\n");
+    for (int by_step = 1; by_step >= 0; by_step--) {    // written by the load step, then by the thread
+        load(13000 - 1000 * by_step), memcpy(gd + 0x9000, &held, sizeof held);
+        if (by_step) step();
+        else look1(), look1(), look1();
+        step();
+        memcpy(&now, gd + 0x9000, sizeof now);
+        printf("copied");
+        for (int k = 0; k < 5; k++) printf(" %u", now.b[k]);
+        for (int k = 0; k < 5; k++) printf(" %u", now.h[k]);
+        for (int k = 0; k < 5; k++) printf(" %u", now.w[k]);
+        printf("\n");
+    }
     return locked;
 }

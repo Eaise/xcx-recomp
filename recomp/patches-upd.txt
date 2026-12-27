@@ -967,6 +967,48 @@ site xcx60 main 9f1590 11000529 @page:x11 b940ad6b 2a4b056b 1200016b 0b0b0129
 site xcx60 main 9f15d0 11000509 @page:x10 b940ad4a 1200150b 0b0a0169
 site xcx60 main 9f15ec 6b0a011f 5101012c 5100fd6b 0a2c016b 2a8b7d4a 1200154a 6b0a011f
 site xcx60 main 9f1c44 11000508 @page:x10 b940ad4a 2a4a054a 1200014a 0b0a0108
+# Field camera dispatcher (main+0xa7e24): scale the camera-bob vector EMA gain (v2.s[0]) at main+0xa817c via
+# runtime/patch_math.h ema_gain into dead scratch s16 so v2.s[1] stays intact for the threshold extraction at
+# main+0xa818c and comparison at main+0xa8190 (NZCV overwritten at main+0xa8190). At main+0xa841c, scale the
+# look-at XZ (s1) and Y (s2) EMA gains in place via ema_gain; @c:ema_gain leaves NZCV untouched for fcsel at
+# main+0xa8420 (live from cmp w8,#0 at main+0xa8400) and keeps s0 (1.0f) intact. Both sites preserve 30 fps
+# (0 ULP), g <= 0, g >= 1, and NaN.
+site xcx60 main a817c 4f829021 @c:s16=ema_gain(s2,p+0x4c) 4f909021
+site xcx60 main a841c 1f012061 1f012061 @c:s1=ema_gain(s1,p+0x4c) @c:s2=ema_gain(s2,p+0x4c)
+# Overhead-obstruction / indoor camera preset delay (main+0xa89d8): decrement [x19+0x1f8] (1 or 12 ticks) by whole
+# global 30 Hz ticks from page[+0x90] (frame_rate.c frame_step_game_tick) instead of 1.0 so the timer counts 30 Hz
+# tick crossings without float subtraction residuals above 30 fps. x10 is dead here.
+site xcx60 main a8e7c 1e3e1001 @page:x10 b940914a 1e230141 1e214021
+# Manual L+R-stick camera zoom in/out (main+0xa9260, main+0xa9370): scale zoom_step (+0xb0) by page[+0x4c] using
+# non-argument scratch s16 (avoiding v2 before the call to main+0xa8910) and dead x8.
+site xcx60 main a9278 1e203820 @page:x8 bd404d10 1e300800 1e203820
+site xcx60 main a9390 1e212800 @page:x8 bd404d10 1e300800 1e212800
+# Field follow camera (main+0xa982c): increment the follow-delay gate [x19+0x150] (<= 2.0) by whole global 30 Hz ticks
+# from page[+0x90] so the gate spans 3 global 30 Hz tick crossings at high fps (phase-aligned to frame_step_game_tick);
+# keep the landing-dip countdown [x19+0xcc] at main+0xaa0b8 on continuous page[+0x4c] because it is divided by [x19+0xc8]
+# each frame (dormant on stock 2.0.0 CAM_FixedParams where LandingHeight/LandingFrame are 0, active for custom params).
+# Scale EMA gains via runtime/patch_math.h: main+0xa9b38 writes dead scratch s16 (leaving s2 untouched before
+# bl main+0xaaae4), main+0xa9c44 updates s2 in place via nlerp_gain using the XYZ chord distance |t - u| already
+# in s0 from main+0xa9c24 (compensating for the unit-vector renormalization at main+0xa9c6c..0xa9c9c that
+# otherwise causes plain ema_gain to under-rotate large swings; s2 is overwritten at main+0xa9c54, NZCV dead),
+# and main+0xa9e88 (+0x1b0), main+0xa9fac (+0x1b4), and main+0xaa000 (+0x1b8) scale in place via ema_gain with
+# zero scratch regs and NZCV overwritten on the next instruction. x10 is dead at a9abc and aa0b8.
+site xcx60 main a9abc 1e2e1001 @page:x10 b940914a 1e230141
+site xcx60 main a9b38 1f020400 @c:s16=ema_gain(s2,p+0x4c) 1f100400
+site xcx60 main a9c44 4f829080 @c:s2=nlerp_gain(s2,s0,p+0x4c) 4f829080
+site xcx60 main a9e88 bd41b260 bd41b260 @c:s0=ema_gain(s0,p+0x4c)
+site xcx60 main a9fac bd41b663 bd41b663 @c:s3=ema_gain(s3,p+0x4c)
+site xcx60 main aa000 bd41ba63 bd41ba63 @c:s3=ema_gain(s3,p+0x4c)
+site xcx60 main aa0b8 1e3e1000 @page:x10 bd404d40 1e214000
+# Camera roll smoother (main+0xab514): scale the constant 0x3d888880 (~1/15) roll-offset gain on [x21+0x88] via
+# runtime/patch_math.h ema_gain to preserve the 30 fps exponential decay rate across frame rates (zero scratch
+# regs, NZCV dead; existing right-stick turn-speed patch at main+0xab700 is unchanged above).
+site xcx60 main ab5b0 1e270102 1e270102 @c:s2=ema_gain(s2,p+0x4c)
+# Event-start (startVip) actor/group opacity fade duration helper (main+0xb4250, passes duration to main+0x398854 and
+# main+0x393820 -> main+0x1fcae8 fade setup): replace 3 * dt (which shrank below 0.1 s above 30 fps) with the exact
+# 30 fps float32 value float32(float32(1/30) * 3) = 0x3dccccce while preserving a 0.0 return from main+0x13a250c
+# branchlessly via fcmeq/bit without touching NZCV. w9 and s1 are dead after main+0xb4268.
+site xcx60 main b426c 1e210808 5ea0d801 529999c9 72a7b989 1e270128 2ea11c08
 
 # Grass distance (runtime/grass.c, XCX_GRASS_DISTANCE). runtime/grass.c writes three floats to the patch page: +0x100
 # the scale, +0x104 the fine window (30 m x scale; 30 m with Far grass Lighter) and +0x108 the minimum range (30 m x

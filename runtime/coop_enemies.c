@@ -41,8 +41,9 @@ enum {
     RECORD_FLAGS = 0xc, RECORD_REMOVED = 2,
     ACTOR_SINE = 0x30, ACTOR_COSINE = 0x38, ACTOR_PLACE = 0x50, ACTOR_TYPE = 0xb4, ACTOR_FLAGS = 0xd0,
     ACTOR_CLEANUP = 0xd6, ACTOR_HANDLE = 0x130, ACTOR_HOLDER = 0x1c8, ACTOR_NETWORK = 0x1d8, ACTOR_BATTLE = 0x200,
-    ACTOR_BATTLE_COUNT = 0x2c0,
+    ACTOR_BATTLE_COUNT = 0x2c0, ACTOR_BATTLE_FLAGS = 0xb6, BATTLE_FLAG_FIGHTING = 0x20,
     ACTOR_DATA = 0x28c, BATTLE_HP = 0x250, BATTLE_LEVEL = 0x3e3e,
+    EVENT_BATTLE_START = 0x14,
     TYPE_ENEMY = 5, FLAG_REMOTE = 1u << 6,
     // the list of remote enemies: its nodes (a handle each), the last node's index, the free stack's count
     LIST_NODES = 0xe40, LIST_TAIL = 0xe46, LIST_FREE = 0x108c,
@@ -53,6 +54,9 @@ typedef struct {
     uint32_t handle;            // the copy; 0: none yet
     uint32_t world;             // this game's player when it was built
     int removed;                // the owner removed it while its body is still here: no spawner takes it again
+    uint32_t started;           // the copy handle that needs no more battle start in this fight; 0: none
+    uint8_t posted;             // that battle start was posted here from the owner's list
+    uint8_t lists;              // the owner's lists seen since
 } Copy;
 
 // A body a placement spawned locally, and where it came from.
@@ -68,6 +72,7 @@ typedef struct {
     float place[4], turn[4];
     uint64_t heap[2];
     uint32_t handle;
+    uint8_t event[COOP_EVENT_BYTES];
 } Scratch;
 
 static Scratch *scratch;
@@ -84,6 +89,11 @@ static uint32_t noting_thread, pending_data, pending_scale;
 static Spawned spawned[COOP_ENEMIES_SPAWNED];
 static unsigned promoted;
 static int retired;                     // a joined game: its own enemies were retired
+// A joined game: the owner's fighting enemies as its last list told them, and whether any list has come.
+static uint64_t fights[COOP_ENEMIES_FIGHTING];
+static unsigned fight_count;
+static int fights_heard;
+static unsigned starts, ended_early, deaths;     // log lines
 
 int coop_enemies_register(void) {
     if (!scratch) scratch = mem_kernel_alloc(sizeof *scratch, 16);
@@ -104,6 +114,7 @@ void coop_enemies_begin(uint64_t of, unsigned self, unsigned owner) {
     memset(owned, 0, sizeof owned), memset(copies, 0, sizeof copies);
     owned_count = lines = built = promoted = 0;
     retired = 0;
+    fight_count = 0, fights_heard = 0, starts = ended_early = deaths = 0;
     memset(&me, 0, sizeof me);
     for (unsigned i = 0; i < COOP_ENEMIES_SPAWNED; i++) spawned[i].tried = 0;
     controller = of, own_station = self, owner_station = owner;
@@ -382,6 +393,96 @@ static int build(Cpu *c, Copy *e, uint64_t object, uint32_t world) {
         rt_log("coop: the owner's enemy %u (level %u) is shown here; %u built", data, level, built);
     return 1;
 }
+// ---- fights that began before (14b)
+// An enemy's battle start (event 0x14) is published once, when it takes up the fight, and the record reader drops a
+// record whose actor is not there (main+0x44139c). A copy built later never gets its battle flag (+0xb6 bit 5), and the
+// death handler rewards this game only with that flag (below, "a copy's death"). So the owner tells each joined game
+// which of its enemies are fighting, as how things are now, and a joined game gives the start to its copies that need
+// it, on this game only, with the game's own event handler (main+0x1f07dc; m90403's rules, #396). The handler sets
+// the flag without testing it, so a copy gets it once. A copy that was there and ready when its enemy first showed up in
+// the list got (or gets) the game's own record, unless that list was the first one this game had: its fights began before.
+unsigned coop_enemies_fighting(uint64_t *out, unsigned most) {
+    if (!here() || !owner()) return 0;
+    unsigned n = 0;
+    for (unsigned i = 0; i < owned_count && n < most; i++) {
+        uint64_t actor = coop_actor(owned[i]);
+        uint64_t object = actor ? coop_u64(actor, ACTOR_HOLDER) : 0;
+        uint16_t flags = 0;
+        if (coop_u64(object, 0) != ENEMY_VTABLE || coop_u8(object, OBJECT_OWN) != 1 ||
+            !coop_read(actor + ACTOR_BATTLE_FLAGS, &flags, 2) || !(flags & BATTLE_FLAG_FIGHTING) ||
+            (int32_t)coop_u32(coop_u64(actor, ACTOR_BATTLE), BATTLE_HP) <= 0)
+            continue;
+        out[n++] = coop_u64(object, OBJECT_ID);
+    }
+    return n;
+}
+
+static int listed(uint64_t id) {
+    for (unsigned i = 0; i < fight_count; i++)
+        if (fights[i] == id) return 1;
+    return 0;
+}
+
+void coop_enemies_fights_given(const uint8_t *ids, unsigned count) {
+    if (!here() || owner()) return;
+    uint64_t next[COOP_ENEMIES_FIGHTING];
+    if (count > COOP_ENEMIES_FIGHTING) count = COOP_ENEMIES_FIGHTING;
+    for (unsigned i = 0; i < count; i++) memcpy(&next[i], ids + 8 * i, 8);
+    for (unsigned i = 0; i < COOP_ENEMIES_COPIES; i++) {
+        Copy *e = &copies[i];
+        if (!e->id) continue;
+        int now = 0;
+        for (unsigned k = 0; k < count; k++) now |= next[k] == e->id;
+        if (!now) {
+            // an id this game started from the list, gone again: logged, to see whether a list can run behind the
+            // game's own record of the end of a fight
+            if (e->posted && ended_early < 32) {
+                ended_early++;
+                rt_log("coop: an enemy whose fight this game started from the owner's list left that list after %u "
+                       "list(s)", e->lists + 1u);
+            }
+            e->started = 0, e->posted = 0;
+            continue;
+        }
+        if (e->posted && e->lists < UINT8_MAX) e->lists++;
+        if (!listed(e->id) && fights_heard) {
+            uint64_t actor = e->handle ? coop_actor(e->handle) : 0;
+            if (actor && coop_motion_ready(actor)) e->started = e->handle;
+        }
+    }
+    memcpy(fights, next, count * sizeof *fights);
+    fight_count = count, fights_heard = 1;
+}
+
+// The battle start of the listed copies that need it and can take it.
+static void fights_start(Cpu *c) {
+    for (unsigned i = 0; i < COOP_ENEMIES_COPIES; i++) {
+        Copy *e = &copies[i];
+        if (!e->id || !e->handle || e->removed || e->started == e->handle || !listed(e->id)) continue;
+        uint64_t actor = coop_actor(e->handle);
+        uint16_t flags = 0;
+        if (!actor || coop_u8(actor, ACTOR_TYPE) != TYPE_ENEMY || (coop_u8(actor, ACTOR_CLEANUP) & 6) ||
+            !coop_read(actor + ACTOR_BATTLE_FLAGS, &flags, 2))
+            continue;
+        if (flags & BATTLE_FLAG_FIGHTING) {     // the game's own record set it
+            e->started = e->handle;
+            continue;
+        }
+        if ((int32_t)coop_u32(coop_u64(actor, ACTOR_BATTLE), BATTLE_HP) <= 0 || !coop_motion_ready(actor)) continue;
+        // as the game's own record carries it: the copy's present animation (main+0x1f81a0 of its motion part), and 1
+        uint16_t movement = (uint16_t)coop_call(c, COOP_MAIN(0x1f81a0), coop_u64(actor, 0x1f8), 0, 0, 0, 0);
+        coop_event_post(c, actor, scratch->event, EVENT_BATTLE_START, movement, 1);
+        e->started = e->handle, e->posted = 1, e->lists = 0;
+        if (starts < 32) {
+            uint16_t data = 0;
+            coop_read(actor + ACTOR_DATA, &data, sizeof data);
+            starts++;
+            rt_log("coop: the fight of the owner's enemy %u is started on its copy here (it began before the copy)",
+                   data);
+        }
+    }
+}
+
 // The enemies this game's own placements made before it joined: the owner's copies stand in their place now. They go
 // with the game's own retirement request, once; the placements make no new ones while the session is up.
 static void own_retire(Cpu *c) {
@@ -436,6 +537,7 @@ static void copies_update(Cpu *c, uint64_t actor) {
         coop_shared_unwatch(c, &o);
         builds += done;
     }
+    fights_start(c);
 }
 
 // ---- who fights an enemy (10c)
@@ -527,8 +629,36 @@ void coop_enemies_owner_down(Cpu *c, uint64_t actor) {
                copies);
 }
 
+// A character in one of this game's party entries (+0xc) or its Skell (+0x10).
+static int in_party(uint64_t actor) {
+    for (unsigned i = 0; i < 4; i++)
+        for (unsigned k = 0; k < 2; k++) {
+            uint32_t handle = coop_u32(COOP_MAIN(0x1df58d0), 0xc + 0x14 * i + 4 * k);
+            if (handle && coop_actor(handle) == actor) return 1;
+        }
+    return 0;
+}
+
+// The others in this game's party entries (other players, the owner's companions, their Skells, this game's own Skell):
+// a fight that began before this game joined brought no +1 for them, so the owner's release of it would take their
+// count below 0. It is left out, as for this game's player.
+static void party_counted(Cpu *c, uint64_t actor) {
+    int32_t delta = (int32_t)(uint32_t)c->x[2];
+    int32_t have = (int32_t)coop_u32(actor, ACTOR_BATTLE_COUNT);
+    if (delta >= 0 || have + delta >= 0 || !in_party(actor)) return;
+    int32_t keep = have > 0 ? -have : 0;
+    c->x[2] = (uint64_t)(uint32_t)keep;
+    if (me.told++ < 32)
+        rt_log("coop: the owner's release of %d row(s) of another character in this party counts %d (count %d)",
+               -delta, keep, have);
+}
+
 void rt_coop_enemy_counted(Cpu *c) {
-    if (!here() || owner() || c->x[30] != COOP_MAIN(0x441554) || !me.actor || c->x[0] != me.actor) return;
+    if (!here() || owner() || c->x[30] != COOP_MAIN(0x441554)) return;
+    if (!me.actor || c->x[0] != me.actor) {
+        party_counted(c, c->x[0]);
+        return;
+    }
     int32_t delta = (int32_t)(uint32_t)c->x[2], keep = delta;
     int32_t have = (int32_t)coop_u32(me.actor, ACTOR_BATTLE_COUNT);
     me.had = have + delta;      // also while its world is down: a change of the same character is not a new one
@@ -560,11 +690,17 @@ void rt_coop_enemy_defeated(Cpu *c) {
     if (!here() || owner()) return;
     uint64_t actor = c->x[0];         // main+0x48088's answer: the dying actor
     uint16_t battle = 0, data = 0;
-    if (!actor || !(coop_u32(actor, ACTOR_FLAGS) & FLAG_REMOTE) || !coop_read(actor + 0xb6, &battle, 2) || !(battle & 0x20) ||
-        !coop_read(actor + 0x28c, &data, 2))
+    if (!actor || !(coop_u32(actor, ACTOR_FLAGS) & FLAG_REMOTE) ||
+        !coop_read(actor + ACTOR_BATTLE_FLAGS, &battle, 2) || !coop_read(actor + ACTOR_DATA, &data, 2))
         return;
     uint64_t combat = coop_u64(coop_u64(COOP_MAIN(0x1d55678), 0), 0);
-    if (!combat || !coop_u32(combat, 0x2e8)) return;
+    uint32_t taking_part = combat ? coop_u32(combat, 0x2e8) : 0;
+    if (deaths < 64) {
+        deaths++;
+        rt_log("coop: a copy of the owner's enemy (%u) died: battle flags %04x, combat manager %u", data, battle,
+               taking_part);
+    }
+    if (!(battle & BATTLE_FLAG_FIGHTING) || !taking_part) return;
     coop_call(c, COOP_MAIN(0xef690), data, 0, 0, 0, 0);
     if (lines++ < 32) rt_log("coop: a copy of the owner's enemy (%u) was defeated in this game's battle", data);
 }
