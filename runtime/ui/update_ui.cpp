@@ -190,6 +190,42 @@ void hint(ImDrawList *dl, float &x, float cy, const char *cap, bool round, UiTex
     x += ImGui::CalcTextSize(t).x + roundf(22 * scale);
 }
 
+// The hint for scrolling a window's notes (notes_scroll): the right stick, or Page Up and Page Down.
+float scroll_hint_width(bool pad, float scale) {
+    const float g6 = roundf(6 * scale), word = ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SCROLL)).x + roundf(22 * scale);
+    if (pad) return look::stick_cap_width("R", scale) + g6 + word;
+    return look::cap_width("PgUp", scale, false) + g6 + look::cap_width("PgDn", scale, false) + g6 + word;
+}
+void scroll_hint(ImDrawList *dl, float &x, float cy, bool pad, float scale) {
+    if (!pad) {
+        x += look::cap(dl, x, cy, "PgUp", scale, false) + roundf(6 * scale);
+        hint(dl, x, cy, "PgDn", false, UI_UPD_HINT_SCROLL, scale);
+        return;
+    }
+    const float end = x + scroll_hint_width(pad, scale);
+    x += look::stick_cap(dl, x, cy, "R", scale) + roundf(6 * scale);
+    dl->AddText(ImVec2(x, roundf(cy - ImGui::GetFontSize() * 0.5f)), look::kText, menu_text(UI_UPD_HINT_SCROLL));
+    x = end;
+}
+
+// Scrolls the current child, a window's notes of height h: the right stick smoothly, faster the further it is pushed
+// (up to 28 lines a second), Page Up and Page Down by most of a page. The wheel is ImGui's own.
+void notes_scroll(float h) {
+    const float up = ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
+    const float down = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue;
+    static float part;   // the part of a pixel left over: ImGui scrolls by whole ones, and a slow push would not move
+    if (up > 0 || down > 0) {
+        part += (down * down - up * up) * 28 * ImGui::GetFontSize() * fminf(ImGui::GetIO().DeltaTime, 0.1f);
+        const float px = truncf(part);
+        part -= px;
+        if (px != 0) ImGui::SetScrollY(fmaxf(ImGui::GetScrollY() + px, 0));
+    } else {
+        part = 0;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) ImGui::SetScrollY(ImGui::GetScrollY() + h * 0.8f);
+    if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) ImGui::SetScrollY(ImGui::GetScrollY() - h * 0.8f);
+}
+
 void skip(const UpdRelease *r) {
     rt_log("update: %s skipped", r->tag);
     upd_skip(r->tag);
@@ -551,17 +587,15 @@ bool upd_ui_window_up(void) { return g_window || g_status || g_wn; }
 bool upd_ui_alone(void) { return g_wn_want_menu || (g_wn && g_wn_ours); }
 bool upd_ui_launcher(void) { return frame_status().state == UPD_LAUNCHER; }
 
-// The notes panel: a scrolled child of the window; the mouse wheel, L / R (Page Up / Page Down) scroll it. Not a nav
-// window: the D-pad stays on the buttons.
+// The notes panel: a scrolled child of the window; notes_scroll and the mouse wheel scroll it. Not a nav window: the
+// D-pad stays on the buttons.
 static void notes_panel(const UpdStatus &st, ImVec2 size, float scale, bool game) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(20 * scale), roundf(16 * scale)));
     if (game) ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.04f, 0.06f, 0.10f, 0.55f));
     ImGui::BeginChild("##notes", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_NoNav);
-    if (g_notes_top) ImGui::SetScrollY(0), g_notes_top = false;
-    float step = size.y * 0.8f;
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) ImGui::SetScrollY(ImGui::GetScrollY() + step);
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) ImGui::SetScrollY(ImGui::GetScrollY() - step);
+    if (g_notes_top) ImGui::SetScrollY(0), g_notes_top = false;   // a stick held as it opens scrolls from there, a frame later
+    else notes_scroll(size.y);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float width = ImGui::GetContentRegionAvail().x;
@@ -1009,17 +1043,15 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
     }
     ImGui::PopItemFlag();
 
-    if (game) {   // the footer's hints, right-aligned as in the mock-ups: A Select, L / R Scroll, B Close
-        const char *k_a = pad ? "A" : "Enter", *k_l = pad ? "L" : "PgUp", *k_r = pad ? "R" : "PgDn", *k_b = pad ? "B" : "Esc";
+    if (game) {   // the footer's hints, right-aligned as in the mock-ups: A Select, the right stick Scroll, B Close
+        const char *k_a = pad ? "A" : "Enter", *k_b = pad ? "B" : "Esc";
         float hw = 0, g6 = roundf(6 * scale), g22 = roundf(22 * scale);
         hw += look::cap_width(k_a, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SELECT)).x + g22;
-        hw += look::cap_width(k_l, scale, false) + g6 + look::cap_width(k_r, scale, false) + g6 +
-              ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SCROLL)).x + g22;
+        hw += scroll_hint_width(pad, scale);
         hw += look::cap_width(k_b, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(UI_UPD_HINT_CLOSE)).x;
         float x = b.x - pad_x - hw, cy = b.y - foot * 0.5f - roundf(4 * scale);
         hint(dl, x, cy, k_a, pad, UI_UPD_HINT_SELECT, scale);
-        x += look::cap(dl, x, cy, k_l, scale, false) + g6;
-        hint(dl, x, cy, k_r, false, UI_UPD_HINT_SCROLL, scale);
+        scroll_hint(dl, x, cy, pad, scale);
         hint(dl, x, cy, k_b, pad, UI_UPD_HINT_CLOSE, scale);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) close = true;
@@ -1296,19 +1328,17 @@ static const std::string &people_line(const UpdWhatsNew &wn, ImFont *f, float fs
     return line;
 }
 
-// The notes pane of What's new: the sections, scrolled by the wheel, L / R and Page Up / Page Down.
+// The notes pane of What's new: the sections, scrolled by the wheel and notes_scroll.
 static void wn_notes(const UpdWhatsNew &wn, ImVec2 size, float scale, bool game) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(20 * scale), roundf(14 * scale)));
     if (game) ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.04f, 0.06f, 0.10f, 0.55f));
     // never in the D-pad order (a scrollable child is, even with NoNav): A does nothing there, and a held Down would
-    // carry the cursor off the Credits link onto it; L / R, the wheel and Page Up / Down scroll it
+    // carry the cursor off the Credits link onto it
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     ImGui::BeginChild("##wn_notes", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_NoNav);
     if (g_wn_new) ImGui::SetScrollY(0);
-    float step = size.y * 0.8f;
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) ImGui::SetScrollY(ImGui::GetScrollY() + step);
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) ImGui::SetScrollY(ImGui::GetScrollY() - step);
+    else notes_scroll(size.y);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float width = ImGui::GetContentRegionAvail().x;
@@ -1331,6 +1361,9 @@ static void wn_notes(const UpdWhatsNew &wn, ImVec2 size, float scale, bool game)
     if (game) ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 }
+
+// The bottom of a highlight card with a chip: the chip and the margin under it.
+static float wn_chip_room(float bs, float scale) { return roundf(14 * scale) + look::chip_size("", bs).y; }
 
 // One highlight card in the Game look: a slate plate (the cursor's rim and fill when it has the cursor), the title in
 // white semibold, its line wrapped, and for a setting the "Try it" chip at the bottom. Returns true when chosen.
@@ -1361,19 +1394,10 @@ static bool wn_card(const UpdHighlight &h, int i, ImVec2 size, float scale, ImGu
     dl->AddText(f, fs, ImVec2(a.x + m + fmaxf(roundf(0.5f * scale), 1.0f), y), look::kText, h.title, nullptr, tw);   // semibold
     y += f->CalcTextSizeA(fs, FLT_MAX, tw, h.title).y + roundf(8 * scale);
     const float bs = roundf(fs * 0.86f);
-    dl->PushClipRect(a, ImVec2(b.x, b.y - (button ? roundf(46 * scale) : roundf(8 * scale))), true);
+    dl->PushClipRect(a, ImVec2(b.x, b.y - (button ? wn_chip_room(bs, scale) + roundf(4 * scale) : roundf(8 * scale))), true);
     dl->AddText(f, bs, ImVec2(a.x + m, y), IM_COL32(200, 212, 224, 255), g_wn_text[i], nullptr, tw);
     dl->PopClipRect();
-    if (button) {   // the chip: label cyan, slanted, at the bottom left (as the mock-ups' "Try it ▸")
-        const char *t = menu_text(UI_WN_TRY);
-        const ImVec2 ts = f->CalcTextSizeA(bs, FLT_MAX, 0, t);
-        const float ch = roundf(bs * 1.5f), sl = roundf(8 * scale), ax = roundf(bs * 0.32f);
-        const ImVec2 ca(a.x + m, b.y - roundf(14 * scale) - ch), cb(ca.x + ts.x + sl * 2 + ax * 2 + roundf(10 * scale), ca.y + ch);
-        look::slant(dl, ca, cb, sl, foc || hov ? look::kRim : look::kLabel);
-        dl->AddText(f, bs, ImVec2(ca.x + sl, roundf(ca.y + (ch - ts.y) * 0.5f)), look::kCapText, t);
-        const float tx = ca.x + sl + ts.x + roundf(6 * scale), cy = (ca.y + cb.y) * 0.5f;
-        dl->AddTriangleFilled(ImVec2(tx, cy - ax), ImVec2(tx, cy + ax), ImVec2(tx + ax, cy), look::kCapText);
-    }
+    if (button) look::chip(dl, ImVec2(a.x + m, b.y - wn_chip_room(bs, scale)), menu_text(UI_WN_TRY), bs, foc || hov);
     return chosen;
 }
 
@@ -1440,7 +1464,7 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
                 chh = fmaxf(chh, hh);
                 any_try |= g_wn_try_ok[i];
             }
-            chh = fminf(chh, roundf(fs * 7.5f)) + roundf(28 * scale) + (any_try ? roundf(46 * scale) : 0);
+            chh = fminf(chh, roundf(fs * 7.5f)) + roundf(28 * scale) + (any_try ? roundf(10 * scale) + look::chip_size("", bs).y : 0);
             for (int i = r0; i < wn.highlight_count && i < r0 + per_row; i++) {
                 ImGui::SetCursorPos(ImVec2(pad_x + (i - r0) * (cw + gap), y));
                 ImGuiID id = 0;
@@ -1454,8 +1478,9 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
             const float m = roundf(16 * scale), lw = inner - m * 2;
             const std::string &people = people_line(wn, f, fs, lw);
             const float nh = f->CalcTextSizeA(fs, FLT_MAX, lw, people.c_str()).y;
-            const float head = roundf(bs * 1.3f) + roundf(8 * scale);   // the thanks line, and room under the Credits chip
-            const float sh = roundf(12 * scale) + head + nh + roundf(12 * scale);
+            // the thanks line and the Credits chip on one line, the names under both; margins as a card's
+            const ImVec2 cs = look::chip_size(menu_text(UI_MENU_TAB_CREDITS), bs);
+            const float my = roundf(14 * scale), head = cs.y + roundf(8 * scale), sh = my + head + nh + my;
             const ImVec2 pa(a.x + pad_x, a.y + y), pb(pa.x + inner, pa.y + sh);
             // the whole strip is the link to the Credits tab (its chip at the top right, as a card's Try it)
             ImGui::SetCursorPos(ImVec2(pad_x, y));
@@ -1468,18 +1493,9 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
             if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             look::row_plate(dl, pa, pb, roundf(10 * scale), scale, foc, hov);
             dl->AddRectFilled(ImVec2(pa.x, pa.y + roundf(10 * scale)), ImVec2(pa.x + roundf(4 * scale), pb.y - roundf(10 * scale)), look::kPill);
-            {
-                const char *t = menu_text(UI_MENU_TAB_CREDITS);
-                const ImVec2 ts = f->CalcTextSizeA(bs, FLT_MAX, 0, t);
-                const float ch = roundf(bs * 1.5f), sl = roundf(8 * scale), ax = roundf(bs * 0.32f);
-                const ImVec2 cb(pb.x - m, pa.y + roundf(10 * scale) + ch), ca(cb.x - ts.x - sl * 2 - ax * 2 - roundf(10 * scale), cb.y - ch);
-                look::slant(dl, ca, cb, sl, foc || hov ? look::kRim : look::kLabel);
-                dl->AddText(f, bs, ImVec2(ca.x + sl, roundf(ca.y + (ch - ts.y) * 0.5f)), look::kCapText, t);
-                const float tx = ca.x + sl + ts.x + roundf(6 * scale), cy = (ca.y + cb.y) * 0.5f;
-                dl->AddTriangleFilled(ImVec2(tx, cy - ax), ImVec2(tx, cy + ax), ImVec2(tx + ax, cy), look::kCapText);
-            }
-            float ty = pa.y + roundf(12 * scale);
-            dl->AddText(f, bs, ImVec2(pa.x + m, ty), look::kLabel, thanks);
+            look::chip(dl, ImVec2(pb.x - m - cs.x, pa.y + my), menu_text(UI_MENU_TAB_CREDITS), bs, foc || hov);
+            float ty = pa.y + my;
+            dl->AddText(f, bs, ImVec2(pa.x + m, roundf(ty + (cs.y - bs) * 0.5f)), look::kLabel, thanks);
             ty += head;
             dl->AddText(f, fs, ImVec2(pa.x + m, ty), look::kText, people.c_str(), nullptr, lw);
             y += sh + gap;
@@ -1493,22 +1509,17 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
             }
         }
         // the footer's hints, right-aligned: A and what it does where the cursor is (Try it on a card, Credits on the
-        // contributors' strip), L / R Scroll, B Close
+        // contributors' strip), the right stick Scroll, B Close
         const UiTextId a_word = first_try >= 0 && !credits_focused ? UI_WN_TRY : UI_MENU_TAB_CREDITS;
         const bool a_hint = first_try >= 0 || wn.people_count;
-        const char *k_a = pad ? "A" : "Enter", *k_l = pad ? "L" : "PgUp", *k_r = pad ? "R" : "PgDn", *k_b = pad ? "B" : "Esc";
+        const char *k_a = pad ? "A" : "Enter", *k_b = pad ? "B" : "Esc";
         float hw = 0, g6 = roundf(6 * scale), g22 = roundf(22 * scale);
         if (a_hint) hw += look::cap_width(k_a, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(a_word)).x + g22;
-        if (wn.notes)
-            hw += look::cap_width(k_l, scale, false) + g6 + look::cap_width(k_r, scale, false) + g6 +
-                  ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SCROLL)).x + g22;
+        if (wn.notes) hw += scroll_hint_width(pad, scale);
         hw += look::cap_width(k_b, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(UI_UPD_HINT_CLOSE)).x;
         float x = b.x - pad_x - hw, cy = b.y - foot * 0.5f - roundf(4 * scale);
         if (a_hint) hint(dl, x, cy, k_a, pad, a_word, scale);
-        if (wn.notes) {
-            x += look::cap(dl, x, cy, k_l, scale, false) + g6;
-            hint(dl, x, cy, k_r, false, UI_UPD_HINT_SCROLL, scale);
-        }
+        if (wn.notes) scroll_hint(dl, x, cy, pad, scale);
         hint(dl, x, cy, k_b, pad, UI_UPD_HINT_CLOSE, scale);
     } else {   // Classic: the same parts in plain ImGui, a Close button at the bottom
         ImGui::TextColored(ImVec4(0.35f, 0.86f, 0.96f, 1), "%s", title);

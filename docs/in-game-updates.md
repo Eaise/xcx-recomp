@@ -155,8 +155,9 @@ version, works offline, and works the same when RecompLauncher did the updating.
 - **The release's contributors** are named on their own strip under the highlights, in at most three lines (a longer
   list ends in "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
   open there.
-- **Every change**, by area (Crashes, Graphics, Game and menus, ...), fills the pane below; the mouse wheel, L and R
-  on a controller, or Page Up and Page Down scroll it.
+- **Every change**, by area (Crashes, Graphics, Game and menus, ...), fills the pane below; the mouse wheel, the
+  right stick on a controller (the further it is pushed, the faster), or Page Up and Page Down scroll it, as in the
+  update window.
 - B or Esc closes the window: over the title screen that leads straight back to the title, with no F1 menu in between.
   The title screen's update cards wait until then.
 - After **Try it** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor where it

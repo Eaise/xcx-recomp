@@ -249,12 +249,23 @@ static int stick_to_dpad(int32_t lx, int32_t ly) {
 
 static void pad_events(ImGuiIO &io, int reset) {
     uint64_t b;
-    int32_t lx, ly;
-    int have = input_pad_read(&b, &lx, &ly);
+    int32_t lx, ly, ry;
+    int have = input_pad_read(&b, &lx, &ly, &ry);
     if (have) io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     else io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
     stick_dir = stick_to_dpad(lx, ly);
     if (stick_dir >= 0) b |= 1ull << stick_dir;
+    // The right stick up and down, as ImGui's analog keys: ImGui does nothing with them itself, the windows with notes
+    // scroll by them (update_ui.cpp notes_scroll). Past a dead zone of our own, since the player's setting may be 0.
+    const float tilt = fmaxf(-1.0f, fminf(ry / 32767.0f, 1.0f));   // up +
+    const float push = fmaxf(fabsf(tilt) - 0.2f, 0.0f) / 0.8f, up = tilt > 0 ? push : 0, down = tilt < 0 ? push : 0;
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickUp, up > 0, up);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickDown, down > 0, down);
+    // the hints go to the controller as the stick is pushed, like a button's press: one held or drifting doesn't keep them
+    static bool pushed;
+    const bool was = pushed;
+    pushed = fabsf(tilt) > (was ? 0.4f : 0.5f);
+    if (pushed && !was && !reset) g_pad_last = true;
     if (reset) {
         pad_prev = b;
         int source, family, layout;   // the hints start with the device the player last used (Minus + Plus opens it)
@@ -2567,7 +2578,7 @@ static int text_activate(int key) {
 static int text_pad(int reset) {
     uint64_t b;
     int32_t lx, ly;
-    int have = input_pad_read(&b, &lx, &ly);
+    int have = input_pad_read(&b, &lx, &ly, nullptr);
     if (reset || !have || !ikb_foreground()) {
         g_text_pad_ready = g_text_shift = 0;
         g_text_repeat_dir = stick_dir = -1;
@@ -4002,7 +4013,7 @@ static void plan_frame(uint64_t frame) {
         if (logged < 12) {   // the first few: what the game read while it was held (the whole path, for a broken one)
             uint64_t b = 0;
             int32_t lx, ly;
-            int have = input_pad_read(&b, &lx, &ly);
+            int have = input_pad_read(&b, &lx, &ly, nullptr);
             ImGuiContext *ctx = ImGui::GetCurrentContext();
             rt_log("menu: test hook: fake pad button %d held: pad %d reads buttons 0x%llx; cursor 0x%08x%s", g_plan.btn_bit,
                    have, (unsigned long long)b, ctx ? ctx->NavId : 0, ctx && ctx->NavCursorVisible ? " (shown)" : "");
@@ -4057,7 +4068,7 @@ static void plan_frame(uint64_t frame) {
                 if (!g_plan.wait_ns) g_plan.wait_ns = now, input_fake_pad_plug(1);
                 uint64_t b = 0;
                 int32_t lx, ly;
-                if (!input_pad_read(&b, &lx, &ly) && now - g_plan.wait_ns < PLAN_WAIT_NS) { g_plan.pc--; return; }
+                if (!input_pad_read(&b, &lx, &ly, nullptr) && now - g_plan.wait_ns < PLAN_WAIT_NS) { g_plan.pc--; return; }
                 if (now - g_plan.wait_ns >= PLAN_WAIT_NS) rt_log("menu: test hook: plug: no pad read in %d s; going on",
                                                                  (int)(PLAN_WAIT_NS / 1000000000ull));
                 g_plan.wait_ns = 0;
