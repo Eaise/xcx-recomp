@@ -11,7 +11,8 @@ The rules, checked against 77 real saves of 8 players, given only the missions a
 - a finished step's objectives mark spots, and whoever was at a spot has found the places whose trigger box holds it.
   Only the objectives the step was left by count (rules.met), and none that gathers items, since those can be had
   elsewhere.
-- a marked spot right at a treasure box is about opening it. None of these seven boxes has a segment of the map.
+- a step that gathers items right at a treasure box gathers them from it, so the box is open once the step is finished.
+  A step before it can lead there too, and leaves it closed. None of these seven boxes has a segment of the map.
 - whoever opened a box was there too.
 - a segment a mission clears is cleared exactly when that mission is finished (world.py).
 FrontierNav sites are left out: they are found with their probe, which world.py writes.
@@ -22,9 +23,9 @@ import struct
 import places
 from didyoumean import fail
 from enemies import HEADER, POINT
-from gameconst import BOX_OPENED, MISSION_INDEX, STEP_INDEX
+from gameconst import BOX_OPENED, STEP_INDEX
 from missions import DAMAGED, OBJ_COLS, TEXT_COL
-from world import BOXES, CLEARED, HEX_TABLES, MISSION_CLEARS
+from world import BOXES, CLEARED, HEX_TABLES, MISSION_CLEARS, finished
 
 # FLD_TargetList zone -> its map: the one of its hexes, and two zones without any (an interior and Volitaris)
 MAPS = {**{zone: int(table.removeprefix('SEG_Terminal')) for zone, table in HEX_TABLES.items()}, 17: 4000, 21: 6000}
@@ -44,6 +45,8 @@ def placed(data):
     for i in range(count):
         at = 2 * HEADER + POINT * i
         v, (label,) = struct.unpack_from('<9f', data, at + 8), struct.unpack_from('<I', data, at + 52)
+        if not all(map(math.isfinite, v)):
+            raise ValueError('record %d is not a place' % i)
         if label < n:
             text, = struct.unpack_from('%ds' % LABEL, data, first + LABEL * label)
             out.append((text.split(b'\0')[0].decode('latin-1').upper(), v[:3], v[3:6], v[6:]))
@@ -101,6 +104,7 @@ class Visited:
             m = MAPS[target['zone1']]
             if task[kind] != GATHER:
                 found |= self.at(m, spot)
+                continue
             opened |= {b for b, (n, at) in self.boxes.items() if n == m and math.dist(at, spot) < AT_BOX}
         return found, opened
 
@@ -131,10 +135,3 @@ def apply(st, ms):
         st.bypassed.append(('finished missions', 'treasure boxes opened, contents not granted: %d' % len(opened)))
     st.notes.append('the finished missions led to (tools/savegen/visited.py): %d more places, %d treasure boxes, '
                     '%d map segments' % (len(new), len(opened), segments))
-
-
-def finished(st, row):
-    """Whether a mission, or a step of one, is finished in the state."""
-    r = st.g.q.get(row)
-    index = r and r[STEP_INDEX if r['prt_quest_id'] else MISSION_INDEX]
-    return bool(index) and st.flags.get((2, index), 0) >= 2

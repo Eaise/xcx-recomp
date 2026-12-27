@@ -209,13 +209,15 @@ finished missions and steps, read from the game's tables and placement files:
 - **Places**: the spots a step marks lie in places, and those are found. So are the places an opened treasure box stands
   in. Steps that gather items don't count, since their items can be had elsewhere, and of a step with two exits only the
   one taken does.
-- **Treasure boxes**: a step that marks a spot right at a box is about opening it, so the box is open. What was in it is
-  not granted, and the report says so under `bypassed`. Seven boxes in the game are like that.
+- **Treasure boxes**: a step that gathers items right at a box gets them out of it, so the box is open once that step is
+  finished. What was in it is not granted, and the report says so under `bypassed`. Seven boxes in the game are like
+  that.
 - **Map segments**: the segments a mission clears are cleared, and the regions of the places are discovered.
 
 FrontierNav sites are not among the places: a site is found with its probe. What the player found or opened on their own
 way is not in the game's files, so the rest stays the base save's. The [map options](#the-map) can add to it. The
-report's `notes` have the counts. `--learned off` and `--bdat` leave this out.
+report's `notes` say how much this added. `--learned off` and `--bdat` leave it out. Segments of missions are then
+cleared only in the zones that the map options or the story's survey rates write.
 
 Compared with 77 real saves, given only the steps each had finished, 4,485 of 4,491 places were right, and so were all
 the boxes and segments.
@@ -415,7 +417,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - **Where the missions led**: places found, treasure boxes opened and map segments cleared
   ([above](#where-the-missions-led)).
 - **Map**: the probes and survey rates its chapters and missions asked for, and what the [map options](#the-map) ask
-  for. The rest is the base save's, apart from the places, hexes and boxes real saves hold.
+  for. The rest is the base save's, apart from what the two entries above it and real saves give.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
@@ -427,7 +429,7 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map apart from the places above, the [map options](#the-map) and what the story asks for, side missions the state
+- The map apart from what [the missions led to](#where-the-missions-led) and real saves hold, the [map options](#the-map) and what the story asks for, side missions the state
   doesn't name, and people met only by talking to them (three aside, [above](#what-the-story-leaves)) are the base
   save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
