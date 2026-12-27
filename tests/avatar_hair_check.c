@@ -16,6 +16,7 @@
 #include "avatar_beard.h"
 #include "avatar_hair.h"
 #include "cfg.h"
+#include "creator_fit.h"
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
@@ -35,11 +36,26 @@ static int ui_page_gone;   // the page of the UI object's state word is given ba
 // runtime/creator_ui.c hands each update to runtime/avatar_beard.c too (tests/avatar_beard_check.c covers it).
 void avatar_beard_tick(uint64_t ui) { (void)ui; }
 
+// runtime/creator_fit.c (tests/creator_fit_check.c covers it): the values of one hairstyle on one face.
+static struct { uint32_t face, item; CreatorFit v; } valued;   // item 0: none
+static uint32_t value_changes;
+int creator_fit_get(uint32_t face, uint32_t item, CreatorFit *out) {
+    int has = valued.item && valued.face == face && valued.item == item;
+    *out = has ? valued.v : (CreatorFit){100, 0, 0, 0, 0};
+    return has;
+}
+uint32_t creator_fit_changes(void) { return value_changes; }
+int creator_fit_any(void) { return valued.item != 0; }
+static void values(uint32_t face, uint32_t item, int size, int x, int y, int z, int tilt) {   // item 0 takes them out
+    valued.face = face, valued.item = item, value_changes++;
+    valued.v = (CreatorFit){(int16_t)size, (int16_t)x, (int16_t)y, (int16_t)z, (int16_t)tilt};
+}
+
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 #define A(p) ((uint64_t)(uintptr_t)(p))
-static _Alignas(16) uint8_t ui[0x4000];
+static _Alignas(16) uint8_t ui[CREATOR_UI_CHAR + 0x10];
 static _Alignas(16) uint8_t grid[0x900], other_grid[16], cats[0x4b0];
 
 int plat_mem_state(uint64_t addr, uint64_t limit, uint64_t *end) {
@@ -316,6 +332,18 @@ static uint8_t *make_rig_head(int g, double head) {
 }
 static uint8_t *make_rig(int g) { return make_rig_head(g, head_y[g]); }
 
+// Gives a skin a model file: the header's third word says where the bounding box is, and id is the box's first word, so two skins
+// are of the same file when their ids are the same.
+static void model_file(uint8_t *skin, uint32_t id) {
+    static _Alignas(16) uint8_t files[16][0x60];
+    if (id >= 16) {
+        printf("fatal no model file %u\n", id);
+        exit(2);
+    }
+    put32(files[id], 0x4d584d44), put32(files[id] + 8, 0x40), put32(files[id] + 0x40, id);
+    put64(skin + 0x40, A(files[id]));
+}
+
 // A skin of a model whose bones are the listed bones of gender g's skeleton (plus one bone no skeleton has), each bound
 // with the inverse of its world position there. A head model lists FC_face too.
 static uint8_t *make_skin(int g, int head_model, uint8_t **table) {
@@ -333,6 +361,7 @@ static uint8_t *make_skin(int g, int head_model, uint8_t **table) {
         memcpy(el + 0x38, m, sizeof m);
     }
     put64(skin + 0x130, A(tbl));
+    model_file(skin, 0);
     *table = tbl;
     return skin;
 }
@@ -543,14 +572,24 @@ static void record(uint16_t face, uint16_t hair) {
     put16(gd + 0xf8 + 0x44, face), put16(gd + 0xf8 + 0x46, hair);
     ticks += 30;   // the field reads the record at most once every 30 ticks
 }
-// A model controller with flags (0xc the player's avatar or a male one, 0x14 another female avatar, 0x4 another model) whose seven parts, 0x180 bytes
-// each, stand at the start of a block of 64: what follows them is another model's, as in the game. Part j holds a skin when
+// A model controller with flags (0xc the player's avatar or a male one, 0x14 another female avatar, 0x4 another model) whose first seven parts, 0x180
+// bytes each, stand at the start of a block of 64: what follows them is another model's, as in the game. The eighth part, the
+// hairstyle's Special piece, is the block's last. Part j holds a skin when
 // its unit (+0xb0) does (+0x3e0).
 typedef struct { uint8_t *ctl, *part, *units; } Ctl;
+#define SPECIAL 63
+// The runtime remembers controllers the game may have freed and reads them through mem_alias_read, so they come from a pool
+// that stays: a freed one only loses its flags.
 static Ctl make_ctl(uint32_t flags) {
-    Ctl c = {calloc(1, 0x300), calloc(64, 0x180), calloc(64, 0x3e8)};
+    static _Alignas(16) uint8_t pool[128][0x300];
+    static unsigned used;
+    if (used == sizeof pool / sizeof *pool) {
+        printf("fatal the controller pool is too small\n");
+        exit(2);
+    }
+    Ctl c = {pool[used++], calloc(64, 0x180), calloc(64, 0x3e8)};
     put32(c.ctl + 0x2bc, flags);
-    for (int k = 0; k < 7; k++) put64(c.ctl + 0x190 + 0x10 * k, A(c.part + 0x180 * k));
+    for (int k = 0; k < 8; k++) put64(c.ctl + 0x190 + 0x10 * k, A(c.part + 0x180 * (k < 7 ? k : SPECIAL)));
     return c;
 }
 static void hold(Ctl *c, int j, uint8_t *skin) {
@@ -558,7 +597,7 @@ static void hold(Ctl *c, int j, uint8_t *skin) {
     put64(c->units + 0x3e8 * j + 0x3e0, A(skin));
 }
 static void loop(Ctl *c) { avatar_hair_field_ctl(A(c->ctl)); }
-static void free_ctl(Ctl *c) { free(c->ctl), free(c->part), free(c->units); }
+static void free_ctl(Ctl *c) { memset(c->ctl, 0, 0x300), free(c->part), free(c->units); }
 // A skin of gender g's hair at the given place (so skins can sit side by side), with its own bone table.
 static uint8_t *place_skin(uint8_t *at, int g, uint8_t **table) {
     uint8_t *tmp = make_skin(g, 0, table);
@@ -1005,6 +1044,326 @@ static void check_field(void) {
     for (size_t i = 0; i < sizeof bufs / sizeof *bufs; i++) free(bufs[i]);
 }
 
+// ---- the player's own values (runtime/creator_fit.h), in the creator and in the field
+
+// The bone k of a male hair (make_skin) with the values on it: the model scaled about the middle of the skull and moved,
+// then the bone's own bind.
+static int own_moved(const float m[16], int k, double s, double x, double y, double z) {
+    BoneDef b = bones(0, k == 0 ? HEAD : k == 1 ? FRONT : SIDE);
+    double hc = head_y[0] + 0.10;
+    return is_scale_shift(m, s, x - b.x, (1 - s) * hc + y - b.y, z - b.z);
+}
+
+static void check_creator_values(void) {
+    uint8_t *rig[2] = {make_rig(0), make_rig(1)}, *ftbl, *mtbl, *ctbl, *htbl;
+    uint8_t *fhair = make_skin(1, 0, &ftbl), *mhair = make_skin(0, 0, &mtbl), *cloth = make_skin(0, 0, &ctbl), *head = make_skin(0, 1, &htbl);
+    uint8_t *stbl, *special = make_skin(0, 0, &stbl);
+    ticks += 100;
+    creator_ui_seen(A(ui));
+    pose(rig[0]), pose(rig[1]);
+    static _Alignas(16) uint8_t holder[0x30], wrap[0x7f0];
+    Ctl model = make_ctl(0xc);
+    hold(&model, 0, cloth), hold(&model, 5, head), hold(&model, 6, mhair), hold(&model, SPECIAL, special);
+    float m[16];
+    uint32_t face, res;
+
+    // values with no model yet: nothing to change, nothing read
+    values(0, 101, 120, 10, -20, 30, 0);
+    show(0, 31);
+    CHECK(avatar_hair_worn(&face, &res) && face == 0 && res == 144, "row 31 on show: face %u hairstyle %u", face, res);
+    values(0, res, 120, 10, -20, 30, 0);
+    show(0, 31);
+    CHECK(unchanged(mhair, elem(mtbl, 1)), "no model yet: a hair was changed");
+    put64(ui + CREATOR_UI_CHAR, A(holder)), put64(holder + 0x28, A(wrap)), put64(wrap + 0x7e8, A(model.ctl));
+    show(0, 31);
+    // every bone of the hair takes the same move, the clothes and the head, with the same bones, none
+    for (int k = 0; k < 3; k++) {
+        ibind(mhair, elem(mtbl, k), m);
+        CHECK(own_moved(m, k, 1.2, 0.010, -0.020, 0.030), "values, hair bone %d: %f %f %f %f", k, m[0], m[12], m[13], m[14]);
+        CHECK(unchanged(cloth, elem(ctbl, k)), "values: the clothes' bone %d changed", k);
+        ibind(special, elem(stbl, k), m);
+        CHECK(own_moved(m, k, 1.2, 0.010, -0.020, 0.030), "values, the Special piece's bone %d: %f %f %f %f", k, m[0], m[12], m[13], m[14]);
+    }
+    CHECK(!unchanged(mhair, elem(mtbl, 3)), "values: the hair's own bone, which no skeleton has, did not move");
+    CHECK(unchanged(head, elem(htbl, 1)), "values: the head's bone changed");
+    CHECK(unchanged(fhair, elem(ftbl, 1)), "values: another model's hair changed");
+    // forward tilts the top of the head to the front (+z)
+    values(0, res, 100, 0, 0, 0, 10);
+    show(0, 31);
+    ibind(mhair, elem(mtbl, 1), m);
+    CHECK(fabs(m[6] - sin(10 * M_PI / 180)) < 1e-5 && fabs(m[5] - cos(10 * M_PI / 180)) < 1e-5, "tilt: %f %f", m[5], m[6]);
+    // the largest values are applied, not taken for a wrong match
+    values(0, res, 150, 100, 100, 100, 0);
+    show(0, 31);
+    ibind(mhair, elem(mtbl, 1), m);
+    CHECK(own_moved(m, 1, 1.5, 0.1, 0.1, 0.1), "largest values: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    // the game builds the avatar again: the new model's hair takes them at the next update, the old one's no more
+    uint8_t *mtbl2, *mhair2 = make_skin(0, 0, &mtbl2);
+    hold(&model, 6, mhair2);
+    show(0, 31);
+    CHECK(!unchanged(mhair2, elem(mtbl2, 1)) && unchanged(mhair, elem(mtbl, 1)), "the avatar built again: the values stayed with the old hair");
+    hold(&model, 6, mhair);
+    // another face, another hairstyle and no values at all: the game's own bones
+    show(1, 31);
+    CHECK(unchanged(mhair, elem(mtbl, 1)), "another face took the values");
+    show(0, 30);
+    CHECK(unchanged(mhair, elem(mtbl, 1)), "another hairstyle took the values");
+    show(0, 31);
+    CHECK(!unchanged(mhair, elem(mtbl, 1)), "the hairstyle back: no values");
+    values(0, 0, 100, 0, 0, 0, 0);
+    show(0, 31);
+    CHECK(unchanged(mhair, elem(mtbl, 1)), "the values taken out: the hair is still moved");
+
+    // a female hairstyle on the male face: the tuned hair moves as one piece, a bone's tune before the values
+    show(0, 100);
+    CHECK(avatar_hair_worn(&face, &res) && res == 314, "row 100 on show: hairstyle %u", res);
+    hold(&model, 6, fhair);
+    values(0, res, 120, 10, -20, 30, 0);
+    show(0, 100);
+    double hm = head_y[0], hc = hm + 0.10;
+    ibind(fhair, elem(ftbl, 1), m);
+    CHECK(is_scale_shift(m, 1.2, 0.010, -0.2 * hc - 0.020 - (hm + 0.15), 0.030 - 0.08), "values, front bone: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    ibind(fhair, elem(ftbl, 0), m);
+    CHECK(is_scale_shift(m, 1.2 * 1.06, 0.010, 1.2 * -0.06 * hm - 0.2 * hc - 0.020 - hm, 1.2 * -0.028 + 0.030), "values, cap bone: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    CHECK(unchanged(cloth, elem(ctbl, 1)), "values on the other gender's hair: the clothes changed");
+    // the creator gone: nothing of it is left
+    ticks += CREATOR_UI_LIVE_TICKS + 1;
+    CHECK(unchanged(fhair, elem(ftbl, 1)) && unchanged(mhair, elem(mtbl, 1)), "the creator gone: a hair is still changed");
+    values(0, 0, 100, 0, 0, 0, 0);
+    put64(ui + CREATOR_UI_CHAR, 0);
+    free_ctl(&model);
+    void *bufs[] = {rig[0], rig[1], ftbl, mtbl, ctbl, htbl, stbl, mtbl2, fhair, mhair, cloth, head, special, mhair2};
+    for (size_t i = 0; i < sizeof bufs / sizeof *bufs; i++) free(bufs[i]);
+}
+
+// The same with no mod on: the lists are the game's own, and the position word counts the face's rows (face 0: 1 to 8, 134).
+static void check_creator_values_off(void) {
+    uint8_t *rig[2] = {make_rig(0), make_rig(1)}, *ftbl, *mtbl;
+    uint8_t *fhair = make_skin(1, 0, &ftbl), *mhair = make_skin(0, 0, &mtbl);
+    static _Alignas(16) uint8_t holder[0x30], wrap[0x7f0];
+    Ctl model = make_ctl(0xc);
+    float m[16];
+    uint32_t face, res;
+    Cpu c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = A(ui);
+    #define UPDATE() (creator_ui_tick(&c), avatar_hair_tick(A(ui)))
+    ticks += 100;
+    creator_ui_seen(A(ui));
+    pose(rig[0]), pose(rig[1]);
+    hold(&model, 6, mhair);
+    put64(ui + CREATOR_UI_CHAR, A(holder)), put64(holder + 0x28, A(wrap)), put64(wrap + 0x7e8, A(model.ctl));
+    feature_on = 0;
+    set_face(0), put32(ui + CREATOR_UI_GENDER, 0), put32(ui + CREATOR_UI_FOCUS, 0);
+    loader(1, 0, res_of(3)), put32(ui + CREATOR_UI_POSITION, 2);
+    // no values: nothing is published, and the worn hairstyle is still known, so its first values can be set
+    UPDATE();
+    CHECK(!avatar_hair_fit_word && !avatar_hair_binds(), "off, no values: the word is %#llx", (unsigned long long)avatar_hair_fit_word);
+    CHECK(avatar_hair_worn(&face, &res) && face == 0 && res == 74, "off, no values: face %u hairstyle %u", face, res);
+    values(0, 74, 120, 10, -20, 30, 0);
+    UPDATE();
+    CHECK(avatar_hair_binds(), "off, values: the bind site skips its hook");
+    for (int k = 0; k < 3; k++) {
+        ibind(mhair, elem(mtbl, k), m);
+        CHECK(own_moved(m, k, 1.2, 0.010, -0.020, 0.030), "off, values, hair bone %d: %f %f %f %f", k, m[0], m[12], m[13], m[14]);
+    }
+    CHECK(avatar_hair_worn(&face, &res) && res == 74, "off, values: hairstyle %u", res);
+    // the grid previews another hairstyle of the face, which has none
+    memset(items, 0, 24), put32(items + 4, 3), put32(items + 12 + 4, 4);
+    put64(grid + 0x850, A(items)), put64(grid + 0x858, A(items + 24)), put32(grid + 0xc, 1);
+    put16(ui + CREATOR_UI_TAB, CREATOR_TAB_HAIR), put32(ui + CREATOR_UI_CATEGORY, 0), put32(ui + CREATOR_UI_FOCUS, 1);
+    UPDATE();
+    CHECK(unchanged(mhair, elem(mtbl, 1)), "off: the previewed hairstyle took another one's values");
+    CHECK(avatar_hair_worn(&face, &res) && res == 76, "off: the previewed hairstyle is %u", res);
+    put32(ui + CREATOR_UI_FOCUS, 0);
+    UPDATE();
+    CHECK(!unchanged(mhair, elem(mtbl, 1)), "off: the hairstyle back: no values");
+    // the next creator shows them from its first update
+    loader(1, 0, res_of(3));
+    CHECK(!avatar_hair_binds(), "off: a new creator starts with the last one's word");
+    UPDATE();
+    CHECK(!unchanged(mhair, elem(mtbl, 1)), "off: the next creator has no values");
+    // the last values taken out: the game's own bones, and nothing of the word is left for the next hairstyle
+    values(0, 0, 100, 0, 0, 0, 0);
+    UPDATE();
+    CHECK(unchanged(mhair, elem(mtbl, 1)) && !avatar_hair_fit_word, "off: the values taken out: the word is %#llx", (unsigned long long)avatar_hair_fit_word);
+    put32(ui + CREATOR_UI_POSITION, 5);
+    UPDATE();
+    CHECK(avatar_hair_worn(&face, &res) && res == 82, "off, after the values: hairstyle %u", res);
+    // a kept hairstyle of the other gender: its fit and its values
+    loader(1, 0, res_of(100)), put32(ui + CREATOR_UI_POSITION, 8);
+    hold(&model, 6, fhair);
+    values(0, 314, 120, 10, -20, 30, 0);
+    UPDATE();
+    double hm = head_y[0], hc = hm + 0.10;
+    ibind(fhair, elem(ftbl, 1), m);
+    CHECK(is_scale_shift(m, 1.2, 0.010, -0.2 * hc - 0.020 - (hm + 0.15), 0.030 - 0.08), "off, a kept hairstyle's values: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    values(0, 0, 100, 0, 0, 0, 0);
+    UPDATE();
+    ibind(fhair, elem(ftbl, 1), m);
+    CHECK(is_scale_shift(m, 1, 0, -(hm + 0.15), -0.08), "off, a kept hairstyle, values taken out: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    #undef UPDATE
+    feature_on = 1;
+    loader(1, 0, res_of(1));
+    put64(ui + CREATOR_UI_CHAR, 0);
+    free_ctl(&model);
+    ticks += CREATOR_UI_LIVE_TICKS + 1;
+    CHECK(unchanged(fhair, elem(ftbl, 1)), "off, the creator gone: a hair is still changed");
+    void *bufs[] = {rig[0], rig[1], ftbl, mtbl, fhair, mhair};
+    for (size_t i = 0; i < sizeof bufs / sizeof *bufs; i++) free(bufs[i]);
+}
+
+static void check_field_values(void) {
+    if (NO_FIELD) return;
+    answers_reset();
+    uint8_t *block = calloc(1, 0x4000), *tbl[10], *skin[10];
+    uint8_t heads[4][0x200] = {{0}}, *head = heads[0], *head_same = heads[1], *head_other = heads[2], *no_head = heads[3];
+    model_file(head, 8), model_file(head_same, 8), model_file(head_other, 9);   // no_head: no model file
+    enum { HAIR, HAT, COAT, HIRED_HAIR, COPY_HAIR, COPY_HAT, PREVIEW_HAIR, PIECE, WOMAN_HAIR, WOMAN_PIECE };
+    for (int i = 0; i < 10; i++) skin[i] = place_skin(block + 0x300 * i, i >= WOMAN_HAIR, &tbl[i]);
+    other_file(tbl[PIECE], 3), other_file(tbl[WOMAN_PIECE], 4);
+    other_file(tbl[HAT], 1), other_file(tbl[COAT], 2), other_file(tbl[COPY_HAT], 1);
+    Ctl player = make_ctl(0xc), hired = make_ctl(0xc), copy = make_ctl(0xc), preview = make_ctl(0xc);
+    hold(&player, 0, skin[COAT]), hold(&player, 1, skin[HAT]), hold(&player, 6, skin[HAIR]), hold(&player, SPECIAL, skin[PIECE]);
+    hold(&hired, 6, skin[HIRED_HAIR]);
+    hold(&copy, 1, skin[COPY_HAT]), hold(&copy, 6, skin[COPY_HAIR]);
+    hold(&preview, 6, skin[PREVIEW_HAIR]);
+    hold(&player, 5, head), hold(&hired, 5, head_same), hold(&copy, 5, head_same), hold(&preview, 5, head_same);
+    answer(A(player.ctl), PLAYER_MODEL_YES);
+    answer(A(hired.ctl), PLAYER_MODEL_NO);
+    answer(A(copy.ctl), PLAYER_MODEL_UNKNOWN);
+    answer(A(preview.ctl), PLAYER_MODEL_PREVIEW);
+    record(58, 100);
+    int q = questions;
+    loop(&player), loop(&hired), loop(&copy), loop(&preview);
+    avatar_hair_present();
+    CHECK(questions == q, "no values, own gender: %d questions", questions - q);
+    for (int i = 0; i < 10; i++) CHECK(unchanged(skin[i], elem(tbl[i], 1)), "no values: skin %d changed", i);
+
+    // values set with every model built and no loop left to run: the present asks about them
+    uint32_t face, res;
+    float m[16];
+    CHECK(avatar_hair_worn(&face, &res) && face == 0 && res == 100, "the record's avatar: face %u hairstyle %u", face, res);
+    values(0, 100, 120, 10, -20, 30, 0);
+    avatar_hair_present();
+    for (int k = 0; k < 3; k++) {
+        ibind(skin[HAIR], elem(tbl[HAIR], k), m);
+        CHECK(own_moved(m, k, 1.2, 0.010, -0.020, 0.030), "field values, hair bone %d: %f %f %f %f", k, m[0], m[12], m[13], m[14]);
+        ibind(skin[PIECE], elem(tbl[PIECE], k), m);
+        CHECK(own_moved(m, k, 1.2, 0.010, -0.020, 0.030), "field values, the Special piece's bone %d: %f %f %f %f", k, m[0], m[12], m[13], m[14]);
+        CHECK(unchanged(skin[HAT], elem(tbl[HAT], k)), "field values: the hat's bone %d changed", k);
+        CHECK(unchanged(skin[COAT], elem(tbl[COAT], k)), "field values: the coat's bone %d changed", k);
+    }
+    // a cutscene's copy and the equipment screen's preview wear the same file; another avatar in the same file is not theirs
+    CHECK(!unchanged(skin[COPY_HAIR], elem(tbl[COPY_HAIR], 1)), "field values: the copy's hair not moved");
+    CHECK(!unchanged(skin[PREVIEW_HAIR], elem(tbl[PREVIEW_HAIR], 1)), "field values: the preview's hair not moved");
+    CHECK(unchanged(skin[COPY_HAT], elem(tbl[COPY_HAT], 1)), "field values: the copy's hat changed");
+    CHECK(unchanged(skin[HIRED_HAIR], elem(tbl[HIRED_HAIR], 1)), "field values: another avatar's hair moved");
+    // the preview shows a hired avatar: another face, or another hairstyle whose bone table is the same (72 and 84), or a head
+    // that can't be read. A change of the preview is a new model, so its hair is asked about afresh
+    static const struct { int head; uint32_t hair; int moved; const char *what; } wears[] = {
+        {2, 0, 0, "another face"}, {1, 1, 0, "another hairstyle with the same bones"}, {2, 1, 0, "another face and hairstyle"},
+        {3, 0, 0, "a head not read"}, {1, 0, 1, "the player's face and hairstyle"}};
+    for (size_t i = 0; i < sizeof wears / sizeof *wears; i++) {
+        hold(&preview, 5, wears[i].head == 3 ? no_head : heads[wears[i].head]), model_file(skin[PREVIEW_HAIR], wears[i].hair);
+        hold(&copy, 5, wears[i].head == 3 ? no_head : heads[wears[i].head]), model_file(skin[COPY_HAIR], wears[i].hair);
+        answer(A(preview.ctl), PLAYER_MODEL_NO), loop(&preview);
+        answer(A(preview.ctl), PLAYER_MODEL_PREVIEW), loop(&preview);
+        CHECK(unchanged(skin[PREVIEW_HAIR], elem(tbl[PREVIEW_HAIR], 1)) != wears[i].moved, "a preview with %s: %s", wears[i].what, wears[i].moved ? "no values" : "the player's values");
+        CHECK(unchanged(skin[COPY_HAIR], elem(tbl[COPY_HAIR], 1)) != wears[i].moved, "a copy with %s: %s", wears[i].what, wears[i].moved ? "no values" : "the player's values");
+        CHECK(!unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "the player's hair lost its values beside a preview with %s", wears[i].what);
+    }
+    // a preview drawn before its head is in its part takes the values when it is asked about again
+    hold(&preview, 5, no_head);
+    answer(A(preview.ctl), PLAYER_MODEL_NO), loop(&preview);
+    answer(A(preview.ctl), PLAYER_MODEL_PREVIEW), loop(&preview);
+    CHECK(unchanged(skin[PREVIEW_HAIR], elem(tbl[PREVIEW_HAIR], 1)), "a preview without its head took the values");
+    hold(&preview, 5, head_same);
+    ticks += 30;
+    CHECK(!unchanged(skin[PREVIEW_HAIR], elem(tbl[PREVIEW_HAIR], 1)), "a preview whose head came later has no values");
+    // the next values show on the same model with no question asked
+    q = questions;
+    values(0, 100, 100, 0, 5, 0, 0);
+    avatar_hair_present();
+    ibind(skin[HAIR], elem(tbl[HAIR], 1), m);
+    CHECK(own_moved(m, 1, 1, 0, 0.005, 0), "the next values: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    // values of another face or hairstyle are not the avatar's
+    record(59, 100), loop(&player);
+    CHECK(unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "another face in the field took the values");
+    record(58, 101), loop(&player);
+    CHECK(unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "another hairstyle in the field took the values");
+    record(58, 100), loop(&player);
+    CHECK(!unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "the hairstyle back in the field: no values");
+    // a model in the list that the game freed is not asked about
+    values(0, 0, 100, 0, 0, 0, 0), avatar_hair_present();
+    CHECK(unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "the values taken out: the hair is still moved");
+    gone = A(player.ctl);
+    q = questions;
+    values(0, 100, 120, 0, 0, 0, 0), avatar_hair_present();
+    CHECK(unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "a freed model's hair was moved");
+    gone = 0;
+    values(0, 0, 100, 0, 0, 0, 0), avatar_hair_present();
+    // the player's loop runs again now and then: after more other models than the list holds it is still asked about
+    enum { OTHERS = 20 };
+    Ctl others[OTHERS];
+    for (int i = 0; i < OTHERS; i++) {
+        others[i] = make_ctl(0xc);
+        loop(&others[i]);
+        if (i == 9) loop(&player);
+    }
+    values(0, 100, 120, 0, 0, 0, 0), avatar_hair_present();
+    CHECK(!unchanged(skin[HAIR], elem(tbl[HAIR], 1)), "the player's model dropped out of the list after %d others", OTHERS);
+    for (int i = 0; i < OTHERS; i++) free_ctl(&others[i]);
+    values(0, 0, 100, 0, 0, 0, 0), avatar_hair_present();
+
+    // a female hairstyle on the male face: fitted without values, and with them the fitted hair moves as one piece
+    hold(&player, 6, skin[WOMAN_HAIR]), hold(&player, SPECIAL, skin[WOMAN_PIECE]);
+    record(58, 232), loop(&player);
+    double hm = head_y[0], hc = hm + 0.10;
+    ibind(skin[WOMAN_HAIR], elem(tbl[WOMAN_HAIR], 1), m);
+    CHECK(is_scale_shift(m, 1, 0, -(hm + 0.15), -0.08), "other gender, no values: %f %f %f", m[12], m[13], m[14]);
+    ibind(skin[WOMAN_PIECE], elem(tbl[WOMAN_PIECE], 1), m);
+    CHECK(is_scale_shift(m, 1, 0, -(hm + 0.15), -0.08), "other gender, no values, the Special piece: %f %f %f", m[12], m[13], m[14]);
+    values(0, 232, 120, 10, -20, 30, 0), avatar_hair_present();
+    ibind(skin[WOMAN_HAIR], elem(tbl[WOMAN_HAIR], 1), m);
+    CHECK(is_scale_shift(m, 1.2, 0.010, -0.2 * hc - 0.020 - (hm + 0.15), 0.030 - 0.08), "other gender, values: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    CHECK(unchanged(skin[HAT], elem(tbl[HAT], 1)), "other gender, values: the hat changed");
+    // another avatar's copy in a female hair with the same bones: the fit, but not the values
+    memcpy(tbl[COPY_HAIR], tbl[WOMAN_HAIR], 0x2000), model_file(skin[COPY_HAIR], 0), hold(&copy, 5, head_other);
+    loop(&copy);
+    ibind(skin[COPY_HAIR], elem(tbl[COPY_HAIR], 1), m);
+    CHECK(is_scale_shift(m, 1, 0, -(hm + 0.15), -0.08), "other gender, a copy with another face: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    hold(&copy, 5, head_same);
+    ticks += 30;
+    ibind(skin[COPY_HAIR], elem(tbl[COPY_HAIR], 1), m);
+    CHECK(is_scale_shift(m, 1.2, 0.010, -0.2 * hc - 0.020 - (hm + 0.15), 0.030 - 0.08), "other gender, the player's copy: %f %f %f %f", m[0], m[12], m[13], m[14]);
+    values(0, 0, 100, 0, 0, 0, 0), avatar_hair_present();
+    ibind(skin[WOMAN_HAIR], elem(tbl[WOMAN_HAIR], 1), m);
+    CHECK(is_scale_shift(m, 1, 0, -(hm + 0.15), -0.08), "other gender, values taken out: %f %f %f", m[12], m[13], m[14]);
+    record(58, 100), loop(&player);
+
+    Ctl ctls[] = {player, hired, copy, preview};
+    for (size_t i = 0; i < sizeof ctls / sizeof *ctls; i++) free_ctl(&ctls[i]);
+    for (int i = 0; i < 10; i++) free(tbl[i]);
+    free(block);
+}
+
+// The test plan's hair line: the Style grid's cursor goes to a hairstyle by its ResourceID.
+static void check_test_cursor(void) {
+    ticks += 100;
+    creator_ui_seen(A(ui));
+    show(0, 30);
+    CHECK(avatar_hair_test_cursor(A(ui), 232) == 1, "hairstyle 232 is not in the grid");
+    uint32_t face, res;
+    creator_ui_seen(A(ui)), avatar_hair_tick(A(ui));
+    CHECK(avatar_hair_worn(&face, &res) && res == 232, "the cursor went to hairstyle %u, not 232", res);
+    uint32_t at = get32(A(grid) + 0xc);
+    CHECK(!avatar_hair_test_cursor(A(ui), 9999) && get32(A(grid) + 0xc) == at, "a hairstyle the grid does not hold moved the cursor");
+    put32(ui + CREATOR_UI_CATEGORY, 1);
+    CHECK(!avatar_hair_test_cursor(A(ui), 100), "another category's grid was used");
+    put32(ui + CREATOR_UI_CATEGORY, 0);
+}
+
 // ---- the feature off: the game's own lists, and the kept row
 static const struct { uint32_t first, last, extra[2]; } own_rows[14] = {   // docs/character-creator.md, "Hairstyles per face"
     {1, 8, {134, 0}}, {9, 16, {135, 0}}, {17, 24, {136, 0}}, {25, 32, {0, 0}}, {33, 40, {0, 0}}, {41, 48, {0, 0}}, {49, 56, {0, 0}},
@@ -1164,6 +1523,10 @@ int main(int argc, char **argv) {
         answer(A(player.ctl), PLAYER_MODEL_YES);
         loop(&player);
         CHECK(questions == 0 && unchanged(hair, elem(tbl, 1)), "fit off: the field asked or fitted");
+        // the player's values are part of the fit: with it off they are not applied either
+        values(0, 232, 120, 0, 0, 0, 0);
+        avatar_hair_present(), loop(&player);
+        CHECK(questions == 0 && unchanged(hair, elem(tbl, 1)), "fit off: the player's values were applied");
         free_ctl(&player);
         free(rig), free(tbl), free(hair);
         printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
@@ -1261,6 +1624,10 @@ int main(int argc, char **argv) {
     creator_ui_seen(A(ui));
     check_fit();
     check_field();
+    check_creator_values();
+    check_creator_values_off();
+    check_field_values();
+    check_test_cursor();
 
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures != 0;

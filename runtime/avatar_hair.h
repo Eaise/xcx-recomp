@@ -1,6 +1,6 @@
 // Every hairstyle of both genders in the character creator's Hair list, on every face, while an enabled mod names
-// AVATAR_HAIR_FEATURE in its mod.json, and the fit of a hair cut for the other gender, which needs no mod
-// (docs/character-creator.md; the sites are in recomp/avatar_hair.py).
+// AVATAR_HAIR_FEATURE in its mod.json, and the fit of a hair cut for the other gender or changed by the player, which needs no
+// mod (docs/character-creator.md; the sites are in recomp/avatar_hair.py).
 #pragma once
 #include <stdint.h>
 #include "cpu.h"
@@ -43,23 +43,36 @@ void avatar_hair_tick(uint64_t ui);
 // The fit, off with XCX_HAIR_FIT=0. After the pose feed's store of one skin bone's pose (main+0x317a60; wrap = x0, chr = x19):
 // keeps the creator's male and female skeletons, which the game poses before the creator is up. After the palette builder's
 // last load of a bone's inverse bind (main+0x9bca1c; skin = x19, elem = x9, m = the matrix, v2, v3, v4, v6): while the creator
-// is up, a bone of a hair cut for the other gender gets the wearer's bind, scaled and shifted to the head; outside it, a
-// bone of the hair of the player's own avatar, while the player's record wears a hairstyle of the other gender.
+// is up, a bone of a hair cut for the other gender gets the wearer's bind, scaled and shifted to the head, and a bone of a
+// hair with values of the player's (runtime/creator_fit.h) gets those; outside it, a bone of the hair of the player's own
+// avatar, while the hairstyle the player's record wears is the other gender's or has such values.
 void avatar_hair_pose(uint64_t wrap, uint64_t chr);
 void avatar_hair_ibind(__uint128_t m[4], uint64_t skin, uint64_t elem);
 // Whether that hook has anything to do: the site runs for every bone of every skinned model, so it asks here, inline, and
-// neither calls the hook nor takes the matrix out of its registers while no hairstyle of the other gender is worn or shown.
+// neither calls the hook nor takes the matrix out of its registers while no hairstyle that needs a fit, the other gender's or
+// one with values of the player's, is worn or shown.
 extern uint64_t avatar_hair_fit_word;    // the creator's hairstyle on show (runtime/avatar_hair.c)
 #define AVATAR_HAIR_FIT_CROSS (1u << 16)  // in it: a hairstyle of the other gender was on show for this face
-extern uint32_t avatar_hair_field_gen;   // not 0 while the player's record wears a hairstyle of the other gender
+#define AVATAR_HAIR_FIT_VALUES (1u << 18) // in it: the hairstyle on show has values of the player's
+extern uint32_t avatar_hair_field_gen;   // not 0 while the hairstyle of the player's record needs a fit
 static inline int avatar_hair_binds(void) {
-    return __builtin_expect((__atomic_load_n(&avatar_hair_fit_word, __ATOMIC_RELAXED) & AVATAR_HAIR_FIT_CROSS)
+    return __builtin_expect((__atomic_load_n(&avatar_hair_fit_word, __ATOMIC_RELAXED) & (AVATAR_HAIR_FIT_CROSS | AVATAR_HAIR_FIT_VALUES))
                             || __atomic_load_n(&avatar_hair_field_gen, __ATOMIC_RELAXED), 0);
 }
 // The model controller's facial-hair loop (main+0x32c8a4, the game's thread; runtime/avatar_beard.c passes it on): while
-// the player's record wears a hairstyle of the other gender, an avatar controller that may be the record's wearer is asked about
-// (runtime/player_model.c) and kept when it is the player's model or a copy of it, for avatar_hair_ibind.
+// the hairstyle of the player's record is the other gender's or has values of the player's, an avatar controller that may be
+// the record's wearer is asked about (runtime/player_model.c) and kept when it is the player's model or a copy of it, for
+// avatar_hair_ibind.
 void avatar_hair_field_ctl(uint64_t ctl);
 // Each present (runtime/boot.c rt_frame_presented): while a copy is kept, asks again about it every 30 ticks, and a yes makes
-// it the player's model. One load while no copy is kept. With XCX_HAIR_TRACE it also logs the counts.
+// it the player's model; and after a change of the player's values, asks about the models already built. Two loads while no
+// copy is kept and nothing changed. With XCX_HAIR_TRACE it also logs the counts.
 void avatar_hair_present(void);
+
+// The base face (0 to 13) and the hairstyle's ResourceID the player's avatar has now: the ones on show while the creator is
+// up, else the record's. 0 when there are none (no save loaded, or a face or hair the creator does not list). Asked from
+// another thread than the creator's (a test plan's line), it can miss a pick made in the same frame.
+int avatar_hair_worn(uint32_t *face, uint32_t *res);
+// Test plans (runtime/test_avatar.c): sets the cursor of the creator's Style grid to the hairstyle with that ResourceID; 0
+// when the grid does not hold it. ui: the creator's UI object; the creator's own thread.
+int avatar_hair_test_cursor(uint64_t ui, uint32_t res);

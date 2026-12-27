@@ -13,6 +13,7 @@
 #include "achievements.h"
 #include "avatar_beard.h"
 #include "avatar_hair.h"
+#include "creator_fit.h"
 #include "cfg.h"
 #include "cheats.h"
 #include "dev_state.h"
@@ -462,6 +463,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     mod_events_update();   // save.loaded, zone.entered and the mods' toasts (runtime/mod_events.c)
     avatar_beard_present();   // the creator closed: its Mustache and Beard picks to their file (runtime/avatar_beard.c)
     avatar_hair_present();   // a kept copy of the player's avatar asked about again (runtime/avatar_hair.c)
+    creator_fit_present();   // the player's own hairstyle values to their file (runtime/creator_fit.c)
     int quit = 0;
     if (TEST_HOOKS_ON()) {
         quit = test_hooks_frame(n);   // a test plan that ended asks the run to end here
@@ -483,6 +485,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     fflush(stderr);
     fs_save_flush();
     avatar_beard_flush();
+    creator_fit_flush();
     if (TEST_HOOKS_ON()) save_meta_flush();   // XCX_SAVE_META: the dumps still being written
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
@@ -544,7 +547,7 @@ void rt_boot(void) {
         test_save_meta_init();     // XCX_SAVE_META
         test_game_menu_init();     // the game's main menu: what it shows and where the cursor is
         test_perf_init();          // the perf stepper, plan lines "perf" and "perfstep"
-        test_avatar_init();        // plan lines "face" and "facialhair"
+        test_avatar_init();        // plan lines "face", "facialhair", "hair" and "modify"
         mod_archive_probe_init();  // plan line "archive"
     }
     voice_lang_init();
