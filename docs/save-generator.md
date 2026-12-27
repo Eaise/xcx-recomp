@@ -68,7 +68,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
-| `--learned` | `learned` | `on` (default) or `off`: what the story's scenes ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave |
+| `--learned` | `learned` | `on` (default) or `off`: what the story ([below](#what-the-story-leaves)) and the missions' talks ([below](#talks-people-met-and-the-affinity-chart)) leave |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
@@ -247,6 +247,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
 - **What the story's scenes leave**: seen marks, flags, named settings, small missions and items
   ([above](#what-the-story-leaves)).
+- **What real saves hold by then**: places found and their regions, New LA's hexes, a few boxes, people and flags, and
+  the mark of each party member (same section).
 - **Talks**: the ones the story and those missions have played, the people met in them, and the links of the Affinity
   Chart they set ([above](#talks-people-met-and-the-affinity-chart)).
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
@@ -259,8 +261,8 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   members, probes, affinity. The report lists those under `bypassed`, and the choices the generator made under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map apart from the places above, side missions the state doesn't name, and people met only by talking to them are
-  the base save's.
+- The map apart from the places above, side missions the state doesn't name, and people met only by talking to them
+  (three aside, [above](#what-the-story-leaves)) are the base save's.
 - Miranium and the inner wear that the story's scripts hand out are not granted. The report says so in `notes`. The
   money a scene gives isn't either: `--funds` sets it.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or

@@ -653,7 +653,7 @@ def build_parser():
                         'off: only what the chapters done asked for')
     s.add_argument('--learned', choices=LEARNED,
                    help='on (default, with --game) or off: the flags, settings and items the story scenes leave, '
-                        'and what the talks of the missions do')
+                        'what real saves hold by then, and what the talks of the missions leave')
     s.add_argument('--level', help="rec (default: the recommended level of the next chapter, or of --mission's "
                    "mission), a number, or keep (the base save's)")
     s.add_argument('--skells', '--skell', help='comma list: license, formula or DEF_DlList presets; the last is '
