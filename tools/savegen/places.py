@@ -23,3 +23,13 @@ def mark_regions(st, found_in):
     for p in found_in:
         if st.flags.get((1, p['flg'])):
             st.flags[(1, REGION_FLAG + p['zone'])] = 1
+
+
+NEW_LA_HEXES = tuple('SEG_Terminal%d' % n for n in (1001, 1101, 1201, 1301, 1401, 5000))    # its districts, barracks
+NEW_LA_SHOWN = 3002     # the story value from which every real save shows all of them; up to 2007 none does
+
+
+def show_new_la(st, tables):
+    """Show New LA's hexes on the map when the story is there."""
+    if st.story >= NEW_LA_SHOWN:
+        st.flags.update({(1, r['flg_open']): 1 for t in NEW_LA_HEXES for r in tables.rows(t, ['flg_open'])})

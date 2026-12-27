@@ -146,7 +146,8 @@ class Story:
 
 
 def surely(calls):
-    """The calls of a function outside an `if` on a flag or on what evt_cond.state asks."""
+    """The calls of a function outside an `if` on a flag or on what evt_cond.state asks. An `else` is not seen: what it
+    holds would count as always done (no scene writes anything in one)."""
     depth = 0
     for call in calls:
         depth += {points.IF: 1, points.END: -1}.get(call[0], 0)
