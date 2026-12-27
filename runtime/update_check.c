@@ -967,7 +967,10 @@ void upd_card_shown(const char *tag) {
 // without a lock. The record of the version last started on is update/whats-new-seen.txt: a file of its own, since
 // state.json is not read while the check is off and never touched under RecompLauncher, and What's new works in both.
 static UpdWhatsNew g_wn;              // the notes; version[0] == 0: none for this version
-static bool g_wn_loaded;              // the notes matched the running version
+static UpdWhatsNew *g_wn_earlier;     // the earlier releases' notes in the same file, newest first (heap)
+static int g_wn_earlier_count, g_wn_skipped;
+static bool g_wn_match;               // the file is the running version's: its earlier releases' notes count
+static bool g_wn_loaded;              // and has something to show for that version itself
 static int g_wn_due;                  // first start on this version, with notes (atomic; cleared by upd_whats_new_seen)
 static char g_wn_running[32];         // the running version without its build part ("0.3.0-rc1" stays as it is)
 static const char *g_wn_root;         // tests: the folder standing in for the game folder
@@ -1019,14 +1022,14 @@ static int wn_highlights(UpdHighlight *d, int most, const JNode *list, const cha
     return titled < most ? titled : most;
 }
 
-// Fills out from the notes file's text (installer/whats_new.py: version, notice, highlights, also, sections, contributors). False when it is
-// not usable. The sections become one Markdown text ("## New" then its lines as bullets) for ui/notes_md.
-static bool wn_parse(const char *text, size_t n, UpdWhatsNew *out, bool *empty) {
+// Fills out from one release's notes (installer/whats_new.py: version, notice, highlights, also, sections, contributors).
+// False when they are not usable. The sections become one Markdown text ("## New" then its lines as bullets) for
+// ui/notes_md.
+static bool wn_release(const JNode *root, UpdWhatsNew *out, bool *empty) {
     memset(out, 0, sizeof *out);
     *empty = false;
-    JNode *root = j_parse(text, n);
     const char *ver = root ? j_str(root, "version") : NULL;
-    if (!ver || !*ver || strlen(ver) >= sizeof out->version) { j_free(root); return false; }
+    if (!ver || !*ver || strlen(ver) >= sizeof out->version) return false;
     copy_str(out->version, sizeof out->version, ver);
     wn_highlight(&out->notice, j_get(root, "notice"));   // notes made before 0.3.0 have neither this nor "also"
     out->notice.setting[0] = out->notice.opens[0] = 0;
@@ -1050,7 +1053,6 @@ static bool wn_parse(const char *text, size_t n, UpdWhatsNew *out, bool *empty) 
         for (int k = 0; k < lines->n; k++)
             if (lines->kids[k].type == J_STR && lines->kids[k].s[0]) { b_str(&b, "- "); b_str(&b, lines->kids[k].s); b_str(&b, "\n"); }
     }
-    j_free(root);
     if (b.bad) { free(b.p); b.p = NULL; rt_log("update: what's new: out of memory for the notes: only the highlights show"); }
     out->notes = b.p;
     if (!out->notice.title[0] && !out->highlight_count && !out->also_count && !out->notes) {   // only Internal changes, say: nothing a player would read; recorded
@@ -1059,6 +1061,41 @@ static bool wn_parse(const char *text, size_t n, UpdWhatsNew *out, bool *empty) 
         return false;
     }
     return true;
+}
+
+// The notes file's earlier releases (tools/gather_changelog.py with_earlier) into g_wn_earlier, newest first. One that is
+// broken, empty, repeated or not older than the file's own release is left out by itself.
+static void wn_earlier(const JNode *list, const char *own) {
+    if (!list || list->type != J_ARR || !list->n) return;
+    g_wn_earlier = calloc(UPD_WN_EARLIER, sizeof *g_wn_earlier);
+    for (int i = 0; g_wn_earlier && i < list->n; i++) {
+        UpdWhatsNew one;
+        bool empty;
+        if (list->kids[i].type != J_OBJ || !wn_release(&list->kids[i], &one, &empty)) continue;
+        int at = 0;
+        while (at < g_wn_earlier_count && upd_version_cmp(g_wn_earlier[at].version, one.version) > 0) at++;
+        const bool again = at < g_wn_earlier_count && !upd_version_cmp(g_wn_earlier[at].version, one.version);
+        if (!tag_is_stable(one.version) || upd_version_cmp(one.version, own) >= 0 || again || at == UPD_WN_EARLIER) {
+            free(one.notes);
+            continue;
+        }
+        if (g_wn_earlier_count == UPD_WN_EARLIER) free(g_wn_earlier[--g_wn_earlier_count].notes);
+        memmove(&g_wn_earlier[at + 1], &g_wn_earlier[at], (size_t)(g_wn_earlier_count - at) * sizeof *g_wn_earlier);
+        g_wn_earlier[at] = one;
+        g_wn_earlier_count++;
+    }
+}
+static void wn_earlier_drop(void) {
+    while (g_wn_earlier_count) free(g_wn_earlier[--g_wn_earlier_count].notes);
+    free(g_wn_earlier);
+    g_wn_earlier = NULL;
+}
+static bool wn_parse(const char *text, size_t n, UpdWhatsNew *out, bool *empty) {
+    JNode *root = j_parse(text, n);
+    const bool ok = wn_release(root, out, empty);
+    if (ok || *empty) wn_earlier(j_get(root, "earlier"), out->version);   // empty: the earlier ones can still be read
+    j_free(root);
+    return ok;
 }
 
 static char *wn_seen_read(void) {
@@ -1110,21 +1147,29 @@ void upd_whats_new_init(bool driven) {
     uint64_t sz = 0;
     uint8_t *data = plat_file_read(path, &sz);
     bool empty = false;   // valid notes with nothing to show (logged by wn_parse)
-    if (data && wn_parse((const char *)data, (size_t)sz, &g_wn, &empty)) {
+    const bool usable = data && wn_parse((const char *)data, (size_t)sz, &g_wn, &empty);
+    g_wn_match = false;
+    if (usable || empty) {
         // the notes describe this version, exactly as Setup matched them (installer/whats_new.py semver): 0.3.0-rc1's
         // notes never show on 0.3.0 or the other way round, and an older whats-new.json left by hand is ignored. A
         // test's own file is shown whatever version it names
         char want[sizeof g_wn.version];
         copy_str(want, sizeof want, g_wn.version);
         want[strcspn(want, "+")] = 0;
-        g_wn_loaded = testing || !strcmp(want, g_wn_running);
-        if (!g_wn_loaded) rt_log("update: whats-new.json is for %s, not %s: not shown", g_wn.version, g_wn_running);
-    } else if (data && !empty) {
+        g_wn_match = testing || !strcmp(want, g_wn_running);
+        g_wn_loaded = g_wn_match && usable;
+        if (!g_wn_match) rt_log("update: whats-new.json is for %s, not %s: not shown", g_wn.version, g_wn_running);
+    } else if (data) {
         rt_log("update: %s is not valid, ignored", path);
     }
     free(data);
     if (!g_wn_loaded) { free(g_wn.notes); memset(&g_wn, 0, sizeof g_wn); }
+    if (!g_wn_match) wn_earlier_drop();
     char *seen = wn_seen_read();
+    // the releases between the version last started on and this one: none when it is this one or a newer one
+    g_wn_skipped = 0;
+    for (int i = 0; seen && ver_parts(seen, (unsigned long long[UPD_VER_PARTS]){0}, UPD_VER_PARTS) && i < g_wn_earlier_count; i++)
+        g_wn_skipped += upd_version_cmp(g_wn_earlier[i].version, seen) > 0;
     bool first = !seen || strcmp(seen, g_wn_running) != 0;   // nothing recorded counts as first (an install
     free(seen);                                                         // from before this record existed)
     if (!first) return;
@@ -1138,6 +1183,11 @@ void upd_whats_new_init(bool driven) {
 }
 
 const UpdWhatsNew *upd_whats_new(void) { return g_wn_loaded ? &g_wn : NULL; }
+const UpdWhatsNew *upd_whats_new_at(int i) {
+    if (g_wn_loaded && !i--) return &g_wn;
+    return i >= 0 && i < g_wn_earlier_count ? &g_wn_earlier[i] : NULL;
+}
+int upd_whats_new_skipped(void) { return g_wn_skipped; }
 
 bool upd_whats_new_due(void) { return __atomic_load_n(&g_wn_due, __ATOMIC_ACQUIRE) && !wn_off(); }   // due only with notes
 

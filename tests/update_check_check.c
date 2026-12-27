@@ -455,6 +455,7 @@ static void test_outcomes(const char *feed, const char *scratch) {
 static void wn_reset(void) {
     free(g_wn.notes);
     memset(&g_wn, 0, sizeof g_wn);
+    wn_earlier_drop();
     g_wn_loaded = false;
     g_wn_due = 0;
 }
@@ -531,6 +532,53 @@ static void test_whats_new(const char *root) {
         upd_whats_new_init(false);
         CHECK(upd_whats_new() && upd_whats_new()->notice.title[0]);   // a notice alone is something to show
         write_text(notes, good);
+    }
+
+    // earlier releases' notes: newest first whatever their order in the file; a broken one, a candidate, a repeated one,
+    // one with nothing in it and one that isn't older are each left out alone; skipped counts those after the record
+    {
+        #define WN_ONE(v) "{\"version\":\"" v "\",\"highlights\":[{\"title\":\"T" v "\",\"text\":\"t\"}]}"
+        const char *with = "{\"version\":\"0.2.0\",\"highlights\":[{\"title\":\"T\",\"text\":\"t\"}],\"earlier\":["
+                           WN_ONE("0.1.8") "," WN_ONE("0.1.10") ",7,{\"version\":3},{\"version\":\"0.1.7\"}," WN_ONE("0.1.10") ","
+                           WN_ONE("0.1.9-rc1") "," WN_ONE("0.2.0") "," WN_ONE("0.3.0") "," WN_ONE("0.1.9") "]}";
+        const struct { const char *seen; int skipped; } starts[] = {{"0.1.8\n", 2}, {"0.1.10\n", 0}, {"0.1.0\n", 3}, {"0.2.0\n", 0},
+                                                                    {"0.4.0\n", 0}, {"what\n", 0}, {NULL, 0}};
+        write_text(notes, with);
+        for (size_t i = 0; i < sizeof starts / sizeof *starts; i++) {
+            if (starts[i].seen) write_text(seen, starts[i].seen);
+            else remove(seen);
+            wn_reset();
+            upd_whats_new_init(false);
+            CHECK(upd_whats_new_at(0) == upd_whats_new() && upd_whats_new() && !strcmp(upd_whats_new()->version, "0.2.0"));
+            CHECK(upd_whats_new_at(1) && !strcmp(upd_whats_new_at(1)->version, "0.1.10"));
+            CHECK(upd_whats_new_at(2) && !strcmp(upd_whats_new_at(2)->version, "0.1.9"));
+            CHECK(upd_whats_new_at(3) && !strcmp(upd_whats_new_at(3)->highlight[0].title, "T0.1.8") && !upd_whats_new_at(4));
+            CHECK(upd_whats_new_skipped() == starts[i].skipped);
+        }
+        char many[4096];
+        int k = snprintf(many, sizeof many, "{\"version\":\"0.2.0\",\"highlights\":[{\"title\":\"T\",\"text\":\"t\"}],\"earlier\":[");
+        for (int i = 1; i <= UPD_WN_EARLIER + 2; i++)   // oldest first: the newest eight stay
+            k += snprintf(many + k, sizeof many - k, "%s{\"version\":\"0.1.%d\",\"sections\":[{\"name\":\"A\",\"lines\":[\"x\"]}]}", i > 1 ? "," : "", i);
+        snprintf(many + k, sizeof many - k, "]}");
+        write_text(notes, many);
+        wn_reset();
+        upd_whats_new_init(false);
+        CHECK(upd_whats_new_at(1) && !strcmp(upd_whats_new_at(1)->version, "0.1.10") && upd_whats_new_at(1)->notes);
+        CHECK(upd_whats_new_at(UPD_WN_EARLIER) && !strcmp(upd_whats_new_at(UPD_WN_EARLIER)->version, "0.1.3") && !upd_whats_new_at(UPD_WN_EARLIER + 1));
+        // with nothing for the installed version the window doesn't open by itself, but the earlier notes can be read
+        write_text(notes, "{\"version\":\"0.2.0\",\"earlier\":[" WN_ONE("0.1.9") "]}");
+        remove(seen);
+        wn_reset();
+        upd_whats_new_init(false);
+        CHECK(!upd_whats_new() && !upd_whats_new_due() && seen_is("whats-new-seen.txt", "0.2.0"));
+        CHECK(upd_whats_new_at(0) && !strcmp(upd_whats_new_at(0)->version, "0.1.9") && !upd_whats_new_at(1) && !upd_whats_new_at(-1));
+        // a file of another version is left alone whole
+        write_text(notes, "{\"version\":\"0.1.99\",\"earlier\":[" WN_ONE("0.1.9") "]}");
+        wn_reset();
+        upd_whats_new_init(false);
+        CHECK(!upd_whats_new() && !upd_whats_new_at(0));
+        write_text(notes, good);
+        write_text(seen, "0.2.0\n");
     }
 
     // the next start of the same version: not due
