@@ -74,6 +74,7 @@ COND_TYPES = {1: 'story', 2: 'mission', 3: 'environment', 4: 'flag', 5: 'party m
 # from these at load (main+0xd4980; the taken test is main+0xd4a44), so they act after a save + load
 TAKEN_BASE = 0x262D
 FLIGHT_FLAG = 35344              # 1-bit: Skells can fly (set by a field script after A Girl's Wings)
+REGION_FLAG = 6148               # 1-bit flag REGION_FLAG + zone: the region is discovered
 
 # 1-bit: a story scene has played. SCENE_SEEN + its place in the game's list, the scenes xs01 to xs12 and xs30 to xs33
 # by name; after these scenes the list has some again, so the later ones stand further on. The router's (xs99) follow.
