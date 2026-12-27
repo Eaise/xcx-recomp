@@ -10,7 +10,8 @@
 // kinds a loaded mod's rules name (and save.loaded), so with no rules the game watch behind the events stays idle.
 //
 // Answers (what the game asks mods, mod_rules.h) are added up and published under the same lock whenever one may have
-// changed: after an event, when a mod comes or goes, when a save's values are in place. A hook only reads the sum.
+// changed: after an event, when a mod comes or goes, when a save's values are in place. A hook only reads the sum. An answer
+// that reads what the hook hands over ("ask.<input>") is worked out when it asks (mod_ask), under the lock: one short sum a mod.
 #include "mod_rules.h"
 #include "host.h"
 #include "mod_events.h"
@@ -37,9 +38,14 @@ static int name_ok(const char *s, size_t n) {
 }
 
 // ---- Questions
-static const struct { const char *name; uint32_t most; } questions[MOD_QUESTIONS] = {
-    [MOD_Q_CHEST_BONUS] = {"chest-bonus", 30},   // runtime/chest_roll.c: points on each chest rank's chance
+// in: what the hook hands over when it asks, by the names answers read them by. A new one only ever goes at the end, and with a
+// capability of its own: a build that knows fewer has "ask-<question>" on already.
+static const struct { const char *name; uint32_t most; const char *in[MOD_ASK_INPUTS]; } questions[MOD_QUESTIONS] = {
+    [MOD_Q_CHEST_BONUS] = {"chest-bonus", 30, {"box", "bonus"}},   // runtime/chest_roll.c: points on each chest rank's chance
 };
+// The sum ready to be read; ASKS is set with it while an answer reads an input (that one is not in the sum), so a hook sees both
+// of one moment. A question's limit stays below it.
+enum { ASKS = 1u << 31 };
 static _Atomic uint32_t answer_now[MOD_QUESTIONS];
 
 static int question_of(const char *s, size_t n) {
@@ -49,7 +55,7 @@ static int question_of(const char *s, size_t n) {
 }
 int mod_question(const char *name) { return name ? question_of(name, strlen(name)) : -1; }
 uint32_t mod_answer(int q) {
-    return q >= 0 && q < MOD_QUESTIONS ? atomic_load_explicit(&answer_now[q], memory_order_relaxed) : 0;
+    return q >= 0 && q < MOD_QUESTIONS ? atomic_load_explicit(&answer_now[q], memory_order_relaxed) & ~ASKS : 0;
 }
 
 // ---- The compiled form
@@ -69,7 +75,10 @@ enum { LANGS = 10, TEXT_MAX = MOD_ACT_TEXT };
 typedef struct { char key[48]; int n; char lang[LANGS][12]; char text[LANGS][TEXT_MAX]; } Text;
 typedef struct { char name[48], key[56]; uint32_t max; uint8_t keep; } ValDef;   // key: "logic/<name>" in the mod state
 typedef struct { char name[48]; int n; uint32_t from[MOD_RULES_TABLE_ROWS], to[MOD_RULES_TABLE_ROWS]; } Table;
-typedef struct { int8_t given, val, table; } Ans;   // table: -1 none
+// An answer's "from": a short sum in postfix, run on a stack of whole numbers. No loop, no call, nothing it can change.
+enum { X_LIT, X_VAL, X_ASK, X_ADD, X_SUB, X_MUL, X_DIV, X_MIN, X_MAX, X_EQ, X_NE, X_LT, X_LE, X_GT, X_GE };
+typedef struct { uint8_t op; uint32_t v; } XStep;
+typedef struct { int8_t given, table; uint8_t n, asks; XStep x[MOD_RULES_SUM]; } Ans;   // table: -1 none; asks: it reads an input
 
 typedef struct {
     char owner[64];   // its mod.json's "id" (runtime/mod_state.c, mod_id_ok: up to 63 bytes)
@@ -614,6 +623,119 @@ static int tables_obj(Ctx *x, J *j) {
     return !j->bad;
 }
 
+// "from" of an answer, read by precedence: a comparison (1 or 0), then + -, then * /, then a number, a value, "ask.<input>",
+// "( )" and "min(a, b)" / "max(a, b)". A name may hold a '-', so one that takes away needs a space before it.
+enum { NESTED = 8 };   // brackets in each other
+#define TAKE_AWAY "to take away, put a space on both sides of the -"
+typedef struct { Ctx *x; Ans *a; int q; const char *p, *end, *where; int depth; } Sum;
+static int sum_compare(Sum *e);
+static int sum_put(Sum *e, uint8_t op, uint32_t v) {
+    if (e->a->n == MOD_RULES_SUM) { FAIL(e->x, "%s: more than %d numbers, names and signs", e->where, MOD_RULES_SUM); return 0; }
+    e->a->x[e->a->n++] = (XStep){op, v};
+    return 1;
+}
+static int sum_sign(Sum *e, char ch) {
+    while (e->p < e->end && *e->p == ' ') e->p++;
+    if (e->p < e->end && *e->p == ch) return e->p++, 1;
+    return 0;
+}
+static int sum_inner(Sum *e) {   // what is between brackets
+    if (e->depth == NESTED) { FAIL(e->x, "%s: more than %d brackets in each other", e->where, NESTED); return 0; }
+    e->depth++;
+    const int ok = sum_compare(e);
+    e->depth--;
+    return ok;
+}
+static int sum_input(Sum *e, const Tok *t) {   // "ask.<input>"
+    char all[160] = "none";
+    size_t o = 0;
+    for (int i = 0; i < MOD_ASK_INPUTS && questions[e->q].in[i]; i++) {
+        if (jeq(t->s + 4, t->n - 4, questions[e->q].in[i])) return e->a->asks = 1, sum_put(e, X_ASK, (uint32_t)i);
+        if (o < sizeof all) o += (size_t)snprintf(all + o, sizeof all - o, "%s%s", i ? ", " : "", questions[e->q].in[i]);
+    }
+    if (memchr(t->s, '-', t->n)) {
+        FAIL(e->x, "%s: \"%.*s\" is nothing the game gives; " TAKE_AWAY, e->where, (int)(t->n < QUOTE ? t->n : QUOTE), t->s);
+        return 0;
+    }
+    FAIL(e->x, "%s: the game gives no \"%.*s\" with this question (it gives: %s); a newer build's needs its capability in"
+               " \"requires\"", e->where, (int)(t->n - 4 < QUOTE ? t->n - 4 : QUOTE), t->s + 4, all);
+    return 0;
+}
+static int sum_term(Sum *e) {
+    if (sum_sign(e, '(')) {
+        if (!sum_inner(e)) return 0;
+        if (!sum_sign(e, ')')) { FAIL(e->x, "%s: a \"(\" is not closed", e->where); return 0; }
+        return 1;
+    }
+    const char *b = e->p;
+    while (e->p < e->end && ((*e->p >= 'a' && *e->p <= 'z') || (*e->p >= '0' && *e->p <= '9') || *e->p == '.' || *e->p == '_' ||
+                             (*e->p == '-' && e->p > b)))
+        e->p++;
+    const Tok t = {b, (size_t)(e->p - b), 0};
+    if (!t.n) {
+        FAIL(e->x, "%s: a number, a value or \"ask.<input>\" is missing at \"%.*s\"%s", e->where, (int)(e->end - b < QUOTE ? e->end - b : QUOTE), b,
+             b < e->end && *b == '-' ? " (no number has a - of its own: write 0 - 1)" : "");
+        return 0;
+    }
+    uint32_t v;
+    if (number(&t, &v)) return sum_put(e, X_LIT, v);
+    const int val = val_index(e->x->L, t.s, t.n);   // first: a mod's value may be called "min" or "ask.box"
+    if (val >= 0) return sum_put(e, X_VAL, (uint32_t)val);
+    const int min = jeq(t.s, t.n, "min");
+    if (min || jeq(t.s, t.n, "max")) {
+        if (!sum_sign(e, '(') || !sum_inner(e) || !sum_sign(e, ',') || !sum_inner(e) || !sum_sign(e, ')')) {
+            FAIL(e->x, "%s: \"%.*s(a, b)\" takes two, with a comma between them and a \")\" after them", e->where, (int)t.n, t.s);
+            return 0;
+        }
+        return sum_put(e, min ? X_MIN : X_MAX, 0);
+    }
+    if (t.n > 4 && !memcmp(t.s, "ask.", 4)) return sum_input(e, &t);
+    const int shown = (int)(t.n < QUOTE ? t.n : QUOTE);
+    const char *const hint = memchr(t.s, '-', t.n) ? "; " TAKE_AWAY : "";
+    if (t.s[0] >= '0' && t.s[0] <= '9') { FAIL(e->x, "%s: \"%.*s\" is no number from 0 to 4294967295%s", e->where, shown, t.s, hint); return 0; }
+    char names[100];
+    val_list(e->x->L, names, sizeof names);
+    FAIL(e->x, "%s: \"%.*s\" is no value of this mod (values: %s)%s", e->where, shown, t.s, names, hint);
+    return 0;
+}
+static int sum_product(Sum *e) {
+    if (!sum_term(e)) return 0;
+    for (;;) {
+        const uint8_t op = sum_sign(e, '*') ? X_MUL : sum_sign(e, '/') ? X_DIV : X_LIT;
+        if (op == X_LIT) return 1;
+        if (!sum_term(e) || !sum_put(e, op, 0)) return 0;
+    }
+}
+static int sum_plus(Sum *e) {
+    if (!sum_product(e)) return 0;
+    for (;;) {
+        const uint8_t op = sum_sign(e, '+') ? X_ADD : sum_sign(e, '-') ? X_SUB : X_LIT;
+        if (op == X_LIT) return 1;
+        if (!sum_product(e) || !sum_put(e, op, 0)) return 0;
+    }
+}
+static int sum_compare(Sum *e) {
+    static const struct { const char *s; uint8_t op; } signs[] = {
+        {"==", X_EQ}, {"!=", X_NE}, {"<=", X_LE}, {">=", X_GE}, {"<", X_LT}, {">", X_GT}};   // the longer ones first
+    if (!sum_plus(e)) return 0;
+    while (e->p < e->end && *e->p == ' ') e->p++;
+    for (int i = 0; i < (int)(sizeof signs / sizeof *signs); i++) {
+        const size_t n = strlen(signs[i].s);
+        if ((size_t)(e->end - e->p) < n || memcmp(e->p, signs[i].s, n)) continue;
+        e->p += n;
+        return sum_plus(e) && sum_put(e, signs[i].op, 0);
+    }
+    return 1;
+}
+static int sum_read(Ctx *x, Ans *a, int q, const char *s, size_t n, const char *where) {
+    Sum e = {x, a, q, s, s + n, where, 0};
+    a->n = 0, a->asks = 0;
+    if (!sum_compare(&e)) return 0;
+    while (e.p < e.end && *e.p == ' ') e.p++;
+    if (e.p != e.end) { FAIL(x, "%s: can't read it at \"%.*s\"", where, (int)(e.end - e.p < QUOTE ? e.end - e.p : QUOTE), e.p); return 0; }
+    return 1;
+}
+
 static int answers_obj(Ctx *x, J *j) {
     const char *k, *s; size_t kn, n;
     int first = 1;
@@ -626,7 +748,8 @@ static int answers_obj(Ctx *x, J *j) {
             return 0;
         }
         if (x->L->ans[q].given) { FAIL(x, "answer \"%.*s\" twice", (int)kn, k); return 0; }
-        int val = -1, table = -1, f2 = 1;
+        Ans a = {.given = 1, .table = -1};
+        int f2 = 1;
         const char *k2; size_t kn2;
         if (!jlit(j, '{')) { FAIL(x, "answer \"%.*s\" is an object ({\"from\": value})", (int)kn, k); return 0; }
         while (jmember(j, &f2, &k2, &kn2)) {
@@ -636,21 +759,23 @@ static int answers_obj(Ctx *x, J *j) {
                 return 0;
             }
             if (!jstr(j, &s, &n, NULL)) {
-                FAIL(x, "answer \"%.*s\": \"%.*s\" names a %s", (int)kn, k, (int)kn2, k2, from ? "value" : "table");
+                FAIL(x, "answer \"%.*s\": \"%.*s\" names a %s", (int)kn, k, (int)kn2, k2, from ? "value, or is a sum in quotes" : "table");
                 return 0;
             }
-            int *found = from ? &val : &table;
-            *found = from ? val_index(x->L, s, n) : -1;
-            for (int i = 0; !from && i < x->L->ntables; i++)
-                if (jeq(s, n, x->L->tables[i].name)) *found = i;
-            if (*found < 0) {
-                FAIL(x, "answer \"%.*s\": \"%.*s\" is no %s of this mod", (int)kn, k, (int)n, s, from ? "value" : "table");
-                return 0;
+            if (from) {
+                char where[80];
+                snprintf(where, sizeof where, "answer \"%s\"", questions[q].name);
+                if (!sum_read(x, &a, q, s, n, where)) return 0;
+                continue;
             }
+            a.table = -1;
+            for (int i = 0; i < x->L->ntables; i++)
+                if (jeq(s, n, x->L->tables[i].name)) a.table = (int8_t)i;
+            if (a.table < 0) { FAIL(x, "answer \"%.*s\": \"%.*s\" is no table of this mod", (int)kn, k, (int)n, s); return 0; }
         }
         if (j->bad) return 0;
-        if (val < 0) { FAIL(x, "answer \"%.*s\" has no \"from\"", (int)kn, k); return 0; }
-        x->L->ans[q] = (Ans){.given = 1, .val = (int8_t)val, .table = (int8_t)table};
+        if (!a.n) { FAIL(x, "answer \"%.*s\" has no \"from\"", (int)kn, k); return 0; }
+        x->L->ans[q] = a;
         x->L->nans++;
     }
     return !j->bad;
@@ -833,8 +958,39 @@ static atomic_int answering;        // how many answers the rules give (a script
 static uint32_t published_loads;    // under rlock: the save load the published answers are of
 static int unsettled;               // under rlock: a mod answers once its values are this save's
 
-static uint32_t answer_of(const Logic *L, const Ans *a) {
-    const uint32_t v = L->cur[a->val];
+// A sum's steps on whole numbers, which may go below 0 on the way; at the ends of an int64 they stop, a division by 0 gives 0,
+// and the end is cut to 0..4294967295. The same on every PC. in: the hook's inputs (only an answer that asks reads them).
+static uint32_t sum_of(const Logic *L, const Ans *a, const uint32_t *in) {
+    int64_t st[MOD_RULES_SUM];
+    int n = 0;
+    for (int i = 0; i < a->n; i++) {
+        const XStep *s = &a->x[i];
+        if (s->op == X_LIT) { st[n++] = s->v; continue; }
+        if (s->op == X_VAL) { st[n++] = L->cur[s->v]; continue; }
+        if (s->op == X_ASK) { st[n++] = in[s->v]; continue; }
+        const int64_t y = st[--n], x = st[n - 1];
+        int64_t r = 0;
+        switch (s->op) {
+        case X_ADD: if (__builtin_add_overflow(x, y, &r)) r = y < 0 ? -INT64_MAX : INT64_MAX; break;
+        case X_SUB: if (__builtin_sub_overflow(x, y, &r)) r = y > 0 ? -INT64_MAX : INT64_MAX; break;
+        case X_MUL: if (__builtin_mul_overflow(x, y, &r)) r = (x < 0) != (y < 0) ? -INT64_MAX : INT64_MAX; break;
+        case X_DIV: r = y ? x / y : 0; break;
+        case X_MIN: r = x < y ? x : y; break;
+        case X_MAX: r = x > y ? x : y; break;
+        case X_EQ: r = x == y; break;
+        case X_NE: r = x != y; break;
+        case X_LT: r = x < y; break;
+        case X_LE: r = x <= y; break;
+        case X_GT: r = x > y; break;
+        case X_GE: r = x >= y; break;
+        }
+        st[n - 1] = r < -INT64_MAX ? -INT64_MAX : r;
+    }
+    return st[0] < 0 ? 0 : st[0] > UINT32_MAX ? UINT32_MAX : (uint32_t)st[0];
+}
+
+static uint32_t answer_of(const Logic *L, const Ans *a, const uint32_t *in) {
+    const uint32_t v = sum_of(L, a, in);
     if (a->table < 0) return v;
     const Table *t = &L->tables[a->table];
     int r = 0;
@@ -842,25 +998,47 @@ static uint32_t answer_of(const Logic *L, const Ans *a) {
     return t->to[r];
 }
 
-// Under rlock, whenever an answer may have changed: each question's sum, ready to be read.
+static uint32_t at_most(int q, uint64_t sum) { return sum < questions[q].most ? (uint32_t)sum : questions[q].most; }
+
+// Under rlock, whenever an answer may have changed: each question's sum, ready to be read, but for the answers that read an
+// input (ASKS says there are some).
 static void publish(void) {
     const uint32_t save_loads = mod_state_save_loads();
     uint64_t sum[MOD_QUESTIONS] = {0};
-    int n = 0, wait = 0;
+    int asks[MOD_QUESTIONS] = {0}, n = 0, wait = 0;
     for (int m = 0; m < nlogics; m++) {
         const Logic *L = logics[m];
         if (!L->nans) continue;
         n += L->nans;
+        for (int q = 0; q < MOD_QUESTIONS; q++) asks[q] += L->ans[q].asks;
         if (!L->started || L->started_loads != save_loads) { wait = 1; continue; }   // the values are not this save's (yet)
         for (int q = 0; q < MOD_QUESTIONS; q++)
-            if (L->ans[q].given) sum[q] += answer_of(L, &L->ans[q]);
+            if (L->ans[q].given && !L->ans[q].asks) sum[q] += answer_of(L, &L->ans[q], NULL);
     }
     for (int i = 0; i < nscripted; i++)
         if (!scripted[i].off) sum[scripted[i].question] += scripted[i].value;
     for (int q = 0; q < MOD_QUESTIONS; q++)
-        atomic_store_explicit(&answer_now[q], sum[q] < questions[q].most ? (uint32_t)sum[q] : questions[q].most, memory_order_relaxed);
+        atomic_store_explicit(&answer_now[q], at_most(q, sum[q]) | (asks[q] ? ASKS : 0), memory_order_relaxed);
     published_loads = save_loads, unsettled = wait;
     atomic_store(&answering, n);
+}
+
+uint32_t mod_ask(int q, const uint32_t *in) {
+    if (q < 0 || q >= MOD_QUESTIONS) return 0;
+    const uint32_t ahead = atomic_load_explicit(&answer_now[q], memory_order_relaxed);
+    // while a load is under way nothing is worked out: the values are not the coming save's
+    if (!(ahead & ASKS) || !mod_state_same_play()) return ahead & ~ASKS;
+    const uint32_t save_loads = mod_state_save_loads();
+    uint64_t sum = 0;
+    plat_mutex_lock(&rlock);
+    for (int m = 0; m < nlogics; m++) {
+        const Logic *L = logics[m];
+        if (L->ans[q].given && L->started && L->started_loads == save_loads) sum += answer_of(L, &L->ans[q], in);
+    }
+    for (int i = 0; i < nscripted; i++)
+        if (!scripted[i].off && scripted[i].question == q) sum += scripted[i].value;
+    plat_mutex_unlock(&rlock);
+    return at_most(q, sum);
 }
 
 // Every present, while a mod answers: after a load the answers are the new save's as soon as its values are in place,
@@ -897,6 +1075,8 @@ void mod_rules_capabilities(int on) {
     for (int q = 0; q < MOD_QUESTIONS; q++) {
         char name[64];
         snprintf(name, sizeof name, "answer-%s", questions[q].name);
+        mod_capability_set(name, on);
+        snprintf(name, sizeof name, "ask-%s", questions[q].name);
         mod_capability_set(name, on);
     }
 }

@@ -2,12 +2,14 @@
 #include "wasm_lib.h"
 #include "mod_json.h"
 #include "platform/platform.h"
+#include "wasm_key.h"
 #include "wasm_kit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { LIB_MAX = 16 << 20 };   // as the builder's (wasm_build.c)
+#define NOT_YET "the game had not made it ready for this PC yet when it started: its row in the Mods tab says how that went"
 
 static int is_hex64(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++)
@@ -23,28 +25,25 @@ static void find_dir(void *none) {
     *cut = 0;
     snprintf(built, sizeof built, "%s/mods-built", dir);
 }
-static const char *built_dir(void) {
+const char *wasm_lib_dir(void) {
     static PlatOnce once;
     plat_once(&once, find_dir, NULL);
     return built;
 }
 
 // Where the library made of the module is, 0 with why. Its bytes are read and hashed before the system loads any of it, against a damaged
-// or half copied file and one from an older build. It is no proof of who made it: whoever can write into the game's folder can write a note
-// that fits, or change the file between the hash and the load, and can as well replace the game.
+// or half copied file and one from an older build, and the note is signed with this PC's key (wasm_key.h): one made elsewhere is as good as
+// none, and the game makes its own. A program that runs on this PC can change the file between the hash and the load, and the game as well.
 static int library(const char *sha, char path[1300], const char **why) {
-    char name[80], want[65], got[65], builder[80];
-    *why = "it is not made ready for this PC yet: tools/wasm_mod/build_mod.py (docs/wasm-mods.md)";
-    if (!built_dir()[0]) return 0;
+    char name[80], want[65], got[65], builder[80], called[WASM_NOTE_NAME];
+    *why = NOT_YET;
+    if (!wasm_lib_dir()[0] || !wasm_key_note(sha, called)) return 0;
     uint64_t n = 0;
-    snprintf(path, 1300, "%s/%s." WASM_LIB_EXT ".json", built, sha);
+    snprintf(path, 1300, "%s/%s", built, called);
     char *note = (char *)plat_file_read(path, &n);
-    if (!note) return 0;
+    if (!note || !wasm_key_signed(sha, note, n)) return free(note), 0;
     const int by = json_copy(note, n, "builder", builder, sizeof builder);
-    if (by && strcmp(builder, wasm_kit_hash())) {
-        *why = "it was made ready for another version of the game: make it again (docs/wasm-mods.md)";
-        return free(note), 0;
-    }
+    if (by && strcmp(builder, wasm_kit_hash())) return free(note), 0;   // of another version of the game
     const int ok = by && json_copy(note, n, "library", name, sizeof name) && json_copy(note, n, "sha256", want, sizeof want);
     free(note);
     const size_t len = ok ? strlen(name) : 0;
@@ -58,6 +57,12 @@ static int library(const char *sha, char path[1300], const char **why) {
     wasm_hash(bytes, n, got);
     free(bytes);
     return !strcmp(got, want);
+}
+
+int wasm_lib_there(const char *sha) {
+    char path[1300];
+    const char *why;
+    return library(sha, path, &why);
 }
 
 void *wasm_lib_open(const char *sha, const WasmModApi **api, const char **why) {

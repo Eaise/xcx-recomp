@@ -6,6 +6,7 @@
 #include "platform/platform.h"
 #include "platform/tool_run.h"
 #include "wasm_check.h"
+#include "wasm_key.h"
 #include "wasm_kit.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,13 +19,20 @@ enum { TOOL_MS = 120000, C_MAX = 64 << 20, LIB_MAX = 16 << 20 };   // by the clo
 #define NO_ROOM "There is not enough space on the disk to make this mod ready."
 #define TOO_MUCH "This mod's code is too large."
 #define NO_WRITE "This mod can't be made ready: its folder for libraries can't be written to."
+#define NO_KEY "This mod can't be made ready: the game can't keep its key for script mods in your user folder."
 
 typedef struct {
     char out[1100], work[1200];
     const WasmTools *tools;
+    int (*stop)(void);
+    int broken;   // the tools are at fault
 } Bench;
 
 static int mine(char *why, size_t cap, const char *fmt, const char *s) { return snprintf(why, cap, fmt, s), 0; }
+int wasm_build_room(const char *out) {
+    const int64_t room = plat_disk_free(out);
+    return room < 0 || room >= ROOM_NEEDED;
+}
 static int short_of(const Bench *b, int64_t bytes) {   // 0 when the system does not say what is free
     const int64_t room = plat_disk_free(b->out);
     return room >= 0 && room < bytes;
@@ -37,16 +45,15 @@ static void set_work(Bench *b) {
     snprintf(b->work, sizeof b->work, "%s/work-%u-%lld-%u", b->out, pid, (long long)plat_process_start_time(pid), plat_thread_id());
 }
 
-static void remove_tree(const char *dir);
 static int remove_entry(const char *name, int kind, uint64_t size, void *ctx) {
     char path[1300];
     (void)size;
     if (snprintf(path, sizeof path, "%s/%s", (const char *)ctx, name) >= (int)sizeof path) return 1;
-    if (kind == PLAT_FS_DIR) remove_tree(path);
-    else plat_fs_unlink(path);   // a link is removed, never followed
+    if (kind == PLAT_FS_DIR) wasm_build_remove(path);
+    else if (plat_fs_unlink(path) != PLAT_FS_OK && kind == PLAT_FS_LINK) plat_fs_rmdir(path);   // Windows removes a link to a folder as a folder; never followed
     return 1;
 }
-static void remove_tree(const char *dir) {
+void wasm_build_remove(const char *dir) {
     plat_fs_list(dir, remove_entry, (void *)dir);
     plat_fs_rmdir(dir);
 }
@@ -78,15 +85,16 @@ static void first_error(char *text, char *out, size_t cap) {
 }
 
 static int tool(const Bench *b, const char *exe, const char *const *args, char *text, size_t cap) {
-    const ToolRun run = {.exe = exe, .args = args, .dir = b->work, .ms = TOOL_MS, .memory = TOOL_MEMORY};
+    const ToolRun run = {.exe = exe, .args = args, .dir = b->work, .ms = TOOL_MS, .memory = TOOL_MEMORY, .stop = b->stop};
     return tool_run(&run, text, cap);
 }
 
-static int right_wasm2c(const Bench *b, char *why, size_t cap) {
+static int right_wasm2c(Bench *b, char *why, size_t cap) {
     static const char *const ask[] = {"--version", NULL};
     char text[200];
     const size_t n = sizeof WASM2C_VERSION - 1;
     if (!tool(b, b->tools->wasm2c, ask, text, sizeof text) && !strncmp(text, WASM2C_VERSION, n) && strspn(text + n, "\r\n") == strlen(text + n)) return 1;
+    b->broken = 1;
     return mine(why, cap, "%s", "The wasm2c here is not version " WASM2C_VERSION ", or does not start.");
 }
 
@@ -115,7 +123,7 @@ static int make_c(const Bench *b, const WasmChecked *m, char *why, size_t cap) {
     return ok ? 1 : cannot_write(b, why, cap);
 }
 
-static int compile(const Bench *b, const WasmChecked *m, char *why, size_t cap) {
+static int compile(Bench *b, const WasmChecked *m, char *why, size_t cap) {
     const char *args[48] = {"-O2", "-std=gnu11", "-shared", "-s", "-DNDEBUG", "-fno-strict-aliasing",
         "-Wno-everything", "-Werror=frame-larger-than", FRAME,   // not -w, which would switch the last two off as well
         "-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1", "-DWASM_RT_USE_MMAP=0",   // from the heap: WABT's reserved kind can be freed and still written to when a PC runs out
@@ -126,6 +134,7 @@ static int compile(const Bench *b, const WasmChecked *m, char *why, size_t cap) 
     if (m->imports) args[n++] = "-DMOD_IMPORTS";
 #ifdef _WIN32
     args[n++] = "-Wl,--no-insert-timestamp";   // the same bytes each time
+    args[n++] = "-fuse-ld=lld";   // the one XCX Setup has; GNU ld, which other Clangs take, can't open a path in letters outside the system's code page
     args[n++] = "-static";   // some compilers would have it need a DLL of theirs, which is not beside the game
 #else
     char sysroot[1320];
@@ -137,6 +146,7 @@ static int compile(const Bench *b, const WasmChecked *m, char *why, size_t cap) 
     char text[4096], no[200];
     const int code = tool(b, b->tools->clang, args, text, sizeof text);
     if (!code) return 1;
+    b->broken = code == TOOL_NOT_STARTED;
     if (code < 0) return mine(why, cap, "%s", code == TOOL_TOO_LONG ? "This mod's code took too long to compile." : "The compiler does not start.");
     if (short_of(b, 8 << 20)) return mine(why, cap, "%s", NO_ROOM);
     first_error(text, no, sizeof no);
@@ -162,22 +172,33 @@ static int put(const Bench *b, const char sha[65], char *why, size_t cap) {
     uint64_t n = 0;
     uint8_t *lib = read_in(b, "mod.lib", LIB_MAX, &n, why, cap);
     if (!lib) return 0;
-    char all[300], name[80], hash[65], path[1300], from[1300], beside[1300], note[500];
+    char all[400], name[80], hash[65], path[1300], from[1300], beside[1300], note[500], called[WASM_NOTE_NAME];
+    if (!wasm_key_note(sha, called)) return free(lib), mine(why, cap, "%s", NO_KEY);
     // named after all it is made from, so a library in use is never written over by one of another kind
-    snprintf(all, sizeof all, "%s %s %s", sha, wasm_kit_hash(), b->tools->id);
+    snprintf(all, sizeof all, "%s %s %s", called, wasm_kit_hash(), b->tools->id);
     wasm_hash(all, strlen(all), name), snprintf(name + 64, sizeof name - 64, "." WASM_LIB_EXT);
     wasm_hash(lib, n, hash);
     snprintf(from, sizeof from, "%s/mod.lib", b->work), snprintf(path, sizeof path, "%s/%s", b->out, name);
-    snprintf(beside, sizeof beside, "%s/%s." WASM_LIB_EXT ".json", b->out, sha);
-    const int len = snprintf(note, sizeof note, "{\"library\": \"%s\", \"sha256\": \"%s\", \"builder\": \"%s\", \"compiler\": \"%s\"}", name, hash, wasm_kit_hash(), b->tools->id);
+    snprintf(beside, sizeof beside, "%s/%s", b->out, called);
+    snprintf(note, sizeof note, "{\"library\": \"%s\", \"sha256\": \"%s\", \"builder\": \"%s\", \"compiler\": \"%s\"", name, hash, wasm_kit_hash(), b->tools->id);
+    const size_t len = wasm_key_sign(sha, note, sizeof note);
+    if (!len) return free(lib), mine(why, cap, "%s", NO_KEY);
     int ok = settle(from, path, lib, n);
     free(lib);
     snprintf(from, sizeof from, "%s/mod.json", b->work);
-    ok = ok && write_in(b, "mod.json", note, (size_t)len) && settle(from, beside, note, (uint64_t)len);
+    ok = ok && write_in(b, "mod.json", note, len) && settle(from, beside, note, len);
     return ok ? 1 : cannot_write(b, why, cap);
 }
 
-static int make(const Bench *b, const uint8_t *data, size_t n, char *why, size_t cap) {
+int wasm_build_takes(const uint8_t *data, size_t n, char *why, size_t cap) {
+    char no[200];
+    WasmChecked m;
+    if (!wasm_check(data, n, &m, no, sizeof no)) return mine(why, cap, "This mod's code can't be used: %s.", no);
+    free(m.bytes);
+    return 1;
+}
+
+static int make(Bench *b, const uint8_t *data, size_t n, char *why, size_t cap) {
     char no[200], sha[65];
     WasmChecked m;
     if (!wasm_check(data, n, &m, no, sizeof no)) return mine(why, cap, "This mod's code can't be used: %s.", no);
@@ -186,21 +207,27 @@ static int make(const Bench *b, const uint8_t *data, size_t n, char *why, size_t
     wasm_hash(data, n, sha);
     if (!plat_dir_exists(b->work)) mine(why, cap, "%s", NO_WRITE);
     else if (short_of(b, ROOM_NEEDED)) mine(why, cap, "%s", NO_ROOM);
+    else if (!wasm_key_make()) mine(why, cap, "%s", NO_KEY);
     else if (!write_in(b, "mod.wasm", m.bytes, m.n) || !wasm_kit_write(b->work)) cannot_write(b, why, cap);
     else ok = right_wasm2c(b, why, cap) && make_c(b, &m, why, cap) && compile(b, &m, why, cap) && put(b, sha, why, cap);
     free(m.bytes);
-    remove_tree(b->work);
+    wasm_build_remove(b->work);
     return ok;
 }
 
+int wasm_build_bytes(const uint8_t *data, size_t n, const char *out, const WasmTools *tools, int (*stop)(void), char *why, size_t cap) {
+    Bench b = {.tools = tools, .stop = stop};
+    if (snprintf(b.out, sizeof b.out, "%s", out) >= (int)sizeof b.out) return mine(why, cap, "%s", NO_WRITE);
+    set_work(&b);
+    const int ok = make(&b, data, n, why, cap);
+    return b.broken ? WASM_BUILD_TOOLS : ok;
+}
+
 int wasm_build_one(const char *wasm, const char *out, const WasmTools *tools, char *why, size_t cap) {
-    Bench b = {.tools = tools};
     uint64_t n = 0;
     uint8_t *data = plat_file_size(wasm) > 0 ? plat_file_read(wasm, &n) : NULL;   // any size: the check says what is too large
     if (!data) return mine(why, cap, "%s", "The file can't be read.");
-    if (snprintf(b.out, sizeof b.out, "%s", out) >= (int)sizeof b.out) return free(data), mine(why, cap, "%s", NO_WRITE);
-    set_work(&b);
-    const int ok = make(&b, data, n, why, cap);
+    const int ok = wasm_build_bytes(data, n, out, tools, NULL, why, cap) == 1;
     free(data);
     return ok;
 }

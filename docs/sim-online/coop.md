@@ -256,7 +256,7 @@ Hybrid, a line follows who serves the cards it talks about:
   Quick Assignment's squad is simulated on this system, other ways to join a squad come from the co-op add-on
   (written only while Quick Assignment is simulated online's, as it always is in Hybrid and in Co-op until the add-on
   serves it).
-- **"Join a squad from Connect to Server"** follows `connect`.
+- **"Squads need online mode"** (it points to Connect to Server) follows `connect`.
 - **A card's own line, or a squad tasks line** (Quick Assignment's description; the Intro to Squads line about the
   squad's tasks and rewards; Squad Tasks pages 1 and 3) is written only while that card or squad tasks are simulated
   online's (`card_ours`).
