@@ -647,8 +647,9 @@ static int apply_blocked(int to, int at_load) {
     // update reaches into Nintendo's library): not until the next start.
     int set_off = !online_mode_uses_sim(to);
     if (set_off && GET(handed_out)) return WAIT_START;
-    // In a squad, or connected by Connect to Server (the game's online state belongs to the mode that connected)
-    if (GET(joined) || GET(connected_seen) || GET(ext_session)) return WAIT_TITLE;
+    // In a squad, or connected by Connect to Server (the game's online state belongs to the mode that connected). At
+    // the load's prompt "logged in" was only asked at the title, before this load connects: no reason to wait.
+    if (GET(joined) || (GET(connected_seen) && !at_load) || GET(ext_session)) return WAIT_TITLE;
     // Co-op or Hybrid since this load's prompt, or in the world in either: the add-on's own connection, which we can't
     // see. (The prompt's own answer comes before this load connects.)
     int addon_mode = online_mode() == ONLINE_COOP || online_mode() == ONLINE_HYBRID;

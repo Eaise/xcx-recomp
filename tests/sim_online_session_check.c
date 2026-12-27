@@ -262,6 +262,16 @@ int main(void) {
     memset(page + PROMPT_HYBRID_SHOWN, 0, 4);
     sim_prompt_answer(&pc);
     CHECK(GET(coop_load) && pc.x[0] == 1);
+    // The row on Simulated, whose "logged in?" the game already asked at the title: the prompt's Co-op and Offline
+    // apply at this load all the same. In the world the same answer holds a change back.
+    SET(coop_load, 0);
+    applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, SET(connected_seen, 1);
+    CHECK(apply_mode("check", 1) && applied == ONLINE_COOP);
+    applied = ONLINE_SIMULATED, mode_set = ONLINE_OFF, SET(connected_seen, 1);
+    CHECK(apply_mode("check", 1) && applied == ONLINE_OFF);
+    applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, SET(connected_seen, 1);
+    CHECK(!apply_mode("check", 0) && applied == ONLINE_SIMULATED && sim_online_pending() == 1);
+    SET(connected_seen, 0), applied = ONLINE_COOP, SET(coop_load, 1);
     mode_set = ONLINE_SIMULATED, ver++;
     for (int i = 0; i < 5; i++) sim_online_poll();
     CHECK(applied == ONLINE_COOP && sim_online_pending() == 1);
