@@ -79,7 +79,7 @@ CHUNK = 1 << 20
 class ModError(Exception):
     """A failure to show the player; the text is English, the window maps the id to its catalog."""
 
-    def __init__(self, id, **params):
+    def __init__(self, id, /, **params):   # params may have an id of their own
         super().__init__(id)
         self.id, self.params = id, params
 

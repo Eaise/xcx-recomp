@@ -1203,6 +1203,24 @@ class ModsTest(unittest.TestCase):
                     for i, got in enumerate(ids[:n], 1):
                         self.assertEqual(self.files(got), [f'bdat/{i}.bdat'])
 
+    def test_a_message_may_name_a_mod_by_its_id(self):
+        # {id} in a message was taken for the message's own id: a TypeError in place of the sentence
+        from installer.guilogic import Catalog
+        cat, notes = Catalog('en'), []
+        (self.dest / 'mods' / 'By Hand' / 'romfs').mkdir(parents=True)
+        mods.installed(self.dest, notes)
+        self.assertEqual([i for i, _ in notes], ['mods.moved'])
+        self.assertIn('is now the mod by-hand', cat(notes[0][0], **notes[0][1]))
+        with self.assertRaises(mods.ModError) as e:
+            mods.remove(self.dest, 'nobody')
+        self.assertEqual(cat(e.exception.id, **e.exception.params), 'nobody is not installed.')
+        path = Path(self.tmp.name) / 'a.zip'
+        make_zip(path, ['romfs/x.bin'])
+        for mid in ('con.author', 'Bad Id'):   # the first is a device's name to Windows
+            with self.assertRaises(mods.ModError) as e:
+                mods.add_archive(self.dest, path, mid)
+            self.assertIn(f'"{mid}" is not a usable mod name', cat(e.exception.id, **e.exception.params))
+
     def test_slug(self):
         for text, mid in (('Unburger Patch', 'unburger-patch'), ('  Tatsu -- Potato v1.2 ', 'tatsu-potato-v1.2'),
                           ('2.0 fix', 'mod-2.0-fix'), ('Мод', 'mod'), ('x' * 80, 'x' * 64)):

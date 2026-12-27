@@ -54,7 +54,7 @@ class Catalog:
     def has(self, id):
         return id in self.texts or id in self.english
 
-    def __call__(self, id, **params):
+    def __call__(self, id, /, **params):   # a message may have an id of its own (mods.moved)
         text = self.texts.get(id) or self.english.get(id)
         if text is None:
             return id
