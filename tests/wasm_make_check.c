@@ -1,6 +1,7 @@
 // The game making mods ready (runtime/wasm_make.c) with the list of mods played here: tests/wasm_make_test.py makes the folders, runs
 // one case a process and looks at what is left on the disk. Everything is beside this program, as beside the game.
 #include "../runtime/wasm_make.h"
+#include "../runtime/mod_in_play.h"
 #include "../runtime/platform/platform.h"
 #include "../runtime/romfs_mods.h"
 #include <stdarg.h>
@@ -8,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int reloads, checks, logged;
+static int reloads, checks, ended, logged;
 static const RomfsModsBuilder *asked;
 void rt_log(const char *fmt, ...) {
     va_list a;
@@ -20,6 +21,7 @@ void rt_log(const char *fmt, ...) {
 }
 void romfs_mods_reload(void) { __atomic_add_fetch(&reloads, 1, __ATOMIC_SEQ_CST); }
 void romfs_mods_check_files(void) { __atomic_add_fetch(&checks, 1, __ATOMIC_SEQ_CST); }
+static void on_end(void) { if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
 void romfs_mods_builder(const RomfsModsBuilder *b) { asked = b; }
 void rt_mods_shutdown(void) {}
 
@@ -37,6 +39,7 @@ static int state_of(const char *dir, char *why) {
 //   ask:<mod>      one question, its answer printed
 //   done:<mod>     asked until it is no longer being made
 //   again:<mod>    switched on by the player
+//   in_play:<mod>  whether it can be switched while the game runs
 //   move:<a>:<b>   a file or folder put in another's place (the old one is moved away)
 //   sleep:<ms>     and  stop  the game ends
 //   logged:<n>     until the builder has written n lines, a minute at most
@@ -45,7 +48,7 @@ int main(int argc, char **argv) {
     char mods[1100], dir[1200], to[1200], old[1300], why[300];
     if (!plat_exe_path(mods, sizeof mods - 5)) return 2;   // not an argument: Windows would turn its letters into '?'
     strcpy(plat_last_sep(mods), "/mods");
-    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"));
+    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"), on_end);
     for (int i = 1; i < argc; i++) {
         char *what = argv[i], *name = strchr(what, ':');
         if (name) *name++ = 0;
@@ -59,6 +62,7 @@ int main(int argc, char **argv) {
             while ((s = state_of(dir, why)) == 1 && plat_now_ms() < end) plat_sleep_ms(5);
             printf("%s %d %s\n", name, s, why);
         } else if (!strcmp(what, "again")) asked->again(dir);
+        else if (!strcmp(what, "in_play")) printf("%s in play: %d\n", name, mod_in_play(dir));
         else if (!strcmp(what, "sleep")) plat_sleep_ms((uint32_t)atoi(name));
         else if (!strcmp(what, "move")) {
             char *b = strchr(name, ':');
@@ -81,6 +85,6 @@ int main(int argc, char **argv) {
         }
         fflush(stdout);
     }
-    printf("reloads %d checks %d slowest %.1f ms\n", reloads, checks, slowest);
+    printf("reloads %d checks %d ended %d slowest %.1f ms\n", reloads, checks, ended, slowest);
     return 0;
 }

@@ -34,6 +34,7 @@ typedef struct {
     int note_kind,note_count;   // what save_note says: MOD_NOTE_*, and how many values a MOD_NOTE_UNFIT is about
     int status,field_count,persistence_dirty;
     int stored_unread;   // the stored settings could not be read at the start (mod_settings_load): a save keeps a copy of them
+    int at_start;   // turning it on or off waits for the next start (mod_runtime.c, mod_runtime_switch)
     int page_version,section_count;   // 1 or 2 (0: no page); sections of a version 2 page
     char section_id[MOD_SECTION_MAX][65],section_title[MOD_SECTION_MAX][97];
     ModButton buttons[MOD_BUTTON_MAX];int button_count,provider_available,provider_pending;

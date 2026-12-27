@@ -132,7 +132,7 @@ instead:
 
 A mod with a file named `main.wasm` is a small program too, so the same goes for it: only install one from someone you
 trust. Follow the same steps, looking for `main.wasm` in place of `main.lua`. The game first makes such a mod ready on your
-PC and needs one more start before it's used; its line under F1, **Mods** says so. This needs a version after 0.2.1.
+PC, and some need one more start before they're used; the mod's line under F1, **Mods** says so. This needs a version after 0.2.1.
 
 ---
 

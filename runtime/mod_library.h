@@ -77,8 +77,11 @@ void modlib_authors(ModLibAuthors *out);
 void modlib_install(const char *id);
 // Turns the mod off and deletes its folder (not a built-in mod: those are only turned off).
 void modlib_remove(const char *id);
-// romfs mods switch while the game runs; Lua mods apply at the next start.
+// Mods switch while the game runs, but for those with parts that a start sets up (mod_in_play.h).
 void modlib_set_enabled(const char *id, int on);
 // Reads the lists again for which installed mods are on, after another part of the game rewrote one (the Mods tab's
 // Revert to the start-up list).
 void modlib_reread_enabled(void);
+// fn is called after a change of which mods are on, or of an installed one's files, is in the mods folder: on the
+// library's thread, or on the caller's of modlib_reread_enabled.
+void modlib_on_switch(void (*fn)(void));

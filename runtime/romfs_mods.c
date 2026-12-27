@@ -131,6 +131,7 @@ static char root[4096];
 static int root_state;                     // 0 not looked up, 1 found, -1 none
 static char list_seen[LIST_CAP + 1];
 static int64_t list_len_seen = -2;         // -2: never read
+static uint32_t asked, answered;           // the rebuilds asked for (ask_rebuild), and the last one the map holds
 static uint64_t next_check_ms;
 static int claim_logs;
 static int in_world = -1;                  // romfs_game_in_world: -1 not known yet, 0 at the title, 1 in the world
@@ -580,6 +581,7 @@ static void check(int look) {
     looked_here = 0;
     if (due) __atomic_store_n(&next_check_ms, now + CHECK_MS, __ATOMIC_RELAXED);
     if (due && mods_root()) {
+        const uint32_t ask = __atomic_load_n(&asked, __ATOMIC_ACQUIRE);   // before the list is read
         char path[4200], buf[LIST_CAP + 1];
         snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
         int64_t len = -1;
@@ -590,13 +592,14 @@ static void check(int look) {
         }
         if (len < 0) len = -1;
         buf[len > 0 ? len : 0] = 0;
-        if (again || len != list_len_seen || (len > 0 && memcmp(buf, list_seen, (size_t)len))) {
+        if (again || ask != __atomic_load_n(&answered, __ATOMIC_RELAXED) || len != list_len_seen || (len > 0 && memcmp(buf, list_seen, (size_t)len))) {
             memcpy(list_seen, buf, (size_t)(len > 0 ? len : 0) + 1);
             list_len_seen = len;
             if (len >= 0 || nfiles) rebuild(buf);
             __atomic_store_n(&changed_at, now, __ATOMIC_RELAXED);
             refresh_sigs();   // the files of the list as it is now (a list change is rare: this is no timer)
         }
+        __atomic_store_n(&answered, ask, __ATOMIC_RELEASE);
     }
     if (look && !looked_here) refresh_sigs();
     // bdat_merge_auto: once the mods have stayed put a moment (a few Up/Down clicks are one change, a file being copied
@@ -612,6 +615,11 @@ static void check(int look) {
 }
 
 static void maybe_reload(void) { check(0); }
+// Rebuilt from the list at the next check even when its bytes are the same.
+static void ask_rebuild(void) {
+    __atomic_add_fetch(&asked, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+}
 
 // The entry for key, or NULL; under lock.
 static ModFile *find(const char *key) {
@@ -1454,10 +1462,12 @@ uint32_t romfs_mods_generation(void) { return __atomic_load_n(&generation, __ATO
 
 void romfs_mods_reload(void) {
     __atomic_add_fetch(&generation, 1, __ATOMIC_RELAXED);
-    plat_mutex_lock(&check_lock);
-    list_len_seen = -2;   // rebuilt from the list at the next check even when its bytes are the same
-    plat_mutex_unlock(&check_lock);
-    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    ask_rebuild();
+}
+
+int romfs_mods_settled(void) {
+    if (__atomic_load_n(&asked, __ATOMIC_ACQUIRE) != __atomic_load_n(&answered, __ATOMIC_ACQUIRE)) romfs_mods_check_files();
+    return __atomic_load_n(&asked, __ATOMIC_ACQUIRE) == __atomic_load_n(&answered, __ATOMIC_ACQUIRE);
 }
 
 // ---- the list file as lines, for the menu's switches
@@ -1576,6 +1586,7 @@ int romfs_mods_set(const char *id, int on) {
         n++;
     }
     int ok = write_lines(lines, n);
+    if (ok) ask_rebuild();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
     rt_log("romfs mods: %s turned %s from the menu%s", id, on ? "on" : "off", ok ? "" : " (the list could not be written)");
     return ok;
 }

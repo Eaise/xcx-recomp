@@ -4,6 +4,7 @@
 #include "mod_engine.h"
 #include "mod_state.h"
 #include "platform/platform.h"
+#include "romfs_mods.h"
 #include "wasm_kit.h"
 #include "wasm_lib.h"
 #include <stdio.h>
@@ -156,6 +157,12 @@ static int handler_of(const char *name) {
     return kind ? MOD_ON_GAME + kind : -1;
 }
 
+static int made(const ModPackage *p) {
+    char sha[65], why[ROMFS_MOD_WHY];
+    wasm_hash(p->source, p->source_size, sha);
+    return wasm_lib_there(sha) ? 1 : romfs_mods_unmet(p->id, why, sizeof why) == ROMFS_MOD_UNBUILT ? -1 : 0;
+}
+
 static void *open_script(const ModPackage *p, ModEngineAsk ask, void *mod, char *why, size_t cap) {
     Script *s = calloc(1, sizeof *s);
     const char *no = "out of memory";
@@ -174,6 +181,8 @@ static void *open_script(const ModPackage *p, ModEngineAsk ask, void *mod, char 
         s->lib = wasm_lib_open(s->sha, &s->api, &no);
     }
     if (!s || !s->lib) {
+        char reason[ROMFS_MOD_WHY];
+        if (s && !wasm_lib_there(s->sha) && romfs_mods_unmet(p->id, reason, sizeof reason) == ROMFS_MOD_UNBUILT) no = reason;
         snprintf(why, cap, "%s", no);
         free(s);
         return NULL;
@@ -187,6 +196,6 @@ static void *open_script(const ModPackage *p, ModEngineAsk ask, void *mod, char 
 }
 
 void mod_wasm_init(void) {
-    static const ModEngine engine = {open_script, start, call, hears, settings_changed, memory, close_script};
+    static const ModEngine engine = {open_script, start, call, hears, settings_changed, memory, close_script, made};
     mod_runtime_engine(&engine);
 }

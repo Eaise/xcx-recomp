@@ -26,6 +26,7 @@ void rt_log(const char *fmt, ...) {
 // real locks, for two_threads(): a lock taken twice by one thread hangs here as it would in the game
 void plat_mutex_lock(PlatMutex *m) { while (__atomic_exchange_n(&m->p, (void *)1, __ATOMIC_ACQUIRE)) sched_yield(); }
 void plat_mutex_unlock(PlatMutex *m) { __atomic_store_n(&m->p, NULL, __ATOMIC_RELEASE); }
+void plat_sleep_ms(uint32_t ms) { (void)ms; }
 static uint64_t now_ns = 1;
 uint64_t kern_now_ns(void) { return now_ns; }
 static uint32_t loads = 1;

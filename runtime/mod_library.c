@@ -377,7 +377,8 @@ static int write_list(const char *file, const char *id, int on) {
         return 0;
     }
     plat_file_mkdir_p(root());
-    const int ok = plat_file_write_atomic(path, text, len);
+    int ok = plat_file_write_atomic(path, text, len);
+    for (int i = 0; i < 20 && !ok; i++) plat_sleep_ms(5), ok = plat_file_write_atomic(path, text, len);   // the mods' thread may be reading it
     free(text);
     return ok;
 }
@@ -600,6 +601,12 @@ static void free_id(const char *base, const char *folder, char out[65]) {
     }
 }
 
+// A mod's folder away: the mods' thread may be reading a file in it just now, which is over in a moment.
+static int move_away(const char *dir, const char *old) {
+    int how = plat_fs_rename(dir, old, 0);
+    for (int i = 0; i < 20 && how != PLAT_FS_OK; i++) plat_sleep_ms(5), how = plat_fs_rename(dir, old, 0);
+    return how == PLAT_FS_OK;
+}
 static int move(const char *from, const char *to) { return plat_fs_rename(from, to, 1) == PLAT_FS_OK; }
 
 // Whether a folder of the mods folder holds cheat files, in one of the places cheats.c (load_mod) reads them from:
@@ -1181,6 +1188,10 @@ static void load_index(void) {
     }
 }
 
+static void (*on_switch)(void);   // modlib_on_switch; set before the first change
+void modlib_on_switch(void (*fn)(void)) { on_switch = fn; }
+static void changed(void) { if (on_switch) on_switch(); }
+
 static void remove_job(const char *id) {
     char dir[4200], old[4300];
     join(dir, sizeof dir, root(), id);
@@ -1192,9 +1203,10 @@ static void remove_job(const char *id) {
     write_list("enabled.txt", id, 0);
     if (in_list("catalog.txt", id)) write_list("catalog.txt", id, 0);
     romfs_mods_reload();
+    changed();
     // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
     snprintf(old, sizeof old, "%s/.old-%s-%llu", root(), id, (unsigned long long)plat_now_ms());
-    if (plat_fs_rename(dir, old, 0) != PLAT_FS_OK) {
+    if (!move_away(dir, old)) {
         set_message(1, "%s could not be removed: the game may still be reading it. Turn it off, restart the game "
                        "and remove it then.%s", id, NULL);
         return;
@@ -1233,7 +1245,7 @@ static void install(const char *id) {
     write_library_ini(staged, &e.row);
     snprintf(old, sizeof old, "%s/.old-%s-%llu", root(), id, (unsigned long long)plat_now_ms());
     int had = plat_fs_kind(dir) == PLAT_FS_DIR;
-    if (had && plat_fs_rename(dir, old, 0) != PLAT_FS_OK) {
+    if (had && !move_away(dir, old)) {
         rm_tree(staged);
         set_message(1, "%s could not be updated: the game may be reading its files. Turn it off, restart the game "
                        "and update it then.%s", e.row.name, NULL);
@@ -1248,6 +1260,7 @@ static void install(const char *id) {
     if (had) rm_tree(old);
     if (!strcmp(e.row.kind, "lua") && !in_list("catalog.txt", id)) write_list("catalog.txt", id, 1);
     romfs_mods_reload();   // an updated mod that is on: its new files
+    changed();
     set_message(0, had ? "Updated %s.%s" : "Installed %s. Turn it on below.%s", e.row.name, NULL);
     rt_log("mod library: installed %s %s", id, e.row.version);
 }
@@ -1399,6 +1412,7 @@ void modlib_reread_enabled(void) {
     mark_over_limit_locked();
     publish_locked();
     plat_mutex_unlock(&lock);
+    changed();
 }
 
 void modlib_set_enabled(const char *id, int on) {
@@ -1436,4 +1450,5 @@ static void set_enabled_now(const char *id, int on) {
     mark_over_limit_locked();
     publish_locked();
     plat_mutex_unlock(&lock);
+    changed();
 }

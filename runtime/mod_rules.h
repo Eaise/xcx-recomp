@@ -53,7 +53,7 @@ int mod_question(const char *name);   // its number, -1 when the game asks no su
 enum { MOD_RULES_SCRIPT_ANSWERS = 128 };
 int mod_rules_script_answer(const char *owner, const char *name, uint32_t value);
 void mod_rules_script_drop(const char *owner);
-// 1 when owner was on as a game-file mod since the start and is switched off now; its script runs on until the next start.
+// 1 when owner was on as a game-file mod since the start and is switched off now; its script may run on until the next start.
 int mod_rules_mod_off(const char *owner);
 // Counts the changes of the enabled mods this file has read; mod_rules_mod_off answers for the last one.
 uint32_t mod_rules_mods_generation(void);
@@ -62,6 +62,7 @@ uint32_t mod_rules_mods_generation(void);
 // mods change. A mod whose logic text is unchanged keeps its values; a mod turned off takes its rules with it; a logic
 // with a mistake is left out whole, with the reason in the log and a line under the mod's row in the F1 Mods tab.
 void mod_rules_update(void);
+int mod_rules_read(uint32_t generation);   // 1 when they were read at this romfs_mods_generation, and since mod_state.c read the mods
 // A value of an owner's rules now; 0 when not found (found tells). Any thread (host.value, runtime/mod_game.c).
 uint32_t mod_rules_value(const char *owner, const char *name, int *found);
 // What a mod's drawing reads of its rules (runtime/mod_draw.c). mod_rules_version moves whenever a value may have changed (one atomic
