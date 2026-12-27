@@ -323,6 +323,10 @@ class SurveyTest(WorldCase):
         self.assertEqual(cleared(made(survey='16=50')[0]), {22})
         self.assertEqual(made(survey='16=0')[1][16]['rate'], 0.0)       # shown hexes of a district earn nothing
         self.assertEqual(cleared(made([MISSION], survey='16=50')[0]), {21})         # there already: no box opened
+        self.assertEqual(regions(st), set())
+        self.refused('from the end of chapter 2 on', survey='16=10', story=3001)
+        self.refused('from the end of chapter 2 on', survey='nla=10', story=2001)
+        self.assertEqual(made(survey='Primordia=10', story=2001)[1][2]['asked'], 10)
 
     def test_the_story_missions_hex_counts_once_none_is_left(self):
         spec = map_spec()
@@ -333,10 +337,6 @@ class SurveyTest(WorldCase):
             self.assertEqual((report[16]['rate'], report[16]['segments_cleared']), (rate, 0), (story, flags))
         st, report = made(survey='16=30', story=15026, game=game)
         self.assertEqual((cleared(st), boxes(st)), (set(), {CITY_BOX: 0}))     # there already
-        self.assertEqual(regions(st), set())
-        self.refused('from the end of chapter 2 on', survey='16=10', story=3001)
-        self.refused('from the end of chapter 2 on', survey='nla=10', story=2001)
-        self.assertEqual(made(survey='Primordia=10', story=2001)[1][2]['asked'], 10)
 
     def test_rewards_reached_are_marked_claimed(self):
         st, _ = made(survey='primordia=60')

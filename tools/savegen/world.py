@@ -12,7 +12,8 @@ What the game's tables say, checked against 54 real saves of 7 players:
   step (`evt_clear_value1`, a FLD_questlist row), 3 a treasure box (FLD_TboxPopList row), 4 a tyrant (CHR_EnList row
   from 0), 5 an event. The first two go both ways: cleared exactly when the mission is finished or the box is open. A
   tyrant's is only ever cleared on a shown hex.
-- The hex of the story missions, in the barracks, counts as cleared once no story mission is left (main+0x3fe560).
+- The hex of the story missions, in the barracks, counts as cleared once no story mission is left (set when
+  the tables load, main+0x3fd9e0, and when the story moves, main+0x3ff060; added up at main+0x3ffe50).
 - A zone's survey rate is earned / possible points (SEG_ScorePoint per seg_type): a hex earns its Open points when shown
   and its Clear points when cleared, a site when it has a probe. The game works it out, but keeps which of the rewards
   (SEG_ExploreReward) it has paid.

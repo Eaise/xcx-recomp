@@ -269,8 +269,8 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   tyrants. The report's `map` lists the rate and the counts.
 - **A zone has a highest rate**, and a note says where it stopped. Segments of missions and events are cleared only by
   finishing them (`--missions`). Boxes that need a field skill at level 5 and segments with a further condition stay as
-  they are. After chapter 12, without further missions, that leaves about 72% to 82% on the continents and up to 12% in
-  New LA's districts.
+  they are. With `--after 12`, without further missions, that leaves about 72% to 82% on the continents and up to 12% in
+  New LA's districts. After the last chapter it is up to 24% there.
 - **Rewards** of the survey and the Collectopedia are marked claimed but not granted, and neither are the contents of
   the boxes. The report lists them under `bypassed`.
 
