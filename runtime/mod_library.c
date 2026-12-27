@@ -658,6 +658,17 @@ static int data_only(const char *top) {
     return !f.count;
 }
 
+// Whether a folder's mod.json names a module that draws.
+static int draws(const char *top) {
+    char path[4400];
+    snprintf(path, sizeof path, "%s/mod.json", top);
+    uint64_t size = 0;
+    char *text = plat_file_size(path) > 0 ? (char *)plat_file_read(path, &size) : NULL;
+    const int yes = text && json_names_draw(text, (size_t)size);
+    free(text);
+    return yes;
+}
+
 // The name in a folder of one MOD_ROOT entry: the exact spelling if it is there, else the first (sorted) in any case.
 typedef struct { const char *want; size_t len; int exact; char name[260]; } RootFind;
 
@@ -1014,8 +1025,8 @@ static const char *install_job(const Entry *e, const char *staged) {
             free(zip);
             char romfs[4300];
             join(romfs, sizeof romfs, staged, "romfs");
-            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && !data_only(staged))   // scripts come from the library itself
-                err = "the zip has a script and no game files";
+            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && (!data_only(staged) || draws(staged)))   // programs come from the library itself
+                err = "the zip has a script or a drawing and no game files";
         }
         plat_fs_unlink(path);
         return err;
@@ -1437,9 +1448,11 @@ static void set_enabled_now(const char *id, int on) {
             return;
         }
     }
-    int ok = !strcmp(kind, "romfs") ? romfs_mods_set(id, on) : write_list("enabled.txt", id, on);
-    if (ok) {   // a mod.json that names a script: the script (enabled.txt) and the data and rules (romfs) switch together
-        if (script_mod(dir)) ok = !strcmp(kind, "romfs") ? write_list("enabled.txt", id, on) : romfs_mods_set(id, on);
+    const int data = !strcmp(kind, "romfs"), was = in_list(data ? "romfs-enabled.txt" : "enabled.txt", id);
+    int ok = data ? romfs_mods_set(id, on) : write_list("enabled.txt", id, on);
+    if (ok && script_mod(dir)) {   // a mod.json that names a script: the script (enabled.txt) and the data and rules (romfs) switch together
+        ok = data ? write_list("enabled.txt", id, on) : romfs_mods_set(id, on);
+        if (!ok && was != on) (void)(data ? romfs_mods_set(id, was) : write_list("enabled.txt", id, was));   // or neither does
     }
     if (!ok)
         set_message(1, "%s could not be turned %s: its list of mods could not be written (the log says why).", id,

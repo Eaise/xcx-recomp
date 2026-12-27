@@ -149,7 +149,7 @@ u32 w2c_host_action_flag(H, u32 p, u32 n, u32 v) { return ask(S, WASM_ASK_SET_FL
 u32 w2c_host_action_give(H, u32 type, u32 id, u32 count) { return ask(S, WASM_ASK_GIVE, 0, 0, type, id, count); }
 u32 w2c_host_action_toast(H, u32 p, u32 n) { return ask(S, WASM_ASK_TOAST, p, n, 0, 0, 0); }
 void w2c_host_show(H, u32 p, u32 n) {
-    if (n > WASM_MOD_STATE) stop(WASM_MOD_BAD_POINTER);
+    if (n > WASM_MOD_STATE) stop(WASM_MOD_SHOWS_TOO_MUCH);
     ask(S, WASM_ASK_SHOW, p, n, 0, 0, 0);
 }
 u32 w2c_host_now(H) { return only(S, WASM_MOD_DRAWS), cost(S, 0), S->ms; }

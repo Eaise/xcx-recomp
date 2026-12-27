@@ -34,7 +34,7 @@ Run it from a checkout of this repository, of the same version as the game. It t
 `mingw-w64-ucrt-x86_64-clang` and `mingw-w64-ucrt-x86_64-lld`, on Linux your distribution's `clang` and `lld`. The header is made from
 `tools/data/mod_calls.json` by `tools/wasm_mod/make_api.py`.
 
-The functions have no arguments and no result, and a module has at least one:
+A script's functions have no arguments and no result, and it has at least one:
 
 | Function | Called |
 |---|---|
@@ -86,7 +86,8 @@ shared("chain", &chain, sizeof chain);     // in draw: how many bytes came
 ## Drawing
 
 A module that exports `draw` has a box on the field, under the mini-map: a counter, a timer, a chain that is about to end. `mod.json` names it with
-`"draw": "main.wasm"`, beside `"script"` or without one, and it may be the same file or another. [examples/mods/draw-counter](../examples/mods/draw-counter)
+`"draw": "main.wasm"`, beside `"script"` or without one, and it may be the same file or another. Its `"requires"` lists `"wasm-draw"`: a build that
+runs scripts but can't draw then leaves the mod out instead of running it without its box. [examples/mods/draw-counter](../examples/mods/draw-counter)
 counts with [rules](mod-logic.md) and only draws in C:
 
 ```c
@@ -103,13 +104,13 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
   shows or shares something else, or a save loads, so a box that is not up costs nothing. A mod with rules is first called when their values are there.
 - **What it reads.** `value` and `setting` as they were at one moment, `now`, and with `state` the up to 256 bytes its script gave last with `show`, and with `shared` the [blocks](#keeping-numbers-and-sharing-bytes) it shared. The game does not
   wait for a mod's script in the middle of a frame, so drawing and script are two instances of the module with a memory each: a global that a handler sets is not
-  set in `draw`. A drawing call in a script stops the script, and an action, `mod_log`,
+  set in `draw`. The drawing keeps its globals through a save load, unless it had been stopped. A drawing call in a script stops the script, and an action, `mod_log`,
   `flag` or another call marked "script" in `mod_api.h` stops the drawing.
 - **Places** are pixels of a 1280 x 720 picture from the box's top left corner; the game fits them to the window. A box is at most 320 x 180, and what is drawn may
-  reach 32 pixels past it. The boxes of several mods lie under each other in the order of the Mods tab, as far as the screen has room.
+  reach 32 pixels past it. The boxes of several mods lie under each other in the order of the Mods tab, as far as the screen has room: 258 pixels in all, 10 of them between two. A box without room is left out, with a line in the log.
 - **Texts** are UTF-8 of at most 64 bytes, and `{name}` is the mod's text of that name from `"texts"` in the player's language.
 - **What the game leaves out**: a shape with a number that is not one or far outside the box, an unknown style or flag, a text that is not printable, and what comes
-  after the frame's shapes painted 8 full boxes. The log says why, once for each mod.
+  after the frame's shapes painted 8 full boxes. The log says why, once for each reason and mod.
 - **Limits.** 10,000 steps and 64 shapes a frame, 16 mods that draw. A `draw` past them, or that traps, is stopped alone: its box is gone until a save loads, the
   mod's script and rules go on. Its row on the Mods tab then says that its box is off, as it does for a mod whose drawing can't start, and the log has the reason.
 - The box goes where the game's own HUD goes: on the title screen, while a save loads, in menus, scenes, talks and while the Battle Spoils window is up it is away. With "Fit interface

@@ -9,7 +9,8 @@
   "coop": "local",
   "requires": [
     "game-events",
-    "wasm-mods"
+    "wasm-mods",
+    "wasm-draw"
   ],
   "script": "main.wasm",
   "draw": "main.wasm"

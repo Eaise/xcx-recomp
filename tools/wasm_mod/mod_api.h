@@ -55,18 +55,18 @@ static inline uint32_t action_toast(const char *s) { return action_toast_n(s, mo
 MOD_IMPORT(now) uint32_t now(void);
 // draw: once: the size of the mod's box, at most 320 x 180
 MOD_IMPORT(box) void box(uint32_t anchor, float w, float h);
-// draw: a slanted readout as the game's HUD has
+// draw: a slanted readout as the game's HUD has; slant: how far its top leans to the right, in pixels, at most w
 MOD_IMPORT(panel) void panel(uint32_t style, float x, float y, float w, float h, float slant);
-// draw: four points, filled and outlined; a point given twice in a row makes a triangle
+// draw: four points, filled and outlined; a point given twice in a row makes a triangle; colors are 0xRRGGBBAA, the outline 0 to 8 wide
 MOD_IMPORT(quad) void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, uint32_t fill, uint32_t line, float width, uint32_t flags);
-// draw: at most 64 bytes; {name} in it is the mod's text of that name ("logic", "texts" in mod.json) in the player's language
+// draw: at most 64 bytes, size 6 to 60, angle in radians about x y; {name} in it is the mod's text of that name ("logic", "texts" in mod.json) in the player's language
 MOD_IMPORT(text) void text_n(const char *s, uint32_t len, float x, float y, float size, float angle, uint32_t color, uint32_t flags);
 static inline void text(const char *s, float x, float y, float size, float angle, uint32_t color, uint32_t flags) { text_n(s, mod_length(s), x, y, size, angle, color, flags); }
 // draw: filled to share, 0 to 1
 MOD_IMPORT(bar) void bar(float x, float y, float w, float h, float share, uint32_t color);
 // draw: the bytes the script gave last with show, into your memory: how many, never more than len
 MOD_IMPORT(state) uint32_t state(void *to, uint32_t len);
-// script: hands draw at most 256 bytes, which state gives it
+// script: hands draw at most 256 bytes, which state gives it; more stops the script
 MOD_IMPORT(show) void show(const void *from, uint32_t len);
 // script: a number the mod keeps with the player's save; none when it has no such key, and while no save is in play
 MOD_IMPORT(store_get) uint32_t store_get_n(const char *key, uint32_t len, uint32_t none);

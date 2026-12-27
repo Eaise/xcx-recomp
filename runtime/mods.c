@@ -29,17 +29,33 @@ static int cancelled(void) { return atomic_load_explicit(&stopping,memory_order_
 static void mark_in_play(ModPlan *p) {
     char dir[4200];
     for(int i=0;i<p->count;++i){ModPackage *m=&p->mods[i];
-        m->in_play=m->enabled&&!m->rejected&&m->json&&m->api>=2&&!m->require_count&&!mod_package_needed(p,i)&&snprintf(dir,sizeof dir,"%s/%s",p->root,m->id)<(int)sizeof dir&&mod_in_play(dir);}
+        if(!m->enabled||m->rejected)continue;
+        m->at_start=snprintf(dir,sizeof dir,"%s/%s",p->root,m->id)>=(int)sizeof dir||!mod_in_play(dir);
+        m->in_play=!m->at_start&&!mod_package_needed(p,i);}
 }
 static void said_before(const char *message) { (void)message; }   // what is wrong with a package is logged at the first look, not at each
-// The player turned a mod on or off, or the library updated one: read the lists again. How many scripts wait for their
-// mod's rules and data, which come in at the game's own next look at its list.
-static int read_again(ModRuntime *runtime,int wait,int first) {
-    ModPlan *now=mod_packages_look(mods_root,first?log_message:said_before);
-    if(!now)return 0;
-    mark_in_play(now);
-    const int waiting=mod_runtime_switch(runtime,now,wait);
-    mod_packages_free(now);
+// The same for one mod, by its folder in the mods folder, whether its script runs or not: for the maker of libraries (wasm_make.h).
+int rt_mods_in_play(const char *dir) {
+    char root[4200];
+    const char *a=strrchr(dir,'/'),*b=strrchr(dir,'\\'),*id=b&&(!a||b>a)?b:a;
+    if(!id||!mod_in_play(dir)||snprintf(root,sizeof root,"%.*s",(int)(id-dir),dir)>=(int)sizeof root)return 0;
+    ModPlan *p=mod_packages_look(root,said_before);
+    int yes=p!=NULL;
+    for(int i=0;p&&i<p->count;++i)if(!strcmp(p->mods[i].id,id+1)&&mod_package_needed(p,i))yes=0;
+    mod_packages_free(p);
+    return yes;
+}
+// The player turned a mod on or off, or the library updated one: read the lists again (first), once; *now is kept while scripts wait for
+// their mod's rules and data, which come in at the game's own next look at its list. How many wait.
+static int read_again(ModRuntime *runtime,ModPlan **now,int wait,int first) {
+    if(first)mod_packages_free(*now),*now=NULL;
+    if(!*now){
+        *now=mod_packages_look(mods_root,first?log_message:said_before);
+        if(!*now)return wait;   // the list can't be read: it may be being written
+        mark_in_play(*now);
+    }
+    const int waiting=mod_runtime_switch(runtime,*now,wait);
+    if(!waiting)mod_packages_free(*now),*now=NULL;
     return waiting;
 }
 // A script whose library is still being made at the start (runtime/wasm_make.c) is taken out of this plan, so that it comes in as one turned on
@@ -62,17 +78,18 @@ static void worker(void *unused) {
     plat_mutex_lock(&lock); ready=1; plat_cond_broadcast(&condition);
     // Looks at the lists while scripts wait: for their rules and data every 50 ms, for 5 s at most (a script works without, and its mod may
     // have none that will ever come in), and for a library being made every second (the maker says when it is done).
-    int waiting=0,first=0;uint64_t until=0,next=0;
+    int waiting=0,first=0;uint64_t until=0,next=0;ModPlan *now=NULL;
     while (!cancelled()) {
         uint64_t t=plat_now_ms();
         if(switched)switched=0,waiting=first=1,next=t,until=t+5000;
         plat_mutex_unlock(&lock);
-        if(waiting&&t>=next)waiting=read_again(runtime,t<until,first),first=0,next=plat_now_ms()+(t<until?50:1000);
+        if(waiting&&t>=next)waiting=read_again(runtime,&now,t<until,first),first=0,next=plat_now_ms()+(t<until?50:1000);
         int processed=mod_runtime_actions(runtime,cancelled);
         plat_mutex_lock(&lock);
         if(!cancelled()&&!switched) plat_cond_wait_ms(&condition,&lock,processed?1:waiting?50:100);
     }
     plat_mutex_unlock(&lock);
+    mod_packages_free(now);
     mod_runtime_stop(runtime);
 }
 static void wake_worker(void) {plat_mutex_lock(&lock);plat_cond_broadcast(&condition);plat_mutex_unlock(&lock);}

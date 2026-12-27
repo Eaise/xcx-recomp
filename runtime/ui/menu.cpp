@@ -4422,7 +4422,7 @@ static void mod_toast_draw(const MenuTarget *t) {
 }
 // The boxes of the mods that draw (runtime/mod_draw.c), one under the other below the mini-map and the button prompt under it, right aligned
 // and below a Skell's fuel gauge. Not on the title screen, while a save loads in the game's own menus or behind its Battle Spoils window: a mod's box belongs to the field's HUD and goes where that goes.
-static bool mod_boxes_live(void) { return mod_draw_wants() && rt_world_loaded() && !field_hud_away() && !field_spoils_up(); }
+static bool mod_boxes_live(void) { return mod_draw_wants() && rt_world_loaded() && !field_hud_away() && !field_talk() && !field_spoils_up(); }
 static void mod_boxes_draw(const MenuTarget *t) {
     if (!mod_boxes_live()) return;
     const uint64_t now_ms = plat_now_ns() / 1000000;
@@ -4443,6 +4443,8 @@ static void mod_boxes_draw(const MenuTarget *t) {
         const float at = top;
         if (wasm_draw_box(b) || mod_draw_place(&top, b->h))   // a box the game doesn't allow takes no room: mod_box_draw says why
             mod_box_draw(dl, b, s, n, right, y0 + at * u, u, ImGui::GetFont(), now_ms, mod_draw_text, mod_draw_left_out, i);
+        else
+            mod_draw_left_out(i, "all of it: no room left under the mini-map and the other boxes");
     }
 }
 static bool mod_toast_live(void) {

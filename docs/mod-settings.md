@@ -54,7 +54,7 @@ with "Turn <mod> on to change these"; its values are kept.
 | `id`, `label` | the field's id and its label. |
 | `type` | `bool` (a switch, `default` true or false), `integer` (a slider: `min`, `max`, `default`, whole numbers within ±1,000,000) or `enum` (a list: 2 to 8 `options`, each with `id`, `label` and an optional `description`; `default` is an option id). |
 | `description` | optional: a greyed line under the row, also its tooltip. An enum shows the chosen option's description too. |
-| `applies` | optional: `live` (the default) or `next-start`. A next-start field says "Applies at the next start of the game" under its row, and the mod reads the value the page had when the game started until the next start. |
+| `applies` | optional: `live` (the default) or `next-start`. A next-start field says "Applies at the next start of the game" under its row, and the mod reads the value the page had when the game started until the next start; on a page that a script registers, the value from when the script last started. |
 | `shown_when` | optional: `"<field>=<option>"` or `"<field>=true"` / `"=false"`, naming an earlier enum or bool field. The row shows only while that field holds that value: for choices that only mean something under another one. Its value is kept while it is hidden. |
 
 Ids are lower case letters first, then letters, digits, `_`, `-` or `.`, at most 64 bytes; a version 2 page's ids

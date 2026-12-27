@@ -77,6 +77,19 @@ class Switch(unittest.TestCase):
         self.mod('a'); self.mod('b'); (self.root/'step-2-a').write_text(script('a').replace("a init","a new init"),encoding='utf-8')
         _,same,new=self.run_host('a b','a b;a b')
         self.assertNotIn(' in play',same); self.assertIn('mods: a stopped in play',new); self.assertIn('a new init 1',new); self.assertNotIn('mods: b st',new)
+    def test_an_update_with_a_part_for_the_start(self):
+        for id in 'ab': self.mod(id)
+        for id in 'ab': (self.root/id/'romfs-2').write_text('')   # a with the script it had, b with a new one
+        (self.root/'step-2-b').write_text(script('b').replace('b init','b new init'),encoding='utf-8')
+        _,same,new=self.run_host('a b','a b;a b')
+        self.assertNotIn(' in play',same)
+        for id in 'ab':
+            self.assertIn(f'mods: {id} stopped in play',new); self.assertNotIn('init',new.split('view:')[0])
+            self.assertEqual(self.view(new,id)[:2],(DISABLED,1))
+    def test_a_row_of_a_mod_that_is_off_again(self):
+        self.mod('broken'); (self.root/'broken'/'main.lua').unlink()
+        _,on,off=self.run_host('','broken;')
+        self.assertEqual(self.view(on,'broken')[0],INCOMPATIBLE); self.assertEqual(self.view(off,'broken'),(DISABLED,0,'',0,''))
     def test_a_failed_init_says_why_and_the_rest_run(self):
         self.mod('a',script('a',init="; error('no good')")); self.mod('b')
         _,out,again=self.run_host('b','a b;a b')

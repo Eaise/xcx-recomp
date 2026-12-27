@@ -4,9 +4,14 @@
 #include <time.h>
 #include <string.h>
 static void report(const char *s) { puts(s); }
-static int cancel;
+static int cancel,step_now;
 static int cancelled(void) { return cancel; }
-static void mark(ModPlan *p) { for (int i=0;i<p->count;++i) p->mods[i].in_play=p->mods[i].json && p->mods[i].api>=2 && !mod_package_needed(p,i); }
+static void mark(ModPlan *p) {   // as mods.c's; a folder with romfs-<n> in it has a part for the start from step n on
+    for (int i=0;i<p->count;++i) {
+        ModPackage *m=&p->mods[i]; char part[4300]; snprintf(part,sizeof part,"%s/%s/romfs-%d",p->root,m->id,step_now); FILE *f=fopen(part,"rb"); if (f) fclose(f);
+        m->at_start=f || !m->json || m->api<2; m->in_play=!m->at_start && !mod_package_needed(p,i);
+    }
+}
 // MOD_TEST_SWITCH="a b;b;*200 b;a": the mods on at each step while the runtime goes on ("*200 b": off and on 200 times).
 // Before step n, a file <mods>/step-<n>-<id> takes the place of that mod's main.lua (an update).
 static void one_switch(ModRuntime *runtime,const char *root,const char *ids) {
@@ -25,7 +30,7 @@ static void switches(ModRuntime *runtime,const char *root,char *steps) {
     int n=1;
     for (char *step=steps;step;++n) {
         char *next=strchr(step,';'); if (next) *next++=0;
-        printf("step %d: %s\n",n,step);
+        printf("step %d: %s\n",n,step); step_now=n;
         char from[4200],to[4200]; char ids[512]; snprintf(ids,sizeof ids,"%s",step);
         for (char *id=strtok(ids," ");id;id=strtok(NULL," ")) {
             snprintf(from,sizeof from,"%s/step-%d-%s",root,n,id); snprintf(to,sizeof to,"%s/%s/main.lua",root,id);

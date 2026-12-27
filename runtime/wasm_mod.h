@@ -8,7 +8,7 @@ enum { WASM_MOD_ABI = 3, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAP
 // Why a call did not return on its own. Below 100: wasm2c's own traps (out of bounds, deep recursion, division...).
 enum { WASM_MOD_OK = 0, WASM_MOD_OUT_OF_STEPS = 100, WASM_MOD_BAD_POINTER, WASM_MOD_NO_STACK, WASM_MOD_NOT_LIVE,
        WASM_MOD_REFUSED /* the game said no, with a reason */, WASM_MOD_NO_MEMORY, WASM_MOD_WRONG_PLACE /* a drawing call in the script, or the
-       other way round */, WASM_MOD_TOO_MANY_SHAPES };
+       other way round */, WASM_MOD_TOO_MANY_SHAPES, WASM_MOD_SHOWS_TOO_MUCH };
 
 // A mod has up to two instances, each with its own memory and limits, so that the game's frames never wait for the mod thread: the script,
 // which hears the game's events on the mod thread, and the drawing, on the overlay's. All the drawing knows of the script is the state it

@@ -28,7 +28,7 @@ def sha(b):
 def make(root, folder, wasm, library=None, **json_more):
     d = root / 'mods' / folder
     d.mkdir(parents=True)
-    (d / 'mod.json').write_text(json.dumps({'id': folder, 'draw': 'main.wasm', 'requires': ['mod-rules', 'wasm-mods'], **json_more}))
+    (d / 'mod.json').write_text(json.dumps({'id': folder, 'draw': 'main.wasm', 'requires': ['mod-rules', 'wasm-draw'], **json_more}))
     if wasm is not None:
         (d / 'main.wasm').write_bytes(wasm)
     if library is not None:
@@ -54,7 +54,7 @@ class ModDraw(unittest.TestCase):
             for folder, letter in (('a', b'a'), ('b', b'b'), ('loops', b'l'), ('old', b'o')):
                 make(root, folder, b'wasm ' + letter, letter, **({'logic': {}} if folder == 'a' else {}))
             make(root, 'same-as-a', b'wasm a')
-            make(root, 'no-requires', b'1', requires=['mod-rules'])
+            make(root, 'no-requires', b'1', requires=['mod-rules', 'wasm-mods'])
             make(root, 'bad-name', b'2', draw='../a/main.wasm')
             make(root, 'gone', None)
             make(root, 'not-built', b'3')
