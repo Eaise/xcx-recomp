@@ -270,6 +270,9 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
 - **Layouts** fill all 104 sites. `mining` brings the most Miranium its own storage can hold over two collections,
   `revenue` the most credits, and `balanced` aims for Miranium, revenue and storage in the proportion 1 : 1.5 : 3. Name
   single sites beside one to change them: `balanced,203=0,101=2`. In a recipe, use a list or a string for that.
+  A layout names all five continents, so the generator beats no tyrants there for a survey rate
+  [the story asks for](#what-the-story-asks-of-the-map). After chapters 9 to 12 that leaves all of Mira just short of
+  the 15% mission 1326 wants, and the notes say so. `--tyrants primordia` beside the layout is enough.
 - **Where the layouts come from**: they were solved with [fnsolver](https://github.com/beta382/fnsolver) by beta382. It
   is a genetic search, so they are the best it found, not proven best. It counts on every probe a player can own in the
   Definitive Edition except combat probes, and on every unexplored territory found (`--landmarks all`). A player has

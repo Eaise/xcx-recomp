@@ -616,6 +616,9 @@ class StateTest(unittest.TestCase):
         self.assertEqual((off['map'], [b for b in off['bypassed'] if why in b]),
                          ({}, ['%s: FN site' % why, '%s: surveyed share' % why]))
         self.assertEqual([x for x in lines if x in set(off_lines)], off_lines)      # the same, with the map's added
+        lines, report = self.run_state(*sel, '--fn-sites', 'mining', '--tyrants', 'noctilum', '--survey', 'primordia=1')
+        self.assertEqual(report['map']['gates']['probes'], gates['probes'])     # the map options leave the gates on
+        self.assertEqual({z: report['map'][z]['probes'] for z in '24'}, {'2': {'101': 7, '102': 7}, '4': {'201': 8}})
         recipe = {'after': '2', 'missions': [SHARE_MISSION], 'level': '10', 'gates': 'off'}
         self.assertEqual(self.run_state(recipe=recipe), (off_lines, off))
         with self.assertRaises(SystemExit):
