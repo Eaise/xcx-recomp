@@ -46,7 +46,8 @@ the mod's own: two mods may both have a region called `shoal`.
   up what the game has, such as the labels of an item list (step 6) or a site's free link (step 7). It is in the same
   archive (`sts.arh` / `sts.ard`), whose files have no names in it: [game-data-tables.md](game-data-tables.md) says how
   the archive is laid out and which one this is.
-- An editor that saves plain UTF-8. A JSON file with a byte order mark at its start is not read.
+- An editor that saves plain UTF-8, without a byte order mark: a table with one is not read, and older versions of the game don't read
+  such a `mod.json` either.
 
 The commands below run from the work folder, with the recomp's `tools/` beside it; the mod is `ashen-shoal/` in the same
 folder.
@@ -880,7 +881,7 @@ lines with the mod alone before anything else:
 | The line has | What to do |
 |---|---|
 | `it names @row:name/shol, which its mod.json does not declare or which got no number` | Misspelled, or not in `mod.json`. If it is there, the log has a line that starts `mods: ashen-shoal/mod.json:` or `mod ids:` and says why it got none. |
-| `mod.json: not readable as JSON` (in the log) | A comma or quote is wrong in `mod.json`, or it starts with a byte order mark, so none of its names are known and every file that uses one is left out. The same happens, with another reason after `mod.json:`, when the id or a name is too long or has a character step 1 doesn't allow. A second entry with the same name, or a bad `set`, is left out alone, with its own line. |
+| `mod.json: not readable as JSON` (in the log) | A comma or quote is wrong in `mod.json`, so none of its names are known and every file that uses one is left out. The same happens, with another reason after `mod.json:`, when the id or a name is too long or has a character step 1 doesn't allow. A second entry with the same name, or a bad `set`, is left out alone, with its own line. |
 | `$name cond/shol is no row of this table its mod.json names` | The `"$name"` and `mod.json`'s entry differ, or the entry names another `table`. |
 | `it names @label:loc/crst, which is not a location (a row of FLD_Location) its mod.json declares` | The label is the location row's name (step 7). |
 | `row 0 column offsetY: not a value of its type` | The cell doesn't fit its column: a fraction in a column of whole numbers (`150.0` for `150`), a number where the game has text, or one too large. The file's other rows are left out with it. |

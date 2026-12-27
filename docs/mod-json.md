@@ -15,8 +15,8 @@ when it's wrong. This page is for looking things up.
 **Ids** start with `a-z` and go on with `a-z`, `0-9`, `.`, `_` and `-`. A folder's name may have 64 bytes; keep it to 63,
 the most the per-save state takes. Don't end one with a dot.
 
-**Save files as UTF-8 without a byte order mark.** With one, a mod's features, flags, regions and rules are left out, and a
-`mod.ini` is refused.
+**Save files as UTF-8 without a byte order mark.** The game skips one in `mod.json`, but older
+versions leave out such a mod's features, flags, regions and rules. A `mod.ini` that starts with one is refused.
 
 **Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. The exceptions:
 

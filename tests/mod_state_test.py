@@ -739,6 +739,28 @@ class ModState(unittest.TestCase):
         out = self.run_script('needs reef', 'cap globe 1', 'needs reef')
         self.assertEqual(self.answers(out, 'needs'), [['1', 'globe'], ['0', '-']])
 
+    def test_a_byte_order_mark_changes_nothing_of_the_manifest(self):
+        manifest = json.dumps({
+            'id': 'marked', 'version': '3', 'features': ['example.extra-rules'], 'options': {'example.extra-rules': {'rate': 40}},
+            'regions': [{'name': 'cove', 'id': 26}], 'flags': [{'name': 'seen', 'type': 1, 'id': FLAG + 20, 'answer': 'always'}],
+            'rewards': [{'name': 'chest', 'index': REWARD + 1}]}).encode()
+        self.mod('folder', {})
+        self.enable('folder')
+        seen = []
+        for mark in (b'', b'\xef\xbb\xbf', b'\xef\xbb\xbf\xef\xbb\xbf'):
+            for d in (self.committed, self.working):   # every session starts without a save
+                shutil.rmtree(d)
+                d.mkdir()
+            (self.mods / 'folder' / 'mod.json').write_bytes(mark + manifest)
+            out = self.run_script(*self.load(), 'feature example.extra-rules', 'option example.extra-rules rate',
+                                  'answers folder', 'idof marked:seen', 'places', 'sets', f'set 1 {FLAG + 20} 6',
+                                  f'reward {REWARD + 1} 0', *self.save())
+            seen.append((out, self.state()['mods']))
+        self.assertEqual(self.answers(seen[0][0], 'feature')[0][0], '1')
+        self.assertIn('marked', seen[0][1])
+        self.assertEqual(seen[1], seen[0])
+        self.assertNotIn('marked', seen[2][1])   # one mark is stepped over, not two
+
     def test_every_missing_name_of_a_longer_list_is_named(self):
         self.reef_requires('globe', 'far-chart', 'moonlight', 'tides')
         out = self.run_script('cap far-chart 1', 'needs reef', 'cap globe 1', 'cap tides 1', 'needs reef')
