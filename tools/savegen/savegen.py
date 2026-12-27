@@ -287,7 +287,7 @@ def join_gear(game, st):
     equips = [line.split() for line in st.grants if line.startswith('equip ')]
     joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
     if joined:
-        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+        st.notes.append('%s: in the gear they join with, except where --gear gives another piece. If they had joined '
                         'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
                         'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
 
