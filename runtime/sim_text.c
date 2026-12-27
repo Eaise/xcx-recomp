@@ -15,8 +15,7 @@
 // in each, and opens only the one for the language it runs in (Dutch and Portuguese read the Spanish one). Each line
 // below has a text per folder, written around the game's own terms in that language (its words for squad, BLADE,
 // squad tasks, material tickets, the menu names). A line with no text for a language leaves the game's own line there,
-// never the English one: a player then reads the game's wording in their language rather than ours in another. The
-// load's online prompt has English text only, so in another language the box keeps the game's two choices.
+// never the English one: a player then reads the game's wording in their language rather than ours in another.
 //
 // The text file is a BDAT file: a header, the table offsets, then each table (its own header, columns, hash index,
 // rows and last its string table; string cells hold offsets into it). A replaced line is appended to the end of its
@@ -237,14 +236,76 @@ static const Line lines[] = {
     {SCREENS, 1549847829u, {
         [US] = "How would you like to play?\nSimulated Online gives you a squad on this system.\n"
                "Co-op plays with your friends.\n(You can change this later in F1 > Game > Online mode.)",
+        [JP] = "どのように遊びますか？\nシミュレーション：この本体の中のスコードに参加します\n"
+               "協力プレイ：フレンドと一緒に遊びます\n（F1＞ゲーム＞オンラインモードで後から変更できます）",
+        [FR] = "Comment voulez-vous jouer ?\nEn ligne simulé : une escouade sur ce système.\n"
+               "Coopérative : jouez avec vos amis.\n(Modifiable ensuite : F1 > Jeu > Mode en ligne.)",
+        [GE] = "Wie möchtest du spielen?\nOnline simuliert: ein Trupp auf diesem System.\n"
+               "Co-op: Spiele mit deinen Freunden.\n(Später änderbar unter F1 > Spiel > Online-Modus.)",
+        [IT] = "Come vuoi giocare?\nOnline simulato: un gruppo su questo sistema.\n"
+               "Coop: gioca con i tuoi amici.\n(Puoi cambiare da F1 > Gioco > Modalità online.)",
+        [SP] = "¿Cómo quieres jugar?\nEn línea simulado: una patrulla en este sistema.\n"
+               "Co-op: juega con tus amigos.\n(Puedes cambiarlo en F1 > Juego > Modo en línea.)",
+        [KR] = "어떻게 플레이하시겠습니까?\n시뮬레이션: 이 기기 안의 스쿼드에 참가합니다\n"
+               "협동 플레이: 친구와 함께 플레이합니다\n(F1 > 게임 > 온라인 모드에서 변경할 수 있습니다)",
+        [CN] = "想以哪种方式游玩？\n模拟在线：加入在本机上模拟的特遣队。\n"
+               "联机：与好友一起游玩。\n（之后可在F1＞游戏＞在线模式中更改。）",
+        [TW] = "想以哪種方式遊玩？\n模擬線上：加入在本機上模擬的特遣隊。\n"
+               "聯機：與好友一起遊玩。\n（之後可在F1＞遊戲＞線上模式中更改。）",
     }, 0, PROMPT_COOP},
     {SCREENS, 1549847829u, {
         [US] = "How would you like to play?\nSimulated Online gives you a squad on this system.\n"
-               "Co-op needs a co-op add-on.\n(You can change this later in F1 > Game > Online mode.)",
+               "Co-op is coming soon.\n(You can change this later in F1 > Game > Online mode.)",
+        [JP] = "どのように遊びますか？\nシミュレーション：この本体の中のスコードに参加します\n"
+               "協力プレイ：近日公開\n（F1＞ゲーム＞オンラインモードで後から変更できます）",
+        [FR] = "Comment voulez-vous jouer ?\nEn ligne simulé : une escouade sur ce système.\n"
+               "Coopérative : bientôt.\n(Modifiable ensuite : F1 > Jeu > Mode en ligne.)",
+        [GE] = "Wie möchtest du spielen?\nOnline simuliert: ein Trupp auf diesem System.\n"
+               "Co-op: Kommt bald.\n(Später änderbar unter F1 > Spiel > Online-Modus.)",
+        [IT] = "Come vuoi giocare?\nOnline simulato: un gruppo su questo sistema.\n"
+               "Coop: in arrivo.\n(Puoi cambiare da F1 > Gioco > Modalità online.)",
+        [SP] = "¿Cómo quieres jugar?\nEn línea simulado: una patrulla en este sistema.\n"
+               "Co-op: próximamente.\n(Puedes cambiarlo en F1 > Juego > Modo en línea.)",
+        [KR] = "어떻게 플레이하시겠습니까?\n시뮬레이션: 이 기기 안의 스쿼드에 참가합니다\n"
+               "협동 플레이: 출시 예정\n(F1 > 게임 > 온라인 모드에서 변경할 수 있습니다)",
+        [CN] = "想以哪种方式游玩？\n模拟在线：加入在本机上模拟的特遣队。\n"
+               "联机：即将推出。\n（之后可在F1＞游戏＞在线模式中更改。）",
+        [TW] = "想以哪種方式遊玩？\n模擬線上：加入在本機上模擬的特遣隊。\n"
+               "聯機：即將推出。\n（之後可在F1＞遊戲＞線上模式中更改。）",
     }, 0, PROMPT_NO_COOP},
-    {SCREENS, 0x5CCC5C05u, {[US] = "Simulated Online (Solo)"}, 0, PROMPT},
-    {SCREENS, 0x2B79E083u, {[US] = "Co-op (Play with Friends)"}, 0, PROMPT},
-    {SCREENS, 0x58FEA5E0u, {[US] = "Hybrid (Simulated + Friends)"}, 0, PROMPT},   // only while the Online mode row is Hybrid
+    {SCREENS, 0x5CCC5C05u, {
+        [US] = "Simulated Online (Solo)",
+        [JP] = "シミュレーション（ひとり）",
+        [FR] = "En ligne simulé (solo)",
+        [GE] = "Online simuliert (allein)",
+        [IT] = "Online simulato (da solo)",
+        [SP] = "En línea simulado (en solitario)",
+        [KR] = "시뮬레이션 (혼자)",
+        [CN] = "模拟在线（单人）",
+        [TW] = "模擬線上（單人）",
+    }, 0, PROMPT},
+    {SCREENS, 0x2B79E083u, {
+        [US] = "Co-op (Play with Friends)",
+        [JP] = "協力プレイ（フレンドと遊ぶ）",
+        [FR] = "Coopérative (entre amis)",
+        [GE] = "Co-op (mit Freunden)",
+        [IT] = "Coop (con gli amici)",
+        [SP] = "Co-op (con amigos)",
+        [KR] = "협동 플레이 (친구와 함께)",
+        [CN] = "联机（与好友一起玩）",
+        [TW] = "聯機（與好友一起玩）",
+    }, 0, PROMPT},
+    {SCREENS, 0x58FEA5E0u, {
+        [US] = "Hybrid (Simulated + Friends)",
+        [JP] = "ハイブリッド（ひとり＋フレンド）",
+        [FR] = "Hybride (simulé + amis)",
+        [GE] = "Hybrid (simuliert + Freunde)",
+        [IT] = "Ibrido (simulato + amici)",
+        [SP] = "Híbrido (simulado + amigos)",
+        [KR] = "혼합 (시뮬레이션 + 친구)",
+        [CN] = "混合（模拟＋好友）",
+        [TW] = "混合（模擬＋好友）",
+    }, 0, PROMPT},   // only while the Online mode row is Hybrid
 };
 enum { NLINES = sizeof lines / sizeof *lines };
 
@@ -479,8 +540,7 @@ static uint8_t *reading;   // fs_host's thread only: the copy being read in, and
 static uint64_t read_lo, read_hi;
 static int refresh_wanted, tried;
 
-// Every row of the load's online prompt went into the file we served (a text mod's copy may lack one, and the prompt
-// has no text in another language): else the box keeps the game's own rows.
+// Every row of the load's online prompt went into the file we served (a text mod's copy may lack one): else the box keeps the game's own rows.
 int sim_text_prompt_ready(void) {
     if (!served[0]) return 0;
     for (int k = 0; k < NLINES; k++)
@@ -530,18 +590,6 @@ void sim_text_poll(void) {
     if (!__atomic_load_n(&refresh_wanted, __ATOMIC_RELAXED) || !__atomic_load_n(&copy, __ATOMIC_ACQUIRE)) return;
     __atomic_store_n(&refresh_wanted, 0, __ATOMIC_RELAXED);
     refresh_now();
-}
-
-// romfs_mods.c, for each file key the game asks for: a text file in a language the load's online prompt has no text
-// for means the game runs in that language, so the prompt keeps the game's two choices.
-void sim_text_note_key(const char *key) {
-    static int said;
-    int lang = text_lang(key);
-    // once our file is served, its language is the game's (one file per run): a later key of another says nothing
-    if (lang < 0 || served[0] || __atomic_load_n(&said, __ATOMIC_RELAXED)) return;
-    int has = 1;
-    for (int k = 0; k < NLINES; k++) has &= lines[k].kind == ALL || lines[k].text[lang] != NULL;
-    if (!has && !__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED)) sim_online_prompt_off("the game's language isn't English");
 }
 
 // The RomFS mount the game's text file came from: sim_build.c reads the game's other files from the same one.

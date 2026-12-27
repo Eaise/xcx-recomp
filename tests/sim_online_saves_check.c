@@ -15,11 +15,10 @@
 #define TEXT_KEY "bdat/us/common_ms.bdat"
 
 // ---- stubs for what sim_text.c reaches
-static int active, available = 1, prompt_on, prompt_offs, owners[OPT_COUNT];
+static int active, available = 1, prompt_on, owners[OPT_COUNT];
 int sim_online_active(void) { return active; }
 int sim_online_available(void) { return available; }
 int sim_online_prompt_on(void) { return prompt_on; }
-void sim_online_prompt_off(const char *why) { (void)why, prompt_offs++; }
 int online_coop_available(void) { return 0; }
 int plat_mem_readable(uint64_t addr, size_t n) { return addr && n; }
 int online_owner(int opt) { return opt >= 0 && opt < OPT_COUNT ? owners[opt] : OWN_GAME; }
@@ -228,14 +227,14 @@ static void check_apply(void) {
 // The load's online prompt's rows: in Off with the prompt's set on, every prompt line is placed (the message's two
 // variants on one row), each choice's cell points at its text and the message at the variant for "no add-on"; the
 // simulated online lines keep the game's cells. With the set off, every cell stays the game's.
-static void check_prompt_rows(void) {
+static void check_prompt_rows(int lang) {   // in every language of the game
     static uint8_t s[1024], f[4096];
     const uint32_t ids[] = {1549847829u, 0x5CCC5C05u, 0x2B79E083u, 0x58FEA5E0u, 545504484u};
     size_t ls = table(s, SCREENS, ids, 5, THDR), outn, n;
     int done;
     active = 0, prompt_on = 1;
     n = file(f, one_of(s, ls), &ls, 1);
-    uint8_t *o = apply(f, n, texts_in(US), &outn, &done);
+    uint8_t *o = apply(f, n, texts_in(lang), &outn, &done);
     CHECK(o && done == 4);
     int msg = -1;
     for (int k = 0; k < NLINES; k++) {
@@ -251,13 +250,13 @@ static void check_prompt_rows(void) {
             const char *got = at(t + ro + 8 * r + 4) ? (const char *)t + so + at(t + ro + 8 * r + 4) : NULL;
             const char *want = NULL;
             for (int k = 0; k < NLINES; k++)
-                if (lines[k].row == ids[r] && lines[k].kind != ALL && lines[k].kind != PROMPT_COOP) want = lines[k].text[US];
+                if (lines[k].row == ids[r] && lines[k].kind != ALL && lines[k].kind != PROMPT_COOP) want = lines[k].text[lang];
             CHECK(want ? got && !strcmp(got, want) : !got);
         }
         free(o);
     }
     prompt_on = 0;
-    o = apply(f, n, texts_in(US), &outn, &done);
+    o = apply(f, n, texts_in(lang), &outn, &done);
     CHECK(o && done == 0);
     free(o);
 
@@ -268,7 +267,7 @@ static void check_prompt_rows(void) {
     for (int k = 0; k < OPT_COUNT; k++) owners[k] = OWN_SIM;
     const char *texts[NLINES];
     int for_run, missing;
-    pick(US, texts, &for_run, &missing);
+    pick(lang, texts, &for_run, &missing);
     o = apply(f, n, texts, &outn, &done);
     CHECK(o && done == 5 && missing == 0);
     int distinct = 0;   // rows with a line for the run, each once
@@ -282,8 +281,8 @@ static void check_prompt_rows(void) {
     const char *messages = NULL, *asked = NULL;
     for (int k = 0; k < NLINES; k++)
         if (lines[k].row == 1549847829u) {
-            if (lines[k].kind == ALL) messages = lines[k].text[US];
-            if (lines[k].kind == PROMPT_NO_COOP) asked = lines[k].text[US];
+            if (lines[k].kind == ALL) messages = lines[k].text[lang];
+            if (lines[k].kind == PROMPT_NO_COOP) asked = lines[k].text[lang];
         }
     if (o) {
         const uint8_t *t = o + at(o + 16);
@@ -307,16 +306,15 @@ int main(void) {
     CHECK(!sim_text_wanted(TEXT_KEY) && !sim_text_wanted(NULL));
     CHECK(sim_text_language("bdat/jp/common_ms.bdat") < 0);
     available = 1;
-    // Online mode Off: wanted all the same (the load's online prompt); a text file in a language the prompt has no
-    // text for turns the prompt back to the game's, once.
+    // Online mode Off: wanted all the same (the load's online prompt); in every language, as
+    // the prompt has text in all nine.
     active = 0;
     CHECK(sim_text_wanted(TEXT_KEY) && sim_text_wanted(NULL));
-    sim_text_note_key("bdat/us/common_ms.bdat");
-    sim_text_note_key("bdat/us/other.bdat");
-    CHECK(prompt_offs == 0);
-    sim_text_note_key("bdat/fr/common_ms.bdat");
-    sim_text_note_key("bdat/fr/common_ms.bdat");
-    CHECK(prompt_offs == 1);
+    for (int l = 0; l < NLANGS; l++) {
+        char key[40];
+        snprintf(key, sizeof key, "bdat/%s/common_ms.bdat", folders[l]);
+        CHECK(sim_text_wanted(key));
+    }
 
     // Online mode on (Simulated): one file, in <profile>/sim-online/us/, made from the game's copy.
     active = 1;
@@ -338,7 +336,7 @@ int main(void) {
     CHECK(writes == 1 && written >= 16);
 
     check_apply();
-    check_prompt_rows();
+    for (int l = 0; l < NLANGS; l++) check_prompt_rows(l);
 
     // Every language's file is ours, each made from that language's copy and written to its own folder; a folder the
     // game doesn't ship, and any other file, is not.
@@ -348,13 +346,8 @@ int main(void) {
     CHECK(sim_text_language("bdat/usx/common_ms.bdat") < 0 && sim_text_language("bdat/us/common_ms.bdatx") < 0);
     CHECK(!sim_text_wanted("bdat/common_ms.bdat"));
     ncalls = 0;
-    // One file per run (the game opens the one of its language): another asked for after it is left as the game's, and
-    // its key no longer turns the prompt off.
+    // One file per run (the game opens the one of its language): another asked for after it is left as the game's.
     snprintf(served, sizeof served, "PROFILE/sim-online/us/common_ms.bdat");
-    int offs = prompt_offs;
-    sim_text_note_key("bdat/de/common_ms.bdat"), sim_text_note_key("bdat/jp/common_ms.bdat");
-    CHECK(prompt_offs == offs);
-    ncalls = 0;
     CHECK(sim_text_serve("bdat/jp/common_ms.bdat", "romfs", NULL, out, sizeof out) == 0 && ncalls == 0);
     served[0] = 0;   // a run in Japanese
     CHECK(sim_text_serve("bdat/jp/common_ms.bdat", "romfs", NULL, out, sizeof out) == 1);
@@ -363,14 +356,10 @@ int main(void) {
     CHECK(sim_text_serve("bdat/nl/common_ms.bdat", "romfs", NULL, out, sizeof out) == 0);
 
     // Every line has a text in all nine languages (a missing one shows the game's own line, never English), each with
-    // the English line's highlight tags. The load's online prompt is English only.
+    // the English line's highlight tags.
     int nprompt = 0;
     for (int k = 0; k < NLINES; k++) {
-        if (lines[k].kind != ALL) {
-            nprompt++;
-            CHECK(lines[k].text[US] && !lines[k].text[FR]);
-            continue;
-        }
+        nprompt += lines[k].kind != ALL;
         for (int l = 0; l < NLANGS; l++) {
             const char *t = lines[k].text[l];
             if (!t) {
@@ -401,7 +390,7 @@ int main(void) {
         const char *texts[NLINES];
         int for_run, missing;
         int have = pick(KR, texts, &for_run, &missing);
-        CHECK(missing == 0 && have == NLINES - nprompt);   // every line with a Korean text goes in the file
+        CHECK(missing == 0 && have == NLINES);   // every line goes in the file, the prompt's too
         CHECK(for_run == NLINES - nprompt - nhybrid - ext);   // one line per row; with the add-on, the message goes too
         for (int k = 0; k < NLINES; k++) {
             if (lines[k].kind != ALL) continue;

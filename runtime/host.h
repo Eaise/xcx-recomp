@@ -480,7 +480,6 @@ int sim_text_wanted(const char *key);                       // sim_text.c: key i
 int sim_text_language(const char *key);                     // sim_text.c: 0..SIM_TEXT_LANGS-1 for a file ours, else -1
 int sim_text_serve(const char *key, const char *mount, const char *base, char *out, size_t cap);
 int sim_text_prompt_ready(void);                            // ... with every row of the load's online prompt in
-void sim_text_note_key(const char *key);                     // ... romfs_mods.c: a file key the game asked for
 int sim_text_tried(void);                                   // ... the game asked for it and it was made or not
 int sim_text_is_ours(const char *host);                     // ... host is that file (fs_host.c)
 void sim_text_note_read(void *buf, int64_t off, uint64_t n);  // ... a read of it into guest memory (fs_host.c)

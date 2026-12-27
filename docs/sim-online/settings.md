@@ -35,11 +35,13 @@ Once a save has online play unlocked (mid Chapter 3), the game asks at each load
 Preferred Play Style setting (System > Settings > Online) says otherwise. In every Online mode, Off included, the
 box offers **Simulated Online (Solo)**, **Co-op (Play with Friends)** and **Play in Offline Mode**. The choice sets the
 Online mode row (and `xcx.ini`) and applies at once: Simulated Online connects into a simulated squad, Co-op hands what
-the co-op add-on serves to it (the connection too, when it serves that), Offline loads offline. Without a co-op add-on, Co-op is grayed and the message says
-why. The game's next question, whether to show the box at every load, keeps its meaning: Hide after an online choice
+the co-op add-on serves to it (the connection too, when it serves that), Offline loads offline. With an add-on, Co-op opens the squad screen on the
+first card the add-on serves (Create Private Squad with the built-in one, which makes a room friends join with its
+passcode; Play in Private Squad joins one). Without an add-on, Co-op is grayed and the message says "coming soon", as the
+F1 row does. The game's next question, whether to show the box at every load, keeps its meaning: Hide after an online choice
 connects at every load in the mode the row holds. Hybrid is set in the F1 menu; the box offers it (third, before
-Offline) only when the row already says Hybrid, so a Hybrid player who keeps the box can stay in it. Other game languages keep the game's two-choice box (the prompt's rows are
-English only); `XCX_ONLINE_PROMPT=0` keeps it too.
+Offline) only when the row already says Hybrid, so a Hybrid player who keeps the box can stay in it. The box is in the
+game's language, all nine of them; `XCX_ONLINE_PROMPT=0` keeps the game's two-choice box.
 
 ![The question shown at the first start about the online mode.](../images/sim-online-first-start.webp)
 *The first-start question*

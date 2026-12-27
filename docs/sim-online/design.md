@@ -66,7 +66,7 @@ the game's unless an add-on registers them. Later parts add options to the list 
   file gets our sentences: each line has its own text in all nine languages (`us`, `jp`, `fr`, `ge`, `it`, `sp`, `kr`,
   `cn`, `tw`), written around the game's own terms in that language. A line without a text in a language keeps the
   game's line there, never the English one. Dutch and Portuguese read the game's Spanish file, so they see the
-  Spanish lines. The load's online prompt is English only: in another language the box stays the game's.
+  Spanish lines.
 - **The squad:** the pool is made once per profile (`roster.txt`); the squad's members are drawn again every quarter
   hour, and the Player List's records are filled from them every five seconds, from the controller-read hook
   (`runtime/ov_input.c` `npad_states`).

@@ -361,8 +361,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                 "menu) joins a squad that lives on this computer, with hourly squad tasks that "
                                 "pay Material Tickets. Off: online play as the game ships, which can't connect. "
                                 "Co-op (play with real players) and Hybrid (your division simulated, friends and "
-                                "private squads real) are coming with the co-op add-on; until then they run as "
-                                "Simulated. Changes apply at once; while you are connected or in a squad, later "
+                                "private squads real) use the co-op add-on; while this row says \"Coming soon\" they "
+                                "run as Simulated. Changes apply at once; while you are connected or in a squad, later "
                                 "(the row says when).",
     [UI_MENU_ONLINE_OFF] = "Off", [UI_MENU_ONLINE_SIMULATED] = "Simulated", [UI_MENU_ONLINE_COOP] = "Co-op",
     [UI_MENU_ONLINE_HYBRID] = "Hybrid", [UI_MENU_ONLINE_SOON] = "Coming soon",
@@ -1142,7 +1142,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_TARGET_LINES_ALL] = "全部",
     [UI_MENU_SIM_ONLINE_GROUP] = "在线",
     [UI_MENU_SIM_ONLINE] = "在线模式",
-    [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）将随联机插件推出，在此之前按模拟运行。更改立即生效；如果你已连接或在小队中，则稍后生效（行下方会注明）。",
+    [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）使用联机插件；此处显示“即将推出”时，按模拟运行。更改立即生效；如果你已连接或在小队中，则稍后生效（行下方会注明）。",
     [UI_MENU_ONLINE_OFF] = "关", [UI_MENU_ONLINE_SIMULATED] = "模拟", [UI_MENU_ONLINE_COOP] = "联机",
     [UI_MENU_ONLINE_HYBRID] = "混合", [UI_MENU_ONLINE_SOON] = "即将推出", [UI_MENU_ONLINE_PENDING] = "将在标题画面生效", [UI_MENU_ONLINE_RESTART] = "重启后生效",
     [UI_MENU_SIM_ACTIVITY] = "小队活跃度",
