@@ -167,10 +167,10 @@ may lack, or has switched off. Such a mod says so in its `mod.json`:
   `row-remove` (the same, "Removed rows"), `flag-answers` ([mod-flag-answers.md](mod-flag-answers.md)),
   `settings-pages`, `setting-flags` and `setting-variants` ([mod-settings.md](mod-settings.md)), `patch-names`
   ([file-patches.md](file-patches.md), "Numbers of the mod's own flags"), and `wasm-mods` ([wasm-mods.md](wasm-mods.md));
-  and `game-events`, `mod-rules` and `answer-chest-bonus` ([mod-logic.md](mod-logic.md)) and `creator-hairstyles`
-  ([character-creator.md](character-creator.md)), on for the 2.0.0 game only. Capabilities are not other mods:
-  `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs), and a mod
-  id written there is a capability no build has, so the mod is never loaded.
+  and `game-events`, `mod-rules`, `answer-chest-bonus` and `ask-chest-bonus` ([mod-logic.md](mod-logic.md)) and
+  `creator-hairstyles` ([character-creator.md](character-creator.md)), on for the 2.0.0 game only. Capabilities are not
+  other mods: `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs),
+  and a mod id written there is a capability no build has, so the mod is never loaded.
 - **A mod whose requirement is unknown to this build, or off, is left out as if it were turned off.** Each time
   `runtime/romfs_mods.c` builds its map of the mods' files (a change of the enabled mods, a mod updated in place, or a
   capability switched), it asks each enabled mod once (`mod_requires_unmet`) and keeps the answer; everything else
