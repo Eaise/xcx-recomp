@@ -565,6 +565,9 @@ class GateTest(WorldCase):
         self.assertTrue(any(n.endswith('% (not raised where the map options name the zone: 2)') for n in st.notes))
         self.assertEqual(probe(st, 102), ('u8', W.NO_PROBE))
         self.assertEqual(made(asks=[site(1)], fn_sites='102=5')[1]['gates']['probes'], {'102': ['ask 0']})
+        st, report = made(asks=[site(1), site(2), share(1)], fn_sites='mining,101=5')      # a layout is every zone
+        self.assertEqual((report[2]['probes'], report[4]['probes'], st.data_fill), ({'101': 5, '102': 7}, {'201': 8}, {}))
+        self.assertEqual(set(report['gates']['probes']), {'102', '201'})
         st, _ = made(asks=[share(3), site(2)], fn_sites='101,only')
         self.assertEqual((st.data_fill, [b[1] for b in st.bypassed[:2]]), ({}, ['FN site', 'surveyed share']))
         self.assertTrue(any(n.endswith('name the zone: 2, 4, 5, 6, 7)') for n in st.notes))
