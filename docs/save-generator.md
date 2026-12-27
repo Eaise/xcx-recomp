@@ -75,8 +75,8 @@ nothing about the grant. A character's EXP may be up to 100 higher than asked, b
 ## Options
 
 `savegen.py` takes `--game <game folder>`, or `--bdat <common.bdat>` for the 2.0.0 table file on its own, before the
-command. The commands are `state`, `chapters`, `points`, `skells` and `mission`. What can't be used, such as an unknown
-id or a number out of range, is an error on stderr and exit code 2, and no file is written.
+command. The commands are `state`, `chapters`, `points`, `skells`, `mission` and `enemies`. What can't be used, such as
+an unknown id or a number out of range, is an error on stderr and exit code 2, and no file is written.
 
 These are the options of `state`. An option given on the command line wins over the recipe, and `--at` there replaces
 its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all-tips` turn off what the recipe turns on
@@ -285,7 +285,7 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   events and survey rewards already claimed stay as they are, so on a played base save the game can show a higher rate
   than the report.
 - **`--tyrants`** places a basic probe beside a tyrant's segment where none shows it, since the game never has a hidden
-  one beaten.
+  one beaten. [`enemies --tyrants <name>`](#enemies) finds a tyrant's row.
 - **Further probes** from `--survey` and `--tyrants` never replace one you asked for, and never go to a site with `=0`.
   With `only` in the `--fn-sites` list there are none: exactly the sites of the list have a probe, and all five
   continents are written. The rate may then stop short, and tyrants no probe shows aren't beaten; the notes say so. The
@@ -299,6 +299,27 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
   New LA's districts. After the last chapter it is up to 24% there.
 - **Rewards** of the survey and the Collectopedia are marked claimed but not granted, and neither are the contents of
   the boxes. The report lists them under `bypassed`.
+
+## Enemies
+
+`enemies` finds an enemy by words of its name, or by its row, and says where it stands. The names and places are read
+from your own game.
+
+    python tools/savegen/savegen.py --game <game folder> enemies <words of the name>
+    python tools/savegen/savegen.py --game <game folder> enemies --tyrants <words of the name>
+    python tools/savegen/savegen.py --game <game folder> enemies <row>
+
+Each kind has a line with its row, name, level, the hours it is out, and whether it needs a certain weather. Its spawn
+points follow as `x,y,z`, ready for the plan line `warp` ([testing.md](testing.md)), with the zone in front where `warp`
+needs it: three points when several kinds match, all of them for a single one. `(or another enemy)` marks a point it
+shares, and `not by warp` one on a map `warp` can't go to. Squad missions are played on their own copy of a continent,
+and their enemies are only there.
+
+- `--tyrants` leaves out everything else when you search by name. `(tyrant, on the survey map)` marks the ones with a
+  segment on the map: only for those does a save keep that they are beaten, and `state --tyrants <row>`
+  ([above](#the-map)) sets it.
+- `--lang` is the language of the names. The default is `lang` in the game folder's `xcx.ini`, else English.
+- At most 12 kinds are listed, and the last line says how many more there are. `--all` lists every one.
 
 ## Recipe files
 
@@ -379,6 +400,7 @@ All are in `tools/savegen/`.
 - `classes.py`: what a class teaches by rank.
 - `boxitems.py`: the gear recruits join with, in the item box.
 - `world.py`: places found, probes, tyrants, the survey rate and the Collectopedia.
+- `enemies.py`: enemies by name, with their levels, hours and spawn points.
 - `grants.py`: the grant lines for items, gear, Skells and fuel.
 - `didyoumean.py`: errors that suggest the closest name.
 - `compare.py`: checks a made save against what was asked.
