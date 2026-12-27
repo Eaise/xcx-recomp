@@ -48,6 +48,8 @@ TESTS = [
      'Texture trim thresholds and headroom'),
     (['tests/spin_waits_test.py', '-v'], BOTH, [], 'tools/spin_waits.py on hand-assembled loops'),
     (['tests/savegen_state_test.py', '-v'], BOTH, [], 'the save generator on invented tables'),
+    (['tests/savegen_missions_test.py', '-v'], BOTH, [], 'a mission in progress on invented tables, names and scripts'),
+    (['tests/savegen_points_test.py', '-v'], BOTH, [], 'the points inside a chapter on invented tables and scripts'),
     (['tests/savegen_accepted_test.py', '-v'], BOTH, [], 'the accepted missions ahead of the long blocks of a state'),
     (['tests/savegen_classes_test.py', '-v'], BOTH, [], 'what a class teaches by rank on invented tables'),
     (['tests/hide_malware_comments_test.py', '-v'], BOTH, [],
@@ -130,6 +132,7 @@ TESTS = [
     (['tests/session_answers_test.py', '-v'], BOTH, [], "the answer table for the game's online checks"),
     (['tests/party_slots_test.py', '-v'], BOTH, [], 'party entries held by a co-op add-on'),
     (['tests/plan_log_test.py', '-v'], BOTH, [], "the test plan's log: condition: lines written after the wait began, on made-up log lines"),
+    (['tests/screenshot_test.py', '-v'], BOTH, [], "the F12 screenshot's PNG file: its pixels, its name and what a failed one reports"),
     (['tests/binds_reset_test.py', '-v'], BOTH, [], "the Controls tab's resets: the keys or the controller's buttons, never both"),
     (['tests/controls_pages_test.py', '-v'], BOTH, [], "the Controls tab's rows: each one's page is known where the cursor is sent to a row"),
     (['tests/plan_cond_test.py', '-v'], BOTH, [], "the test plan's conditions on made-up game values (needs clang)"),
@@ -189,12 +192,22 @@ TESTS = [
      "when the Steam Deck Desktop Layout tip is due: a Deck the game was not started on by Steam, once a run"),
     (['tests/update_check_test.py', '-v'], BOTH, [],
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
+    (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
+     'damaged archives, a crash, a hang, a caller that is gone'),
+    (['tests/mod_layout_c_test.py', '-v'], BOTH, [], "where an archive's files go: the game's rules against Setup's, on "
+     "the archives of mods_archive_test.py and made-up ones"),
+    (['tests/file_name_case_test.py', '-v'], BOTH, [], 'names in includes, mod.json and links match the files in upper and '
+     'lower case'),
     (['tests/update_get_test.py', '-v'], BOTH, [],
      'the in-game update download: SHA-256 check, unpack (Windows), cancel, offline, no room, the helper at quit, a '
      'failed install that must not run again'),
+    (['tests/mod_settings_keep_test.py', '-v'], BOTH, [r'is a Windows thing'], "what a mod's stored settings keep when a value no longer fits"),
+    (['tests/mod_was_test.py', '-v'], BOTH, [], "a mod's renamed settings: \"was\" in mod.json, forward and back"),
     (['tests/dev_state_test.py', '-v'], BOTH, [], 'when XCX_DEV_STATE is applied to a load (needs clang)'),
     (['tests/frame_rate_timers_test.py', '-v'], BOTH, [],
      "runtime/frame_rate.c's shared host 30 Hz sim and render timers on the patch page"),
+    (['tests/patch_math_test.py', '-v'], BOTH, [],
+     "runtime/patch_math.h inline EMA helpers, @c: helper calls, V-locals, and zero-call codegen"),
 ]
 
 # (test, the OSes it is left out on, why)
@@ -208,6 +221,7 @@ LEFT_OUT = [
     ('tests/achievements_fake_launcher.py', BOTH, 'starts xcx.exe'),
     ('tests/cfg_rows_identity.py', BOTH, 'a check run by hand against a revision given on its command line'),
     ('tests/fpslim_check.py', BOTH, "compares runtime/simd_fp.h with an upstream commit's headers read from git history"),
+    ('tests/bdat_merge_serve_test.py, bdat_merge_damage_test.py', BOTH, 'run by Data table merge tests'),
     ('tests/bdat_merge_test.py, region_paint_test.py, mods_priority_test.py, romfs_mods_test.py, mod_ids_test.py, '
      'row_keys_test.py, row_of_test.py, mod_strict_test.py, region_guide_test.py, gimk_merge_test.py, '
      'file_patch_test.py', BOTH,
