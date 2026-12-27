@@ -65,6 +65,7 @@ DEV_STATE_MAX = 16384   # runtime/dev_state.c MAX_SETTINGS
 DEV_GRANT_MAX = 4096    # runtime/dev_grant.c MAX_GRANTS
 LEVEL_MAX = 99
 KEEP_GEAR = 'keep'      # in --gear: the recruits' gear stays the base save's
+SHOP_GEAR = 'shop'      # in --gear: the party wears the best shop gear its level and class allow
 HEADER = '# written by tools/savegen/savegen.py'
 REWIND_HEADER = HEADER + ': load a base save with this, save, then load that save with the state'
 
@@ -270,12 +271,24 @@ def set_levels(st, level, rec):
     return lv
 
 
+def shop_gear(st, a):
+    """({who: level}, Cross's class or None) for --gear shop: Cross and the recruited members at the state's level."""
+    levels = {who: st.data.get(CHAR_NAME_BASE + who * CHAR_SIZE + CHAR_LEVEL, (None, 0))[1] for who in [0, *st.roster]}
+    if not all(levels.values()):
+        fail('--gear shop needs the level the state sets: give --level a number')
+    cls = fields.cross_class(getattr(a, 'class'))
+    st.notes.append('shop gear for level %d, on Cross%s and members %s' % (
+        levels[0], '' if cls else ' (armor only: --class names no class for Cross)',
+        ', '.join(MEMBER_NAMES[pc] for pc in sorted(st.roster)) or 'none'))
+    return levels, cls
+
+
 def join_gear(game, st):
     """The recruits' own gear (boxitems.join), and what that does to a base save where they had joined."""
     equips = [line.split() for line in st.grants if line.startswith('equip ')]
     joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
     if joined:
-        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+        st.notes.append('%s: in the gear they join with, except where --gear gives another piece. If they had joined '
                         'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
                         'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
 
@@ -631,16 +644,18 @@ def make_state(game, a):
     mid = OPEN_AT_END.get(st.story)
     if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
         still_open(st, mid)
-    gear = [x.lower() if x.lower() == KEEP_GEAR else x for x in split(a.gear)]
+    gear = [x.lower() if x.lower() in (KEEP_GEAR, SHOP_GEAR) else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
     add_skells(st, skells)
     grants.apply(st, game.t, {v.lower(): k for k, v in MEMBER_NAMES.items()}, split(a.items), split(a.key_items),
-                 split(a.probes), [x for x in gear if x != KEEP_GEAR], skells, a.fuel or None)
+                 split(a.probes), [x for x in gear if x not in (KEEP_GEAR, SHOP_GEAR)], skells, a.fuel or None,
+                 shop_gear(st, a) if SHOP_GEAR in gear else None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
     if KEEP_GEAR not in gear:
         join_gear(game, st)
+    boxitems.empty_covered(st)
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
     fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
@@ -710,7 +725,8 @@ def build_parser():
     s.add_argument('--key-items', dest='key_items', help='comma list of Important Items ids [x<count>]')
     s.add_argument('--probes', help='comma list of data probe ids [x<count>]')
     s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s); '
-                   "keep: the recruits' gear stays the base save's" % ', '.join(grants.GEAR_KINDS))
+                   "keep: the recruits' gear stays the base save's; shop: the best shop gear for level and class" % (
+                       ', '.join(grants.GEAR_KINDS)))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
     s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
                    '<out>.grant.txt when needed)')

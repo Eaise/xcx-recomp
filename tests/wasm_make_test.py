@@ -63,7 +63,7 @@ class Game(unittest.TestCase):
         env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH'])
         cls.wasm2c = os.environ.get('XCX_WASM2C') or build_wasm2c.build(Path(CC).with_name('clang++' + EXE), top / f'wasm2c{EXE}')
         libs = ['-static', '-lbcrypt', '-lwinmm'] if WIN else ['-lm', '-lpthread', '-ldl']
-        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_make', 'wasm_setup', 'wasm_lib')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs]]
+        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_setup', 'wasm_lib')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs]]
         for name, flags in (('slow', ('-DSLEEP=60', '-DBAD_VERSION=0')), ('other', ('-DSLEEP=0', '-DBAD_VERSION=1'))):
             (top / f'{name}.c').write_text(FAKE)
             jobs.append([top / f'{name}.c', *flags, '-w', *(['-static'] if WIN else []), '-o', top / f'{name}{EXE}'])
@@ -126,7 +126,7 @@ class Game(unittest.TestCase):
     def run_game(self, *what):
         """What it said, as {mod: (state, why)} of the last answers, and the text."""
         p = self.start(*what)
-        said = p.communicate(timeout=110)[0].decode('utf-8', 'replace').replace('\r', '')
+        said = p.communicate(timeout=170)[0].decode('utf-8', 'replace').replace('\r', '')   # past the 90 s of done: and the 60 s for the worker (wasm_make_check.c)
         self.assertEqual(p.returncode, 0, said)
         return {m[1]: (int(m[2]), m[3]) for m in re.finditer(r'^(\S+) (\d) (.*)$', said, re.M)}, said
 
@@ -209,7 +209,7 @@ class Game(unittest.TestCase):
         words = [w for i in range(3) for w in (f'ask:m{i}', f'done:m{i}')]
         both = [self.start(*words), self.start(*words)]
         for p in both:
-            said = p.communicate(timeout=110)[0].decode()
+            said = p.communicate(timeout=170)[0].decode()
             self.assertEqual(re.findall(r'^m\d ([023])', said, re.M)[-3:], ['3'] * 3, said)
             self.assertNotIn('ready.', said)
         self.whole(3)

@@ -18,8 +18,10 @@ The replacement words are lifted at the site's address in place of the original 
 sets may patch one address (cheats that write different values there): `if (a) {..} else if (b) {..} else {..}`, the
 first set in file order wins. The original may be any instruction but br, blr and ret; a replacement's last word may be
 a bl (lifted with the site's return address), a b or b.cond / cbz / tbz (its target joins the function's labels when
-inside it), a ret, or a br (through rt_dispatch, as an unlisted br: how a site reaches a host function whose
-synthetic address a patch-page slot holds, runtime/sim_online.c); earlier words must not branch. Every alternative of a site writes the same flags. The generator
+inside it), a ret, a br (through rt_dispatch, as an unlisted br: how a site reaches a host function whose synthetic
+address a patch-page slot holds, runtime/sim_online.c), or a blr (the same call, but it returns to the instruction
+after the site: a host function that looks at the registers and lets the game carry on; blr writes x30, so such a
+site goes where the function has already saved its return address); earlier words must not branch. Every alternative of a site writes the same flags. The generator
 writes patches.h (set names, switches, the page address) next to layout.h for the runtime.
 
 A replacement word `<word>@<index>` is a b, b.cond, cbz / cbnz or tbz / tbnz to word <index> of the same replacement
@@ -42,6 +44,9 @@ Allow-listed helpers (PATCH_HELPERS):
 
   ema_keep(d, scale)                retention d^scale (0-ULP at scale == 1.0, preserves outside (0, 1))
   ema_gain(g, scale)                target gain 1 - (1 - g)^scale (cancellation-safe; preserves outside (0, 1))
+  nlerp_gain(g, d, scale)           normalized-lerp target gain for u' = normalize(u + g*(t - u)) on unit vectors
+                                    at chord distance d = |t - u| (0-ULP at scale == 1.0; falls back unmodified
+                                    to ema_gain for g > 0.35 or non-unit chords)
   ema_pair(d, scale)                retention-first pair: (keep = d^scale, gain = 1 - keep); use ema_gain for
                                     small-gain sites that need cancellation-safe gain accuracy
   ema_keep_dt30(d, dt, w_orig)      d^(30*dt), returning w_orig at float32 dt*30 == 1.0, 0 on dt/d <= 0, 1 on d >= 1
@@ -59,6 +64,7 @@ PAGE = 0x1000
 PATCH_HELPERS = {
     'ema_keep': (1, 2),
     'ema_gain': (1, 2),
+    'nlerp_gain': (1, 3),
     'ema_pair': (2, 2),
     'ema_keep_dt30': (1, 3),
 }
