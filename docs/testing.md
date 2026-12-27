@@ -674,7 +674,7 @@ function that applies a weather change (a few times per area, not per frame):
 | `main.c`, `rt_log_raw` | every log write | before the plan's `log:` watch queues its complete lines, with no regex work on that thread (nothing is armed unless a plan line waits on a log term) |
 | `romfs_mods.c`, `romfs_mod_declines` | every file the game looks up | before the romfs trace |
 | `ui/mods_page.cpp`, the Mods tab | twice per frame while the tab is open | before the focus trace |
-| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader, the fight lab and the perf stepper start |
+| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader, the fight lab, the plan line `archive` and the perf stepper start |
 | `boot.c`, the run's end (`--seconds`, a plan's end) | once | before waiting for the save metadata's dumps |
 | `dev_warp.c`, `rt_dev_warp_frame` (2.0.0 game only) | every game frame update | before the dev grant, the fight lab and the plan line `face` |
 | `dev_warp.c`, `rt_dev_console_command` (2.0.0 game only) | the barracks console's first script command, a few times per console opened | the function's first statement; the call itself is one `rt_dev_console_command(c)` at the command's entry |

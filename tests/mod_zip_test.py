@@ -160,7 +160,7 @@ class ModZip(unittest.TestCase):
     def test_root_files_alone_are_no_mod(self):
         why = 'the zip has no romfs folder, so it holds no game files'
         self.refuses(['cheats/x.txt', 'README.md'], why)
-        for more in (['bdat/a.json'], ['main.lua'], ['a.so'], ['sub/readme.txt'], ['a/mod.json'], ['mod.ini'], ['a.dll'],
+        for more in (['bdat/a.json'], ['main.lua'], ['main.wasm'], ['a.so'], ['sub/readme.txt'], ['a/mod.json'], ['mod.ini'], ['a.dll'],
                      ['a.zip'], ['exefs/main.npdm'], ['notes.json']):
             with self.subTest(more):
                 self.refuses(['mod.json'] + more, why)
@@ -175,7 +175,7 @@ class ModZip(unittest.TestCase):
     def test_no_script_or_program_is_placed(self):
         # beside the romfs folder they are left out. Below it they are files of the game like any other: it asks for
         # none by such a name.
-        for name in ('main.lua', 'a.dll', 'a.so', 'native/a.dll'):
+        for name in ('main.lua', 'main.wasm', 'a.dll', 'a.so', 'native/a.dll'):
             self.installs(['Mod/romfs/bdat/a.bdat', 'Mod/mod.json', 'Mod/' + name],
                           {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json'})
             self.installs(['romfs/bdat/a.bdat', 'mod.json', 'romfs/' + name],
