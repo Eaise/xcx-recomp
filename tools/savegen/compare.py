@@ -18,7 +18,8 @@ checked for:
   for the same value the last one counts, as for every line below. A character's EXP may be up to FOUND_EXP higher:
   finding a place on the way to the save gives some.
 - data:<offset>:<type>?=: the field has that value or one of the save's own, as the game fills it only where the save
-  has nothing (0 or, read as signed, negative). What the base save had there isn't in the dump.
+  has nothing (0 or, read as signed, negative). What the base save had there isn't in the dump, so where another line
+  writes the same bytes this one isn't checked, and neither is one before it.
 - accept=, unaccept=: the mission is in the accepted list, or is not. After accepted=clear also that the list starts
   with the accept= missions in their order; without it, a mission the base save had keeps its place.
 - item: at least that many in the box. Type 65: the item is had.
@@ -144,7 +145,7 @@ def compare_state(res, lines, d):
     """Judge the lines of a state file."""
     values, want = {}, bytearray(d)         # {(offset, bytes, mask): line}; the dump with every line's value put in
     accepts, gone, cleared = [], [], False
-    fills = {}                              # {(offset, bytes): (line, value)}, those no other line shares bytes with
+    fills, wrote = {}, []       # {(offset, bytes): (line, value)}; (offset, bytes, mask) of each line so far
     taken = 0
     for line in lines:
         kind, v = parse_state(line) or (None, ())
@@ -153,23 +154,25 @@ def compare_state(res, lines, d):
             res.judge(line, False, TOO_MANY % DEV_STATE_MAX)
         elif kind == 'fill':
             off, width, value = v
-            if any(off < o + w and o < off + width for o, w, _ in values):      # an earlier line says what was there
-                if is_empty(int.from_bytes(want[off:off + width], 'little'), width):
-                    want[off:off + width] = value.to_bytes(width, 'little')
-                    values[off, width, (1 << 8 * width) - 1] = line
-                else:
-                    res.skip(line, 'an earlier line has set the field')
+            if any(writes(x, off, width) for x in wrote):
+                res.skip(line, 'an earlier line writes there too')
+                for x in [x for x in values if writes(x, off, width)]:
+                    res.skip(values.pop(x), 'a later line may write there too: %s' % line)
+                drop_fills(res, fills, (off, width, None), line)
             else:
-                fills.setdefault((off, width), (line, value))       # a second one finds the field filled
+                fills[off, width] = line, value
+            wrote.append((off, width, None))
         elif kind == 'set':
             off, width, mask, value = v
-            drop_fills(res, fills, off, width, line)
+            drop_fills(res, fills, (off, width, mask), line)
+            wrote.append((off, width, mask))
             old = int.from_bytes(want[off:off + width], 'little')
             want[off:off + width] = (old & ~mask | value).to_bytes(width, 'little')
             values[off, width, mask] = line
         elif kind == 'zero':
             res.skip(line, 'the game fills the range again')
-            drop_fills(res, fills, *v, line)
+            drop_fills(res, fills, (*v, None), line)
+            wrote.append((*v, None))
             for off, width, mask in list(values):
                 left = sum(mask & 0xFF << 8 * k for k in range(width) if not v[0] <= off + k < sum(v))
                 if left != mask:
@@ -210,6 +213,9 @@ def compare_state(res, lines, d):
             res.judge(line, got == asked, 'want %d, got %d' % (asked, got))
     for (off, width), (line, value) in fills.items():
         got = int.from_bytes(d[off:off + width], 'little')
+        if any(exp - width < off < exp + 4 for exp in MAY_RISE) and not (off in MAY_RISE and width == 4):
+            res.skip(line, 'the EXP may have risen, and then its bits are others')
+            continue
         res.judge(line, got == value or not is_empty(got, width), "want %d or the save's own, got %d" % (value, got))
     listed = readback.state(d).accepted()
     for n, (line, m) in enumerate(accepts):
@@ -224,11 +230,18 @@ def compare_state(res, lines, d):
         res.judge(line, m not in listed, 'still in the accepted list' if m in listed else 'not in the accepted list')
 
 
-def drop_fills(res, fills, off, n, line):
+def writes(what, off, n):
+    """Whether (offset, bytes, mask or None for all of them) has a bit in the n bytes at off."""
+    at, width, mask = what
+    if mask is None:
+        return at < off + n and off < at + width
+    return any(mask >> 8 * k & 0xFF and off <= at + k < off + n for k in range(width))
+
+
+def drop_fills(res, fills, what, line):
     """Take out the `?=` lines whose bytes a later line writes."""
-    for at, width in list(fills):
-        if at < off + n and off < at + width:
-            res.skip(fills.pop((at, width))[0], 'a later line writes it: %s' % line)
+    for at in [x for x in fills if writes(what, *x)]:
+        res.skip(fills.pop(at)[0], 'a later line writes there too: %s' % line)
 
 
 def parse_grant(line):
