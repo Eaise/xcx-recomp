@@ -270,9 +270,9 @@ static int side_n;
 static enum { SIDE_UNREAD, SIDE_READ, SIDE_REFUSED } side_state;
 static uint64_t own_key;      // the line this creator visit added or renamed last: an edit of that record may rename it
 // The table's lock. It is not recursive, so each holder takes it once and calls nothing that takes it again:
-// avatar_beard_pick around its side_put, avatar_beard_loaded for its whole body (the creator's thread changes the
-// table), side_flush around the file's write (a present or the exit), and field_picks around its side_find (the
-// field's read). No other lock is taken while it is held.
+// avatar_beard_pick and edited around their side_put, avatar_beard_loaded for its whole body (the creator's thread
+// changes the table), side_flush around the file's write (a present or the exit), and field_picks around its side_find
+// (the field's read). No other lock is taken while it is held.
 static PlatMutex side_lock;
 static int side_dirty;        // atomic: the table has changes the file does not have
 static uint64_t side_changed; // frame_step_ticks() of the last change (the creator's thread alone)
@@ -462,7 +462,8 @@ static uint8_t last_look[RECORD_LOOK_BYTES];   // the look the picks belong to
 static int have_rec;
 static int preset_pending = 1;           // the base selection was up and no avatar was loaded since: the next record
                                          // that differs from the base's is the preset the player chose
-static uint64_t last_key;                // the key of the record loaded last
+static uint64_t last_key;                // the key of the record loaded, picked for or edited last
+static uint64_t ui_key;                  // the key of the creator's own record at the last update, 0 before any
 static uint64_t styled_ctl;              // the model controller of the creator's avatar, noted by the update
 static __thread uint64_t cur_ctl;        // the controller whose facial-hair loop runs on this thread: set at each loop's
                                          // entry and never cleared, since the loop's exit has no hook (that needs another
@@ -803,6 +804,22 @@ int avatar_beard_hige(Cpu *c) {
 
 // ---- the creator UI's update
 
+// Most rows of the Eyes, Makeup and body tabs (the pupils, a colour) write the creator's record without its record
+// loader, so avatar_beard_loaded never sees that look. The update compares the record itself: a look that changed since
+// the last update and that the loader did not bring is the player's edit, and the picks go with it. What the Avatar Data
+// window copies into the record is the loader's to judge.
+static void edited(uint64_t ui, uint32_t tab) {
+    uint64_t key = record_key(ui + UI_RECORD), prev = ui_key;
+    ui_key = key;
+    if (!prev || key == prev || key == last_key || !have_rec || tab == TAB_AVATAR_DATA) return;
+    plat_mutex_lock(&side_lock);
+    side_put(key, st[0], st[1], prev, 0);
+    plat_mutex_unlock(&side_lock);
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) last_look[i] = (uint8_t)LD8(ui + UI_RECORD + RECORD_LOOK + i);
+    last_key = key;
+    if (verbose()) rt_log("avatar beard: record %016llx edited -> Mustache %u, Beard %u", (unsigned long long)key, st[0], st[1]);
+}
+
 static uint32_t cat_kind(uint64_t ui) {   // the kind of the category under the category list's cursor, 0 if unknown
     uint64_t w = LD64(ui + UI_CATS);
     if (!w) return 0;
@@ -828,11 +845,12 @@ void avatar_beard_tick(uint64_t ui) {
         hov[0] = hov[1] = -1;
         have_rec = 0;
         preset_pending = 1;
-        last_key = own_key = 0;
+        last_key = own_key = ui_key = 0;
         return;
     }
     if (face_of(ui) >= MALE_FACES) {
         hov[0] = hov[1] = -1;
+        ui_key = 0;
         return;
     }
     styled_ctl = creator_ui_ctl(ui);
@@ -861,6 +879,7 @@ void avatar_beard_tick(uint64_t ui) {
     grid_focused = on_grid;
     hov[0] = h[0];
     hov[1] = h[1];
+    if (h[0] < 0 && h[1] < 0) edited(ui, tab);
     // A hairstyle or hair colour change builds the avatar again with a new controller, whose first facial-hair loop ran
     // before this update knew it: the new controller counts as a change, so the loop runs again.
     static uint64_t last_ctl;

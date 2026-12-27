@@ -1085,6 +1085,64 @@ static void check_newgame(void) {
     CHECK(comp(C_U1) == 1.0f, "the edit: higeU1 %g", comp(C_U1));
 }
 
+// Rows that write the creator's record without its record loader (the pupils, a colour): the look after such an edit has
+// a line with the picks, whatever is picked first, and the line of the look before it stays once it is in the file.
+static void check_edits(void) {
+    static uint64_t keys[600];
+    static unsigned st[600][2];
+    creator_up();
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\n");
+    from_base_selection(3, 1);
+    ui[UI_RECORD + RECORD_PICKS]++;   // before any pick: nothing to keep
+    tick();
+    settle();
+    CHECK(side_lines(keys, st, 600) <= 0, "an edit without picks: a line");
+    set_tab(5);
+    rec_flags(1, 1);
+    loaded();
+    pick(1, 2);
+    pick(0, 5);
+    settle();
+    uint64_t before = rec_key();
+    CHECK(line_is(before, 2, 5), "the picks: no line");
+    set_tab(4);
+    tick();
+    ui[UI_RECORD + RECORD_PICKS]++;
+    tick();
+    settle();
+    CHECK(rec_key() != before && line_is(rec_key(), 2, 5), "an edit without the loader: no line");
+    CHECK(line_is(before, 2, 5), "an edit without the loader: the line of the look before it changed");
+    CHECK(mustache_word() == 2 && beard_word() == 5, "an edit without the loader: words %u, %u", mustache_word(), beard_word());
+    for (int i = 0; i < 20; i++) {   // more changes than an edit has bytes, a frame apart: one line
+        ui[UI_RECORD + RECORD_PICKS + i % 8 + 2]++;
+        tick();
+    }
+    settle();
+    CHECK(side_lines(keys, st, 600) == 3 && line_is(rec_key(), 2, 5), "a run of edits: the lines");
+    loaded();
+    CHECK(mustache_word() == 2 && beard_word() == 5, "the loader after the edits: words %u, %u", mustache_word(), beard_word());
+
+    // a slot the Avatar Data window copies into the record a frame before the loader runs keeps its own line
+    uint8_t mine[RECORD_BYTES], other[RECORD_BYTES];
+    memcpy(mine, ui + UI_RECORD, sizeof mine);
+    uint64_t my_key = rec_key();
+    memcpy(other, mine, sizeof other);
+    other[RECORD_PICKS]++;
+    memcpy(ui + UI_RECORD, other, sizeof other);
+    tick();
+    pick(1, 4);
+    settle();
+    CHECK(line_is(rec_key(), 4, 5) && line_is(my_key, 2, 5), "the second avatar: the lines");
+    set_tab(10);
+    tick();
+    memcpy(ui + UI_RECORD, mine, sizeof mine);
+    tick();
+    loaded();
+    set_tab(3);
+    settle();
+    CHECK(mustache_word() == 2 && beard_word() == 5 && line_is(my_key, 2, 5), "the slot after a frame: words %u, %u", mustache_word(), beard_word());
+}
+
 // The picks file is written once a second passed without a change, when the creator is gone and at the exit, once each.
 static void check_write(void) {
     avatar_up();
@@ -1610,7 +1668,7 @@ static void check_pictures(void) {
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        printf("usage: avatar_beard_check main|full|skip|header|toolong|window|field|newgame|write|styles|plan|pictures|values|ioerr <folder>\n");
+        printf("usage: avatar_beard_check main|full|skip|header|toolong|window|field|newgame|edits|write|styles|plan|pictures|values|ioerr <folder>\n");
         return 2;
     }
     snprintf(folder, sizeof folder, "%s", argv[2]);
@@ -1629,6 +1687,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(mode, "field")) check_field();
     else if (!strcmp(mode, "window")) check_window();
     else if (!strcmp(mode, "newgame")) check_newgame();
+    else if (!strcmp(mode, "edits")) check_edits();
     else if (!strcmp(mode, "write")) check_write();
     else if (!strcmp(mode, "plan")) check_plan();
     else if (!strcmp(mode, "pictures")) check_pictures();
