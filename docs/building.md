@@ -157,6 +157,10 @@ One build at a time per work folder; a second one waits.
   <XCX-Setup>\python\python.exe tools\dev_build.py --setup <XCX-Setup> --game <game folder> --install
   ```
 
+  Mods of our own that are folders ([mod-folders.md](mod-folders.md)) are not in the exe: `--install` puts them into the
+  game folder's `mods\` with XCX Setup's installer. When that `mods\` is a link into another game folder's (a test folder
+  sharing one), it first becomes a folder of its own, with links to the other mods, so the shared one is never written.
+
   Back up `<game folder>\profile` before installing: with `--game` it is the exe's default profile, the install's
   real save folder, and a branch that breaks saving can damage those saves. Only build branches you trust: the
   branch's own Python (`tools/`, `recomp/`) and the exe it builds run with your rights. `--install` keeps the exe it

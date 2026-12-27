@@ -23,10 +23,12 @@
 #include "fs.h"
 #include "romfs_mods.h"
 #include "builtin_mods.h"
+#include "mod_carry.h"
 #include "avatar_beard_icons.h"
 #include "collect_sheets.h"
 #include "gfx.h"
 #include "minimap_tiles.h"
+#include "folder_text.h"
 #include "tutorials.h"
 #include "game_watch.h"
 #include "mod_archive.h"
@@ -460,6 +462,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     game_watch_update();   // fast travels, wipes, zone moves, New LA, while a mod listens (runtime/game_watch.c)
     mod_state_update();   // a save the game loaded: its mods' state (runtime/mod_state.c)
     collect_box_update();   // the mods' collectibles in the item box (runtime/collect_box.c)
+    folder_texts_poll();   // the mods' texts after a change of language (runtime/folder_text.c)
     mod_rules_update();   // the enabled mods' rules, read again when the mods change (runtime/mod_rules.c)
     mod_events_update();   // save.loaded, zone.entered and the mods' toasts (runtime/mod_events.c)
     avatar_beard_present();   // the creator closed: its Mustache and Beard picks to their file (runtime/avatar_beard.c)
@@ -531,6 +534,7 @@ void rt_boot(void) {
     rt_patches_init();
     rt_dawn_dusk_init();
     builtin_mods_install();   // the mods that come with the build into the mods folder, before any game-file mod is read
+    mod_carry_run();   // features that became mods: their old xcx.ini settings, once, before any mod is read (runtime/mod_carry.c)
     sim_online_init();   // host functions on the patch page before the seal below (sim_online.c)
     rt_native_ui_route_fixed();   // the Online mode is applied: who owns the squad screen cards is fixed (native_ui_adapter.c)
     rt_aniso_init();
@@ -553,6 +557,7 @@ void rt_boot(void) {
         mod_archive_probe_init();  // plan line "archive"
     }
     voice_lang_init();
+    folder_texts_start();   // the language the game's own words are in for this run (runtime/folder_text.c)
     tutorials_init();   // tutorials of our features in the game's tip window (runtime/tutorials.c)
     minimap_tiles_init();   // the minimap's and map screen's grids and tiles for mods' tiles (runtime/minimap_tiles.c)
     romfs_mods_claim_also(collect_sheets_claims);   // the Collectopedia's picture sheets (runtime/collect_sheets.c)

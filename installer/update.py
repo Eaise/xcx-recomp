@@ -20,6 +20,10 @@ against the install folder, so where the player's own Setup lives does not matte
         Swaps GAME/update/previous/ back in the same way; the build it replaces becomes previous/, so a second
         rollback undoes the first.
 
+mods/ itself is never swapped: it is the player's. The folders of our own mods in it (installer/mod_folders.py) go with
+the build, one by one: --stage builds them into DIR/mod-folders/, the swap copies the ones in GAME to previous/mods/ and
+puts the new ones in, and --rollback brings those back, or takes a folder away that was not there before.
+
 Every action refuses under RecompLauncher (RECOMPLAUNCHER set: the launcher updates its games itself; exit 2, nothing
 written). Otherwise each writes GAME/update/result.json: {"ok", "action", "from", "to", "error" (a message id of
 installer/text/en.json, or ""), "params" (the message's parameters, when it has any), "intact" (the build that was
@@ -48,7 +52,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import ini
+from . import ini, mod_folders
 from . import play as plays
 from . import state as statefile
 from .events import GAME_EXE
@@ -73,7 +77,8 @@ LOCK_WAIT_SECONDS = 60         # the actions that wait for the game also wait th
 # The install's inputs a staged build reads in place; never copied, never swapped
 LINKED = ('romfs', 'exefs', 'aoc', 'mods', 'profile')
 # Staging folder entries that are not the build: they stay in GAME as they are (compared without case: Windows)
-NOT_SWAPPED = {'xcx.ini', STAGE_MARK, '.setup-temp', 'logs', FOLDER, statefile.NAME, statefile.DONE, *LINKED}
+NOT_SWAPPED = {'xcx.ini', STAGE_MARK, mod_folders.STAGED, '.setup-temp', 'logs', FOLDER, statefile.NAME, statefile.DONE,
+               *LINKED}
 NEEDS_GAME_IDS = {'check.inputs_needed', 'check.input_missing'}
 
 
@@ -341,7 +346,8 @@ class Action:
         # what's-new notes go to previous/ with the build they describe also when the new release has none
         names = sorted({WHATS_NEW} | {p.name for p in where.iterdir() if not is_link(p) and swappable(p.name)})
         names.append(statefile.NAME)   # last: the folder's record names the build it holds
-        self.swap(names, where, {'release': state.get('release', ''), 'replaced_by': mark['staged']})
+        self.swap(names, where, {'release': state.get('release', ''), 'replaced_by': mark['staged']},
+                  mod_folders.sources(where / mod_folders.STAGED))
         try:
             ini.write(self.dest, language, self.layout.ini_example)
         except OSError as e:
@@ -369,7 +375,8 @@ class Action:
             raise Stop(FAILED, 'update.previous_stale')
         self.backup()
         self.swap(names, previous,
-                  {'release': manifest.get('replaced_by', ''), 'replaced_by': manifest.get('release', '')})
+                  {'release': manifest.get('replaced_by', ''), 'replaced_by': manifest.get('release', '')},
+                  kept_mods(previous, manifest.get('mods')))
 
     # ---- helpers
 
@@ -418,12 +425,16 @@ class Action:
 
     # ---- the swap and its journal
 
-    def swap(self, names, source, manifest):
+    def swap(self, names, source, manifest, mods=None):
         """Each name: GAME's entry goes to a new previous folder, source's comes into GAME; all renames, each written
         to the journal (update/swap.json) before it is made, so a swap cut short (a crash, a power loss, a cancel)
         is undone by the next run (recover). A failure or cancel undoes the renames made so far at once. Then the
         new previous folder replaces the old one; a failure there leaves the new build in place and the journal in
-        its commit phase, which the next run finishes."""
+        its commit phase, which the next run finishes.
+        mods: our mods' folders for the build that comes in, {id: its files, None for a folder to take away}. They go
+        first, so a swap found after its last rename has them. They are copied, not renamed: mods/ may be a link to
+        another disk, where no rename reaches. One that can't be written stays as it is, since a mod works with a folder
+        of another version, and the next Setup run repairs it."""
         part = self.folder / (PREVIOUS + '.part')
         if exists(part):   # no journal names it (recover ran first): set it aside rather than delete what it holds
             set_aside(part)
@@ -434,6 +445,7 @@ class Action:
             self.write_journal(journal)
             statefile.mark_done(self.dest, None)   # no finished build while its files move
             part.mkdir(parents=True)
+            self.swap_mods(mods or {}, part, journal)
             for name in names:
                 for src, dst in ((self.dest / name, part / name), (source / name, self.dest / name)):
                     if exists(src):
@@ -456,6 +468,30 @@ class Action:
         except (OSError, KeyboardInterrupt) as e:   # the new build is in place; previous/ is finished by the next run
             say(f'previous build not stored yet ({type(e).__name__} {e}); the next run finishes it')
 
+    def swap_mods(self, mods, part, journal):
+        """Keep the folders of mods as they are in part/mods, note them in the journal ({id: whether there was one}) and
+        put the new ones in. One that can't be read or kept is left out and stays as it is: it never holds up the
+        update."""
+        live, had = self.dest / 'mods', {}
+        for mid, files in mods.items():
+            old = live / mid
+            try:
+                mod_folders.recover(live, mid)
+                there = exists(old)
+                if there and not mod_folders.is_ours(old, files):
+                    say(f'mods/{mid} is somebody else\'s mod; left as it is')
+                    continue
+                if there:
+                    mod_folders.place(mod_folders.tree(old)[0], part / 'mods', mid)
+            except OSError as e:
+                say(f'mods/{mid} cannot be kept for a rollback, so it stays as it is; the next Setup run repairs it: {e}')
+                continue
+            had[mid] = there
+        journal['manifest']['mods'] = had
+        self.write_journal(journal)
+        for mid in had:
+            place_mod(mods[mid], live, mid)
+
     def write_journal(self, journal):
         write_json(self.folder / JOURNAL, journal)
 
@@ -474,7 +510,17 @@ class Action:
         if failed:
             return failed
         part = self.folder / (PREVIOUS + '.part')
+        manifest = journal.get('manifest')
+        for mid, files in kept_mods(part, manifest.get('mods') if isinstance(manifest, dict) else None).items():
+            try:
+                back = not exists(self.dest / 'mods' / mid) or mod_folders.is_ours(self.dest / 'mods' / mid, files)
+            except OSError as e:
+                say(f'mods/{mid} cannot be read, so it stays as it is; the next Setup run repairs it: {e}')
+                continue
+            if back:
+                place_mod(files, self.dest / 'mods', mid)
         try:
+            remove_tree(part / 'mods')
             if exists(part / MANIFEST):
                 (part / MANIFEST).unlink()
             if exists(part) and not any(part.iterdir()):
@@ -569,6 +615,28 @@ class Action:
         failed = self.undo(journal)
         if failed:
             raise Stop(FAILED, 'update.swap_stuck', intact=False, detail='cannot move back: ' + ', '.join(failed))
+
+
+def place_mod(files, live, mid):
+    try:
+        mod_folders.place(files, live, mid)
+    except OSError as e:
+        say(f'mods/{mid} stays as it is, the next Setup run repairs it: {e}')
+
+
+def kept_mods(folder, had):
+    """The folders of our mods a swap kept in folder/mods, as swap takes them: {id: files}, None for an id that had no
+    folder. had is the manifest's {id: whether there was one}; one that should be there and isn't is left out, so a
+    damaged previous/ never takes a folder away."""
+    out = {}
+    for mid, was in (had.items() if isinstance(had, dict) else ()):
+        if mod_folders.valid_id(mid) and isinstance(was, bool):
+            kept = Path(folder) / 'mods' / mid
+            if not was:
+                out[mid] = None
+            elif kept.is_dir() and not is_link(kept):
+                out[mid] = mod_folders.tree(kept)[0]
+    return out
 
 
 def rename(src, dst):

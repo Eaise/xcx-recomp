@@ -29,9 +29,10 @@ typedef struct {
     // from library.ini. The Mods tab lists an entry's parts together under one row that opens.
     char group[65];
     char group_name[96];
-    // Shipped with this build (builtin_mods_ships, runtime/builtin_mods.c): it can't be downloaded again, so it can
+    // Comes with this build (builtin_mods_ours, runtime/builtin_mods.c): it can't be downloaded again, so it can
     // be turned off but not removed.
     int builtin;
+    int no_files;   // a game-file mod by its kind, without a romfs folder: it changes none of the game's files
     // A Lua mod turned on past the MOD_LIMIT the game runs (mod_library.c, mark_over_limit_locked): it stays off.
     int over_limit;
     // The mod's own description from its library.ini, in Simplified Chinese (description.zh-Hans);

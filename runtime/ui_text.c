@@ -515,13 +515,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_SPOILS_DESC] = "Streamlined takes everything without showing the Battle Spoils window and lists what "
                                    "was taken in a short panel. Copies over 99 are sold, as in the game. Takes effect at once.",
     [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "Streamlined",
-    [UI_MENU_TARGET_LINES] = "Target lines",
-    [UI_MENU_TARGET_LINES_DESC] = "In a fight, an arc from each fighter to the one it is attacking: blue from your party, "
-                                  "red from enemies, thicker from an enemy attacking you. Enemies on you shows only "
-                                  "the thicker ones, Only enemies leaves out your party's. Shown while your character fights; hidden in cutscenes.",
-    [UI_MENU_TARGET_LINES_ON_YOU] = "Enemies on you",
-    [UI_MENU_TARGET_LINES_ENEMIES] = "Only enemies",
-    [UI_MENU_TARGET_LINES_ALL] = "All",
+    [UI_MENU_TARGET_LINES] = "Target Lines",
+    [UI_MENU_MOVED] = "now in F1 > Mods",
+    [UI_MENU_MOVED_DESC] = "This is a mod now. Its switch and its settings are in the Mods tab, and your old choice went along. "
+                           "Select this row to open the tab. If the mod isn't listed there, run XCX Setup again.",
 
     [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
     [UI_MENU_SPEAKER_SETUP] = "Speaker setup",
@@ -1140,11 +1137,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_SPOILS_DESC] = "精简会直接拿取全部战利品，不显示战利品窗口，并在一个小面板中简短列出拿到的物品。超过99个的部分会像游戏中一样卖出。立即生效。",
     [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "精简",
     [UI_MENU_TARGET_LINES] = "目标连线",
-    [UI_MENU_TARGET_LINES_DESC] = "战斗中，从每个战斗者到其攻击对象画一条弧线：我方队伍为蓝色，敌人为红色，"
-                                  "正在攻击你的敌人弧线更粗。“攻击你的敌人”只显示较粗的弧线，“仅敌人”不显示我方队伍的弧线。仅在你的角色战斗时显示，过场动画中隐藏。",
-    [UI_MENU_TARGET_LINES_ON_YOU] = "攻击你的敌人",
-    [UI_MENU_TARGET_LINES_ENEMIES] = "仅敌人",
-    [UI_MENU_TARGET_LINES_ALL] = "全部",
+    [UI_MENU_MOVED] = "现已移至 F1 > 模组",
+    [UI_MENU_MOVED_DESC] = "此功能现已改为模组。它的开关和设置都在“模组”标签页中，你之前的选择已保留。选择此行即可打开该标签页。如果那里没有列出该模组，请重新运行 XCX Setup。",
     [UI_MENU_SIM_ONLINE_GROUP] = "在线",
     [UI_MENU_SIM_ONLINE] = "在线模式",
     [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）将随联机插件推出，在此之前按模拟运行。重启后生效。",

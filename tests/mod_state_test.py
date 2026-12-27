@@ -108,6 +108,19 @@ class ModState(unittest.TestCase):
 
     # ---- the hooks
 
+    def test_the_folders_we_ship(self):
+        """Each folder of tools/data/builtin-mods, on: its features are, and nothing in its mod.json is refused."""
+        for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
+            mod, features = f.parent.name, json.loads(f.read_text(encoding='utf-8')).get('features', [])
+            with self.subTest(mod):
+                (self.mods / mod).mkdir()
+                shutil.copy(f, self.mods / mod)
+                self.enable(mod)
+                out = self.run_script(*[f'feature {x}' for x in features], f'needs {mod}')
+                self.assertEqual([line for line in out if line.startswith('feature ')], [f'feature 1 {mod}'] * len(features), out)
+                self.assertIn('needs 0 -', out)
+                self.assertFalse([line for line in out if mod in line and any(w in line for w in ('refused', 'ignored', 'unknown', 'not used'))], out)
+
     def test_flags_are_answered_from_the_mod_state(self):
         out = self.run_script(f'get 1 {FLAG}', f'set 1 {FLAG} 7', f'get 1 {FLAG}', f'set 1 {FLAG} 9',
                               'get 1 100', 'set 1 100 1', f'get 1 {0xFFFF}', f'get 1 {0xC000 - 1}')

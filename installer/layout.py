@@ -11,6 +11,7 @@ Release (docs/installer.md "Release layout"), root = the unpacked folder:
                             include/ + lib/ of Vulkan, SDL3, Opus, libvpx and VMA (build_game.py --deps)
     bin/                    xcx_xlate.exe (+ xcx_xlate.id), hactool.exe, ninja.exe, SDL3.dll, libopus-0.dll; wasm2c.exe, which
                             only the game runs (runtime/wasm_setup.c)
+    mods/                   our mods' folders, laid out as installed (installer/mod_folders.py)
     xcx.ini.example
     VERSION                 the release version, one line
     release-notes.json      the "What's new" data (installer/whats_new.py), only in a package built from the release tag
@@ -91,6 +92,10 @@ class Layout:
         """libxcxrt-v2.a beside libxcxrt.a: the runtime for x86-64-v2 CPUs (build_game.py --cpu x86-64-v2)."""
         return self.runtime_lib.with_name('libxcxrt-v2.a')
 
+    @property
+    def mod_folders(self):
+        return mod_folders_of(self.root, self.dev)
+
     def pgo(self, version):
         """The shipped execution profile the update's code compiles with (tools/data/pgo, tools/pgo.py ship), None
         without one. Windows only: the profile's format belongs to the LLVM of the Windows toolchain."""
@@ -108,6 +113,8 @@ class Layout:
                 *((self.deps / 'include', self.deps / 'lib') if self.deps else ()), self.runtime, self.runtime_lib, self.ninja,
                 self.hactool, self.xlate, *self.dlls, *(self.expected(v) for v in (BASE, *SUPPORTED))]
         need += [p for p in (self.sysroot, self.fsr3_lib, self.ffx_license) if p]
+        if not self.dev:
+            need.append(self.mod_folders)
         return [str(p) for p in need if not p.exists()]
 
 
@@ -117,6 +124,11 @@ def release_python(root):
 
 def is_release(root):
     return release_python(root).is_file()
+
+
+def mod_folders_of(root, dev):
+    """Our mods' folders (installer/mod_folders.py): a release's mods/, or their sources in a checkout."""
+    return Path(root) / 'tools' / 'data' / 'builtin-mods' if dev else Path(root) / 'mods'
 
 
 def release_dlls(root):
