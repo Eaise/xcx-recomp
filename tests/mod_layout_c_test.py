@@ -1,6 +1,6 @@
 """The game reads the layout of a player's archive (runtime/mod_layout.c) as Setup does (installer/mod_layout.py): every
 archive tests/mods_archive_test.py plans, and thousands made up from the parts such archives have, are planned by both
-and must come out the same. The two differences that are meant are in same().
+and must come out the same. The three differences that are meant are in same().
 
     python tests/mod_layout_c_test.py        (XCX_LAYOUT_ARCHIVES=100000 for more made-up archives than 4000)
 """
@@ -9,6 +9,7 @@ import random
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,6 +82,10 @@ class LayoutTest(unittest.TestCase):
         try:
             p = mod_layout.plan(members, game, top)
         except mod_layout.LayoutError as e:
+            if e.id == 'mods.zip_lua':   # the third difference: only Setup refuses a Lua mod. The rest is still the same
+                with unittest.mock.patch.object(mod_layout, 'refuse_lua_mod', lambda *a, **k: None):
+                    self.same(members, game, top)
+                return e.id
             files = [m.name for m in members if m.type == 'file']
             if got['error'] in ('mods.zip_no_romfs', 'inner') and top is None and files:
                 # nothing is placed by its folders or its files: Setup's error, if another, is about its guess
@@ -121,9 +126,9 @@ class LayoutTest(unittest.TestCase):
     def test_every_archive_of_setups_test(self):
         asked, plan = [], mod_layout.plan
 
-        def note(members, game=None, top=None):
+        def note(members, game=None, top=None, scripted=None):
             asked.append((list(members), game, top))
-            return plan(members, game, top)
+            return plan(members, game, top, scripted)
         mod_layout.plan = note
         try:
             names = [t for t in ('PlanTest', 'ManualTest', 'PartsTest') if hasattr(mods_archive_test, t)]
@@ -148,7 +153,7 @@ class LayoutTest(unittest.TestCase):
     LEAVES = ['common.bdat', 'COMMON.bdat', 'common_ms.bdat', 'a.wimdo', 'new.wimdo', 'T.json', 'mod.json', 'Mod.JSON', 'readme.txt', 'README.md',
               'readme.ZH-hans.md', 'README.example.md', 'preview.png', 'chart.json', 'arrangement_itempopdata.gimk', 'arrangement_itempopdata.gimk.xpatch',
               'tev.sb.xpatch', 'common.bdat.xpatch', 'op.usm.xpatch', 'op.usm', 'pieces.txt', 'inner.zip', 'LICENSE', '.txt', 'main.npdm', 'romfs', 'exefs',
-              'mod', 'bdat', 'Ж.bin', 'ж.bin', 'Ü.bin', 'ü.bin', '.json']
+              'mod', 'bdat', 'main.lua', 'mod.ini', 'Ж.bin', 'ж.bin', 'Ü.bin', 'ü.bin', '.json']
     WHOLE = ['bdat/common.bdat', 'bdat/us/common_ms.bdat', 'chr/np/a.wimdo', 'bdat/common/T.json', 'gimmick/1501/arrangement_itempopdata/a.json',
              'gimmick/1501/arrangement_itempopdata.gimk.xpatch', 'map/ma9990.pieces/pieces.txt', 'zone/zone0001/a.json', 'zone/chart.json',
              'zone/chart/a.json', 'script/jp/tev.sb.xpatch', 'movie/op.usm', 'movie/op.usm.xpatch', 'cheats/a.txt', 'mod.json', 'README.md']
@@ -183,7 +188,7 @@ class LayoutTest(unittest.TestCase):
                 for top in self.plan_c(members, game)['choices']:
                     self.same(members, game, top)
         print(f'made up: {said}')
-        self.assertLessEqual({'romfs', 'loader', 'matched', 'data', 'guessed', 'clash', *ERRORS[1:7]} - {'archive.empty', 'inner'}, set(said))
+        self.assertLessEqual({'romfs', 'loader', 'matched', 'data', 'guessed', 'clash', 'mods.zip_lua', *ERRORS[1:7]} - {'archive.empty', 'inner'}, set(said))
 
     def test_letters_that_differ_only_in_case(self):
         G = mods_archive_test.game('bdat/common.bdat')
