@@ -47,6 +47,10 @@ static void frame(uint64_t ms, uint16_t state, uint64_t waiting) {
     rt_field_update();
 }
 
+static void held(int frames) {   // 16 ms each
+    for (int i = 0; i < frames; i++) now_ms += 16, rt_field_update();
+}
+
 int main(void) {
     WANT(field_hud_why(4, 0, 0) && field_hud_why(0, 2, 0) && field_hud_why(0, 4, 0) && field_hud_why(0, 0, 1),
          "shown over the game's screens");
@@ -81,17 +85,21 @@ int main(void) {
     WANT(!field_busy() && !field_hud_away(), "after the talk");
     *state_at = EVENT_CUTSCENE, rt_field_update();
     WANT(!field_busy() && field_hud_away(), "a scene");
-    *state_at = 0, screen[SCREEN_MODE] = 7, rt_field_update(), now_ms += 400, rt_field_update();
+    *state_at = 0, screen[SCREEN_MODE] = 7, held(25);
     WANT(!field_busy() && !field_hud_away(), "a defeat's moment");
-    screen[SCREEN_MODE] = 0, rt_field_update(), screen[SCREEN_MODE] = 7, rt_field_update(), now_ms += 400, rt_field_update();
+    screen[SCREEN_MODE] = 0, rt_field_update(), screen[SCREEN_MODE] = 7, held(25);
     WANT(!field_busy(), "the next defeat's is counted anew");
-    now_ms += 100, rt_field_update();
+    now_ms += 1000, rt_field_update(), screen[SCREEN_MODE] = 0, rt_field_update();
+    screen[SCREEN_MODE] = 7, rt_field_update(), now_ms += 1000, rt_field_update();
+    WANT(!field_busy(), "a hitch in a defeat's moment");
+    held(20);
     WANT(field_busy() && !field_hud_away(), "a shop: its boxes go, its notices stay");
     screen[SCREEN_MODE] = 0, rt_field_update();
     WANT(!field_busy(), "after the shop");
     screen[SCREEN_MODE] = SCREEN_MENU, rt_field_update();
     WANT(!field_busy() && field_hud_away(), "the main menu");
-    screen[SCREEN_MODE] = 0;
+    screen[SCREEN_MODE] = 7, held(50);
+    WANT(field_busy() && !field_hud_away(), "a shop, from the menu");
     world = boxes = 0, rt_field_update();
     WANT(!field_busy() && !field_hud_away(), "nobody asks");
 

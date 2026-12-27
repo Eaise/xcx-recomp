@@ -4429,7 +4429,7 @@ static void mod_toast_draw(const MenuTarget *t) {
     toast_card(t, text, (float)(plat_now_ns() / 1000000 - at) / 1000.0f, MOD_TOAST_MS / 1000.0f, 0);
 }
 // The boxes of the mods that draw (runtime/mod_draw.c), one under the other below the mini-map and the button prompt under it, right aligned
-// and below a Skell's fuel gauge. Not on the title screen, while a save loads in the game's own menus or behind its Battle Spoils window: a mod's box belongs to the field's HUD and goes where that goes.
+// and below a Skell's fuel gauge. Not on the title screen, while a save loads, in the game's own menus, shops, scenes and talks or behind its Battle Spoils window: a mod's box belongs to the field's HUD and goes where that goes.
 static bool mod_boxes_live(void) { return mod_draw_wants() && rt_world_loaded() && !field_hud_away() && !field_busy() && !field_spoils_up(); }
 static void mod_boxes_draw(const MenuTarget *t) {
     if (!mod_boxes_live()) return;
