@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -18,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import savegen_fixture as F  # noqa: E402
 import gameconst as K  # noqa: E402
 import places as P  # noqa: E402
+from rules import OBJECTIVES  # noqa: E402
 import savegen  # noqa: E402
 import world as W  # noqa: E402
 
@@ -32,6 +34,10 @@ PRIMORDIA = {1: ((2, 1), 3, BOX), 2: ((2, 3), 4, STRONG), 3: ((1, 1), 4, WEAK), 
              7: ((5, 4), 3, HARD_BOX), 8: ((5, 6), 3, LOCKED_BOX), 9: ((4, 5), 3, EASY_BOX), 10: ((4, 6), 4, FAR)}
 SITE_HEX = {101: 11, 102: 12, 201: 13}          # site -> the n of its hex's flag, OPEN + n
 UNUSED_HEX, BESIDE_101, BESIDE_102 = 14, {1, 2, 3, 4, 5, 6}, {7, 8, 9, 10}
+SHARE_MISSION, OFFERED = 1010, 1020
+SHARES = {1: (2, 1500), 2: (4, 1000), 3: (-1, 500), 4: (2, 9000), 5: (16, 5000), 6: (2, 1346), 7: (2, 1347),
+          8: (-1, 300), 9: (2, 4600), 10: (-1, 9000)}
+PROBED = {1: 102, 2: 201, 3: 0}                 # a FNStat row -> the site that needs a probe; 0: a total
 HEX_COLS = [W.COLUMN, W.ROW, 'flg_open', 'seg_type', 'seg_id', 'fieldLoc_id']
 KIND_OF = {1: 1, 2: 2, 3: 3, 4: 4}
 
@@ -47,6 +53,7 @@ def hexes(segments, sites=(), unused=(), other=()):
 
 def map_spec():
     sp = F.spec()
+    sp['FLD_questlist'] = ([*sp['FLD_questlist'][0], K.TASK_ID, K.OFFER_COL], sp['FLD_questlist'][1])
     quest = sp['FLD_questlist'][1]
     quest[STEP] = {'prt_quest_id': STEP - 1, K.STEP_INDEX: 100 + STEP}
     quest[STEP - 1]['next_quest_a'] = STEP
@@ -56,6 +63,14 @@ def map_spec():
     segments[20] = {'flg_evt_stat': STAT + 20, 'evt_clear_type': 4, 'evt_clear_value1': OTHER, 'zone': 4}
     segments[21] = {'flg_evt_stat': STAT + 21, 'evt_clear_type': 2, 'evt_clear_value1': MISSION, 'zone': 16}
     segments[22] = {'flg_evt_stat': STAT + 22, 'evt_clear_type': 3, 'evt_clear_value1': CITY_BOX, 'zone': 16}
+    # mission SHARE_MISSION needs row 1 of each condition list, and its step asks for row 2 of each
+    F.cond(sp, 900, (W.SHARE, 1), (W.PROBE, 1))
+    F.cond(sp, 901, (W.SHARE, 2), (W.PROBE, 2))
+    F.cond(sp, 902, (W.PROBE, 2), (6, 20))
+    quest[OFFERED] = {K.OFFER_COL: 902}
+    quest[SHARE_MISSION].update({K.OFFER_COL: 902})
+    quest[SHARE_MISSION].update({'GameCondition': 900, 'next_quest_a': SHARE_MISSION + 1})
+    quest[SHARE_MISSION + 1] = {'prt_quest_id': SHARE_MISSION, K.STEP_INDEX: 150, K.TASK_ID: 1}
     # places: 1 to 4 one of each kind in zone 2, 5 a landmark in zone 4, 6 one in Volitaris, then the sites'
     zones = {1: 2, 2: 2, 3: 2, 4: 2, 5: 4, 6: 21, **{i: 21 for i in P.UNPLACED}}
     zones.update({PLACE + r: 2 if s < 200 else 4 for s, r in W.SITE_ROWS.items()})
@@ -78,6 +93,13 @@ def map_spec():
         P.LOCATION_MENU: ([P.MENU_ZONE], {1000 + i: {P.MENU_ZONE: z} for i, z in zones.items()}),
         'FnetVeinList': (['name'], {r: {'name': PLACE + r} for r in W.SITE_ROWS.values()}),
         'ITM_BeaconList': (['A'], {i: {} for i in range(1, 35)}),
+        'FLD_ConditionList_Segment': ([W.SHARE_ZONE, W.SHARE_MIN], {
+            i: {W.SHARE_ZONE: z, W.SHARE_MIN: least} for i, (z, least) in SHARES.items()}),
+        'FLD_ConditionList_FNStat': ([W.PROBE_ROW], {
+            i: {W.PROBE_ROW: W.SITE_ROWS[s] if s else 0} for i, s in PROBED.items()}),
+        'FLD_QuestTask': ([c for o in OBJECTIVES for c in o], {
+            1: {OBJECTIVES[1][0]: W.CONDITION_STEP, OBJECTIVES[1][1]: 901,
+                OBJECTIVES[0][0]: 16, OBJECTIVES[0][1]: 900}}),       # another kind of objective: 900 is no condition
         'CHR_EnList': (['LvMax'], {i: {'LvMax': v} for i, v in enumerate((1, 1, 1, 5, 80, 90, 7))}),
         # ids 1 to 4: Primordia's category 1 (1 is its lucky one) and 2; 5 and 6: Noctilum's
         'ITM_CollectList': (['zoneID', 'category', 'panel'], {
@@ -94,12 +116,12 @@ def map_spec():
 GAME = savegen.Game(F.tables(map_spec()))
 
 
-def made(finished=(), level=10, story=3002, taken=(), **opts):
+def made(finished=(), level=10, story=3002, taken=(), asks=None, **opts):
     """(state, the report's map) of world.apply on a state with these missions finished."""
     st = savegen.State(GAME)
     st.party_level, st.story = level, story
     st.flags.update({**{(2, 100 + m): 2 for m in finished}, **{(2, 100 + m): 1 for m in taken}})
-    return st, W.apply(st, opts, GAME.t)
+    return st, W.apply(st, opts, GAME.t, asks and [('ask %d' % n, *a) for n, a in enumerate(asks)])
 
 
 def shown(st):
@@ -375,6 +397,140 @@ class CollectopediaTest(WorldCase):
         self.refused('primordia', collectopedia='primorda')
 
 
+def share(row):
+    return W.SHARE, row
+
+
+def site(row):
+    return W.PROBE, row
+
+
+def filled(st):
+    return {s: st.data_fill[K.FN_SITES + 3 * r] for s, r in W.SITE_ROWS.items() if K.FN_SITES + 3 * r in st.data_fill}
+
+
+class GateTest(WorldCase):
+    """What chapters and missions ask of the map. Primordia has 52 points, Noctilum 6 (a site and a tyrant)."""
+
+    def test_a_probe_the_story_names(self):
+        st, report = made(asks=[site(1), site(2), site(1)])
+        self.assertEqual((filled(st), st.data), ({102: 1, 201: 1}, {}))
+        self.assertEqual(report['gates'], {'probes': {'102': ['ask 0', 'ask 2'], '201': ['ask 1']}, 'shares': [],
+                                           'seen': {}})
+        self.assertEqual((shown(st), cleared(st)), ({12, 13, 20} | BESIDE_102, set()))
+        self.assertEqual(found(st), {PLACE + W.SITE_ROWS[s] for s in (102, 201)})
+        self.assertIn('map: the story asks for a probe at 102, 201', st.notes)
+        self.assertEqual(st.bypassed, [])
+
+    def test_a_share_takes_tyrants_up_to_the_level_then_the_next_site(self):
+        for row, level, probes, tyrants in ((6, 10, {101}, set()), (7, 10, {101}, {3}), (1, 10, {101}, {3}),
+                                            (1, 0, {101, 102}, set()), (4, 10, set(), set()),
+                                            (4, 80, set(), set()), (7, 80, {101}, {3})):
+            st, report = made(level=level, asks=[share(row)])
+            self.assertEqual((set(filled(st)), cleared(st)), (probes, tyrants), (row, level))
+            self.assertEqual(boxes(st), {})
+            asked = SHARES[row][1] / 100
+            rate = report['gates']['shares'][0]['rate']
+            self.assertEqual(report['gates']['shares'], [{'why': 'ask 0', 'zone': 2, 'asked': asked, 'rate': rate}])
+            if probes:
+                self.assertEqual((report[2]['rate'], rate >= asked, st.bypassed), (rate, True, []))
+            else:                                           # out of reach: the zone isn't written at all
+                self.assertEqual((set(report), st.flags, st.data), ({'gates'}, {}, {}))
+                self.assertEqual(st.bypassed, [('ask 0', 'surveyed share')])
+        self.assertEqual(cleared(made(level=90, asks=[site(1), share(9)])[0]), {2, 3, 10})   # after the last site too
+
+    def test_a_share_out_of_reach_leaves_the_map_as_it_was(self):
+        st, report = made([MISSION], asks=[share(4), site(1)])
+        self.assertEqual((filled(st), cleared(st), report[2]['probes_added']), ({102: 1}, {4}, []))
+        self.assertEqual(st.bypassed, [('ask 0', 'surveyed share')])
+        self.assertIn('map: ask 0 asks for 90% of zone 2: 17.30% (out of reach without treasure boxes; --survey opens '
+                      'those too)', st.notes)
+        self.assertEqual(set(made(asks=[share(10)])[1]), {'gates'})
+        st, report = made(asks=[share(4), share(8)])                # the zone raised later: the rate it ends at
+        self.assertEqual(report['gates']['shares'][0]['rate'], report[2]['rate'])
+        st, report = made(asks=[share(10), share(1)])               # all of Mira out of reach: one zone's share stays
+        self.assertEqual((set(filled(st)), cleared(st)), ({101}, {3}))
+
+    def test_the_same_ask_twice_counts_once(self):
+        st = savegen.State(GAME)
+        st.party_level, st.story = 10, 3002
+        gates = W.apply(st, {}, GAME.t, [('step', *share(1)), ('step', *site(1))] * 2)['gates']
+        self.assertEqual((len(gates['shares']), gates['probes']), (1, {'102': ['step']}))
+
+    def test_the_rate_reported_is_the_one_it_ends_at(self):
+        _, report = made(asks=[share(1), share(3)])
+        self.assertEqual([s['rate'] for s in report['gates']['shares']], [30.76, 5.83])
+
+    def test_the_probe_every_save_has(self):
+        self.assertEqual(F.SEEN, (116, 2007))
+        with mock.patch.multiple(W, SEEN_SITE=102, SEEN_FROM=2007):
+            st, report = made(story=2007, asks=[])
+            self.assertEqual((filled(st), shown(st)), ({102: 1}, {12} | BESIDE_102))
+            self.assertEqual(report['gates'], {'probes': {}, 'shares': [], 'seen': {'102': 'in every save compared'}})
+            self.assertTrue(any('a probe at 102, as in every save compared from story 2007 on' in n for n in st.notes))
+            self.assertEqual(made(story=2006, asks=[])[1], {})
+            self.assertEqual(made(story=2007)[1], {})                                       # the gates off
+            self.assertEqual(made(asks=[site(1)])[1]['gates']['seen'], {})                  # asked for already
+            st, report = made(asks=[], fn_sites='101=7')
+            self.assertEqual((filled(st), report[2]['probes'], report['gates']['seen']), ({}, {'101': 7}, {}))
+
+    def test_a_steps_conditions_count_once_it_is_finished(self):
+        tasks, why = GAME.t.by_id('FLD_QuestTask'), 'mission %d step row %d' % (SHARE_MISSION, SHARE_MISSION + 1)
+        for state, want in ((0, []), (1, []), (2, [(why, W.SHARE, 2), (why, W.PROBE, 2)])):
+            st = savegen.State(GAME)
+            st.flags[(2, 150)] = state
+            self.assertEqual(W.finished_asks(st, tasks), want)
+        st = savegen.State(GAME)
+        st.done = {OFFERED: 'asked', SHARE_MISSION: 'asked'}            # GameCondition is State.require_mission's
+        self.assertEqual(W.finished_asks(st, tasks), [('mission %d offer' % OFFERED, W.PROBE, 2)])
+
+    def test_all_of_mira_is_the_average_and_the_lowest_continent_goes_first(self):
+        st, report = made(asks=[share(3)])                  # 5% of 11 zones: 55 in all
+        self.assertEqual((set(filled(st)), cleared(st)), ({101, 102, 201}, {3}))
+        self.assertEqual((report[2]['rate'], report[4]['rate']), (30.76, 33.33))
+        self.assertEqual(report['gates']['shares'][0]['zone'], 'all')
+        self.assertEqual(report['gates']['shares'][0]['rate'], 5.83)
+        self.assertEqual(set(report) - {'gates'}, set(W.HEX_TABLES))
+        st, _ = made(asks=[share(8)])                       # 33 in all: one probe each, and no tyrant
+        self.assertEqual((set(filled(st)), cleared(st)), ({101, 201}, set()))
+        self.assertEqual(set(made(story=2007, asks=[share(3)])[1]) - {'gates'}, set(W.CONTINENTS.values()))
+
+    def test_the_shares_of_one_zone_go_before_all_of_mira(self):
+        _, report = made(asks=[share(3), share(2), share(1)])
+        self.assertEqual([s['why'] for s in report['gates']['shares']], ['ask 1', 'ask 2', 'ask 0'])
+
+    def test_a_district_has_no_step(self):
+        st, report = made(asks=[share(5)])
+        self.assertEqual((set(report), st.bypassed), ({'gates'}, [('ask 0', 'surveyed share')]))
+        self.assertEqual(made([MISSION], asks=[share(5)])[0].bypassed, [])
+        early = made(story=2007, asks=[share(5)])
+        self.assertEqual((early[0].bypassed, set(early[1])), ([('ask 0', 'surveyed share')], {'gates'}))
+
+    def test_a_total_or_an_unknown_row_is_reported(self):
+        st, _ = made(asks=[site(3), site(99), share(99)])
+        self.assertEqual(st.bypassed, [('ask 0', 'FrontierNav total'), ('ask 1', 'FN site'),
+                                       ('ask 2', 'surveyed share')])
+        self.assertEqual((st.data_fill, st.flags), ({}, {}))
+
+    def test_nothing_the_base_save_has_is_lowered_or_claimed(self):
+        st, report = made([MISSION], asks=[share(1), site(2)])
+        self.assertTrue(all(st.flags.values()))
+        self.assertEqual((st.data, st.data_or), ({}, {}))           # its survey rewards are still to collect
+        self.assertTrue(report[2]['raised_only'] and report[4]['raised_only'])
+        lines = st.lines()
+        self.assertIn('data:%x:u8?=1' % (K.FN_SITES + 3 * W.SITE_ROWS[201]), lines)
+
+    def test_the_options_win(self):
+        st, report = made(asks=[share(1), site(1), site(2)], fn_sites='101=7')
+        self.assertEqual((report[2]['probes'], filled(st)), ({'101': 7}, {201: 1}))
+        self.assertEqual(st.bypassed[:2], [('ask 1', 'FN site'), ('ask 0', 'surveyed share')])
+        self.assertNotIn('raised_only', report[2])
+        self.assertEqual(probe(st, 102), ('u8', W.NO_PROBE))
+        self.assertEqual(made(asks=[site(1)], fn_sites='102=5')[1]['gates']['probes'], {'102': ['ask 0']})
+        st, _ = made(asks=[share(3), site(2)], fn_sites='101,only')
+        self.assertEqual((st.data_fill, [b[1] for b in st.bypassed[:2]]), ({}, ['FN site', 'surveyed share']))
+
+
 class StateTest(unittest.TestCase):
     """Through the command line: options, recipe keys, the report, and nothing without them."""
 
@@ -403,6 +559,25 @@ class StateTest(unittest.TestCase):
         self.assertIn('data:%x:u8=3' % (K.FN_SITES + 3 * W.SITE_ROWS[201]), lines)
         self.assertEqual(report['map']['4'], {'rate': 100.0, 'probes': {'201': 3}, 'probes_added': [],
                                               'segments_cleared': 1, 'boxes_opened': 0})
+
+    def test_gates(self):
+        sel = ('--after', '2', '--missions', str(SHARE_MISSION), '--level', '10')
+        lines, report = self.run_state(*sel)
+        gates, why = report['map']['gates'], 'mission %d' % SHARE_MISSION
+        step = 'mission %d step row %d' % (SHARE_MISSION, SHARE_MISSION + 1)
+        self.assertEqual(gates['probes'], {'102': [why], '201': [step]})
+        self.assertEqual([(s['why'], s['zone']) for s in gates['shares']],
+                         [(step, 4), (why, 2)])
+        self.assertIn('data:%x:u8?=1' % (K.FN_SITES + 3 * W.SITE_ROWS[102]), lines)
+        self.assertFalse([b for b in report['bypassed'] if why in b])
+        off_lines, off = self.run_state(*sel, '--gates', 'off')
+        self.assertEqual((off['map'], [b for b in off['bypassed'] if why in b]),
+                         ({}, ['%s: FN site' % why, '%s: surveyed share' % why]))
+        self.assertEqual([x for x in lines if x in set(off_lines)], off_lines)      # the same, with the map's added
+        recipe = {'after': '2', 'missions': [SHARE_MISSION], 'level': '10', 'gates': 'off'}
+        self.assertEqual(self.run_state(recipe=recipe), (off_lines, off))
+        with self.assertRaises(SystemExit):
+            self.run_state(recipe={'after': '2', 'gates': 'maybe'})
 
     def test_without_the_options_nothing_of_the_map_is_written(self):
         lines, report = self.run_state('--after', '2')

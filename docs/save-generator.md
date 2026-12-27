@@ -68,6 +68,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 | `--flight` | `flight` | Skells can fly, with the missions that lead to it done |
 | `--level` | `level` | `rec` (default: the recommended level of the next chapter, or of the mission in progress), 1 to 99, `keep` (the base save's) |
 | `--next` | `next` | `ready` (default: the missions the next chapter asks for are done too) or `off` |
+| `--gates` | `gates` | `on` (default: the probes and survey shares the story asks for, [below](#what-the-story-asks-of-the-map)) or `off` |
 | `--all-tips` | `all_tips` | every tutorial tip seen, so none opens over a test |
 | `--funds`, `--miranium`, `--tickets` | `funds`, `miranium`, `tickets` | amounts |
 | `--division` | `division` | 1-8, in the game's menu order |
@@ -157,7 +158,8 @@ The mission shows in the game once the game has saved and loaded the state. `--n
 
 ## The map
 
-Without these options the map stays the base save's. Each takes a comma list.
+Without these options the map is the base save's, plus [what the story asks for](#what-the-story-asks-of-the-map). Each
+takes a comma list.
 
     python tools/savegen/savegen.py --game <game folder> state --after 8 --landmarks primordia,noctilum \
         --fn-sites primordia=12,203=2 --survey primordia=60,noctilum=30 --tyrants primordia --collectopedia primordia \
@@ -196,6 +198,31 @@ Sites have the numbers the FrontierNav screen shows (101 to 516), and a site wit
 - **Rewards** of the survey and the Collectopedia are marked claimed but not granted, and neither are the contents of
   the boxes. The report lists them under `bypassed`.
 
+### What the story asks of the map
+
+Some chapters start only with a probe at a certain FrontierNav site or with a survey rate, and so do some missions. A
+state has what its finished chapters and missions asked for, and with `--next ready` what the next chapter asks for.
+
+- **From the game's tables**: chapter 5 needs a probe at site 301 and chapter 9 one at 403. Chapters 4, 6, 7, 10 and 11
+  need 15% of Primordia, 20% of Noctilum, 25% of Oblivia, 15% of Sylvalum and 10% of Cauldros, and chapter 8 needs 10%
+  of all of Mira, the average of its eleven zones.
+- **Our choice**: the game doesn't say which hexes make up a rate. The generator beats the tyrants on shown hexes up to
+  the party's level (the recommended one with `--level keep`), then puts a basic probe at the next free site by number,
+  and repeats that until the rate is there. For all of Mira it works on the continent with the lowest rate. It opens no
+  treasure boxes, so what is in them can still be found. A rate out of reach that way changes nothing (`--survey` opens
+  boxes too, and can get further). Chapter 8's average raises continents that later chapters ask about, sometimes past
+  what those need.
+- **Seen in saves**: every save we compared has a probe at site 116 from the end of chapter 2 on, though nothing we
+  know of asks for it. A state has one too.
+- **The base save loses nothing**: probes go only to sites without one, and what the save has beyond that stays. Its
+  rate can be higher than the report's. Survey rewards stay there to collect. The state lines for the probes
+  (`data:<offset>:u8?=`) need a game that knows them. An older one logs them as not understood and writes the rest:
+  hexes shown and tyrants beaten, but no probes. Use `--gates off` there.
+- **The options win**: a zone that `--fn-sites`, `--tyrants` or `--survey` names is exactly as they say.
+- **The report** has the sites and rates under `map.gates`, each with who asked for it. What can't be reached is under
+  `bypassed`, and so are conditions about FrontierNav totals.
+- **`--gates off`** leaves all of it out.
+
 ## Recipe files
 
 A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys are those of the options table, plus
@@ -215,19 +242,21 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
 - **Members**: recruit flags and recruit missions.
 - **Finished missions**: their steps, objectives, kill counters and check flags, by the route the choices give.
 - **Skells**: the License Skell once its mission is done; flight once mission 1564 is done.
+- **Map**: the probes and survey rates its chapters and missions asked for.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
 ## Limits
 
 - A state is for testing at that point of the story, not for playing on: the next chapter can ask for more than its
   missions (next item).
-- What a condition asks for besides missions and the story is not written: the surveyed share, the party's level and
-  members, probes, affinity (`--survey` and `--fn-sites` can set the share and the probes). The report lists those under
-  `bypassed`, and the choices the generator made under `notes`.
+- What a condition asks for besides missions, the story, probes and survey shares is not written: the party's level and
+  members, affinity, FrontierNav totals. The report lists those under `bypassed`, and the choices the generator made
+  under `notes`.
 - After chapter 2 the story value is 3002, because a save made at that chapter's own end never finishes loading. The
   game starts chapter 3 by itself, so it is taken there, at its first step. Use a base save that hasn't taken it.
-- The map (without the options above), side missions, people met and the values the chapter scripts leave are the base
-  save's. That includes the few small missions the story's scenes start and finish by themselves.
+- The map (beyond the options and what the story asks for), side missions, people met and the values the chapter
+  scripts leave are the base save's. That includes the few small missions the story's scenes start and finish by
+  themselves.
 - Characters wear the base save's gear unless `--gear` says otherwise. Gear comes as new pieces, without augments or
   upgrades, and Skells with their preset's parts and name.
 

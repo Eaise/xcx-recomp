@@ -26,9 +26,10 @@ from pathlib import Path
 import rules
 import sbv2dis
 from didyoumean import fail, is_number, number, unknown
-from gameconst import CHAPTER_ROWS, MISSION_INDEX, LABEL, NEXT_B, STEP_INDEX, STORY_OPEN, TASK_ID, TAKEN_BASE, ZONES
+from gameconst import (CHAPTER_ROWS, MISSION_INDEX, LABEL, NEXT_B, OFFER_COL, STEP_INDEX, STORY_OPEN, TASK_ID,
+                       TAKEN_BASE, ZONES)
 
-NAME_COL, OFFER_COL, CLIENT_COL = 'F127BFEF', '413A8D90', 'DBAF43F0'   # the client is a npc_union row
+NAME_COL, CLIENT_COL = 'F127BFEF', 'DBAF43F0'   # the client is a npc_union row
 CATEGORIES = {0: 'hidden', 1: 'story', 2: 'normal', 3: 'affinity', 4: 'basic'}
 QUEST_TEXT, TEXT_COL = '0C156506', 'DBAF43F0'     # murmur3('quest_ms'); the text column of a _ms table
 # FLD_QuestTask, per objective: type, target, navigation target, progress type, progress target
