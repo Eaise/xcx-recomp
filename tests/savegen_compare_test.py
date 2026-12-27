@@ -182,19 +182,40 @@ class LineTest(unittest.TestCase):
         self.check('data:200:u8?=0xfe', lambda g: g.u8(0x200, 0xFE), lambda g: None)
 
     def test_a_filled_field_and_other_lines_for_it(self):
-        fill, u8, zero = 'data:200:u8?=5', 'data:200:u8=%d', 'data:zero:200:4'
-        before, after = 'data:1ff:u8=0', 'data:201:u8=0'                    # beside it, not on it
-        for text, value, want in (
-                ([u8 % 0, fill], 5, ['held']), ([u8 % 0, fill], 0, ['mismatch']), ([u8 % 0, fill], 7, ['mismatch']),
-                ([u8 % 9, fill], 9, ['unchecked', 'held']), ([fill, u8 % 9], 9, ['unchecked', 'held']),
-                ([fill, 'data:200:u32=9'], 9, ['unchecked', 'held']), ([fill, zero], 1, ['unchecked'] * 2),
-                ([zero, fill], 5, ['unchecked', 'held']), ([fill, before, after], 7, ['held'] * 3),
-                ([before, after, fill], 7, ['held'] * 3), ([fill, 'data:200:u8?=6'], 5, ['held']),
-                ([fill, 'data:200:u8?=0xfe'], 0xFE, ['mismatch'])):
-            with self.subTest((text, value)):
+        """What the field had before the `?=` line can't be told then: it and the lines before it aren't judged."""
+        fill, more, less = 'data:200:u8?=5', 'data:200:u8?=6', 'data:200:u8?=0xfe'
+        for before in ('data:200:u8=0', 'data:200:u8|=1', 'data:200:u16=0', 'data:zero:200:4', more, less,
+                       'data:200:u16?=128', 'data:200:u32=0'):
+            with self.subTest(before):
+                self.assertEqual({k for k, _ in self.verdicts(before + '\n' + fill)}, {'unchecked'})
+        self.assertEqual({k for k, _ in self.verdicts('\n'.join((more, less, fill)))}, {'unchecked'})
+        for after, value, kind in (('data:200:u8=9', 9, 'held'), ('data:200:u8=9', 5, 'mismatch'),
+                                   ('data:200:u32=9', 9, 'held'), ('data:200:u8|=2', 7, 'held'),
+                                   ('data:200:u8|=2', 5, 'mismatch'), ('data:zero:200:4', 1, 'unchecked')):
+            with self.subTest((after, value)):
                 game = FakeGame()
                 game.u8(0x200, value)
-                self.assertEqual([k for k, _ in self.verdicts('\n'.join(text), game=game)], want)
+                self.assertEqual([k for k, _ in self.verdicts(fill + '\n' + after, game=game)], ['unchecked', kind])
+
+    def test_a_filled_field_beside_other_lines(self):
+        fill, sets = 'data:200:u8?=5', ['data:1ff:u8=0', 'data:201:u8=0']
+        zeroes = ['data:zero:1fe:2', 'data:zero:201:2']
+        for lines in ([fill, *sets], [*sets, fill], [fill, *zeroes], [*zeroes, fill]):
+            for value, kind in (7, 'held'), (0, 'mismatch'):
+                game = FakeGame()
+                game.u8(0x200, value)
+                got = dict((line, k) for k, line in self.verdicts('\n'.join(lines), game=game))
+                beside = 'held' if sets[0] in lines else 'unchecked'
+                self.assertEqual(got.pop(fill), kind)
+                self.assertEqual([*got.values()], [beside] * 2)
+        word = 'data:%x:u8?=5' % (STORE + 1)                     # a flag is one bit of its word
+        for flag, want in ('flag:1:0=0', {'mismatch', 'held'}), ('flag:1:8=0', {'unchecked'}):
+            self.assertEqual({k for k, _ in self.verdicts(flag + '\n' + word)}, want)
+
+    def test_a_filled_exp(self):
+        exp = 0xF8 + 3 * 0x7F8 + 0x7C
+        self.check('data:%x:u32?=100' % exp, lambda g: g.u32(exp, 200), lambda g: None)
+        self.assertEqual(self.verdicts('data:%x:u8?=100' % exp), [('unchecked', 'data:%x:u8?=100' % exp)])
 
     def test_only_a_characters_exp_may_be_higher(self):
         level, exp = 0xF8 + 3 * 0x7F8 + 0x7A, 0xF8 + 3 * 0x7F8 + 0x7C

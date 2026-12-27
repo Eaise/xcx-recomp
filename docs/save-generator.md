@@ -69,9 +69,9 @@ The exit code is 0 when everything held, 1 with a mismatch, and 2 when a file ca
 that made the save.
 
 Items and Skells count as held when there are at least as many as asked. If the base save already had them, that says
-nothing about the grant. A site that [the story asks for](#what-the-story-asks-of-the-map) counts as held with any
-probe, as the base save's own stays. A character's EXP may be up to 100 higher than asked, because finding a place gives
-some, and `fuel` too, because a Skell that nobody rides fills up slowly.
+nothing about the grant. A site that has a probe only for [the story](#what-the-story-asks-of-the-map) counts as held
+with any probe, as the base save's own stays. A character's EXP may be up to 100 higher than asked, because finding a
+place gives some, and `fuel` too, because a Skell that nobody rides fills up slowly.
 
 ## Options
 
