@@ -385,7 +385,8 @@ in a shell or a system setting that a game started by hand also sees, or that ga
 
 - `XCX_DEV_STATE=<file>` (`runtime/dev_state.c`, a development aid that is not a test key): the story's progress,
   flags, mission states and accepted missions, written at every load before the field reads them. Its
-  `data:<hex offset>:u8|u16|u32=<value>` lines (and `|=`, which sets bits and keeps the others in one atomic step)
+  `data:<hex offset>:u8|u16|u32=<value>` lines (and `|=`, which sets bits and keeps the others in one atomic step,
+  and `?=`, which writes only where the field is 0 or, read as signed, negative: what the save has there stays)
   write a field of the game data object itself, such as a character's level: the offset below 0xB0000 and a multiple
   of the width, the value decimal or `0x` hex and within the width. `data:zero:<hex offset>:<hex length>` zeroes a
   range of it (inside the same 0xB0000 bytes), such as a list the lines after it write again. `unaccept=<mission id>`
