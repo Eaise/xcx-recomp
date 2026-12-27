@@ -1,6 +1,7 @@
 // The game making mods ready (runtime/wasm_make.c) with the list of mods played here: tests/wasm_make_test.py makes the folders, runs
-// one case a process and looks at what is left on the disk. Everything is beside this program, as beside the game.
-#include "../runtime/wasm_make.h"
+// one case a process and looks at what is left on the disk, once the worker is done (but for "stop"). Everything is beside this program, as
+// beside the game.
+#include "../runtime/wasm_make.c"
 #include "../runtime/platform/platform.h"
 #include "../runtime/romfs_mods.h"
 #include <stdarg.h>
@@ -30,6 +31,14 @@ static int state_of(const char *dir, char *why) {
     const double ms = (double)(plat_now_ns() - t0) / 1e6;
     if (ms > slowest) slowest = ms;
     return s;
+}
+
+// A mod is ready before the lists are read again and the unpacked Setup is cleared away: the last of that is done when the worker is.
+static int at_work(void) {
+    plat_mutex_lock(&lock);   // one worker may start the next
+    const int r = running;
+    plat_mutex_unlock(&lock);
+    return r;
 }
 
 // The words, done in turn (<mod>: a folder in mods/ beside this program):
@@ -81,6 +90,8 @@ int main(int argc, char **argv) {
         }
         fflush(stdout);
     }
+    for (const uint64_t end = plat_now_ms() + 60000; !stopping() && at_work(); plat_sleep_ms(5))
+        if (plat_now_ms() > end) return puts("the worker does not end"), 3;
     printf("reloads %d checks %d slowest %.1f ms\n", reloads, checks, slowest);
     return 0;
 }
