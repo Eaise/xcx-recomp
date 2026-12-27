@@ -349,6 +349,7 @@ typedef enum {
     UI_UPD_TITLE,             // "Update to %s": the window's title tab
     UI_UPD_YOU_HAVE, UI_UPD_NEW, UI_UPD_SIZE_MB,   // the window's version rows; "%s · %.0f MB"
     UI_UPD_SKIP, UI_UPD_RELEASE_PAGE,
+    UI_UPD_PAGE_SCAN,         // over the release page's QR code and address, where no browser can show (Steam's game mode)
     UI_UPD_NOTES_FOR,         // "What's new in %s": the newest release's notes
     UI_UPD_ALSO_SINCE,        // heading over the notes of the releases between the installed one and the newest
     UI_UPD_NO_NOTES,

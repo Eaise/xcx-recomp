@@ -840,6 +840,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_UPD_SIZE_MB] = "%s · %.0f MB",
     [UI_UPD_SKIP] = "Skip this version",
     [UI_UPD_RELEASE_PAGE] = "Release page",
+    [UI_UPD_PAGE_SCAN] = "Scan the code with your phone, or open this address on another device.",
     [UI_UPD_NOTES_FOR] = "What's new in %s",
     [UI_UPD_ALSO_SINCE] = "Also since your version",
     [UI_UPD_NO_NOTES] = "This release has no notes.",
