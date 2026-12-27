@@ -58,6 +58,8 @@ def spec():
                      (955, 7001), (956, 7002), (957, 7002)):
         scenario[i] = {'S_FLG_MIN': story, 'S_FLG_MAX': story}
         F.cond(sp, i, (1, i))
+    F.put_cells(sp, 'DEF_PcList', 3, {F.START_COLS[7]: 21})          # what pc 3 joins with
+    sp['WPN_PcList'] = (['566D4EF4', '9D6D0F49', '02E6E21C', '64B8F2A5'], {21: {}})
     scenario[950]['S_FLG_MAX'] = 5005
     flags = sp['FLD_ConditionList_Flag'][1]
     for i, flag, value in ((970, 61, 0), (971, 62, 1), (972, 61, 1)):
@@ -169,6 +171,14 @@ class PointsTest(PointCase):
             ('fld.startEvent', []), ('fld.playEvent', ['xs05010000']), ('fld.startBtlLock', [7]),
             *(('btl_func.RequestEnpop', [i]) for i in (5001, 5002)), ('watch', [])])
         self.assertEqual(funcs['battle'], [('btl_func.RequestEnpop', ['?'])])
+
+    def test_what_a_condition_guards(self):
+        """A switch in it has lines without an address."""
+        text = '\n'.join(['func f 0-30', '0 PLUGIN 1 fld.getFlag1', '4 JPF -> 20', '8 SWITCH 1', '        case 1 -> 14',
+                          '        default -> 18', '14 PLUGIN 2 fld.a', '18 RET', '20 PLUGIN 3 fld.b', '24 JPF -> 2c',
+                          '28 PLUGIN 4 fld.c', '2c RET'])
+        self.assertEqual([n for n, _ in points.functions(text)[0]['f']],
+                         ['fld.getFlag1', points.IF, 'fld.a', points.END, 'fld.b', 'fld.c'])
 
     def test_what_a_function_goes_through(self):
         c = points.Chapter(self.ms, 5)
@@ -366,6 +376,21 @@ class PointStateTest(PointCase):
         roster = lambda at: savegen.point_state(self.game, self.options(at), []).roster
         self.assertNotIn(3, roster('ch5-step01'))
         self.assertIn(3, roster('ch5-step05'))
+
+    def test_a_member_has_their_gear_once_they_join(self):
+        """pc 3 joins inside chapter 5: worn and in the item box from then on (boxitems.py)."""
+        gear = lambda *args: [x for x in self.state(*args)[0] if x.startswith('data:') and x.endswith(
+            ('=%d' % 21, '=%d' % (21 | 7 << 13 | 1 << 19 | 1 << 31)))]
+        self.assertEqual(gear('--at', 'ch5-step01'), [])
+        self.assertEqual(len(gear('--at', 'ch5-step05')), 2)
+        self.assertEqual(gear('--at', 'ch5-step05', '--gear', 'keep'), [])
+
+    def test_lin_is_there_from_chapter_1s_first_point(self):
+        roster = lambda *args: savegen.make_state(self.game, savegen.build_parser().parse_args(
+            ['--game', self.folder, 'state', *args])).roster
+        self.assertEqual(roster('--at', 'ch1-step01'), {11, 12})
+        self.assertEqual(roster('--at', 'ch1-step01', '--members', 'Elma'), {11})
+        self.assertEqual(roster('--after', '0'), {11})                  # before the scene in which Lin joins
 
     def options(self, at):
         return savegen.build_parser().parse_args(['--game', self.folder, 'state', '--at', at, '--members', 'natural'])

@@ -462,7 +462,6 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "Spring.",
     [UI_BIND_DESC_PLUS] = "Hoofdmenu. In de strijd: commando's van de strijd.",
     [UI_BIND_DESC_MINUS] = "Toon Overdrive begeleiding (tijdens Overdrive).",
-    [UI_BIND_DESC_DPAD] = "Schakel de automatische camera in, wissel van navigatietabblad. In de strijd: schakel de camera met het doel vergrendeld, selecteer een Art.",
     [UI_BIND_DESC_MOVE] = "Beweegt je personage als de linker stok. De linkerstok van de controller werkt ook altijd.",
     [UI_BIND_DESC_CAMERA] = "Draait de camera als de juiste stok. De muis en de rechter stok van de controller werken altijd ook.",
     [UI_KEY_SPACE] = "Ruimte",

@@ -463,7 +463,6 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "Salta.",
     [UI_BIND_DESC_PLUS] = "Menú principal. En batalla: comandos de batalla.",
     [UI_BIND_DESC_MINUS] = "Mostrar la orientación overdrive (durante Overdrive).",
-    [UI_BIND_DESC_DPAD] = "Toggle auto-camera, cambiar las pestañas de navegación. En la batalla: cambiar la cámara bloqueada objetivo, seleccione un arte.",
     [UI_BIND_DESC_MOVE] = "Mueva tu personaje como el palo izquierdo. El palillo izquierdo del controlador siempre funciona.",
     [UI_BIND_DESC_CAMERA] = "Gire la cámara como el palo derecho. El ratón y el palo derecho del controlador siempre funcionan también.",
     [UI_KEY_SPACE] = "Espacio",

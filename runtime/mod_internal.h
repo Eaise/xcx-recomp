@@ -48,7 +48,7 @@ int mod_runtime_actions(ModRuntime *runtime,ModCancelled cancelled);
 // and data are not in yet for a later call. The number left waiting. On the mod thread only; now's sources may move.
 int mod_runtime_switch(ModRuntime *runtime,ModPlan *now,int wait);
 int mod_package_needed(const ModPlan *plan,int at);   // whether a mod of the plan that is on needs this one
-int mod_runtime_made(const ModPackage *package);   // 0 while the library of a .wasm script is still to be made (mod_engine.h, made)
+int mod_runtime_made(const ModPackage *package);   // 1, or for a .wasm script 0 while its library is still to be made, -1 when it can't be (mod_engine.h, made)
 int mod_runtime_action(ModRuntime *runtime,const ModAction *action);
 void mod_runtime_stop(ModRuntime *runtime);
 // Author mode (the MOD_AUTHOR_MODE setting; docs/lua-mods.md, "Author mode"): before mod_runtime_start, a seed other

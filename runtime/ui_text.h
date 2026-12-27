@@ -139,13 +139,14 @@ typedef enum {
 
     // Controls tab: the remapping rows (ui/binds_page.cpp)
     UI_BINDS_HELP, UI_BINDS_COL_KEY1, UI_BINDS_COL_KEY2, UI_BINDS_COL_PAD,
-    UI_BINDS_GROUP_BUTTONS, UI_BINDS_GROUP_MOVE, UI_BINDS_GROUP_CAMERA, UI_BINDS_GROUP_OTHER,
+    UI_BINDS_GROUP_BUTTONS, UI_BINDS_GROUP_MOVE, UI_BINDS_GROUP_CAMERA, UI_BINDS_GROUP_ACTIONS, UI_BINDS_GROUP_OTHER,
     UI_BINDS_PRESS_KEY,       // "Press a key or mouse button for %s"
     UI_BINDS_PRESS_PAD,       // "Press a controller button for %s"
     UI_BINDS_CANCEL_HINT,     // "Esc cancels, or wait %d s"
     UI_BINDS_TAKEN,           // "%s was taken from %s": the key, the action that lost it
     UI_BINDS_NEEDED,          // "This menu needs %s, ...": the controller button that stays where it is
     UI_BINDS_SWAPPED,         // "%s swapped with %s": the two actions
+    UI_KEY_LAYOUT, UI_KEY_LAYOUT_DESC, UI_KEY_LAYOUT_XCX, UI_KEY_LAYOUT_CLASSIC,
     UI_BINDS_RESET_KEYS, UI_BINDS_RESET_KEYS_DESC, UI_BINDS_RESET_PAD, UI_BINDS_RESET_PAD_DESC,
     UI_BINDS_RESET_SURE, UI_BINDS_NO_PAD,
     UI_BINDS_GROUP_PAD, UI_BINDS_HELP_PAD,   // %s: the controller button that clears a cell
@@ -155,10 +156,19 @@ typedef enum {
     UI_BIND_LSTICK_LEFT, UI_BIND_LSTICK_UP, UI_BIND_LSTICK_RIGHT, UI_BIND_LSTICK_DOWN,
     UI_BIND_RSTICK_LEFT, UI_BIND_RSTICK_UP, UI_BIND_RSTICK_RIGHT, UI_BIND_RSTICK_DOWN,
     UI_BIND_SCREENSHOT,
+    // what each button does, the name its row leads with, and its second use (battle, Skell) or a detail,
+    // both in action order up to D-pad down
+    UI_BIND_DO_A, UI_BIND_DO_B, UI_BIND_DO_X, UI_BIND_DO_Y, UI_BIND_DO_LCLICK, UI_BIND_DO_RCLICK, UI_BIND_DO_L,
+    UI_BIND_DO_R, UI_BIND_DO_ZL, UI_BIND_DO_ZR, UI_BIND_DO_PLUS, UI_BIND_DO_MINUS, UI_BIND_DO_LEFT, UI_BIND_DO_UP,
+    UI_BIND_DO_RIGHT, UI_BIND_DO_DOWN,
+    UI_BIND_ALSO_A, UI_BIND_ALSO_B, UI_BIND_ALSO_X, UI_BIND_ALSO_Y, UI_BIND_ALSO_LCLICK, UI_BIND_ALSO_RCLICK,
+    UI_BIND_ALSO_L, UI_BIND_ALSO_R, UI_BIND_ALSO_ZL, UI_BIND_ALSO_ZR, UI_BIND_ALSO_PLUS, UI_BIND_ALSO_MINUS,
+    UI_BIND_ALSO_LEFT, UI_BIND_ALSO_UP, UI_BIND_ALSO_RIGHT, UI_BIND_ALSO_DOWN,
+    UI_BIND_DESC_LEFT, UI_BIND_DESC_UP, UI_BIND_DESC_RIGHT, UI_BIND_DESC_DOWN,
     // what an action does in the world, in action order up to Minus
     UI_BIND_DESC_A, UI_BIND_DESC_B, UI_BIND_DESC_X, UI_BIND_DESC_Y, UI_BIND_DESC_LCLICK, UI_BIND_DESC_RCLICK,
     UI_BIND_DESC_L, UI_BIND_DESC_R, UI_BIND_DESC_ZL, UI_BIND_DESC_ZR, UI_BIND_DESC_PLUS, UI_BIND_DESC_MINUS,
-    UI_BIND_DESC_DPAD, UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA, UI_BIND_DESC_SCREENSHOT,
+    UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA, UI_BIND_DESC_SCREENSHOT,
     // key names, in key id order KEY_SPACE .. KEY_PAGEDOWN (letters, digits, F keys and punctuation show as themselves)
     UI_KEY_SPACE, UI_KEY_TAB, UI_KEY_LSHIFT, UI_KEY_LCTRL, UI_KEY_UP, UI_KEY_DOWN, UI_KEY_LEFT, UI_KEY_RIGHT,
     UI_KEY_MOUSE_L, UI_KEY_MOUSE_R, UI_KEY_MOUSE_M, UI_KEY_MOUSE_X1, UI_KEY_MOUSE_X2,
@@ -343,6 +353,7 @@ typedef enum {
     UI_UPD_TITLE,             // "Update to %s": the window's title tab
     UI_UPD_YOU_HAVE, UI_UPD_NEW, UI_UPD_SIZE_MB,   // the window's version rows; "%s · %.0f MB"
     UI_UPD_SKIP, UI_UPD_RELEASE_PAGE,
+    UI_UPD_PAGE_SCAN,         // over the release page's QR code and address, where no browser can show (Steam's game mode)
     UI_UPD_NOTES_FOR,         // "What's new in %s": the newest release's notes
     UI_UPD_ALSO_SINCE,        // heading over the notes of the releases between the installed one and the newest
     UI_UPD_NO_NOTES,

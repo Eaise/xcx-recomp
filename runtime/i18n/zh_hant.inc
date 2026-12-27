@@ -454,7 +454,6 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_BIND_DESC_ZR] = "跳躍。",
     [UI_BIND_DESC_PLUS] = "主選單。戰鬥中：戰鬥指令。",
     [UI_BIND_DESC_MINUS] = "顯示超載指引（超載期間）。",
-    [UI_BIND_DESC_DPAD] = "切換自動鏡頭、切換導航標籤。戰鬥中：切換鎖定視角、選擇戰技。",
     [UI_BIND_DESC_MOVE] = "像左搖桿一樣移動角色。手柄左搖桿也始終可用。",
     [UI_BIND_DESC_CAMERA] = "像右搖桿一樣轉動視角。滑鼠和手柄右搖桿也始終可用。",
     [UI_KEY_SPACE] = "空格",

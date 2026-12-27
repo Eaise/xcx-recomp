@@ -1,6 +1,7 @@
 // Making mods' libraries in the background (wasm_make.h).
 #include "wasm_make.h"
 #include "host.h"
+#include "mod_in_play.h"
 #include "mod_json.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
@@ -28,7 +29,6 @@ static int running, ending;  // a worker runs (written under lock); the game end
 static int makes;            // 0: nothing is made in this run
 
 static void (*on_end)(void);   // wasm_make_init's; set before the first library
-static int (*can_start)(const char *dir);
 static int stopping(void) { return __atomic_load_n(&ending, __ATOMIC_ACQUIRE); }
 
 // ---- mods-built/ after a run that ended in the middle, or another version of the game: work folders of processes that are gone, notes this
@@ -350,15 +350,8 @@ static int state(const char *dir, char *why, size_t cap) {
         const int now = file_state(paths[i], one, sizeof one);
         if (weight[now] > weight[worst]) worst = now, snprintf(why, cap, "%s", one);
     }
-    if (worst != 3 || !can_start(dir)) return worst;
-    // nothing of it was read at the start, so it is not half in. It stays in, also when a mod that needs it is turned on later
-    plat_mutex_lock(&lock);
-    for (int i = 0, n = files_of(dir, paths); i < n; i++) {
-        Module *m = known(paths[i]);
-        if (m && m->state == MADE) m->late = 0;
-    }
-    plat_mutex_unlock(&lock);
-    return snprintf(why, cap, "%s", ""), 0;
+    if (worst == 3 && mod_in_play(dir)) return snprintf(why, cap, "%s", ""), 0;   // nothing of it was read at the start, so it is not half in
+    return worst;
 }
 
 static void again(const char *dir) {
@@ -372,8 +365,8 @@ static void again(const char *dir) {
     plat_mutex_unlock(&lock);
 }
 
-void wasm_make_init(int on, int (*in_play)(const char *dir), void (*ended)(void)) {
-    on_end = ended, can_start = in_play;
+void wasm_make_init(int on, void (*ended)(void)) {
+    on_end = ended;
     static const RomfsModsBuilder b = {state, again};
     makes = on;
     romfs_mods_builder(&b);

@@ -3,7 +3,6 @@
 #pragma once
 
 // The list of mods asks here from now on (romfs_mods_builder). makes 0: only says which libraries are there (--check-mods).
-// in_play: whether the mod in a folder can start while the game runs, so that one whose library came late is let in at once.
 // ended (or NULL) is called on the maker's thread after each library that is made or can't be, once the list knows how it went.
-void wasm_make_init(int makes, int (*in_play)(const char *dir), void (*ended)(void));
+void wasm_make_init(int makes, void (*ended)(void));
 void wasm_make_stop(void);   // the game ends: the tool at work is ended, a second at most. For any exit, a crash or a signal too: no lock

@@ -1,6 +1,7 @@
 // The game making mods ready (runtime/wasm_make.c) with the list of mods played here: tests/wasm_make_test.py makes the folders, runs
-// one case a process and looks at what is left on the disk. Everything is beside this program, as beside the game.
-#include "../runtime/wasm_make.h"
+// one case a process and looks at what is left on the disk, once the worker is done (but for "stop"). Everything is beside this program, as
+// beside the game.
+#include "../runtime/wasm_make.c"
 #include "../runtime/mod_in_play.h"
 #include "../runtime/platform/platform.h"
 #include "../runtime/romfs_mods.h"
@@ -21,12 +22,10 @@ void rt_log(const char *fmt, ...) {
 }
 void romfs_mods_reload(void) { __atomic_add_fetch(&reloads, 1, __ATOMIC_SEQ_CST); }
 void romfs_mods_check_files(void) { __atomic_add_fetch(&checks, 1, __ATOMIC_SEQ_CST); }
-static void on_end(void) { if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
+static void at_end(void) { if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
 void romfs_mods_builder(const RomfsModsBuilder *b) { asked = b; }
 void rt_mods_shutdown(void) {}
 
-static char needed[1200];   // the folder of a mod another one needs
-static int can_start(const char *dir) { return strcmp(dir, needed) && mod_in_play(dir); }
 static double slowest;
 static int state_of(const char *dir, char *why) {
     const uint64_t t0 = plat_now_ns();
@@ -36,6 +35,14 @@ static int state_of(const char *dir, char *why) {
     return s;
 }
 
+// A mod is ready before the lists are read again and the unpacked Setup is cleared away: the last of that is done when the worker is.
+static int at_work(void) {
+    plat_mutex_lock(&lock);   // one worker may start the next
+    const int r = running;
+    plat_mutex_unlock(&lock);
+    return r;
+}
+
 // The words, done in turn (<mod>: a folder in mods/ beside this program):
 //   look           (first) nothing is made in this run, as with --check-mods
 //   ask:<mod>      one question, its answer printed
@@ -43,7 +50,6 @@ static int state_of(const char *dir, char *why) {
 //   again:<mod>    switched on by the player
 //   in_play:<mod>  whether it can be switched while the game runs
 //   move:<a>:<b>   a file or folder put in another's place (the old one is moved away)
-//   needed:<mod>   a mod that is on needs it from now on (as mods.c knows)
 //   sleep:<ms>     and  stop  the game ends
 //   logged:<n>     until the builder has written n lines, a minute at most
 //   gone:<file>    until this file of mods-built/ is cleaned away, a minute at most: that comes after a mod is ready, and not once the game ends
@@ -51,7 +57,7 @@ int main(int argc, char **argv) {
     char mods[1100], dir[1200], to[1200], old[1300], why[300];
     if (!plat_exe_path(mods, sizeof mods - 5)) return 2;   // not an argument: Windows would turn its letters into '?'
     strcpy(plat_last_sep(mods), "/mods");
-    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"), can_start, on_end);
+    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"), at_end);
     for (int i = 1; i < argc; i++) {
         char *what = argv[i], *name = strchr(what, ':');
         if (name) *name++ = 0;
@@ -66,7 +72,6 @@ int main(int argc, char **argv) {
             printf("%s %d %s\n", name, s, why);
         } else if (!strcmp(what, "again")) asked->again(dir);
         else if (!strcmp(what, "in_play")) printf("%s in play: %d\n", name, mod_in_play(dir));
-        else if (!strcmp(what, "needed")) snprintf(needed, sizeof needed, "%s", dir);
         else if (!strcmp(what, "sleep")) plat_sleep_ms((uint32_t)atoi(name));
         else if (!strcmp(what, "move")) {
             char *b = strchr(name, ':');
@@ -89,6 +94,8 @@ int main(int argc, char **argv) {
         }
         fflush(stdout);
     }
+    for (const uint64_t end = plat_now_ms() + 60000; !stopping() && at_work(); plat_sleep_ms(5))
+        if (plat_now_ms() > end) return puts("the worker does not end"), 3;
     printf("reloads %d checks %d ended %d slowest %.1f ms\n", reloads, checks, ended, slowest);
     return 0;
 }
