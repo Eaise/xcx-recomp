@@ -108,7 +108,7 @@ static uint32_t steps_of(int side) { (void)side; return 77; }
 #define MODULE(w, ABI) \
     static int start_##w(int side, uint32_t steps) { (void)steps; fake[(int)*#w].starts++, fake[(int)*#w].dead = 0; return side != WASM_MOD_DRAWS; } \
     static void end_##w(int side) { fake[(int)*#w].ended += side == WASM_MOD_DRAWS; } \
-    static const char *missed_##w(void) { return fake[(int)*#w].missed; } \
+    static const char *missed_##w(int side) { (void)side; return fake[(int)*#w].missed; } \
     static int draw_##w(uint32_t ms, const WasmModFeed *feed, const uint8_t *st, uint32_t len, uint32_t steps, int *stay) { \
         (void)steps, fake[(int)*#w].state = len ? st[0] : -1; fake[(int)*#w].feed = *feed; return play(*#w, ms, stay); } \
     static const WasmModApi *api_##w(void) { \

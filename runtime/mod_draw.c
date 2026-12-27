@@ -6,6 +6,7 @@
 #include "host.h"
 #include "mod_data_pages.h"
 #include "mod_events.h"
+#include "mod_feed.h"
 #include "mod_ids.h"
 #include "mod_json.h"
 #include "mod_rules.h"
@@ -29,10 +30,7 @@ typedef struct {
     const WasmModApi *api;
     int live, awake;    // live: not stopped. awake: asked at the next frame
     int rules;          // its mod.json has "logic": it is not asked before its values are there (they load with the save)
-    int nvals, nsets;
-    ModRulesValues vals;
-    char set_name[MOD_FIELD_MAX][65];
-    uint32_t set[MOD_FIELD_MAX];
+    ModFeed feed;
     uint8_t shown[WASM_MOD_STATE];   // what its logic gave last with show (mod_wasm.h)
     uint32_t nshown, showed;
     ModStore *store;
@@ -155,18 +153,7 @@ static void read_mods(void) {
     }
 }
 
-static void read_settings(DrawMod *m) {
-    static ModView page;
-    m->nsets = 0;
-    if (mod_data_page(m->folder, &page) != 1) return;
-    for (int i = 0; i < page.field_count && i < MOD_FIELD_MAX; i++) {
-        const ModField *f = &page.fields[i];
-        snprintf(m->set_name[m->nsets], sizeof m->set_name[0], "%s", f->id);
-        m->set[m->nsets++] = (uint32_t)(f->next_start ? f->start_value : f->value);   // on or off: 1 or 0; a choice: its place in the list, from 0
-    }
-}
-
-static int due(const DrawMod *m) { return m->live && m->awake && (m->nvals >= 0 || !m->rules); }
+static int due(const DrawMod *m) { return m->live && m->awake && (m->feed.nvals >= 0 || !m->rules); }
 
 static int boxes;   // mods that draw are on
 int mod_draw_boxes(void) { return __atomic_load_n(&boxes, __ATOMIC_RELAXED); }
@@ -192,12 +179,12 @@ int mod_draw_wants(void) {
         if (said && !m->live) mod_status_set(m->folder, UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // the switch took the last line away
         if (new_rules) {
             static uint32_t was[MOD_RULES_VALUES];
-            const int had = m->nvals;
-            memcpy(was, m->vals.v, sizeof was);
-            m->nvals = mod_rules_values(m->id, &m->vals);
-            if (loaded || had != m->nvals || (had > 0 && memcmp(was, m->vals.v, (size_t)had * sizeof was[0]))) m->awake = 1;
+            const int had = m->feed.nvals;
+            memcpy(was, m->feed.vals.v, sizeof was);
+            mod_feed_values(&m->feed, m->id);
+            if (loaded || had != m->feed.nvals || (had > 0 && memcmp(was, m->feed.vals.v, (size_t)had * sizeof was[0]))) m->awake = 1;
         }
-        if (new_pages) read_settings(m), m->awake = 1;
+        if (new_pages) mod_feed_settings(&m->feed, m->folder), m->awake = 1;
         if ((listed || w != shows) && mod_wasm_shown(m->id, &m->showed, m->shown, &m->nshown)) m->awake = 1;
         const uint32_t shared = listed || h != shares ? mod_store_shares_of(m->store) : m->shared;
         if (shared != m->shared) m->shared = shared, m->awake = 1;
@@ -226,8 +213,7 @@ static void miss(DrawMod *m, const char *name) {
 int mod_draw_frame(int i, uint64_t now_ms, const WasmBox **box, const WasmShape **shapes, int *n) {
     DrawMod *m = &mods[i];
     if (!due(m)) return 0;
-    const WasmModFeed feed = {.nvalues = m->nvals > 0 ? (uint32_t)m->nvals : 0, .nsettings = (uint32_t)m->nsets, .values = m->vals.v, .settings = m->set,
-                              .value_names = (const char (*)[48])m->vals.name, .setting_names = (const char (*)[65])m->set_name};
+    const WasmModFeed feed = mod_feed(&m->feed);
     int stay = 0;
     const int code = m->api->draw((uint32_t)now_ms, &feed, m->shown, m->nshown, STEPS, &stay);
     if (code) {
@@ -238,7 +224,7 @@ int mod_draw_frame(int i, uint64_t now_ms, const WasmBox **box, const WasmShape 
         mod_status_set(m->folder, UI_MODS_STATUS_NOT_DRAWN, NULL, 0);
         return 0;
     }
-    const char *missed = m->api->missed();
+    const char *missed = m->api->missed(WASM_MOD_DRAWS);
     if (missed) miss(m, missed);
     m->awake = stay;
     if (!stay) return 0;
