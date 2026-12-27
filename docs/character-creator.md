@@ -93,13 +93,13 @@ A player can change how a hairstyle sits: a size in percent (50 to 150), a shift
 
 ### The Modify window
 
-The last row of the Hair tab's category list is **Modify**, with the worn hairstyle's picture. A on it shows the window: the same list with the rows Size, Left / Right, Up / Down, Back / Forward, Tilt and Reset, and over its first row the Size tab's slider with the value of the row under the cursor. Everything is the game's own widget; `runtime/creator_modify.c` fills them and reads the buttons.
+While an enabled mod has the feature `creator-hairstyles`, the last row of the Hair tab's category list is **Modify**, with the worn hairstyle's picture. A on it shows the window: the same list with the rows Size, Left / Right, Up / Down, Back / Forward, Tilt and Reset, and over its first row the Size tab's slider with the value of the row under the cursor. Everything is the game's own widget; `runtime/creator_modify.c` fills them and reads the buttons.
 
 - **The number** goes from 0 to 100 and 50 is the hairstyle as the game has it. A step is 1 % of size, 2 mm or 1 degree, so the ends are the values' limits. To the right the hair grows, moves to the avatar's left (the right of the screen when it faces you), up or forward, or tilts forward.
 - **Buttons:** Up and Down choose the row, Left and Right change its value, A on Reset gives all five back, B goes back to the tab's list. The buttons that leave the tab or open another screen (L, R, X, a click of the left stick) close the window first; the camera and the VR room work as always.
 - **Saving:** each step is kept at once (`creator_fit_put`) and the avatar shows it at the next update. "Return to Base Selection" in the creator's question "Discard current edits and return to the base selection menu?" gives every hairstyle changed since the creator opened the values it had before; leaving over the Confirm tab keeps them. Closing the game in the creator without either keeps them too: a saved avatar then wears the new values at the next start, while its other edits are gone.
 - **The text** comes from our translation tables (`UI_CREATOR_*` in `runtime/ui_text.h`), in the game's language, all nine.
-- **When there is no Modify row:** a mod has the list's layout (`10020_avatarmake_parts04.wilay`), our copy of it could not be made ([creator-layout.md](creator-layout.md)), or `XCX_HAIR_FIT=0`. The log has a line that starts with `creator modify: no Modify row`, except for the key.
+- **When there is no Modify row:** no enabled mod had `creator-hairstyles` when the creator opened (values already saved still show), a mod has the list's layout (`10020_avatarmake_parts04.wilay`), our copy of it could not be made ([creator-layout.md](creator-layout.md)), or `XCX_HAIR_FIT=0`. The log has a line that starts with `creator modify: no Modify row`, except for the missing feature and the key.
 
 How it works, at the sites `recomp/avatar_hair.py` lists:
 

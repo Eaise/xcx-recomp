@@ -80,6 +80,8 @@ static uint32_t own_face(uint32_t row) {
 static int all_rows;                          // the feature, as of this creator's opening
 static uint32_t kept_row, kept_face = FACES;  // the kept row (0: none) and the face it is listed on
 
+int avatar_hair_all_rows(void) { return all_rows; }
+
 // The kept row when the feature is off and face lists it, else 0.
 static uint32_t kept_on(uint32_t face) { return !all_rows && kept_face == face ? kept_row : 0; }
 

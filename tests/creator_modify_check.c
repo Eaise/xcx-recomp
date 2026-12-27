@@ -17,6 +17,7 @@
 #include "creator_modify.h"
 #include "creator_ui.h"
 #include "host.h"
+#include "mod_state.h"
 #include "romfs_mods.h"
 #include "test_hooks.h"
 #include "ui_text.h"
@@ -30,9 +31,13 @@ static int failures;
 int g_test_hooks;
 void rt_log(const char *fmt, ...) { (void)fmt; }
 void *mem_kernel_alloc(uint64_t size, uint64_t align) { (void)align; return calloc(1, size); }
-static int hooks_built = 1, wanted, layout_ours = 1, fit_works = 1;
+static int hooks_built = 1, layout_ours = 1, fit_works = 1;
 int avatar_beard_hooks_built(void) { return hooks_built; }
-void creator_layout_want(int on) { wanted = on; }
+static int (*wanted_when)(void);
+void creator_layout_want_when(int (*asked)(void)) { wanted_when = asked; }
+static int feature = 1, all_rows = 1;
+int mod_state_feature(const char *f, char *owner, size_t cap) { return !strcmp(f, AVATAR_HAIR_FEATURE) && !owner && !cap && feature; }
+int avatar_hair_all_rows(void) { return all_rows; }
 int creator_layout_file(const char *file, char *out, size_t cap) { return !strcmp(file, CREATOR_LAYOUT_KEY) && !out && !cap && layout_ours; }
 int avatar_hair_fit_on(void) { return fit_works; }
 static uint32_t worn_face = 0, worn_item = 100;
@@ -220,16 +225,23 @@ static void check_row(void) {
     layout_ours = 1, fit_works = 0;
     enter_tab(5);
     CHECK(count() == 5, "no Modify row with XCX_HAIR_FIT=0");
-    fit_works = 1;
+    fit_works = 1, all_rows = 0;
+    enter_tab(5);
+    CHECK(count() == 5, "no Modify row in a creator opened without the hairstyles mod");
+    enter_tab(7);
+    CHECK(count() == 7 && !row8_drawn && !strcmp(label, "lay05"), "nor beside facial hair rows, and the list is the game's 7 rows");
+    all_rows = 1;
     put32(ui + CREATOR_UI_FACE, 14);
     enter_tab(5);
     CHECK(count() == 5, "no Modify row on a face that is no base face");
     put32(ui + CREATOR_UI_FACE, 0);
     creator_modify_init();
-    CHECK(wanted == 1, "a build with the hooks asks for the 8-row list");
-    wanted = 0, hooks_built = 0;
+    CHECK(wanted_when && wanted_when(), "a build with the hooks asks for the 8-row list while the mod is on");
+    feature = 0;
+    CHECK(wanted_when && !wanted_when(), "and not while it is off");
+    feature = 1, wanted_when = NULL, hooks_built = 0;
     creator_modify_init();
-    CHECK(!wanted, "one without them does not");
+    CHECK(!wanted_when, "one without them does not");
 }
 
 static void to_modify(void) {

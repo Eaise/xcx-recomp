@@ -5,24 +5,25 @@ hair tab with a Modify row, for example) can't show them all. The runtime can ma
 when the game loads the layout, it serves a copy built from the game's own file that has room for an 8th row
 (`runtime/creator_layout.c`). Nothing is shipped and nothing has to be installed.
 
-The copy is served only while a caller wants it (`creator_layout_want(1)`). The hair tab's Modify row does, from the
-start of the game (`runtime/creator_modify.c`), in every build of the 2.0.0 game; in a build without the creator's hooks
-nothing does, and the game reads its own file.
+The copy is served only while a caller wants it: `creator_layout_want(1)`, or `creator_layout_want_when` with a function
+that is asked at each lookup of the list's layout. The hair tab's Modify row uses the second (`runtime/creator_modify.c`):
+it wants the copy while an enabled mod has the feature `creator-hairstyles`. Without such a mod, or in a build without the
+creator's hooks, the game reads its own file.
 
 ## What it does
 
 - **When:** at the first load of the list's layout in a run, if the 8-row list is wanted. The game loads the layout
-  when the creator opens, so `creator_layout_want` applies from the next time the creator opens. The switch decides
+  when the creator opens, so a change of the switch or the mod applies from the next time the creator opens. The switch decides
   when the game looks the file up: a lookup already answered is served even if the switch goes off before the file is
   opened.
 - **Where the copy goes:** `<profile>/creator-layout/parts04-<hash>.wilay`, named after a SHA-256 of the game's copy
   and the edit's version, about 25 KB. The copy is made again each run and compared with the file there: the same
   bytes are used as they are, anything else is replaced, so nothing is served unchecked. A game update or a new edit
   version makes a file with a new name; the old ones are not removed.
-- **Cost:** before the 8-row list is first wanted, one atomic load per RomFS open the game makes. Once it is
-  wanted: a length check per archive lookup no mod takes, and once per run, at the creator's first open, a read of the
-  game's 22 KB file, a SHA-256, the edit and a compare with the copy on disk (a write only when it differs), on the
-  thread that looks the file up.
+- **Cost:** without the creator's hooks, one atomic load per RomFS open the game makes. With them: a length check
+  per archive lookup no mod takes, the mod check at a lookup of this one file, and once per run, at the creator's
+  first open with the list wanted, a read of the game's 22 KB file, a SHA-256, the edit and a compare with the copy
+  on disk (a write only when it differs), on the thread that looks the file up.
 - **Mods win:** an enabled mod that has the file (a whole copy or a file patch) is served instead, the list keeps
   7 rows, and the hair tab has no Modify row.
 - **Anything unexpected is left alone:** the edit checks every read against the file's size, and a file that is not

@@ -12,7 +12,8 @@
 #define CREATOR_KIND_RESET 0x46
 #define CREATOR_KIND_BLANK 0x4f    // the window's first row, which the slider covers
 
-// The game starts (main.c): asks for the 8-row list (creator_layout.h) when this build has the creator's hooks.
+// The game starts (main.c): asks for the 8-row list (creator_layout.h) while a mod has AVATAR_HAIR_FEATURE on, when this
+// build has the creator's hooks. The Modify row follows the same feature, as the creator that is up opened with it.
 void creator_modify_init(void);
 // Entry of the creator UI's constructor (main+0x767eb0): a new visit.
 void creator_modify_new(void);

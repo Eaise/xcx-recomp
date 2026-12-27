@@ -17,6 +17,7 @@
 #include "creator_layout.h"
 #include "creator_ui.h"
 #include "host.h"
+#include "mod_state.h"
 #include "romfs_mods.h"
 #include "test_hooks.h"
 #include "ui_text.h"
@@ -202,8 +203,10 @@ static struct {
 } window;
 static int slider_up;         // we opened the slider
 
+static int mod_on(void) { return mod_state_feature(AVATAR_HAIR_FEATURE, NULL, 0); }
+
 void creator_modify_init(void) {
-    if (avatar_beard_hooks_built()) creator_layout_want(1);
+    if (avatar_beard_hooks_built()) creator_layout_want_when(mod_on);
 }
 
 void creator_modify_new(void) {
@@ -222,7 +225,7 @@ uint64_t creator_modify_rows(uint64_t ui, uint64_t cursor) {
     list.eight = list.modify = 0;
     window.open = 0;
     uint64_t w = LD64(ui + CREATOR_UI_CATS);
-    if (!w || LD32(ui + CREATOR_UI_FACE) >= CREATOR_FIT_FACES || !avatar_hair_fit_on()) return cursor;
+    if (!w || LD32(ui + CREATOR_UI_FACE) >= CREATOR_FIT_FACES || !avatar_hair_fit_on() || !avatar_hair_all_rows()) return cursor;
     uint64_t b = LD64(w + CREATOR_LIST_ITEMS), e = LD64(w + CREATOR_LIST_ITEMS + 8), cap = LD64(w + CREATOR_LIST_ITEMS + 16);
     if (e <= b || (e - b) % ITEM || (e - b) / ITEM > ROWS) return cursor;
     uint32_t n = (uint32_t)((e - b) / ITEM);
