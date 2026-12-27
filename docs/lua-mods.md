@@ -164,7 +164,7 @@ mods. Write against them, not against what one build happens to do:
 
 ### Author mode
 
-F1 > Advanced > Diagnostics > **Lua mod author mode** (off by default, applies after a restart) runs Lua mods under
+F1 > Advanced > Diagnostics > **Script mod author mode** (off by default, applies after a restart) runs script mods under
 everything the rules above leave open, so a mod that leans on one build's habits shows it on the author's own PC first:
 
 - **The order between mods is shuffled at every event.** Each mod still hears its own events in order.

@@ -339,12 +339,15 @@ static int head_mod_unserved(const char *id) {
 // that sees the new number and then looks a file up (lookup takes lock) gets the new map's answer, never the old one's.
 static uint32_t generation;
 
+static const RomfsModsBuilder *builder;
+void romfs_mods_builder(const RomfsModsBuilder *b) { __atomic_store_n(&builder, b, __ATOMIC_RELEASE); }
+
 // Why the mod in folder id is left out: mod_requires_unmet's answer (1, 2) with what it needs in why, or
 // ROMFS_MOD_NUMBERED with the file, the number and the fix (mod_strict_refused; a mod that needs something the build
 // lacks is told that first); 0 loaded. *later: as mod_strict_refused's.
 // Then, for a mod that is all or nothing or names its game versions (runtime/mod_whole.c), ROMFS_MOD_VERSION or
 // ROMFS_MOD_UNFIT, or for any mod ROMFS_MOD_VARIANTS (its variants can't be used); its files are looked at only with
-// files (the rebuild: mod_whole.h says why).
+// files (the rebuild: mod_whole.h says why). Last, for a mod let in so far, ROMFS_MOD_BUILDING, _UNBUILT or _READY.
 static int judge(const char *id, char *why, size_t cap, int *later, int files) {
     if (later) *later = 0;
     int unmet = mod_requires_unmet(id, why, cap);
@@ -352,7 +355,11 @@ static int judge(const char *id, char *why, size_t cap, int *later, int files) {
     if (mod_strict_refused(id, why, cap, later)) return ROMFS_MOD_NUMBERED;
     int wait = 0, whole = mod_whole_refused(id, why, cap, &wait, files);
     if (later) *later |= wait;
-    return romfs_mods_unmet_of(whole);
+    const RomfsModsBuilder *b = __atomic_load_n(&builder, __ATOMIC_ACQUIRE);
+    char dir[4200];
+    if (whole || !b || (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) >= sizeof dir) return romfs_mods_unmet_of(whole);
+    const int built = b->state(dir, why, cap);
+    return built == 1 ? ROMFS_MOD_BUILDING : built == 3 ? ROMFS_MOD_READY : built ? ROMFS_MOD_UNBUILT : 0;
 }
 
 // The verdicts of the last rebuild (judge's answer and reason for each mod it looked at), so
@@ -367,8 +374,8 @@ static int judge_again;   // a mod's verdict needs the game's tables, which the 
 // mods/mod-status.txt: each enabled mod's verdict at the last look at the list, for XCX-Setup (installer/mods.py),
 // which shows it beside the mod while the game isn't running. One line per mod, tab-separated:
 // <folder> <applied | not applied | left out | checking> <reason, or nothing>. "not applied": all or nothing, or made
-// for another game version (runtime/mod_whole.c); "left out": a requirement unmet, or a number it gives
-// (mod_strict.c); "checking": its files are looked at once the game's archive is mounted. Written only when it changed,
+// for another game version (runtime/mod_whole.c), or no library can be made of its .wasm; "left out": a requirement
+// unmet, a number it gives (mod_strict.c), or its library is being made or was too late for this run; "checking": its files are looked at once the game's archive is mounted. Written only when it changed,
 // and only once a mod is not applied (or the file is there already): with every mod applied there's nothing to say.
 static void write_status(const Judged *j, int n) {
     size_t cap = 200 + (size_t)n * (sizeof j->id + sizeof j->why + 120);
@@ -431,7 +438,7 @@ static void rebuild(const char *list) {
             }
             char reason[ROMFS_MOD_WHY + 120];
             if (mod_whole_reason(unmet, why, reason, sizeof reason)) {
-                rt_log("romfs mods: %s not applied: %s", line, reason);
+                rt_log("romfs mods: %s %s: %s", line, romfs_mods_not_applied(unmet) ? "not applied" : "left out", reason);
             } else if (unmet == ROMFS_MOD_NUMBERED) {
                 rt_log("romfs mods: %s left out: what a mod adds must go by name alone: %s", line, why);
             } else if (unmet == 2) {
@@ -1411,7 +1418,7 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
 }
 
 // The ids romfs-enabled.txt lists, in its order; with loaded, without those left out (romfs_mods_unmet); with loaded 2,
-// those left out whole (all or nothing) stay in.
+// those left out whole (all or nothing, or without the library of their .wasm) stay in.
 static int read_enabled(char (*ids)[65], int cap, int loaded) {
     char path[4200];
     snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
@@ -1429,7 +1436,7 @@ static int read_enabled(char (*ids)[65], int cap, int loaded) {
                 memcpy(ids[n], p, len);
                 ids[n][len] = 0;
                 int unmet = loaded ? romfs_mods_unmet(ids[n], NULL, 0) : 0;
-                if (!unmet || (loaded == 2 && (unmet == ROMFS_MOD_UNFIT || unmet == ROMFS_MOD_VARIANTS))) n++;
+                if (!unmet || (loaded == 2 && (unmet == ROMFS_MOD_UNFIT || unmet == ROMFS_MOD_VARIANTS || unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT || unmet == ROMFS_MOD_READY))) n++;
             }
         }
         if (!e) break;
@@ -1519,6 +1526,9 @@ static int is_mod_line(const char *line) { return line[0] != '#' && valid_id(lin
 
 int romfs_mods_set(const char *id, int on) {
     if (!mods_root() || !id || !valid_id(id, strlen(id))) return 0;
+    const RomfsModsBuilder *b = on ? __atomic_load_n(&builder, __ATOMIC_ACQUIRE) : NULL;
+    char dir[4200];
+    if (b && (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) < sizeof dir) b->again(dir);
     char lines[LINE_CAP + 1][LINE_LEN];
     int n = read_lines(lines, LINE_CAP), at = -1, k = 0;
     if (n < 0) return 0;

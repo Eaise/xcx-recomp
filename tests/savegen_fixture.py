@@ -39,6 +39,7 @@ from gamefiles import Tables, murmur3, xxh64  # noqa: E402
 import fields  # noqa: E402
 import gameconst as K  # noqa: E402
 import grants  # noqa: E402
+import relations  # noqa: E402
 
 HEX_DIGITS = set('0123456789abcdefABCDEF')
 
@@ -83,6 +84,18 @@ def tables(spec):
     return Tables(data=bdat_bytes(spec))
 
 
+def with_chart(spec):
+    """The spec with the tables and columns of the Affinity Chart (relations.py) it does not have, empty."""
+    out = {n: ([*columns], rows) for n, (columns, rows) in spec.items()}
+    for name, columns in (('npc_relatelist', ['flagname', *relations.PEOPLE]),
+                          ('npc_union', [relations.UNION_NAME]), ('FLD_questlist', relations.PLAYS),
+                          ('FLD_EventPopList', ['name', 'gameCondId']),
+                          ('FLD_BladeGuidePopList', ['name', 'gameCondId'])):
+        have = out.setdefault(name, ([], {1: {}}))[0]
+        have += [c for c in columns if c not in have]
+    return out
+
+
 ALIGN = 16
 
 
@@ -91,7 +104,7 @@ def fake_game(folder, spec, files=None):
     The archive holds bdat/common.bdat (the spec) and `files` ({path: bytes}), each stored as it is (a file that does
     not start with xbc1 is returned unchanged by Archive.read). Returns the folder as a str."""
     folder = Path(folder)
-    entries = {'bdat/common.bdat': bdat_bytes(spec)}
+    entries = {'bdat/common.bdat': bdat_bytes(with_chart(spec))}
     entries.update({k.lstrip('/'): v for k, v in (files or {}).items()})
     arh = bytearray(struct.pack('<4sIII', b'sts\0', len(entries), ALIGN, 0))
     ard = bytearray()

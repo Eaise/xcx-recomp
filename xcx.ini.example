@@ -262,6 +262,10 @@
 # labels them; cross A on a PlayStation pad) or auto (nintendo for a pad with Nintendo labels, xbox for the others). The
 # bind_ lines below apply on top. Changes while the game runs take effect at once.
 # pad_layout = auto
+# Controls tab, Key layout. The default keys and mouse buttons: xcx (made for this game), classic (the keys of 0.2 and
+# earlier) or auto (xcx, or classic when a bind_ line below names a key other than
+# key:default or leaves its keys out; bind_SCREENSHOT does not count).
+# key_layout = auto
 # Button icons shown on the game's prompts (Controls tab, Button Icon Type): auto follows the device you used last, original is
 # the Nintendo Switch artwork, then playstation, xbox, steam or keyboard. Changes while the game runs take effect at
 # once. Game version 2.0.0 only.
@@ -300,13 +304,14 @@
 #   key names: a-z 0-9 f2-f7 f9 f12 num0-num9 space tab enter backspace lshift rshift lctrl rctrl lalt capslock insert
 #   delete home end pageup pagedown up down left right num_add num_sub num_mul num_div num_decimal minus equals
 #   lbracket rbracket semicolon apostrophe comma period slash backslash grave mouse_l mouse_r mouse_m mouse_x1 mouse_x2
-# Defaults (pad_layout = nintendo): A is pad:east, key:E; B is pad:south, key:lshift; X is pad:north, key:space;
-# Y is pad:west, key:mouse_l. Example remappings for a pad that reports A/B and X/Y swapped (some GuliKit models;
-# keyboard keys stay): set pad_layout = xbox, or uncomment the lines below:
-# bind_A = pad:south, key:E
-# bind_B = pad:east, key:lshift
-# bind_X = pad:west, key:space
-# bind_Y = pad:north, key:mouse_l
+# Defaults (pad_layout = nintendo, key_layout = xcx): A is pad:east, key:e, key:mouse_l; B is pad:south, key:c, key:mouse_r;
+# X is pad:north, key:f, key:mouse_m; Y is pad:west, key:v, key:m.
+# Example remappings for a pad that reports A/B and X/Y swapped (some GuliKit models; keyboard keys stay):
+# set pad_layout = xbox, or uncomment the lines below:
+# bind_A = pad:south, key:default
+# bind_B = pad:east, key:default
+# bind_X = pad:west, key:default
+# bind_Y = pad:north, key:default
 
 [files]
 # Folder with a manifest.tsv RomFS overlay (directories without manifest.tsv are ignored; loose mods go in the mods
@@ -477,7 +482,7 @@
 # Freeze report: crash.txt (kind freeze) when no frame is presented for this many seconds while the window is visible
 # and in focus; the game keeps running. 0 to 120, 0 off.
 # freeze_report = 15
-# Lua mod author mode: Lua mods hear events in a shuffled order between mods, held back a while, with gaps in e.seq
+# Script mod author mode: script mods hear events in a shuffled order between mods, held back a while, with gaps in e.seq
 # and only the floor of steps per game event handler, and each script starts again at every save load
 # (docs/lua-mods.md, "Author mode"). For mod authors; restart required.
 # mod_author_mode = 0

@@ -17,10 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / 'tests' / 'mod_wasm'
-sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tools' / 'wasm_mod')]
+sys.path[:0] = [str(ROOT / 'tests'), str(ROOT / 'tools'), str(ROOT / 'tools' / 'wasm_mod')]
 import build_mod   # noqa: E402
 import build_wasm2c   # noqa: E402
 from prepare_lua import prepare   # noqa: E402
+from wasm_mod_build_test import own_key, signed   # noqa: E402
 
 
 def clang():
@@ -55,12 +56,13 @@ class ModWasm(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
+        cls.key = own_key(cls)
         lua = prepare()
         libs = {f'l{x}.c' for x in ('auxlib', 'baselib', 'strlib', 'tablib', 'mathlib')}
         core = [p for p in lua.glob('*.c') if p.name not in ('lua.c', 'luac.c', 'linit.c') and (not p.name.endswith('lib.c') or p.name in libs)]
         R = ROOT / 'runtime'
         cls.exe = cls.root / 'check.exe'
-        names = ('mod_package', 'mod_wasm', 'wasm_lib', 'wasm_kit', 'mod_page', 'mod_menu', 'mod_native_ui', 'mod_provider', 'mod_provider_platform', 'sha256',
+        names = ('mod_package', 'mod_wasm', 'wasm_lib', 'wasm_key', 'wasm_kit', 'mod_page', 'mod_menu', 'mod_native_ui', 'mod_provider', 'mod_provider_platform', 'sha256',
                  'mod_settings', 'platform/common', 'platform/win32' if WIN else 'platform/linux')
         env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH'])
         wasm2c = os.environ.get('XCX_WASM2C') or build_wasm2c.build(Path(CC).with_name('clang++' + build_wasm2c.EXE), cls.root / ('wasm2c' + build_wasm2c.EXE))
@@ -223,7 +225,7 @@ class ModWasm(unittest.TestCase):
         self.add('refused', 'bad4')   # left out as a data mod: hears nothing
         out = self.run_mods(2000)
         for text in ('no-requires: a .wasm script needs "requires"', 'word-only: a .wasm script needs "requires"', 'old-api: a .wasm script is api 2', "twin-b error load: its script is the same file as twin-a's",
-                     'unbuilt error load: it is not made ready for this PC', 'calls-c ready'):
+                     'unbuilt error load: the game had not made it ready for this PC yet', 'calls-c ready'):
             self.assertIn(text, out)
         self.assertNotIn('refused', self.did)
         self.assertNotIn('refused error', out)   # it would divide by zero at the fifth
@@ -231,18 +233,29 @@ class ModWasm(unittest.TestCase):
         self.assertEqual(self.did['calls-c'], self.did['calls-l'])
 
     def test_a_library_that_is_not_the_one_built(self):
-        """Neither a changed library nor one another builder made is loaded."""
+        """Neither a changed library nor one another builder or another PC made is loaded."""
         built = self.root / 'mods-built'
         note = next(p for p in built.glob('*.json') if json.loads(p.read_text())['library'] and p.name.startswith(build_mod.hashlib.sha256(self.wasm['bad0'].read_bytes()).hexdigest()))
         was = note.read_text()
         self.addCleanup(note.write_text, was)
         self.add('bad0', 'bad0')
-        for change, why in (({'sha256': '0' * 64}, 'not the one that was built'), ({'builder': '0' * 64}, 'another version of the game'),
-                            ({'library': '../' + 'a' * 61 + note.name[64:-5]}, 'note of its build is damaged')):
+        for change, why in (({'sha256': '0' * 64}, 'not the one that was built'), ({'builder': '0' * 64}, 'had not made it ready'),
+                            ({'library': '../' + 'a' * 61 + Path(note.stem).suffix}, 'note of its build is damaged')):
             with self.subTest(change=change):
-                note.write_text(json.dumps({**json.loads(was), **change}))
+                note.write_text(was)
+                note.write_text(signed(note, self.key.read_bytes(), **change))
                 self.assertRegex(self.run_mods(100), f'bad0 error load: .*{why}')
                 self.assertNotIn('bad0', self.did)
+        note.write_text(was)
+        other = next(p for p in built.glob('*.json') if p != note)
+        for name, text in (('no signature', json.dumps({k: v for k, v in json.loads(was).items() if k != 'signature'})), ('changed', was.replace('"compiler": "', '"compiler": "x')),
+                           ('another key', signed(note, b'k' * 32)), ('of another module', other.read_text()), ('more behind it', was + ' '), ('empty', '')):
+            with self.subTest(name):
+                note.write_text(text)
+                self.assertRegex(self.run_mods(100), 'bad0 error load: .*had not made it ready')
+                self.assertNotIn('bad0', self.did)
+        note.write_text(was)
+        self.assertNotIn('bad0 error load', self.run_mods(100))   # and as it was, it loads
 
 
 if __name__ == '__main__':
