@@ -612,6 +612,37 @@ class Game(Both, unittest.TestCase):
                 self.start()
                 self.assertEqual((tree(self.root / 'shelf'), self.lists()), (WORK, {'romfs-enabled': ['shelf']}))
 
+    def test_a_set_that_fails_while_setup_reads_the_folder(self):
+        # shelf is updated, and Setup's listing takes that for done and deletes the old copy; then box is refused. Undone, shelf
+        # would be gone
+        self.library(hosted('shelf', '1.0'), hosted('box', '1.0'))
+        self.install('shelf')
+        self.run_game('on shelf')
+        self.library(hosted('shelf', '1.1'), hosted('box', '1.0'))
+        self.run_game('start-set shelf,box', XCX_TEST_BREAK='stuck:.install-box', XCX_TEST_LISTED='.was-')
+        self.assertEqual(tree(self.root / 'shelf').get('README.md'), b'read me 1.1')
+        self.assertFalse((self.root / 'box').exists())
+        self.start()
+        self.assertEqual((self.leftovers(), self.kept(), self.lists()), ([], [], {'romfs-enabled': ['shelf']}))
+        # nobody read it: undone
+        self.library(hosted('shelf', '1.2'), hosted('box', '1.0'))
+        self.run_game('start-set shelf,box', XCX_TEST_BREAK='stuck:.install-box')
+        self.assertEqual(tree(self.root / 'shelf').get('README.md'), b'read me 1.1')
+
+    def test_a_copy_that_may_be_another_mods_holds_none_back(self):
+        # .old-tweaks-2 is of tweaks-2 for sure, also with digits at its end; the other may be of tweaks-2-1700000000001
+        other = '.old-tweaks-2-1700000000001'
+        put(self.root / '.old-tweaks-2', WORK)
+        put(self.root / other, {'README.md': b'half'})
+        (self.root / 'romfs-enabled.txt').write_text('tweaks-2\n')
+        self.run_game(XCX_TEST_CLEANUP='1', XCX_TEST_BREAK='stuck:' + other)
+        self.assertEqual((tree(self.root / 'tweaks-2'), self.leftovers()), (WORK, [other]))
+
+    def test_what_setup_is_filling_stays(self):
+        put(self.root / '.setup-install-ab12', WORK)
+        self.start()
+        self.assertEqual(self.leftovers(), ['.setup-install-ab12'])
+
     def test_a_removal_settles_an_older_managers_copies(self):
         half = {'README.md': b'half of the old version'}
         for mid, old, others in (('tweaks', '.old-tweaks', []), ('tweaks', '.old-tweaks-20240518', []), ('tweaks', '.old-tweaks-2', []),
