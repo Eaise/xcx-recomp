@@ -36,6 +36,7 @@
 #include "host.h"
 #include "mod_ids.h"
 #include "mod_rules.h"
+#include "mod_menu.h"
 #include "mod_state.h"
 #include "mod_variants.h"
 #include "platform/platform.h"
@@ -681,6 +682,8 @@ int mod_whole_check_all(void) {
     mod_capability_set("mod-rules", dev_warp_available());
     // the questions the game asks mods ("tables" and "answers" in "logic", host.answer.set)
     mod_rules_capabilities(dev_warp_available());
+    // "menu": a mod's page in the game's menu, in a build with the menu's hooks (docs/mod-screens.md)
+    mod_capability_set("mod-screens", rt_mod_menu_capable());
     // the runtime's feature for every hairstyle in the character creator, in a build with its hooks (docs/character-creator.md)
     mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
     // the mods that are on, as a start judges them: an off mod gets no numbers, so its names couldn't be checked
