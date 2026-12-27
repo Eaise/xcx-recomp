@@ -2639,6 +2639,13 @@ void mod_capabilities_publish(void) {
     caps_write();
 }
 
+int mod_capabilities_ready(void) {
+    plat_mutex_lock(&caps_lock);
+    const int ready = caps_published;
+    plat_mutex_unlock(&caps_lock);
+    return ready;
+}
+
 void mod_capabilities_builtin(void) {
     mod_capability_set("row-keys", 1);   // the keys of added rows made of names (docs/mod-ids.md, "Row keys")
     mod_capability_set("flag-answers", 1);   // flags the runtime answers, and options (docs/mod-flag-answers.md)
@@ -2650,6 +2657,7 @@ void mod_capabilities_builtin(void) {
     mod_capability_set("row-remove", 1);    // "$remove" in tables of only some rows (docs/bdat-merge.md, "Removed rows")
     mod_capability_set("setting-variants", 1);   // variants and "@setting:" table values (docs/mod-settings.md)
     mod_capability_set("patch-names", 1);   // file patches that ask for a name's number (docs/file-patches.md)
+    mod_capability_set("wasm-mods", 1);   // "script": "main.wasm" (docs/wasm-mods.md)
 }
 
 void mod_capability_set(const char *name, int on) {

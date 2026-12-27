@@ -1,4 +1,6 @@
+#include "mod_archive.h"
 #include "mods.h"
+#include "mod_wasm.h"
 #include "mod_data_pages.h"
 // xcx.exe entry: reserves the guest address space, parses the command line and runs one mode.
 //
@@ -8,17 +10,16 @@
 //     --fullscreen, --windowed    --set FULLSCREEN=1, --set FULLSCREEN=0
 //     --help            this list on stdout, exit 0
 //     --selftest        layout, dispatch table and host-function registry; needs no game files
-//     --probe-loader    load and relocate the modules, check them against the measured 1.2.1 values
+//     --probe-loader    load and relocate the modules, check them against the measured XCX 2.0.0 values
 //     --probe-kernel, --probe-ipc, --probe-services, --probe-fs    host probes
 //     --probe-gfx-abi   NVN object layouts against nvn.h's reserved sizes; needs no game files
 //     --probe-nvn, --probe-nvn-tex, --probe-window, --probe-shader, --probe-vkmem, --probe-vkexec    graphics probes
-//     --probe-astc      the compute ASTC decoder against astc_decode_ldr; needs no game files
 //     --probe-movie     host VP9 movie::Decoder on one RomFS movie; skips without game data
 //     --probe-mask      the bug report's masking (pii_mask.c) of the file XCX_PROBE_MASK_IN to stdout; the comma-
 //                       separated XCX_PROBE_MASK_NAMES are masked as user names too; needs no game files
 //     --boot            run the game to the first NVN call
-//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
-//                       save's first frame) passed S seconds, then exit 0 at that present
+//     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the first
+//                       present) passed S seconds, then exit 0 at that present
 //     --shot PNG        with --seconds: save that frame; env XCX_GPU=null|vulkan selects the back end
 //     (no mode)         run the game
 //
@@ -1198,7 +1199,7 @@ static const char USAGE[] =
     "  --boot                     run the game to the first NVN call\n"
     "  --selftest | --probe-loader | --probe-cfg | --probe-cheats | --probe-kernel | --probe-ipc | --probe-services |\n"
     "  --probe-fs | --probe-gfx-abi | --probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem |\n"
-    "  --probe-vkexec | --probe-vkdevice | --probe-astc | --probe-movie | --probe-mask | --prepare-shaders |\n"
+    "  --probe-vkexec | --probe-vkdevice | --probe-movie | --probe-mask | --prepare-shaders |\n"
     "  --warm-shaders             checks and set-up steps (runtime/main.c)\n"
     "  --check-mods               as a start does with the mods (built-in mods put in place, numbers handed out to the\n"
     "                             profile), check every mod that is on and is all or nothing or names its game versions\n"
@@ -1299,6 +1300,9 @@ int rt_restart_game(void) { return restart_game(NULL, NULL); }
 int rt_restart_split(const char *size, const char *at) { return restart_game(size, at); }
 
 int main(int argc, char **argv) {
+    // The archive reader (mod_archive.h): the game started this copy to open one archive. Before everything else: it
+    // needs no guest memory, settings, log or window, and it must not wait for a game that restarts.
+    if (argc == 2 && !strcmp(argv[1], MOD_ARCHIVE_ARG)) return mod_archive_serve();
     // A restart from the menu (rt_restart_game): wait for the game this replaces to close, before anything here
     // claims memory, files or the window.
     const char *after = getenv("XCX_RESTART_AFTER");
@@ -1393,6 +1397,7 @@ int main(int argc, char **argv) {
         if (!coop_couch_guest())   // the first game shows it
             upd_whats_new_init(cfg.seconds > 0 || TEST_HOOKS_ON() || (input_script && *input_script));
         if (cfg_bool("XCX_MOD_AUTHOR_MODE")) rt_mods_author((unsigned)plat_now_ns() | 1u);   // its seed: in the log
+        mod_wasm_init();   // mods whose script is a .wasm
         if (!cfg.shot && !cfg.seconds) rt_mods_start();
         coop_couch_init();
         coop_addon_init();   // after the mods (an add-on a mod registered keeps the place), before the Online mode applies
@@ -1417,7 +1422,6 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-shader")) return probe_shader();
     if (!strcmp(mode, "--probe-vkmem")) return probe_vkmem();
     if (!strcmp(mode, "--probe-vkexec")) return probe_vkexec();
-    if (!strcmp(mode, "--probe-astc")) return probe_astc();
     if (!strcmp(mode, "--probe-vkdevice")) return probe_vkdevice();
     if (!strcmp(mode, "--probe-movie")) return probe_movie();
     if (!strcmp(mode, "--probe-mask")) return probe_mask();

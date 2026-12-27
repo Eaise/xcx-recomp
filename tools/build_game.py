@@ -5,8 +5,8 @@ recompiled only when it, a header it includes or its flags change.
 
 On Linux the same steps make build/<version>/xcx with the clang, lld and ninja on PATH (or the clang and lld in --toolchain DIR/bin): the
 runtime's *_sdl.* and platform/linux.c take the place of its *_win.*, platform/win32.c and xcx.rc, the libraries are
-the system's (Vulkan, SDL3, Opus, libvpx, zstd; libstdc++ static), and the executable finds a libSDL3.so.0 beside it
-first (rpath $ORIGIN). docs/building.md lists the packages.
+the system's (Vulkan, SDL3, Opus, libvpx, zstd; libstdc++ static). Builds with --deps or --sysroot look for
+libSDL3.so.0 beside the executable first (rpath $ORIGIN). docs/building.md lists the packages.
 
     .venv\\Scripts\\python tools\\build_game.py                     # generated/upd -> build/upd/xcx.exe
     .venv\\Scripts\\python tools\\build_game.py --modules subsdk0   # one module (links if it has no calls into others)
@@ -310,9 +310,8 @@ if WIN:
     VMA_INCLUDE = UCRT.parent / 'include' / 'vma'   # vk_mem_alloc.h; MSYS2 package vulkan-memory-allocator
 else:
     # -no-pie: the lifted modules' function tables (hundreds of thousands of pointers) need no load-time relocation.
-    # $ORIGIN: a libSDL3.so.0 next to xcx comes before the system's (the release's portable folder).
     LINK_FLAGS = ['-fuse-ld=lld', '-no-pie', '-Wl,-z,noexecstack', '-Wl,-z,keep-text-section-prefix',
-                  "'-Wl,-rpath,$$ORIGIN'", '"-Wl,-Map=$builddir/xcx.map"']
+                  '"-Wl,-Map=$builddir/xcx.map"']
     LINK_LIBS = ['-lvulkan', '-lSDL3', '-lopus', '-lvpx', '-lzstd', '-l:libstdc++.a', '-lm', '-lpthread', '-ldl']
     VMA_INCLUDE = Path('/usr/include')   # vk_mem_alloc.h; Arch (AUR) vulkan-memory-allocator, Debian libvulkan-memory-allocator-dev
 # Without a system vk_mem_alloc.h, the header the Windows release pins (tools/make_release.py, VMA 3.4.0) is fetched once
@@ -346,22 +345,21 @@ def vma_include():
 LLVM_LINK_LIBS = ['-lpsapi', '-lbcrypt', '-lwinhttp', '-lws2_32', '-luser32', '-lgdi32', '-ldwmapi', '-lwinmm', '-lvulkan-1', '-lSDL3', '-lopus',
                   '-l:libvpx.a', '-l:libzstd.a', '-l:libc++.a', '-l:libc++abi.a', '-l:libunwind.a', '-l:libwinpthread.a']
 DEFAULT_DEPS = ROOT / 'toolchain' / 'deps-mingw'
-# Runtime sources compiled per install, not in the library: romfs.c includes romfs_config.h, patches.c and ov_zstd.c
-# the patches.h of the player's game version (its patch page is the page after that version's main; ov_zstd.c's host
-# functions sit on it). The menu adapter reads the generated per-install capability header.
-INSTALL_SIDE = {'romfs.c', 'patches.c', 'ov_zstd.c', 'mod_menu_adapter.c'}
+# Runtime sources compiled per install, not in the library: romfs.c includes romfs_config.h, patches.c includes the
+# patches.h of the player's game build (its patch page is the page after main), and mod_menu_adapter.c reads the
+# generated per-install capability header.
+INSTALL_SIDE = {'romfs.c', 'patches.c', 'mod_menu_adapter.c'}
 LIB_NAME = 'libxcxrt.a'
 AR = UCRT / 'llvm-ar.exe' if WIN else on_path('llvm-ar')
 WINDRES = UCRT / 'windres.exe'   # runtime/xcx.rc: the manifest of xcx.exe
 TOOLCHAIN_BIN = None   # llvm-mingw bin directory, set by main() for --toolchain
 DEPS = None            # the deps directory of an llvm-mingw build
 # The game version the menu shows and default expected-xcx-<version>.json lookup.
-# XCX 2.0.0 (upd) emits rt_game_version = 0 while runtime references to the inherited 121/143 marker still exist.
 GAME_NAMES = {'upd': '2.0.0'}
 
 GiB = 1 << 30
-# Peak commit of one compile, 1.2.1 at -O1 (2026-10-20): 120-180 MiB per ~3 MiB chunk, 568 MiB for main_table.c
-# (295k-entry tables). 768 MiB leaves headroom for the largest file.
+# Peak commit of one compile at -O1: 120-180 MiB per ~3 MiB chunk, ~568 MiB for main_table.c.
+# 768 MiB leaves headroom for the largest file.
 JOB_MEM = 768 << 20
 MEM_BUDGET = 50 * GiB  # total for all compile jobs
 
@@ -478,6 +476,9 @@ def runtime_object(out, src):
     rel = src.relative_to(RUNTIME) if src.is_relative_to(RUNTIME) else Path(src.name)
     if src.is_relative_to(ROOT / 'deps' / 'mbedtls'):   # its sha256.c and ours would be one member of libxcxrt.a
         rel = Path('mbedtls_' + src.name)
+    elif src.is_relative_to(ROOT / 'deps' / 'libarchive') or src.is_relative_to(ROOT / 'deps' / 'xz'):
+        import libarchive_units
+        rel = Path(libarchive_units.object_name(src))
     return out / 'obj' / 'runtime' / rel.with_suffix('.o')
 
 
@@ -507,7 +508,7 @@ def module_glue(layout, linked, hashes, paths, version):
     out += ['};', f'const int rt_exefs_sha256_count = {len(hashes)};', '']
     for name in ('exefs', 'romfs', 'profile'):
         out.append(f'const char rt_default_{name}[] = {c_string(paths[name].as_posix())};')
-    out += ['const int rt_game_version = 0;', f'const char rt_port_version[] = {c_string(port_version())};',
+    out += [f'const char rt_port_version[] = {c_string(port_version())};',
             f'const char rt_game_name[] = {c_string(GAME_NAMES.get(version, ""))};', '']
     return '\n'.join(out)
 
@@ -560,6 +561,7 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
     except INSTALL_SIDE. make_lib: build only that library, from the runtime objects except INSTALL_SIDE."""
     lua = None
     if not runtime_lib:
+        import libarchive_units
         import mbedtls_units
         from prepare_lua import prepare
         lua = prepare(out / 'lua')
@@ -638,7 +640,7 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
     if lua:
         sources += sorted(p for p in lua.glob('*.c') if p.name not in {'lua.c', 'luac.c', 'linit.c'}
                           and (not p.name.endswith('lib.c') or p.name in lua_libs))
-        sources += mbedtls_units.units()
+        sources += mbedtls_units.units() + libarchive_units.units()
     if make_lib:
         sources = [p for p in sources if p.name not in INSTALL_SIDE]
     elif runtime_lib:
@@ -652,6 +654,10 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
                          f'{ninja_path(RUNTIME / "xcx.ico")}')
         else:
             lines.append(f'build {ninja_path(o)}: cc_rt {ninja_path(src)}{pgo_dep}')
+            if lua and libarchive_units.is_unit(src):   # its own config.h and headers, and none of ours
+                defines, includes = libarchive_units.options(src)
+                own = defines + [f'-I {cmd_path(d)}' for d in includes]
+                lines.append(f'  rtflags = {" ".join([*RT_FLAGS, *own, "-w"])}')
         rt.append(o)
     objs['runtime'] = rt
     # The cold parts link after every hot one, so the code that runs is close together; the runtime stays last, outside
@@ -1089,6 +1095,10 @@ def main():
         # the libSDL3.so.0 beside it
         for lib in ('opus', 'vpx', 'zstd'):
             LINK_LIBS[LINK_LIBS.index(f'-l{lib}')] = f'-l:lib{lib}.a'
+    if not WIN and (args.deps or args.sysroot):
+        # The portable game ships SDL beside xcx. A host build installed in that same folder needs the system SDL
+        # it linked against, even when the folder still holds the release's libSDL3.so.0.
+        LINK_FLAGS.append("'-Wl,-rpath,$$ORIGIN'")
     if args.sysroot and not WIN:
         # Every compile and the link: the game then needs no newer glibc than the sysroot's (the Steam Runtime's)
         sysroot = ['--target=x86_64-linux-gnu', f'--sysroot={cmd_path(args.sysroot.resolve())}']
