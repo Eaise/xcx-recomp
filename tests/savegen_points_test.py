@@ -377,6 +377,13 @@ class PointStateTest(PointCase):
         self.assertEqual(len(gear('--at', 'ch5-step05')), 2)
         self.assertEqual(gear('--at', 'ch5-step05', '--gear', 'keep'), [])
 
+    def test_lin_is_there_from_chapter_1s_first_point(self):
+        roster = lambda *args: savegen.make_state(self.game, savegen.build_parser().parse_args(
+            ['--game', self.folder, 'state', *args])).roster
+        self.assertEqual(roster('--at', 'ch1-step01'), {11, 12})
+        self.assertEqual(roster('--at', 'ch1-step01', '--members', 'Elma'), {11})
+        self.assertEqual(roster('--after', '0'), {11})                  # before the scene in which Lin joins
+
     def options(self, at):
         return savegen.build_parser().parse_args(['--game', self.folder, 'state', '--at', at, '--members', 'natural'])
 

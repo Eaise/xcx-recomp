@@ -35,6 +35,7 @@ def chapter_key(s):
 # Members whose recruit flag a story scene sets, by the chapter whose scene does it (pc_id -> chapter). Lao (pc 3)
 # follows the story value by himself. The order is the order of natural recruits, accepts and notes.
 STORY_RECRUITS = {11: 0, 12: 1, 5: 3, 7: 3, 14: 3, 2: 4, 19: 13.1}
+BEFORE_ANY_POINT = 12,    # Lin joins at story value 1001, and the first point inside chapter 1 is later (points.py)
 # Recruit missions of members whose MNU_MemberChange row names none (test_cond empty): the missions whose event scripts
 # set the member's flag.
 RECRUIT_MISSIONS = {1: 1332, 4: 1445, 13: 1305, 18: 148, 21: 2515, 22: 1364}
