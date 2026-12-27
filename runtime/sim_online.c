@@ -22,6 +22,7 @@
 #include "coop_addon.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "romfs_mods.h"
 #include "test_hooks.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -82,6 +83,9 @@ static void log_call(int slot, const char *what, Cpu *c) {
                (unsigned long long)(c->x[30] - ldr_module(0)->base));
 }
 
+// The title screen itself, not a load started from it: nothing connects there.
+static int at_title(void) { return romfs_mods_at_title() && !romfs_mods_menu_loading(); }
+
 // main+0x4e3ae4 (online manager, logged in): network up, client library connected, game session ready. The site is
 // the function's second instruction (main+0x4e3ae8), after its frame push (stp x29, x30, [sp, #-0x20]!), so the
 // first instruction stays the game's: a checked entry hook there (one of the screen hooks) runs first and this
@@ -90,7 +94,8 @@ static void sim_logged_in(Cpu *c) {
     c->sp += 0x20;
     int ours = sim_owns(OPT_CONNECT);
     log_call(0, ours ? "logged in? yes" : "logged in? no (Connect to Server is not ours)", c);
-    if (ours) SET(connected_seen, 1);
+    // The title screen asks this over and over without connecting: counted there, a change of the mode would never apply
+    if (ours && !at_title()) SET(connected_seen, 1);
     c->x[0] = (uint64_t)ours;
 }
 
@@ -686,6 +691,7 @@ void sim_online_poll(void) {
         coop_addon_title();
     }
     was_loaded = loaded;
+    if (GET(coop_load) && at_title()) SET(coop_load, 0);   // a load left before its world showed
     if (sim_set < 0) return;
     static unsigned seen_version;
     unsigned v = cfg_version();

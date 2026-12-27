@@ -23,7 +23,8 @@ uint64_t hostfn_register(const char *name, GuestFn fn) { (void)name, (void)fn; r
 static const RtLoaded *module;
 const RtLoaded *ldr_module(int i) { (void)i; return module; }
 static int route_reads;
-int online_owner(int opt) { (void)opt; return OWN_GAME; }
+static int owner = OWN_GAME;
+int online_owner(int opt) { (void)opt; return owner; }
 static unsigned first_card;
 unsigned rt_native_ui_first_card(void) { return first_card; }   // native_ui_adapter.c: its own test covers the rule
 void rt_native_ui_route_read(void) { route_reads++; }   // native_ui_adapter.c: the card hooks read the route again
@@ -42,6 +43,9 @@ static uint8_t page[0x1000];
 void *rt_patch_page(void) { return page; }
 static int world;
 int rt_world_loaded(void) { return world; }
+static int title, menu_loading;   // the title screen's files came last; a load from the menu runs (which sets title too)
+int romfs_mods_at_title(void) { return title; }
+int romfs_mods_menu_loading(void) { return menu_loading; }
 int test_key_set(const char *name) { (void)name; return 0; }
 const char *test_key(const char *name) { (void)name; return NULL; }
 void session_answers_log(void) {}
@@ -271,6 +275,30 @@ int main(void) {
     CHECK(apply_mode("check", 1) && applied == ONLINE_OFF);
     applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, SET(connected_seen, 1);
     CHECK(!apply_mode("check", 0) && applied == ONLINE_SIMULATED && sim_online_pending() == 1);
+    // The title screen asks "logged in?" on every frame: a change there applies all the same, and one that waited in the
+    // world applies on the return to it. A load, from the title or from the menu, counts the question again.
+    Cpu lc = {0};
+    int set_was = set_on;
+    owner = OWN_SIM, set_on = 1, calls[0] = 3;   // 3: past the calls that are logged, which need the main module
+    SET(connected_seen, 0);
+    int menu_was = menu_loading;
+    title = 1, applied = ONLINE_SIMULATED, mode_set = ONLINE_COOP, ver++;
+    for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
+    CHECK(lc.x[0] == 1 && applied == ONLINE_COOP && !sim_online_pending());
+    title = 0, sim_logged_in(&lc);
+    CHECK(GET(connected_seen));
+    mode_set = ONLINE_SIMULATED;
+    CHECK(!apply_mode("check", 0) && sim_online_pending() == 1);
+    title = 1, sim_online_poll();
+    for (int i = 0; i < 3; i++) sim_logged_in(&lc), sim_online_poll();
+    CHECK(applied == ONLINE_SIMULATED && !sim_online_pending());
+    menu_loading = 1, sim_logged_in(&lc);
+    CHECK(GET(connected_seen));
+    menu_loading = menu_was, SET(connected_seen, 0);
+    // A Co-op load left before its world showed holds nothing back at the title.
+    SET(coop_load, 1), sim_online_poll();
+    CHECK(!GET(coop_load));
+    title = 0, owner = OWN_GAME, set_on = set_was;
     SET(connected_seen, 0), applied = ONLINE_COOP, SET(coop_load, 1);
     mode_set = ONLINE_SIMULATED, ver++;
     for (int i = 0; i < 5; i++) sim_online_poll();
