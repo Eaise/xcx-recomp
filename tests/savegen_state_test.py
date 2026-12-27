@@ -505,6 +505,17 @@ class GrantsTest(unittest.TestCase):
         self.assertEqual(self.lines(items=['material:516x10'], gear=['Elma:armor:40', 'bag:armor:40']),
                          ['item 26 516 10', 'item 2 40 1', 'equip 11 2 40', 'item 2 40 1'])
 
+    def test_each_kind_of_item_has_its_type(self):
+        for kind, typ, table in (('precious', 25, 'ITM_RareRscList'), ('material', 26, 'ITM_MaterialList'),
+                                 ('collectible', 27, 'ITM_CollectList'), ('probe', 28, 'ITM_BeaconList'),
+                                 ('key', 29, 'ITM_PreciousList'), ('battle', 31, 'ITM_BattleItem')):
+            with self.subTest(kind):
+                for item in kind + ':4x2', '%d:4x2' % typ:
+                    st = savegen.State(None)
+                    grants.apply(st, F.tables({table: (['A'], {4: {}})}), {}, items=[item])
+                    self.assertEqual(st.grants, ['item %d 4 2' % typ])
+                    self.assertEqual([x['type'] for x in st.expect['items']], [typ])
+
     def test_fuel_goes_up_to_what_the_runtime_takes(self):
         self.assertEqual(self.lines(fuel=grants.FUEL_MAX), ['fuel 999999936'])
 
@@ -556,7 +567,8 @@ class RefusedTest(TempCase):
                      ['--party', 'Elma,11'], ['--party', 'Elma,Lin,Gwin,Doug'], ['--funds', '1e5'],
                      ['--funds', '100000000'], ['--tickets', '10000'], ['--division', '9'], ['--division', '0'],
                      ['--class', 'cross=0'], ['--class', '99=5'], ['--class', 'Lin=21'], ['--links', 'x'],
-                     ['--items', '300:5'], ['--items', '5:40'], ['--items', 'key:104'], ['--items', 'key:103x0'],
+                     ['--items', '300:5'], ['--items', '30:1'], ['--items', '24:1'], ['--items', '5:40'],
+                     ['--items', 'key:104'], ['--items', 'key:103x0'],
                      ['--gear', 'cross:armor:x'], ['--fuel', '999999968'], ['--skell', '\u00b2'], ['--gear', '\u00b2:armor:40'],
                      ['--funds', '9' * 5000], ['--items', 'material:' + '9' * 5000],
                      ['--affinity', 'Lin=2,12=3'], ['--fuel', '\u0663'], ['--fuel', '0' * 600 + '1'], ['--skell', '52']):

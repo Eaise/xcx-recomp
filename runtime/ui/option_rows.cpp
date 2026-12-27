@@ -656,9 +656,10 @@ bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId de
 
 // Text centred (left-aligned when centred is false) in [x0, x1] on a row from y to y + h, at the font size or smaller so
 // a long name ("Cliquez sur le bouton droit du bâton") fits; under 65 % it is clipped instead.
-static void fit_text(ImDrawList *dl, float x0, float x1, float y, float h, ImU32 col, const char *t, bool centred) {
+static void fit_text(ImDrawList *dl, float x0, float x1, float y, float h, ImU32 col, const char *t, bool centred,
+                     float size = 1.0f) {
     ImFont *font = ImGui::GetFont();
-    float room = x1 - x0, tw, fs = fit_size(font, ImGui::GetFontSize(), room, t, 0.65f, &tw);
+    float room = x1 - x0, tw, fs = fit_size(font, ImGui::GetFontSize() * size, room, t, 0.65f, &tw);
     float x = centred && tw < room ? x0 + (room - tw) * 0.5f : x0;
     ImVec4 clip(x0, y, x1, y + h);
     dl->AddText(font, fs, ImVec2(x, y + (h - fs) * 0.5f), col, t, NULL, 0, &clip);
@@ -685,18 +686,20 @@ void opt_bind_header(const UiTextId cols[3], int first, int last) {
     ImGui::Dummy(ImVec2(w, floorf(fs * 1.2f)));
 }
 
-int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *const cells[3], int first, int last,
-                 const char *note) {
+int opt_bind_row(const char *key, const char *label, const char *sub, UiTextId desc, const char *const cells[3], int first,
+                 int last, const char *note) {
     const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
     g_disable_next = false;
     ImGui::PushID(key);
     ImVec2 p = ImGui::GetCursorScreenPos();
-    float fs = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x, h = floorf(fs * 1.9f), cx[3], cw;
+    float fs = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x, h = floorf(fs * (sub ? 2.4f : 1.9f)), cx[3], cw;
     bind_columns(p.x, w, first, last, cx, &cw);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     float r = look::on() ? roundf(8 * g_scale) : 8 * g_scale, pad = 6 * g_scale;
-    fit_text(dl, p.x + 16 * g_scale, cx[first] - fs * 0.3f, p.y, h,
-             disabled ? grey() : IM_COL32(230, 242, 250, 255), label, false);
+    const float lx = p.x + 16 * g_scale, lr = cx[first] - fs * 0.3f, top = floorf(h * 0.08f);
+    fit_text(dl, lx, lr, sub ? p.y + top : p.y, sub ? floorf(h * 0.5f) : h, disabled ? grey() : IM_COL32(230, 242, 250, 255),
+             label, false);
+    if (sub) fit_text(dl, lx, lr, p.y + floorf(h * 0.52f), floorf(h * 0.4f), disabled ? grey() : kDim, sub, false, 0.78f);
     int result = -1;
     bool row_foc = false, row_hov = false;
     for (int c = first; c <= last; c++) {
