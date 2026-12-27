@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools'), str(ROOT / 'tools' / 'vendor' / 'macnativegames')]
 
-import extract  # noqa: E402
+import game_check  # noqa: E402
 from installer import extracted  # noqa: E402
 from installer.runner import InstallError  # noqa: E402
 from romfs_files import path_key  # noqa: E402
@@ -49,8 +49,8 @@ class ExtractedTest(unittest.TestCase):
             self.assertEqual(image[e['offset']:e['offset'] + e['size']], self.files[e['path']])
         self.assertEqual(report['romfs_sha256'], hashlib.sha256(image).hexdigest())
         expected = {'romfs': {'sha256': self.table['romfs_sha256'], 'size': 1 << 34}}
-        self.assertTrue(extract.romfs_verified(out, expected))
-        self.assertFalse(extract.romfs_verified(out, {'romfs': {'sha256': 'cd' * 32, 'size': 1}}))
+        self.assertTrue(game_check.romfs_verified(out, expected))
+        self.assertFalse(game_check.romfs_verified(out, {'romfs': {'sha256': 'cd' * 32, 'size': 1}}))
 
     def test_wrong_or_missing_files_are_refused(self):
         (self.game / 'romfs' / 'c.bin').write_bytes(os.urandom(33))

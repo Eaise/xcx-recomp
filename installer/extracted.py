@@ -12,7 +12,7 @@ copied (hard-linked when it is on the install folder's disk) and must match the 
 checked one by one against tools/data/romfs-files-xcx-<version>.json (tools/romfs_files.py) and packed into a new
 romfs.bin with its own index.json: xcx.exe reads the RomFS only at the offsets of its index (runtime/romfs.c), so the
 image need not be the cartridge's byte for byte. index.json then records the image's own hash and, as source_sha256,
-the expected one whose files it holds (tools/extract.py romfs_verified).
+the expected one whose files it holds (tools/game_check.py romfs_verified).
 """
 import hashlib
 import json
