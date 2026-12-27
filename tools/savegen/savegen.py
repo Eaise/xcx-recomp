@@ -47,10 +47,10 @@ import points  # noqa: E402
 import rules  # noqa: E402
 from gameconst import (  # noqa: E402
     MISSION_INDEX, STEP_INDEX, REC_LEVEL, FLAG_COLS, COND_TYPES, CHAPTER_ROWS, PROLOGUE_ROW, CHAPTER_HEX,
-    STORY_THOUSANDS, STORY_RECRUITS, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES, FLIGHT_FLAG,
-    TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION, CHAR_NAME_BASE,
-    CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS, CONSOLE_DECALS,
-    CONSOLE_DECALS_STORY)
+    STORY_THOUSANDS, STORY_RECRUITS, BEFORE_ANY_POINT, END_STORY_OVERRIDE, OPEN_AT_END, RECRUIT_MISSIONS, MEMBER_NAMES,
+    FLIGHT_FLAG, TAKEN_BASE, chapter_key, STORY_OPEN, LICENSE_MISSION, LICENSE_PARTS, WINGS_MISSION, MODULE_MISSION,
+    CHAR_NAME_BASE, CHAR_SIZE, CHAR_LEVEL, CHAR_EXP, SELF_STARTED, TIP_SEEN, PLAY_STYLE, CLOCK_HOLD, DECALS,
+    CONSOLE_DECALS, CONSOLE_DECALS_STORY)
 
 TIP_TABLE, TIP_SEEN_COL = 'BCB34762', '0DEC588C'   # the tutorial tips; a tip's seen byte index (column, per tip id)
 ONLINE_TIP = 186        # the tip on online and offline play: shown at the first load past the online unlock (chapter 3)
@@ -338,7 +338,7 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
         else:
             st.set_mission(mid, 0, 'later chapter')
     st.chapters_done = [k for k in keys if k <= after]
-    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after]
+    natural = [pc for pc, ch in STORY_RECRUITS.items() if ch <= after or story and pc in BEFORE_ANY_POINT]
     want = []
     for m in members:
         m = str(m).strip()
