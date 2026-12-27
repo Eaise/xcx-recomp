@@ -3065,6 +3065,15 @@ void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
     plat_mutex_unlock(&lock);
 }
 
+int mod_state_count_values(const char *owner, const char *prefix) {
+    const size_t len = strlen(prefix);
+    int n = 0;
+    plat_mutex_lock(&lock);
+    for (int i = 0; i < nvals; i++) n += vals[i].runtime && !strcmp(vals[i].owner, owner) && !strncmp(vals[i].name, prefix, len);
+    plat_mutex_unlock(&lock);
+    return n;
+}
+
 // The answer of a declared flag by owner and name ("" none), the lock held (mod_state_flag_value, ..._set_flag).
 static void answer_of(const char *owner, const char *name, char answer[MOD_ID_ANSWER], int *say) {
     answer[0] = 0;

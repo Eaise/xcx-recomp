@@ -143,6 +143,7 @@ that a player turns off like any other:
     and they come back when it is on again.
   - Under a runtime owner the code registers (`mod_state_owner`), whose section is always read.
 
+  A [WebAssembly mod's](wasm-mods.md) own numbers are there too, as `store/<key>` (`runtime/mod_store.c`).
   A section without values is written exactly as before. A build without the feature keeps the section as it was.
 - **Loads.** `mod_state_loads()` changes each time the state is replaced: a slot loaded, another save or a New Game,
   or mods switched. `mod_state_current()` is 1 only while the state belongs to the save the game holds.

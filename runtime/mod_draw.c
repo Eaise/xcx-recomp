@@ -11,6 +11,7 @@
 #include "mod_rules.h"
 #include "mod_state.h"
 #include "mod_status.h"
+#include "mod_store.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
 #include "mod_wasm.h"
@@ -34,6 +35,8 @@ typedef struct {
     uint32_t set[MOD_FIELD_MAX];
     uint8_t shown[WASM_MOD_STATE];   // what its logic gave last with show (mod_wasm.h)
     uint32_t nshown, showed;
+    ModStore *store;
+    uint32_t shared;                 // mod_store_shares_of at its last look
     const char *left[8];   // reasons its shapes were left out, logged once each
     char missed[65];    // the last name it asked for that it has no value or setting of: logged once
 } DrawMod;
@@ -81,6 +84,7 @@ static int module_of(const char *folder, char sha[65], int *rules) {
 }
 
 static void start(DrawMod *m) {
+    m->api->keep_host(WASM_MOD_DRAWS, mod_store_answer, m->store);
     const int code = m->api->start(WASM_MOD_DRAWS, START_STEPS);
     m->live = m->awake = !code;
     char text[80];
@@ -92,6 +96,7 @@ static void start(DrawMod *m) {
 static void let_go(DrawMod *m) {
     if (m->api) m->api->end(WASM_MOD_DRAWS);
     plat_lib_close(m->lib), m->lib = NULL;
+    mod_store_close(m->store), m->store = NULL;
 }
 
 static int open_mod(DrawMod *m, const DrawMod *next, int count) {
@@ -104,6 +109,7 @@ static int open_mod(DrawMod *m, const DrawMod *next, int count) {
     m->lib = wasm_lib_open(m->sha, &m->api, &why);
     if (m->lib && !m->api->draw) why = "its module has no draw", m->api = NULL;
     if (m->lib && m->api) {
+        m->store = mod_store_open(m->id);
         start(m);
         rt_log("mod draw: %s: on", m->id);
         return 1;
@@ -164,9 +170,9 @@ static int boxes;   // mods that draw are on
 int mod_draw_boxes(void) { return __atomic_load_n(&boxes, __ATOMIC_RELAXED); }
 
 int mod_draw_wants(void) {
-    static uint32_t gen = ~0u, switches, loads, rules, pages, shows;
+    static uint32_t gen = ~0u, switches, loads, rules, pages, shows, shares;
     const uint32_t g = romfs_mods_generation(), s = mod_state_switches(), l = mod_state_save_loads();
-    const uint32_t r = mod_rules_version(), p = mod_data_pages_version(), w = mod_wasm_shows();   // before the reads they stand for
+    const uint32_t r = mod_rules_version(), p = mod_data_pages_version(), w = mod_wasm_shows(), h = mod_store_shares();   // before the reads they stand for
     const int listed = g != gen || s != switches, loaded = l != loads;
     if (listed) gen = g, switches = s, read_mods(), __atomic_store_n(&boxes, nmods > 0, __ATOMIC_RELAXED);
     for (int i = 0; i < noff && (listed || loaded); i++) mod_status_set(off[i], UI_MODS_STATUS_NOT_DRAWN, NULL, 0);   // a line is one save's
@@ -189,9 +195,11 @@ int mod_draw_wants(void) {
         }
         if (new_pages) read_settings(m), m->awake = 1;
         if ((listed || w != shows) && mod_wasm_shown(m->id, &m->showed, m->shown, &m->nshown)) m->awake = 1;
+        const uint32_t shared = listed || h != shares ? mod_store_shares_of(m->store) : m->shared;
+        if (shared != m->shared) m->shared = shared, m->awake = 1;
         if (due(m)) any = 1;
     }
-    loads = l, rules = r, pages = p, shows = w;
+    loads = l, rules = r, pages = p, shows = w, shares = h;
     return any;
 }
 

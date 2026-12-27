@@ -3,6 +3,7 @@
 #include "mod_data_pages.h"
 #include "mod_engine.h"
 #include "mod_state.h"
+#include "mod_store.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
 #include "wasm_kit.h"
@@ -19,6 +20,7 @@ typedef struct {
     const WasmModApi *api;
     ModEngineAsk ask;
     void *mod;
+    ModStore *store;
     int8_t handler[MOD_ON_ALL];   // its place in api->handlers, -1 none
     const char *refused;          // why the runtime said no in this call
     int early;                    // it was told that the game has not started
@@ -109,7 +111,7 @@ static int stopped(const Script *s, int code, int steps, char *why, size_t cap) 
 // ---- The engine
 static int start(void *script, char *why, size_t cap) {
     Script *s = script;
-    s->api->host(answer, s);
+    s->api->host(answer, s), s->api->keep_host(WASM_MOD_SCRIPT, mod_store_answer, s->store);
     settings_changed(s);
     const int code = s->api->start(WASM_MOD_SCRIPT, START_STEPS);
     return code ? stopped(s, code, START_STEPS, why, cap) : 1;
@@ -141,6 +143,7 @@ static void close_script(void *script) {
         if (scripts[i] == s) scripts[i] = NULL;
     show(s->id, "", 0);   // its drawing gets nothing from a script that is gone
     s->api->end(WASM_MOD_SCRIPT), plat_lib_close(s->lib);
+    mod_store_close(s->store);
     free(s);
 }
 
@@ -187,6 +190,7 @@ static void *open_script(const ModPackage *p, ModEngineAsk ask, void *mod, char 
         free(s);
         return NULL;
     }
+    s->store = mod_store_open(s->id);
     memset(s->handler, -1, sizeof s->handler);
     for (int i = 0; s->api->handlers[i]; i++) {
         const int on = handler_of(s->api->handlers[i]);
