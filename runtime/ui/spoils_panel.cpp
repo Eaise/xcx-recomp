@@ -5,7 +5,7 @@
 // numerals), one heavy bright slant and a slate foot. Under the title a short reel steps through the loot one line at a
 // time under a cyan plate, every line at one text size, in soft text (a blurred shadow, no hard outline). A rarity bar
 // in the game's colors and the item's category icon (from the game's icon sheet) before each name; a key item comes
-// first, pops a little and shows a gold chip; copies sold (over 99) slide the line right and show Sold in the game's
+// first, pops a little and shows a gold chip; copies sold (past a full stack) slide the line right and show Sold in the game's
 // caution salmon with a coin and the credits; an Intergalactic item has a starfield chip, an orange glow on its name,
 // and while it is in focus a star turns at the row's left and a shimmer crosses the name. A key item or an
 // Intergalactic keeps the focus twice as long. About 0.8 s a line (gear 1.2-2.4 s), at least 2.4 s in all; a fight won
