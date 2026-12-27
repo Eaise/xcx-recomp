@@ -42,22 +42,31 @@ void avatar_hair_tick(uint64_t ui);
 
 // The fit, off with XCX_HAIR_FIT=0. After the pose feed's store of one skin bone's pose (main+0x317a60; wrap = x0, chr = x19):
 // keeps the creator's male and female skeletons, which the game poses before the creator is up. After the palette builder's
-// last load of a bone's inverse bind (main+0x9bca1c; skin = x19, elem = x9, m = the matrix, v2, v3, v4, v6): while the creator
-// is up, a bone of a hair cut for the other gender gets the wearer's bind, scaled and shifted to the head, and a bone of a
-// hair with values of the player's (runtime/creator_fit.h) gets those; outside it, a bone of the hair of the player's own
-// avatar, while the hairstyle the player's record wears is the other gender's or has such values.
+// last load of a bone's inverse bind (main+0x9bca1c; skin = x19, elem = x9, m = the matrix, v2, v3, v4, v6;
+// bone = the skin bone's number): while the creator is up, a bone of a hair cut for the other gender gets the wearer's bind,
+// scaled and shifted to the head, and a bone of a hair with values of the player's (runtime/creator_fit.h) gets those; outside
+// it, a bone of the hair of the player's own avatar, while the hairstyle the player's record wears is the other gender's or
+// has such values.
 void avatar_hair_pose(uint64_t wrap, uint64_t chr);
-void avatar_hair_ibind(__uint128_t m[4], uint64_t skin, uint64_t elem);
+// A bone of the player's head goes to runtime/avatar_beard_fit.c while a mustache or beard on it has values.
+void avatar_hair_ibind(__uint128_t m[4], uint64_t skin, uint64_t elem, uint32_t bone);
 // Whether that hook has anything to do: the site runs for every bone of every skinned model, so it asks here, inline, and
 // neither calls the hook nor takes the matrix out of its registers while no hairstyle that needs a fit, the other gender's or
-// one with values of the player's, is worn or shown.
+// one with values of the player's, is worn or shown, and no facial hair with such values. Two loads, so what is not in the
+// creator's word has a bit in avatar_hair_needs.
 extern uint64_t avatar_hair_fit_word;    // the creator's hairstyle on show (runtime/avatar_hair.c)
 #define AVATAR_HAIR_FIT_CROSS (1u << 16)  // in it: a hairstyle of the other gender was on show for this face
 #define AVATAR_HAIR_FIT_VALUES (1u << 18) // in it: the hairstyle on show has values of the player's
-extern uint32_t avatar_hair_field_gen;   // not 0 while the hairstyle of the player's record needs a fit
+extern uint32_t avatar_hair_needs;       // atomic, AVATAR_HAIR_NEED_* bits
+#define AVATAR_HAIR_NEED_FIELD 1u    // the hairstyle of the player's record needs a fit
+#define AVATAR_HAIR_NEED_FACIAL 2u   // a mustache or beard on show has values of the player's (avatar_beard_fit_heads is not 0)
+static inline void avatar_hair_need(uint32_t bit, int on) {
+    if (on) __atomic_fetch_or(&avatar_hair_needs, bit, __ATOMIC_RELEASE);
+    else __atomic_fetch_and(&avatar_hair_needs, ~bit, __ATOMIC_RELEASE);
+}
 static inline int avatar_hair_binds(void) {
     return __builtin_expect((__atomic_load_n(&avatar_hair_fit_word, __ATOMIC_RELAXED) & (AVATAR_HAIR_FIT_CROSS | AVATAR_HAIR_FIT_VALUES))
-                            || __atomic_load_n(&avatar_hair_field_gen, __ATOMIC_RELAXED), 0);
+                            || __atomic_load_n(&avatar_hair_needs, __ATOMIC_RELAXED), 0);
 }
 // The model controller's facial-hair loop (main+0x32c8a4, the game's thread; runtime/avatar_beard.c passes it on): while
 // the hairstyle of the player's record is the other gender's or has values of the player's, an avatar controller that may be
@@ -71,6 +80,8 @@ void avatar_hair_present(void);
 
 // 0 with XCX_HAIR_FIT=0: no hair is fitted, and the player's values are not shown.
 int avatar_hair_fit_on(void);
+// The skin of the head of the model controller ctl, 0 for none; the controller may be gone.
+uint64_t avatar_hair_head_skin(uint64_t ctl);
 // The base face (0 to 13) and the hairstyle's ResourceID the player's avatar has now: the ones on show while the creator is
 // up, else the record's. 0 when there are none (no save loaded, or a face or hair the creator does not list). Asked from
 // another thread than the creator's (a test plan's line), it can miss a pick made in the same frame.

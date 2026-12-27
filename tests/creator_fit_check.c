@@ -44,6 +44,16 @@ static int is(uint32_t face, uint32_t item, int size, int x, int y, int z, int t
 }
 static int unset(uint32_t face, uint32_t item) { return is(face, item, 100, 0, 0, 0, 0); }
 
+#define LIST 0xcdf26da00f3223d9ull   // a list of facial hair styles
+static int is_facial(uint32_t face, int beard, uint32_t style, uint64_t styles, int size, int tilt) {
+    CreatorFit v;
+    int has = creator_fit_get_facial(face, beard, style, styles, &v);
+    return has == (size != 100 || tilt) && v.size == size && v.tilt == tilt && !v.x && !v.y && !v.z;
+}
+static int put_facial(uint32_t face, int beard, uint32_t style, uint64_t styles, int size, int tilt) {
+    return creator_fit_put_facial(face, beard, style, styles, (CreatorFit){(int16_t)size, 0, 0, 0, (int16_t)tilt});
+}
+
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
     const char *name = argv[1];
@@ -64,9 +74,34 @@ int main(int argc, char **argv) {
         CHECK(writes == 1, "%d writes", writes);
         creator_fit_flush(), creator_fit_present();
         CHECK(writes == 1, "written again with nothing changed");
+    } else if (!strcmp(name, "facial")) {   // a mustache, a beard and a hairstyle of one number are three things, and so are two lists' styles
+        CHECK(put_facial(5, 0, 1, LIST, 120, 0) && !creator_fit_any() && put_facial(5, 0, 1, LIST, 100, 0), "a mustache's values count as a hairstyle's");
+        CHECK(put(0, 3, 110, 0, 0, 0, 0) && put_facial(0, 0, 3, LIST, 120, 0) && put_facial(0, 1, 3, LIST, 130, -5) && put_facial(0, 1, 3, 1, 140, 0) &&
+              put_facial(6, 1, 8, LIST, 90, 0), "facial values refused");
+        CHECK(is(0, 3, 110, 0, 0, 0, 0) && is_facial(0, 0, 3, LIST, 120, 0) && is_facial(0, 1, 3, LIST, 130, -5) && is_facial(0, 1, 3, 1, 140, 0) &&
+              is_facial(1, 1, 3, LIST, 100, 0) && is_facial(0, 0, 3, 1, 100, 0), "the values of one were given to another");
+        uint32_t was = creator_fit_changes();
+        CHECK(!put_facial(7, 1, 1, LIST, 110, 0) && !put_facial(0, 0, 5, LIST, 110, 0) && !put_facial(0, 1, 9, LIST, 110, 0) && !put_facial(0, 1, 0, LIST, 110, 0) &&
+              !put_facial(0, 1, 1, LIST, 151, 0) && creator_fit_changes() == was, "a female face, a style past the list or a size outside the limits was taken");
+        CHECK(put_facial(6, 1, 8, LIST, 100, 0) && is_facial(6, 1, 8, LIST, 100, 0) && creator_fit_changes() == was + 1, "the unchanged beard keeps its line");
+        creator_fit_flush();
+    } else if (!strcmp(name, "facial_read")) {   // the mustache and beard lines of a file are read, and kept at the next write
+        const struct { uint32_t face; int beard; uint32_t style; CreatorFit v; } want[] = {
+            {0, 0, 4, {150, 100, -100, 100, -50}}, {6, 1, 8, {90, -1, 2, -3, 4}}, {5, 1, 5, {100, 0, -7, 0, 0}}};
+        for (size_t i = 0; i < sizeof want / sizeof *want; i++) {
+            CreatorFit v;
+            CHECK(creator_fit_get_facial(want[i].face, want[i].beard, want[i].style, LIST, &v) && !memcmp(&v, &want[i].v, sizeof v),
+                  "line %zu not read: %d %d %d %d %d", i, v.size, v.x, v.y, v.z, v.tilt);
+        }
+        CHECK(creator_fit_changes() == 1 && !creator_fit_any(), "facial lines count as a hairstyle's, or reading them as no change");
+        creator_fit_flush();
+        CHECK(writes == 0, "a file only read was written");
+        put(0, 100, 130, 0, 0, 0, 0);
+        creator_fit_flush();
     } else if (!strcmp(name, "removed")) {
         CHECK(is(0, 100, 120, 1, -20, 30, 5), "the file's values not read");
-        CHECK(creator_fit_any() && put(0, 100, 100, 0, 0, 0, 0) && unset(0, 100) && !creator_fit_any(), "the unchanged hairstyle keeps a line");
+        CHECK(creator_fit_any() && put(0, 100, 100, 0, 0, 0, 0) && unset(0, 100), "the unchanged hairstyle keeps a line");
+        CHECK(creator_fit_any() == !unset(1, 100), "hairstyles with values: %d", creator_fit_any());
         creator_fit_flush();
     } else if (!strcmp(name, "idle")) {   // written once nothing changed for a second
         put(0, 100, 120, 0, 0, 0, 0);

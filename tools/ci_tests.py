@@ -107,7 +107,7 @@ TESTS = [
     (['tests/fcmp_cond_check.py'], BOTH, [], 'the direct FCMP conditions of recomp/flags.py against the packed flags'),
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
     (['tests/avatar_hair_check.py'], BOTH, [], "the creator's hairstyle hooks and the other gender's fit on a made-up UI object"),
-    (['tests/creator_fit_check.py'], BOTH, [], "the player's own hairstyle values and their file"),
+    (['tests/creator_fit_check.py'], BOTH, [], "the player's own hairstyle and facial hair values and their file"),
     (['tests/creator_modify_check.py'], BOTH, [], "the creator's Modify row and window on a made-up UI object, list and slider"),
     (['tests/avatar_beard_check.py'], BOTH, [], "the creator's Mustache and Beard styles on a made-up UI object, head and picks file"),
     (['tests/player_model_check.py'], BOTH, [], "which field models are the player's, on a made-up region of holder records"),
@@ -209,6 +209,9 @@ TESTS = [
      "runtime/frame_rate.c's shared host 30 Hz sim and render timers on the patch page"),
     (['tests/patch_math_test.py', '-v'], BOTH, [],
      "runtime/patch_math.h inline EMA helpers, @c: helper calls, V-locals, and zero-call codegen"),
+    (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
+     "the authors' page's examples"),
+    (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
 ]
 
 # (test, the OSes it is left out on, why)

@@ -14,6 +14,7 @@
 #endif
 
 #include "avatar_beard.h"
+#include "avatar_beard_fit.h"
 #include "avatar_hair.h"
 #include "cfg.h"
 #include "creator_fit.h"
@@ -35,6 +36,16 @@ int test_key_set(const char *name) { return !strcmp(name, "XCX_HAIR_TRACE"); }  
 static int ui_page_gone;   // the page of the UI object's state word is given back (the creator closed)
 // runtime/creator_ui.c hands each update to runtime/avatar_beard.c too (tests/avatar_beard_check.c covers it).
 void avatar_beard_tick(uint64_t ui) { (void)ui; }
+// runtime/avatar_beard_fit.c (the values mode of tests/avatar_beard_check.c covers it): one head, and what it was asked.
+uint32_t avatar_beard_fit_heads;
+static uint64_t beard_head;
+static uint32_t beard_asked, beard_bone;
+int avatar_beard_fit_ibind(__uint128_t m[4], uint64_t skin, uint32_t bone) {
+    beard_asked++, beard_bone = bone;
+    if (skin != beard_head) return 0;
+    m[3] = 0;
+    return 1;
+}
 
 // runtime/creator_fit.c (tests/creator_fit_check.c covers it): the values of one hairstyle on one face.
 static struct { uint32_t face, item; CreatorFit v; } valued;   // item 0: none
@@ -131,6 +142,7 @@ static void put16(uint8_t *at, uint16_t v) { memcpy(at, &v, 2); }
 static void put32(uint8_t *at, uint32_t v) { memcpy(at, &v, 4); }
 static void put64(uint8_t *at, uint64_t v) { memcpy(at, &v, 8); }
 static uint32_t get32(uint64_t a) { uint32_t v; memcpy(&v, (const void *)(uintptr_t)a, 4); return v; }
+static uint64_t get64(uint64_t a) { uint64_t v; memcpy(&v, (const void *)(uintptr_t)a, 8); return v; }
 static uint16_t get16(uint64_t a) { uint16_t v; memcpy(&v, (const void *)(uintptr_t)a, 2); return v; }
 static void set_face(uint32_t face) { put32(ui + CREATOR_UI_FACE, face); }
 
@@ -371,7 +383,8 @@ static uint64_t elem(uint8_t *tbl, int k) { return A(tbl + 0xb8 * k); }
 static void ibind(uint8_t *skin, uint64_t el, float out[16]) {
     __uint128_t m[4];
     memcpy(m, (const void *)(uintptr_t)(el + 0x38), sizeof m);
-    if (avatar_hair_binds()) avatar_hair_ibind(m, A(skin), el);   // as the site does (recomp/avatar_hair.py IBIND)
+    // as the site does (recomp/avatar_hair.py IBIND)
+    if (avatar_hair_binds()) avatar_hair_ibind(m, A(skin), el, (uint32_t)((el - get64(A(skin + 0x130))) / 0xb8));
     memcpy(out, m, sizeof m);
 }
 static int unchanged(uint8_t *skin, uint64_t el) {
@@ -1349,6 +1362,22 @@ static void check_field_values(void) {
 }
 
 // The test plan's hair line: the Style grid's cursor goes to a hairstyle by its ResourceID.
+// A head with facial hair to move goes to runtime/avatar_beard_fit.c, and only while there is one; every other skin comes here.
+static void check_beard_head(void) {
+    uint8_t *tbl, *skin = make_skin(0, 1, &tbl);
+    float m[16];
+    beard_head = A(skin);
+    CHECK(unchanged(skin, elem(tbl, 1)) && !beard_asked, "no head has facial hair to move, but it was asked about");
+    avatar_beard_fit_heads = 1, avatar_hair_need(AVATAR_HAIR_NEED_FACIAL, 1);
+    ibind(skin, elem(tbl, 2), m);
+    CHECK(beard_asked == 1 && beard_bone == 2 && !m[12] && !m[13], "the head's bone 2 was not handed on (asked %u times, bone %u)", beard_asked, beard_bone);
+    beard_head = 0;
+    CHECK(unchanged(skin, elem(tbl, 1)) && beard_asked == 2, "another skin's bone changed");
+    avatar_beard_fit_heads = 0, avatar_hair_need(AVATAR_HAIR_NEED_FACIAL, 0);
+    CHECK(!avatar_hair_binds(), "no head to move and no hair to fit: the bind site calls its hook");
+    free(skin), free(tbl);
+}
+
 static void check_test_cursor(void) {
     ticks += 100;
     creator_ui_seen(A(ui));
@@ -1635,6 +1664,7 @@ int main(int argc, char **argv) {
     check_creator_values();
     check_creator_values_off();
     check_field_values();
+    check_beard_head();
     check_test_cursor();
 
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
