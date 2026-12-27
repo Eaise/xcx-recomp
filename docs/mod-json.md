@@ -174,7 +174,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
 | `text/`, `tutorial/`, `art/` | words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
-| `card/` | the card's pictures | not yet |
+| `card/` | the card's pictures | yes |
 | `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things

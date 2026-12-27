@@ -1,7 +1,7 @@
 """The F1 Mods tab's library install, runtime/mod_zip.c mod_zip_unpack_romfs, through tests/mod_zip_check.c on zips
 built here: game files below the romfs folder go to romfs/, the mod's own files (MOD_ROOT: mod.json, cheats/, minimap/,
-mapscreen/, collectopedia/, variants/) from the folder that holds the romfs folder go beside it in the game's spelling,
-as Setup's planner (installer/mod_layout.py) places them; a zip with several romfs folders keeps none; root files
+mapscreen/, collectopedia/, variants/, card/) from the folder that holds the romfs folder go beside it in the game's
+spelling, as Setup's planner (installer/mod_layout.py) places them; a zip with several romfs folders keeps none; root files
 alone are a mod only with their mod.json;
 the same file twice in any case, unsafe names (by Setup's own rule, installer/archive.py safe_name), another game's
 title id, paths too deep and links refuse the zip. The cases that install plain names are checked against
@@ -124,6 +124,12 @@ class ModZip(unittest.TestCase):
                       {'romfs/bdat/a.bdat': 'romfs/bdat/a.bdat', 'mod.json': 'mod.json',
                        'variants/timer-wiiu/bdat/common/BTL_Arts.json': 'variants/timer-wiiu/bdat/common/BTL_Arts.json',
                        'variants/scene/chr/x.bin': 'Variants/scene/chr/x.bin'})
+
+    def test_card_folder_beside_romfs(self):
+        """the pictures of a mod's card (docs/mod-catalog-cards.md), as Setup places them"""
+        self.installs(['Mod/romfs/bdat/a.bdat', 'Mod/mod.json', 'Mod/card/cover.webp', 'Mod/Card/shots/1.png'],
+                      {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json',
+                       'card/cover.webp': 'Mod/card/cover.webp', 'card/shots/1.png': 'Mod/Card/shots/1.png'})
 
     def test_nested_folder_any_case(self):
         # the mod's folder is the parent of the romfs folder; the entries get the game's spelling, the rest stays

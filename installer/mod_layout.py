@@ -23,10 +23,10 @@ or loose at the top ("bdat/common.bdat"). plan() reads such an archive the way a
 Beside its game files a mod may carry files the game reads from the mod's own folder, mods/<id>/ (MOD_ROOT): its
 mod.json (runtime/mod_state.c, mod_manifest_read: the names its data tables use), its cheats/ (runtime/cheats.c,
 load_mod), its minimap/ and mapscreen/ tiles (runtime/minimap_tiles.c), its collectopedia/ pictures
-(runtime/collect_sheets.c), and the text/, tutorial/ and art/ of a feature whose code is ours (docs/mod-folders.md).
-They sit next to the romfs folder, or in the top folder when there is none, and go to the mod's folder as they are
-(Plan.root_files). An archive with one mod.json and no game files is a mod too, of settings or
-rules (from_data).
+(runtime/collect_sheets.c), its card's card/ pictures (docs/mod-catalog-cards.md), and the text/, tutorial/ and art/ of
+a feature whose code is ours (docs/mod-folders.md). They sit next to the romfs folder, or in the top folder when there
+is none, and go to the mod's folder as they are (Plan.root_files). An archive with one mod.json and no game files is a
+mod too, of settings or rules (from_data).
 
 Files that are not game files are left out and named: exefs/ (Switch code, which XCX Recomp does not run), read-me
 files, pictures, archives inside the archive. Files under the chosen top that the game does not have are installed
@@ -59,6 +59,7 @@ MOD_ROOT = ('mod.json',    # its names for regions, flags, rewards, rows (runtim
             'mapscreen/',  # its tiles for the field map screen (runtime/minimap_tiles.c)
             'collectopedia/',   # its collectibles' pictures and region banners (runtime/collect_sheets.c)
             'variants/',   # file sets its settings page picks (runtime/romfs_mods.c, runtime/mod_state.c)
+            'card/',       # its card's pictures (runtime/mod_catalog_card.c)
             # docs/mod-folders.md: a feature's texts (runtime/folder_text.c), tutorial pictures (runtime/tutorials_mod.c), artwork
             'text/', 'tutorial/', 'art/')
 
