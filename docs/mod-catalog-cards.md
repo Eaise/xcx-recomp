@@ -32,6 +32,7 @@ This file is `mods/quiet-nights/mod.json`. The name sits at the top, not in the 
 
 Save `mod.json` as UTF-8 without a byte order mark. Write letters such as Cyrillic or Chinese directly, not as `\u`
 escapes (see [What the game does with these keys now](#what-the-game-does-with-these-keys-now)).
+[`xcx.exe --check-mod`](mods/06-test-your-mod.md#check-the-files) finds the mistakes in a card, with their lines.
 
 ## A full example
 

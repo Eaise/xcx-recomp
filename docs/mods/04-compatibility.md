@@ -24,6 +24,7 @@ The Lua implementation is 5.5.1 with four recorded upstream fixes applied to a b
 
 - **Not listed:** check the selected absolute mods root, catalog/enabled IDs, folder/manifest ID agreement and source files. Discovery is not permission to execute.
 - **Disabled:** turn it on in F1/Esc Mods or XCX Setup, or add the stable package ID to enabled.txt, and restart. A catalog line alone does not enable it.
+- **No settings page, or rules that do nothing:** a mistake in `mod.json` leaves out the whole part. [Check the files](06-test-your-mod.md#check-the-files): it names the mistakes it finds, with their lines.
 - **Incompatible/faulted:** read the bounded page diagnostic and instance log. Check API/language/version/dependencies; a faulted owner stays quarantined until restart, or until the next save load when it stopped in a game event (`api=2`).
 - **Save failed:** session value remains; Retry save repeats persistence. Restore a writable safe settings directory. Do not overwrite rejected startup settings manually as a hidden recovery step.
 - **No Online shortcut:** check version/location, page ID and init timing, then unsupported/full/unavailable. Only one slot exists; F1/Esc Mods still works. The executable must have the checked generated adapter.

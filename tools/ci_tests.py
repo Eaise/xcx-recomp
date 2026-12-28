@@ -189,6 +189,10 @@ TESTS = [
     (['tests/mod_events_test.py', '-v'], BOTH, [], "runtime/mod_events.c: mods' events, actions at the safe point, toasts"),
     (['tests/mod_rules_test.py', '-v'], BOTH, [], "runtime/mod_rules.c: a mod.json's rules, their errors, three mods at once, "
      "the Mods tab line, a chain as rules against a C model, what mods answer when the game asks"),
+    (['tests/mod_notes_test.py', '-v'], BOTH, [], "notes for a mod's author: what is wrong in mod.json, mod.ini or the script, "
+     'where, and what the game does; against the readers of the card and the settings page'),
+    (['tests/mod_rules_table_test.py', '-v'], BOTH, [], "the rules of a mod's files: the game's table is current, and the numbers and names are the readers'"),
+    (['tests/mod_check_test.py', '-v'], BOTH, [r'links to files need a privilege on Windows'], "example mods: what the game and Setup do with each, and that the author's notes tell of every loss"),
     (['tests/wasm2c_test.py', '-v'], BOTH, [], "tools/build_wasm2c.py: WABT's files against their pins, and that the built wasm2c needs nothing beside it"),
     (['tests/wasm_mod_build_test.py', '-v'], BOTH, [], "the builder of WebAssembly mods: what it refuses, that a built mod is stopped, its tools' limits"),
     (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
