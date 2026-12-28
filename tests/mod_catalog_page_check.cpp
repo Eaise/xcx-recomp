@@ -1320,6 +1320,10 @@ static void the_sticks() {
     left_stick_dir = 0, press(DOWN), frames(60);
     check(body_y() > was, "the D-pad's own does");
     const int slots = gallery_slots(r);
+    g_shot = 0, stick(ImGuiKey_GamepadRStickRight, stick_at(0.48f), 10);
+    check(g_shot == 0, "the right stick pushed less than half: nothing");
+    stick(ImGuiKey_GamepadRStickRight, stick_at(0.52f), 10);
+    check(g_shot == 1, "half: a picture");
     g_shot = 0, stick(ImGuiKey_GamepadRStickRight, 1, 10);
     check(g_shot == 1 && !g_right, "the right stick: one picture a push, from the text");
     stick(ImGuiKey_GamepadRStickRight, 1, 75);

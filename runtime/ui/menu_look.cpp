@@ -122,6 +122,39 @@ float cap(ImDrawList *dl, float x, float cy, const char *t, float scale, bool ro
     return w;
 }
 
+float stick_cap_width(const char *t, float scale) { return cap_width(t, scale, true); }
+
+float stick_cap(ImDrawList *dl, float x, float cy, const char *t, float scale) {
+    const float w = cap(dl, x, cy, t, scale, true);
+    const float mx = x + w * 0.5f, r = w * 0.5f + fmaxf(roundf(2 * scale), 1), k = roundf(w * 0.2f);
+    dl->AddTriangleFilled(ImVec2(mx, cy - r - k), ImVec2(mx + k, cy - r), ImVec2(mx - k, cy - r), kCap);
+    dl->AddTriangleFilled(ImVec2(mx, cy + r + k), ImVec2(mx - k, cy + r), ImVec2(mx + k, cy + r), kCap);
+    return w;
+}
+
+// a chip's parts: half its slant, the space beside the content, the gap before the arrowhead, the arrowhead (as wide as
+// half its height) and the label's width
+struct ChipParts { float half, pad, gap, arrow, label; };
+static ChipParts chip_parts(const char *t, float fs) {
+    return {roundf(fs * 0.2f), roundf(fs * 0.6f), roundf(fs * 0.3f), roundf(fs * 0.32f),
+            ceilf(ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, t).x)};
+}
+
+ImVec2 chip_size(const char *t, float fs) {
+    const ChipParts p = chip_parts(t, fs);
+    return ImVec2(2 * (p.half + p.pad) + p.label + p.gap + p.arrow, 2 * roundf(fs * 0.85f));
+}
+
+void chip(ImDrawList *dl, ImVec2 a, const char *t, float fs, bool on) {
+    const ChipParts p = chip_parts(t, fs);
+    const ImVec2 size = chip_size(t, fs);
+    a = ImVec2(roundf(a.x), roundf(a.y));
+    slant(dl, a, ImVec2(a.x + size.x, a.y + size.y), 2 * p.half, on ? kRim : kLabel);
+    const float x = a.x + p.half + p.pad, cy = a.y + size.y * 0.5f, ax = x + p.label + p.gap;
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x, roundf(cy - fs * 0.5f)), kCapText, t);
+    dl->AddTriangleFilled(ImVec2(ax, cy - p.arrow), ImVec2(ax + p.arrow, cy), ImVec2(ax, cy + p.arrow), kCapText);
+}
+
 bool button(const char *label, ImVec2 size, float scale) {
     ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));   // the plate itself shows the selection
     ImVec2 a = ImGui::GetCursorScreenPos();
