@@ -1667,6 +1667,8 @@ int romfs_mods_set(const char *id, int on) {
         plat_mutex_lock(&check_lock);   // another thread's look, which may have read the list before: over first
         plat_mutex_unlock(&check_lock);
         maybe_reload();
+        plat_mutex_lock(&check_lock);   // a thread that got in between reads the new list: its look is over too when this returns
+        plat_mutex_unlock(&check_lock);
     }
     rt_log("romfs mods: %s turned %s from the menu%s", id, on ? "on" : "off", ok ? "" : " (the list could not be written)");
     return ok;

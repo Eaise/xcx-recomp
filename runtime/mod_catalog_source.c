@@ -322,7 +322,8 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card says.
     // A built-in part that ships no game files only switches a feature of the runtime: that is live.
     const int feature_only = lib->builtin && !(r->flags & CAT_F_LUA) && !builtin_mods_game_files(r->id);
-    const int in_play = (r->flags & CAT_F_LUA) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
+    // A mod of rules, settings or a drawing alone has no script to say it: its files do.
+    const int in_play = ((r->flags & CAT_F_LUA) || (lib->no_files && !lib->builtin)) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
     if (in_play) r->applies = CAT_APPLIES_LIVE;
     else if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
     Seen *first = seen_of(r->id, r->on);

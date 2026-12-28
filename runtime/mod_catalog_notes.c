@@ -141,7 +141,8 @@ static void requires_too(const char *id, const char *json, size_t n, ModNotes *o
 }
 
 // What is wrong with a .wasm file: 0, or the note's code with, for MOD_NOTE_WASM_FILE, the reason in why.
-static int wasm_wrong(const char *path, char *why, size_t cap) {
+// draws: 1 when it exports draw.
+static int wasm_wrong(const char *path, char *why, size_t cap, int *draws) {
     const int64_t size = plat_file_size(path);
     if (size < 0) return MOD_NOTE_SCRIPT_MISSING;
     if (size > 1 << 20) return MOD_NOTE_SCRIPT_BIG;   // wasm_check.c's
@@ -149,7 +150,7 @@ static int wasm_wrong(const char *path, char *why, size_t cap) {
     uint8_t *data = size ? plat_file_read(path, &n) : NULL;
     WasmChecked m;
     const int ok = data && wasm_check(data, (size_t)n, &m, why, cap);
-    if (ok) free(m.bytes);
+    if (ok) free(m.bytes), *draws = (int)(m.exports & 1);   // wasm_export_names[0]
     else if (!data) snprintf(why, cap, "it is empty or can't be read");
     free(data);
     return ok ? 0 : MOD_NOTE_WASM_FILE;
@@ -158,8 +159,9 @@ static int wasm_wrong(const char *path, char *why, size_t cap) {
 // The script beside the mod's files, as the Lua host takes it.
 static int script_file(const char *dir, const char *name) {
     char path[4400], why[200];
+    int draws;
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return MOD_SCRIPT_UNKNOWN;
-    if (strstr(name, ".wasm")) return wasm_wrong(path, why, sizeof why) ? MOD_SCRIPT_UNKNOWN : MOD_SCRIPT_OK;   // mod_notes.c, script_ok: only at the end
+    if (strstr(name, ".wasm")) return wasm_wrong(path, why, sizeof why, &draws) ? MOD_SCRIPT_UNKNOWN : MOD_SCRIPT_OK;   // mod_notes.c, script_ok: only at the end
     const int64_t size = plat_file_size(path);
     if (size < 0) return MOD_SCRIPT_MISSING;
     if (size > 65536) return MOD_SCRIPT_BIG;   // mod_package.c: mod_internal.h's MOD_SOURCE_LIMIT
@@ -176,14 +178,17 @@ static int script_state(const char *dir, const ModNotesFiles *f) {
 }
 
 // A mod whose mod.json names a .wasm the game can't use is left out whole, also with a mod.ini beside it or a mistake in mod.json:
-// the name is looked for as wasm_make.c file_of does. key: "script" or "draw".
-static void wasm_too(const char *dir, const char *json, size_t n, const char *key, ModNotes *out) {
+// the name is looked for as wasm_make.c files_of does. key: "script" or "draw". said: the file is the script's too, which has
+// said what is wrong with it. One without a draw only costs the box (mod_draw.c open_mod).
+static void wasm_too(const char *dir, const char *json, size_t n, const char *key, int said, ModNotes *out) {
     char name[64], path[4400], why[200];
     const size_t len = json_copy(json, n, key, name, sizeof name) ? strlen(name) : 0;
     if (len <= 5 || strcmp(name + len - 5, ".wasm") || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") != len - 5 ||
         snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return;
-    const int code = wasm_wrong(path, why, sizeof why);
-    if (!code) return;
+    int draws = 0;
+    const int code = wasm_wrong(path, why, sizeof why, &draws);
+    if (!code && !draws && !strcmp(key, "draw")) refused(json, n, out, MOD_NOTE_WASM_FILE, MOD_EFFECT_VALUE, key, "it exports no draw");
+    if (!code || said) return;
     ModNote *x = refused(json, n, out, code, MOD_EFFECT_MOD, key, code == MOD_NOTE_WASM_FILE ? why : name);
     if (code == MOD_NOTE_SCRIPT_BIG) reason(x->b, sizeof x->b, "1 MB");
 }
@@ -198,7 +203,7 @@ static void draw_too(const char *dir, const char *json, size_t n, ModNotes *out)
         return;
     }
     if (!json_lists(json, json + n, "requires", "wasm-draw")) refused(json, n, out, MOD_NOTE_DRAW_REQUIRES, MOD_EFFECT_VALUE, "draw", "");
-    if (!json_copy(json, n, "script", script, sizeof script) || strcmp(script, name)) wasm_too(dir, json, n, "draw", out);   // one file for both: said once
+    wasm_too(dir, json, n, "draw", json_copy(json, n, "script", script, sizeof script) && !strcmp(script, name), out);
 }
 
 // The Lua host opens nothing through a link (mod_package.c snapshot), though the game's other readers do. A mod of one script is
@@ -261,7 +266,7 @@ int cat_notes_read_disk(const char *id, ModNotes *out) {
         settings_too(json, f.json_n, out);
         rules_too(id, json, f.json_n, out);
         requires_too(id, json, f.json_n, out);
-        wasm_too(dir, json, f.json_n, "script", out);
+        wasm_too(dir, json, f.json_n, "script", 0, out);
         draw_too(dir, json, f.json_n, out);
     }
     const int linked = links_too(dir, &f, out);

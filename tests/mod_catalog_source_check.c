@@ -124,6 +124,7 @@ static void read_lib(void) {
         r->update = strchr(libf, 'U') != NULL;
         r->page_update = strchr(libf, 'W') != NULL;
         r->manual = strchr(libf, 'M') != NULL;
+        r->no_files = strchr(libf, 'N') != NULL;
         if (strchr(libf, 'S')) r->size = strtoull(strchr(libf, 'S') + 1, NULL, 10);
         field(&p, r->part_names, sizeof r->part_names);
         r->installed = strcmp(r->kind, "-") != 0;   // kind "-": in the library, not installed
@@ -387,7 +388,8 @@ static int run_one(char *a) {
         *st = *diag = 0;
         snprintf(v.id, sizeof v.id, "%s", id);
         snprintf(v.name, sizeof v.name, "%s", id);
-        v.status = atoi(st + 1);
+        v.at_start = st[1] == 'a';   // it says that it starts with the game
+        v.status = atoi(st + 1 + v.at_start);
         snprintf(v.diagnostic, sizeof v.diagnostic, "%s", diag + 1);
         mod_ui_publish(&v);
         return 0;

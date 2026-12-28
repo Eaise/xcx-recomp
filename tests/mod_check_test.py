@@ -28,6 +28,8 @@ SOURCES = ['mod_notes', 'mod_catalog_notes', 'mod_catalog_card', 'mod_catalog_pa
            'wasm_check', 'wasm_build', 'wasm_key', 'wasm_kit', 'wasm_lib', 'wasm_make', 'mod_in_play', 'wasm_setup']
 WASM = (b'\0asm\1\0\0\0' b'\1\4\1\x60\0\0' b'\3\2\1\0' b'\5\4\1\1\1\1'   # the least the game takes: a memory and an empty init
         b'\7\x11\2\6memory\2\0\4init\0\0' b'\x0a\4\1\2\0\x0b')
+DRAWS = (b'\0asm\1\0\0\0' b'\1\x09\2\x60\0\0\x60\1\x7f\1\x7f' b'\3\3\2\0\1' b'\5\4\1\1\1\1'   # and a draw(ms) that says 0
+         b'\7\x18\3\6memory\2\0\4init\0\0\4draw\0\1' b'\x0a\x09\2\2\0\x0b\4\0\x41\0\x0b')
 CASE_KEYS = {'about', 'folder', 'pad', 'game', 'notes', 'setup'}
 GAME = {'whole': 'used', 'names': 'used', 'rules': 'none', 'page': 'none', 'was': 'none', 'card': 'used', 'script': 'none', 'coop': 'unknown'}
 # the part a note's effect speaks of (the lesser effects lose less than a part)
@@ -210,14 +212,16 @@ class GameTest(Laid, unittest.TestCase):
         """"draw" (mod_draw.c): a wrong name or no "wasm-draw" costs the box, a file the game can't use the whole mod (wasm_make.c)."""
         need = {'requires': ['wasm-draw']}
         for n, (data, body, want) in enumerate((
-                ({'draw': 'box.wasm', **need}, WASM, []), ({'draw': 'box.wasm'}, WASM, [['error', 'draw-requires', 'value']]),
-                ({'draw': 'box.wasm', 'requires': ['wasm-mods']}, WASM, [['error', 'draw-requires', 'value']]),
-                *(({'draw': bad, **need}, WASM, [['error', 'bad-draw-name', 'value']]) for bad in ('Box.wasm', 'box.lua', '.wasm', '../box.wasm', 'b' * 70 + '.wasm', 5)),
+                ({'draw': 'box.wasm', **need}, DRAWS, []), ({'draw': 'box.wasm'}, DRAWS, [['error', 'draw-requires', 'value']]),
+                ({'draw': 'box.wasm', 'requires': ['wasm-mods']}, DRAWS, [['error', 'draw-requires', 'value']]),
+                *(({'draw': bad, **need}, DRAWS, [['error', 'bad-draw-name', 'value']]) for bad in ('Box.wasm', 'box.lua', '.wasm', '../box.wasm', 'b' * 70 + '.wasm', 5)),
+                ({'draw': 'box.wasm', **need}, WASM, [['error', 'wasm-file', 'value']]),   # a module the game takes, with nothing to draw
                 ({'draw': 'box.wasm', **need}, None, [['error', 'script-missing', 'mod']]),
                 ({'draw': 'box.wasm', **need}, b'hello', [['error', 'wasm-file', 'mod']]),
                 ({'draw': 'box.wasm', **need}, b'\0' * ((1 << 20) + 1), [['error', 'script-big', 'mod']]),
                 # one file for both: what is wrong with it is said once
-                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, WASM, []),
+                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, DRAWS, []),
+                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, WASM, [['error', 'wasm-file', 'value']]),
                 ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, b'hello', [['error', 'wasm-file', 'mod']]))):
             with self.subTest(data, n=n):
                 folder = self.made(f'draw-{n}', data, 'box.wasm' if body is not None else None, body)

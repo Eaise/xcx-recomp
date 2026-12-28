@@ -379,8 +379,20 @@ class ModCatalogCardTest(unittest.TestCase):
                 self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
         self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}}))
         self.assertEqual(self.rows(self.run_check('en', 'rows', extra=('lua:json-lua:1:',)))['json-lua']['applies'], '0')   # it runs
+        for status in 'a1', 'a2':   # a part only the running script knows of (a menu entry it registered), whatever its files say
+            self.assertEqual(self.rows(self.run_check('en', 'rows', extra=(f'lua:json-lua:{status}:',)))['json-lua']['applies'], '3', status)
         self.write('json-lua/romfs/a.bin', 'x')
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
+
+    def test_when_a_mod_without_a_script_switches(self):
+        """Rules and a drawing are read again at once; not beside a part that only a start reads, or game files."""
+        row = ['box', 'romfs', '0', '0', '0', '', 'Box', *[''] * 9, 'N']
+        with open(self.mods / 'lib.tsv', 'a', encoding='utf-8', newline='\n') as f:
+            f.write('\t'.join(row) + '\n')
+        for more, want in (({'draw': 'main.wasm'}, '0'), ({'logic': []}, '0'), ({'draw': 'main.wasm', 'regions': []}, '3')):
+            self.write('box/mod.json', json.dumps({'name': 'Box', **more}))
+            self.assertEqual(self.rows(self.run_check('en', 'rows'))['box']['applies'], want, more)
+        self.assertEqual(self.rows(self.run_check('en', 'rows'))['pose-kit']['applies'], '3')
 
     def test_settings_in_english(self):
         sets = self.settings_of(self.run_check('en', 'rows'))
