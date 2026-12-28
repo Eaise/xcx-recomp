@@ -247,6 +247,10 @@ TESTS = [
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
+    (['tests/mod_catalog_text_test.py', '-v'], BOTH, [], "the text helpers the catalog's files share: whole characters, names, JSON"),
+    (['tests/mod_language_test.py', '-v'], BOTH, [], "the line for a mod whose text is of one language only"),
+    (['tests/mod_catalog_page_test.py', '-v'], BOTH, [], "a mod's page, its tutorial and the footer's hints, drawn without a game"),
+    (['tests/mod_page_card_test.py', '-v'], BOTH, [], "what a mod's page shows of its mod.json: credits, frame cost, Save safe; its picture budget"),
     (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
     (['tests/mod_catalog_grid_test.py', '-v'], BOTH, [], "the mod catalog's window: switching, the box that asks, filters, search, the banner"),
     (['tests/mod_catalog_media_test.py', '-v'], BOTH, [], "the mod catalog's pictures: limits, reading and scaling them, and the library's by address"),
@@ -348,6 +352,7 @@ SECONDS = {
     'tests/savegen_held_test.py': (5, 6),
     'tests/plan_log_test.py': (3, 6),
     'tests/mod_notes_test.py': (6, 6),
+    'tests/mod_catalog_page_test.py': (6, 6),
     'tests/update_check_test.py': (6, 6),
     'tests/update_get_test.py': (3, 6),
     'tests/menu_keys_test.py': (3, 6),

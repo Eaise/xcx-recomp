@@ -338,3 +338,14 @@ void cat_note_text(const ModNote *n, char *out, size_t cap) {
         // a reader's own words end without a period (all of them English); the other sentences bring theirs
         snprintf(out + w, cap - (size_t)w, "%s %s", (n->code == MOD_NOTE_SETTINGS || n->code == MOD_NOTE_RULES || n->code == MOD_NOTE_WASM_FILE || n->code == MOD_NOTE_MENU) && out[w - 1] != '.' ? "." : "", menu_text(does[n->effect]));
 }
+
+void cat_note_place(const ModNote *n, char *out, size_t cap) {
+    const char *file = n->file == MOD_FILE_INI ? "mod.ini" : "mod.json";
+    char line[80];
+    if (n->line) snprintf(line, sizeof line, menu_text(UI_CAT_NOTE_AT_LINE), file, n->line);
+    else snprintf(line, sizeof line, "%s", file);
+    char at[80 + MOD_NOTE_KEY + 4];
+    snprintf(at, sizeof at, "%s%s%s", line, n->key[0] ? ": " : "", n->key);
+    if (n->times > 1) snprintf(out, cap, menu_text(UI_CAT_NOTE_TIMES), at, n->times);
+    else snprintf(out, cap, "%s", at);
+}

@@ -19,6 +19,7 @@
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
 //   list                             it arrives: wait for the set
 //   late:<ms>                        with offline: it arrives this long after the first look, the library loading until then
+//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe>" a row
 //   nomem:<n>                        the n-th large allocation from here on fails (1 the first)
 //   install                          cat_source_install alone, then "rows <count>": once there are some (30 s at most), or
 //                                    after asking for 500 ms when it said there is no memory
@@ -595,6 +596,11 @@ static int run_one(char *a) {
         printf("\nsettings");
         for (int k = 0; k < m && k < 64; k++) printf(" %s", cat_setting(keys[k])->key);
         printf("\n");
+    } else if (!strcmp(a, "facts")) {
+        for (int i = 0; i < cat_count(); i++) {
+            const CatRow *r = cat_row(i);
+            printf("facts %s|%s|%s|%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "");
+        }
     } else if (!strncmp(a, "has:", 4)) {
         char *c = strchr(a + 4, ':');
         if (!c) return 2;

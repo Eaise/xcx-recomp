@@ -1,5 +1,6 @@
-// The game's own numeral font and item icon sheet for our overlays (the Battle spoils panel, and the numerals in mods' boxes), read from the player's
-// game files at start (ui/font/numeric.wifnt, ui/image/icon_item.wilay); nothing of them ships with the port. The file
+// The game's own numeral font and icon sheets for our overlays (the Battle spoils panel, the mod catalog's tutorials, and the numerals in
+// mods' boxes), read from the player's game files at start (ui/font/numeric.wifnt, ui/image/font_icon.wilay,
+// ui/image/icon_item.wilay); nothing of them ships with the port. The file
 // formats are described at the top of game_font.cpp.
 #pragma once
 #include <stdint.h>
@@ -14,11 +15,15 @@ ImFont *game_font_add(ImFontAtlas *fa, float px, const void *roboto_ttf, int rob
 // game_font_add kept. Safe to call when game_font_add returned NULL.
 void game_font_bake(ImFontAtlas *fa);
 
-// ---- the game's item icon sheet (a BC7 texture of cells), its own Vulkan image
-enum { GAME_SHEET_ITEMS, GAME_SHEETS };   // ui/image/icon_item.wilay (10 x 13 of 36 x 36 px)
-// Loads the sheet and makes its image and ImGui texture; how many loaded (the draw calls do nothing for others).
+// ---- the game's icon sheets (BC7 textures of cells), each its own Vulkan image
+enum { GAME_SHEET_BUTTONS, GAME_SHEET_ITEMS, GAME_SHEETS };   // ui/image/font_icon.wilay (8 x 6 of 46 x 50 px),
+                                                             // ui/image/icon_item.wilay (10 x 13 of 36 x 36 px)
+// Loads the sheets and makes their images and ImGui textures; how many loaded (the draw calls do nothing for others).
 int game_icons_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t queue_family);
 void game_icons_down(VkDevice dev);   // after the queue is idle, before ImGui_ImplVulkan_Shutdown
 int game_icons_count(int sheet);      // cells in the sheet, 0 when it isn't loaded
 // Draws cell id of a sheet into [p0, p1] tinted by col. 0 when there is no such cell.
 int game_icon_draw(ImDrawList *dl, int sheet, int id, ImVec2 p0, ImVec2 p1, ImU32 col);
+// Draws a controller glyph tile (an input_glyphs.h art id: Xbox, PlayStation, Steam or keyboard artwork) into [p0, p1]
+// tinted by col; each tile becomes a small ImGui texture the first time it is drawn. 0 when the tile or the device is missing.
+int game_glyph_draw(ImDrawList *dl, int art, ImVec2 p0, ImVec2 p1, ImU32 col);

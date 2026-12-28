@@ -3,8 +3,9 @@
 //
 // Filter chips with counts (stacking), Category / Author / Source / Sort pick lists (kit::pick_list), a search box (typed
 // into with a keyboard; with a pad, Y or A on the box opens the menu's text entry, menu_text_begin), the settings that
-// match the search as a group over the cards, then the grid. A or X on a card turns its mod on or off: cat_plan_toggle
-// says what else changes, and when it lists anything (or refuses) the confirm asks first, in the game's choice-box look.
+// match the search as a group over the cards, then the grid. A on a card opens the mod's page (ui/catalog_page.cpp, in place
+// of the grid; LB / RB the previous or next mod). B on a page goes back where it came from: the page whose link opened it, the
+// grid, or What's New. X turns the mod on or off: cat_plan_toggle says what else changes, and when it lists anything (or refuses) the confirm asks first, in the game's choice-box look.
 //
 // Once a card is switched the grid keeps its cards and their order (hold_list): one the filter no longer lists stays in
 // place, dimmed, so X again undoes the same mod; the next filter or sort lists anew. The mods of the library that are not
@@ -23,6 +24,7 @@
 
 #include "ui/catalog_covers.h"
 #include "ui/catalog_kit.h"
+#include "ui/catalog_page.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -57,6 +59,34 @@ static bool g_typing_last;             // a text field had the keyboard at the e
 static bool g_popup_last;              // a popup (the confirm) was open at the end of the last frame
 static char g_note[512];               // a line under the controls: a refused switch
 static double g_note_until;
+static CatalogFrom g_from;             // the door the window was opened by: where B on the first page goes
+// The way up from a page a link opened: the pages before it. g_page_last is the page shown at the end of the last frame, so a
+// page opened by a link is seen. Mod ids, as the rows are built anew under an open page (an install landed) and their numbers
+// change.
+static char g_page_stack[8][CAT_ID];
+static int g_page_depth;
+static char g_page_last[CAT_ID];
+// The page was opened from the cards, so there is an order to step through: LB / RB and the strip with the mods beside it. Any
+// other door leaves it false; so does a page a link opened (page_steps).
+static bool g_page_in_order;
+static void page_was(int row) {
+    const CatRow *r = cat_row(row);
+    snprintf(g_page_last, sizeof g_page_last, "%s", r ? r->id : "");
+}
+// The page B goes back to, -1 none; one whose mod is gone is left out.
+static int page_up(void) {
+    for (; g_page_depth; g_page_depth--) {
+        const int i = cat_find(g_page_stack[g_page_depth - 1]);
+        if (i >= 0) return i;
+    }
+    return -1;
+}
+
+// The way back from a page to the cards: the mod the page showed last, and the place in the list of the card that had the cursor
+// or whose page it was, for a mod that has no card there.
+static bool g_from_page;
+static char g_page_card[CAT_ID];
+static int g_card_at;
 
 static uint64_t g_focus_gen;            // the rows (cat_generation) g_focus is a number in, and its mod: the cursor follows
 static int g_focus_was = -1;           // the mod when the rows are built anew
@@ -157,6 +187,28 @@ static void remember_focus(void) {
     snprintf(g_focus_id, sizeof g_focus_id, "%s", r ? r->id : "");
 }
 
+// The place of the cursor's card in the list.
+static void remember_place(const int *rows, int n) {
+    for (int i = 0; i < n; i++)
+        if (rows[i] == g_focus) g_card_at = i;
+}
+
+// The cards are back after a page: the cursor goes to the card of the mod it showed last (LB / RB may have stepped on), or to
+// the one now at its place when it has none here (the filter leaves it out, it was removed), and shows, as the page hides it.
+static void back_to_cards(const int *rows, int n) {
+    if (!g_from_page) return;
+    g_from_page = false;
+    if (!n) return;
+    const int row = cat_find(g_page_card);
+    int at = -1;
+    for (int i = 0; i < n && row >= 0; i++)
+        if (rows[i] == row) at = i;
+    if (at < 0) at = g_card_at < 0 ? 0 : g_card_at < n ? g_card_at : n - 1;
+    g_focus = rows[at];
+    kit::grid_take_cursor(true);
+    rt_log("catalog: back to the card of %s", cat_row(g_focus)->id);
+}
+
 static void card_state(const CatRow *r, kit::CardState *s) {
     const int row = (int)(r - cat_row(0));
     s->away = row >= 0 && row < CAT_MODS_MAX && g_away[row];
@@ -205,12 +257,14 @@ static void refused_note(const char *name, int why, const char *left_off) {
     else snprintf(reason, sizeof reason, "%s", menu_text(why == MODLIB_WHY_CANT_WRITE ? UI_CAT_JOB_WHY_CANT_WRITE : UI_CAT_REFUSED_WHY));
     snprintf(t, sizeof t, menu_text(UI_CAT_REFUSED), name, reason);
     rt_log("catalog: %s: refused, reason %d%s%s", name, why, left_off[0] ? "; still off: " : "", left_off);
+    char off[sizeof g_note + CAT_NAME * 2];
     if (left_off[0]) {   // the part that did not go back, first: the player has to do something about it
-        char off[sizeof g_note + CAT_NAME * 2];
         snprintf(off, sizeof off, menu_text(UI_CAT_LEFT_OFF), left_off);
         snprintf(off + strlen(off), sizeof off - strlen(off), " %s", t);
-        note(off);
-    } else note(t);
+    }
+    const char *all = left_off[0] ? off : t;
+    if (catalog_page_shown()) catalog_page_note(all);   // in the page's bar
+    else note(all);
 }
 
 // The mods the plan turns off, and the parts of theirs that were on, to turn the same ones on again.
@@ -252,6 +306,8 @@ struct Offs {
 static void apply(int row, int on, const CatPlan &plan) {
     hold_list();
     cat_row_seen(row);   // the player knows it now
+    g_note[0] = 0;       // what an earlier switch was refused for is over
+    if (catalog_page_shown()) catalog_page_note("");
     int refused = -1, part = 0, why = MODLIB_WHY_NONE, left = -1;   // the first one refused; one that did not go back on
     const auto done = [&](int res, int i, int p) {
         const int reason = modlib_refusal();
@@ -304,7 +360,7 @@ static bool ask_follow(void) {
     return true;
 }
 
-// A or X on a card: straight away when nothing else changes, else through the confirm.
+// X on a card, or the switch of a page: straight away when nothing else changes, else through the confirm.
 static void request_toggle(int row) {
     const CatRow *r = cat_row(row);
     if (!r) return;
@@ -315,6 +371,15 @@ static void request_toggle(int row) {
     snprintf(g_ask.id, sizeof g_ask.id, "%s", r->id);
     rt_log("catalog: confirm for %s %s (%d on, %d off%s)", r->id, on ? "on" : "off", plan.turn_on_count, plan.turn_off_count,
            plan.blocked[0] ? ", blocked" : "");
+}
+
+// Opens a row's page: a fresh trail. in_order: from the cards themselves, whose order the page can step through.
+static void open_page(int row, bool in_order = false) {
+    g_page_in_order = in_order;
+    g_page_depth = 0;
+    hold_list();   // the cards keep their order under the page
+    catalog_page_open(row);
+    page_was(row);
 }
 
 // parts: the one part of each that is meant (CatPlan.turn_on_part), NULL for whole rows.
@@ -580,7 +645,7 @@ void catalog_window_text_poll(void) {
 }
 
 // The settings the search found, over the cards: a group head, then up to two rows of hits, each
-// "label  value" with its mod's name; A or a click puts the cursor on that mod's card.
+// "label  value" with its mod's name; A or a click opens that mod's page.
 static void settings_hits(float scale, int *hits, int n) {
     char head[64];
     snprintf(head, sizeof head, menu_text(UI_CAT_SETTINGS_HITS), n);
@@ -598,12 +663,11 @@ static void settings_hits(float scale, int *hits, int n) {
         ImGui::PushID(hits[i]);
         ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
         if (ImGui::InvisibleButton("##hit", ImVec2(cw, h), ImGuiButtonFlags_EnableNav)) {
-            g_focus = s->row;
-            kit::grid_take_cursor(true);
             rt_log("catalog: setting hit %s.%s", r->id, s->key);
+            open_page(s->row);
         }
         ImGui::PopStyleColor();
-        ctl_focus("##hit", UI_CAT_PICK);
+        ctl_focus("##hit", UI_CAT_HINT_OPEN);
         const bool foc = ImGui::IsItemFocused() && GImGui->NavCursorVisible;
         look::row_plate(dl, a, b, px(8, scale), scale, foc, ImGui::IsItemHovered());
         const float cy = (a.y + b.y) * 0.5f, fs = ImGui::GetFontSize() * 0.8f;
@@ -635,6 +699,7 @@ static void body(float scale, bool pad, float foot) {
     static int rows[CAT_MODS_MAX];
     int passing;
     const int n = list_rows(rows, &passing);
+    back_to_cards(rows, n);
     {   // the search box, then "n of all" at the right
         char shown[48];
         snprintf(shown, sizeof shown, menu_text(UI_CAT_SHOWN), passing, listed_count());
@@ -684,31 +749,128 @@ static void body(float scale, bool pad, float foot) {
     }
     const kit::GridEvent ev = kit::grid("##catalog_grid", rows, n, &g_focus, px(330, scale), ImGui::GetContentRegionAvail().y - foot, scale);
     remember_focus();
-    if (ev.type != kit::GRID_NONE) request_toggle(ev.row);
+    remember_place(rows, n);
+    if (ev.type == kit::GRID_TOGGLE) request_toggle(ev.row);
+    else if (ev.type == kit::GRID_OPEN) open_page(ev.row, true);
+}
+
+// ---- the mod page (catalog_page.h), in place of the Catalog tab's body: LB / RB (Q / E) step through the grid's order
+
+// Whether the page shown has mods beside it: it was opened from the cards, and no link has led on from it.
+static bool page_steps(void) {
+    const CatRow *r = cat_row(catalog_page_row());
+    return g_page_in_order && !g_page_depth && r && !strcmp(r->id, g_page_last);
+}
+
+// The mod dir (-1, 1) of the page's in the grid's order, round its ends.
+static int page_beside(const int *rows, int n, int dir) {
+    int k = dir > 0 ? -1 : 0, here = -1;
+    for (int i = 0; i < n; i++) {
+        if (rows[i] == g_focus) k = i;
+        if (rows[i] == catalog_page_row()) here = i;
+    }
+    if (here >= 0) k = here;   // a link led to a mod the filter leaves out: on from the last one in the list
+    return rows[(k + dir + n) % n];
+}
+
+static void page_step(int row) {
+    g_focus = row;
+    catalog_page_open(row);   // in place of this page: B still goes where this one would
+    page_was(row);
+}
+
+// In place of the tabs: the mods LB and RB lead to, and the page's own between them with its place in the list.
+static void page_strip(float scale, bool pad, bool popup) {
+    static int rows[CAT_MODS_MAX];
+    if (!g_held.on) hold_list();   // a page takes NEW off its card and mods change under it: its neighbors stay the same
+    follow_focus();
+    const int n = list_rows(rows, NULL);
+    const bool typing = ImGui::GetIO().WantTextInput;
+    const int dir = popup || typing || !n || catalog_page_holds_keys() ? 0
+                  : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false) ? -1
+                  : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1 : 0;
+    if (dir) page_step(page_beside(rows, n, dir));
+    remember_focus();
+    const int shown = catalog_page_row();
+    int at = -1;
+    for (int i = 0; i < n; i++)
+        if (rows[i] == shown) at = i;
+    if (at >= 0) g_card_at = at;
+    const CatRow *r = cat_row(shown);
+    if (!n || (n == 1 && at == 0)) return;   // the only card: nothing to step to
+    const int before = page_beside(rows, n, -1), after = page_beside(rows, n, 1);
+    char place[48] = "";   // none on a mod the filter leaves out
+    if (at >= 0) snprintf(place, sizeof place, menu_text(UI_CAT_STRIP_PLACE), at + 1, n);
+    const int hit = kit::neighbors(cat_row(before)->name, r ? r->name : "", cat_row(after)->name, place, scale, pad);
+    if (hit && !popup && !catalog_page_holds_keys()) page_step(hit < 0 ? before : after);
+}
+
+static void page_tab(float scale, bool pad, float foot) {
+    catalog_page_draw(scale, pad, ImGui::GetContentRegionAvail().y - foot, request_toggle, cover_of);
+    // a link on the page (Needs, a clash) opened another mod's page: B comes back here
+    const int now = catalog_page_row();
+    if (now >= 0 && g_page_last[0] && strcmp(cat_row(now)->id, g_page_last)) {
+        if (g_page_depth == (int)(sizeof g_page_stack / sizeof *g_page_stack)) {   // full: the oldest goes
+            memmove(g_page_stack, g_page_stack + 1, sizeof g_page_stack - sizeof *g_page_stack);
+            g_page_depth--;
+        }
+        snprintf(g_page_stack[g_page_depth++], sizeof *g_page_stack, "%s", g_page_last);
+        rt_log("catalog: page %s opened from page %s", cat_row(now)->id, g_page_last);
+    }
+    page_was(now);
+    if (now >= 0) g_from_page = true, snprintf(g_page_card, sizeof g_page_card, "%s", cat_row(now)->id);
 }
 
 // ---- the window
 
-void catalog_window_show(void) {
+void catalog_window_show(CatalogFrom from) {
     g_shown = true;
     cat_showing();
+    g_from = from;
     g_focus = -1;
     g_filter = CatFilter{0, -1, "", "", 0};   // no filter left from the last time
     g_held.on = false;
     g_note[0] = 0;
+    g_from_page = false, g_card_at = 0;
+    g_page_in_order = false, g_page_depth = 0, g_page_last[0] = 0;
     kit::set_cover_source(cover_of);
     kit::set_state_source(card_state);
-    rt_log("catalog: window opened");
+    rt_log("catalog: window opened from %s", from == CATALOG_FROM_NEWS ? "What's New" : "F1 > Mods");
 }
+
+bool catalog_window_lists_mod(const char *id) {
+    cat_refresh();
+    return id && cat_find(id) >= 0;
+}
+
+bool catalog_window_open_mod(const char *id) {
+    if (!catalog_window_lists_mod(id)) {
+        rt_log("catalog: no mod %s to open from What's New", id ? id : "");
+        return false;
+    }
+    catalog_window_show(CATALOG_FROM_NEWS);
+    open_page(cat_find(id));
+    return true;
+}
+
+void catalog_window_more_by(const char *author) {
+    g_filter = CatFilter{0, -1, "", "", 0};
+    snprintf(g_filter.author, sizeof g_filter.author, "%s", author ? author : "");
+    rt_log("catalog: more by %s", g_filter.author);
+    catalog_page_close();
+}
+
 
 void catalog_window_hide(void) {
     if (g_shown) rt_log("catalog: window closed with the menu");
     g_shown = false;
     g_back_to_pad = 0;
+    g_page_depth = 0, g_page_last[0] = 0;
+    catalog_page_close();
 }
 
 // X and Space are the catalog's own keys (turn on or off). Dear ImGui presses the item under its cursor with them too, as
-// with A and Enter, such as a chip. Owned by the catalog they only do what it asks of them (its own
+// with A and Enter: a chip, a switch. Owned by the catalog they only do what it asks of them (its own
 // reads take any owner). Each frame, for the next one: that is when Dear ImGui looks at them.
 static void keep_keys(void) {
     const ImGuiID owner = ImHashStr("##catalog_keys");
@@ -724,34 +886,59 @@ bool catalog_window_draw(float scale) {
     const bool typing_was = g_typing_last;
     if (kit::window_begin("##catalog", menu_text(UI_CAT_TITLE), NULL, scale)) {
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
-        body(scale, pad, foot);
+        const bool page = catalog_page_shown();
+        if (page) {
+            if (page_steps()) page_strip(scale, pad, popup_was_open);
+            page_tab(scale, pad, foot);
+        } else body(scale, pad, foot);
         // keyboard: Ctrl+F (or /) to the search box
-        if (!typing_was && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
+        if (!page && !typing_was && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
             g_search_focus = true;
-        const kit::Hint toggle = {"X", "Space", menu_text(UI_CAT_HINT_TOGGLE)}, search = {"Y", "Ctrl+F", menu_text(UI_CAT_HINT_SEARCH)},
+        const kit::Hint open = {"A", "Enter", menu_text(UI_CAT_HINT_OPEN)}, toggle = {"X", "Space", menu_text(UI_CAT_HINT_TOGGLE)}, search = {"Y", "Ctrl+F", menu_text(UI_CAT_HINT_SEARCH)},
                         back = {"B", "Esc", menu_text(UI_CAT_HINT_BACK)};
         if (kit::pick_list_open()) {   // A picks, B closes it
             const kit::Hint hints[] = {{"A", "Enter", menu_text(UI_CAT_PICK)}, back};
             kit::footer(hints, 2, scale, pad);
+        } else if (page) {
+            kit::Hint hints[12];
+            kit::footer(hints, catalog_page_hints(hints, 12), scale, pad);
         } else if (g_ctl_word || g_no_match) {   // on a chip, a pick list, the search box or Clear: A names what it does, X has nothing to turn on
             const kit::Hint hints[] = {{"A", "Enter", menu_text(g_ctl_word ? (UiTextId)g_ctl_word : UI_CAT_CLEAR)}, search, back};
             kit::footer(hints, 3, scale, pad);
         } else {
-            const kit::Hint hints[] = {toggle, search, back};
-            kit::footer(hints, 3, scale, pad);
+            const kit::Hint hints[] = {open, toggle, search, back};
+            kit::footer(hints, 4, scale, pad);
         }
         confirm_draw(scale);
     }
     kit::window_end();
     g_popup_last = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId);
     g_typing_last = ImGui::GetIO().WantTextInput;
-    // B or Esc: back to the F1 menu, unless it shut a box or left the search box
-    if (!popup_was_open && !typing_was && !g_search_entry && kit::cancelled()) {
+    // B or Esc: from a mod's page to the page or the cards it was opened from, else back to the F1 menu, unless it shut a box or
+    // left the search box
+    const bool back = !popup_was_open && !typing_was && !g_search_entry && !(catalog_page_shown() && catalog_page_holds_keys()) && kit::cancelled();
+    const int up = back && catalog_page_shown() ? page_up() : -1;
+    if (up >= 0) {   // to the page whose link opened this one
+        g_page_depth--;
+        g_focus = up;
+        catalog_page_open(up);
+        page_was(up);
+        rt_log("catalog: back to page %s", cat_row(up)->id);
+    } else if (back && catalog_page_shown() && g_from == CATALOG_FROM_NEWS) {   // What's New is under the window
+        catalog_page_close();
+        g_page_last[0] = 0;
+        g_shown = false;
+        rt_log("catalog: window closed from a page, back to What's New");
+    } else if (back && catalog_page_shown()) {
+        g_focus = catalog_page_row();   // the grid's cursor on that mod's card
+        catalog_page_close();
+        g_page_last[0] = 0;
+    } else if (back) {
         g_shown = false;
         g_back_to_pad = 8;   // tried each frame until it holds: the F1 window coming back starts with its own focus
         rt_log("catalog: window closed");
     }
-    if (g_shown) keep_keys();
+    if (g_shown) keep_keys();   // after the page, which gives its keys back when it closes
     return true;
 }
 
