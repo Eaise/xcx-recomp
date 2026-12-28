@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "mod_catalog_deps.h"
+#include "mod_journal.h"
 #include "mod_library.h"
 #include "mod_settings.h"   // MOD_LIMIT
 #include "romfs_mods.h"
@@ -104,6 +105,11 @@ int cat_row_job(int row, CatJob *out) {
         out->state = st.last_reason == MODLIB_WHY_KEPT_YOURS || st.last_reason == MODLIB_WHY_SAME_ID ? CAT_JOB_LEFT : CAT_JOB_FAILED;
         cat_why_text(st.last_reason ? st.last_reason : MODLIB_WHY_OTHER, job_state(st.last_kind), st.last_message, out->why, sizeof out->why);
     }
+    char id[65];
+    for (int i = 0, why; !out->state && (why = mod_journal_damaged_at(i, id)); i++)   // what waited for this start of the game
+        if (job_of(r, id))
+            out->state = CAT_JOB_FAILED, snprintf(out->why, sizeof out->why, "%s", menu_text(why == MOD_JOURNAL_TOUCHED ? UI_CAT_QUEUE_TOUCHED
+                : why == MOD_JOURNAL_WITH ? UI_CAT_QUEUE_WITH : why == MOD_JOURNAL_LOST ? UI_CAT_QUEUE_LOST : UI_CAT_QUEUE_DAMAGED));
     return out->state;
 }
 
@@ -163,9 +169,29 @@ int cat_update_line(const CatRow *r, char *out, size_t cap) {
     return 1;
 }
 
+int cat_back_label(const CatRow *r, char *out, size_t cap) {
+    if (cap) out[0] = 0;
+    if (r->flags & (CAT_F_AVAILABLE | CAT_F_PARTS)) return 0;
+    if (r->waits & CAT_WAITS_QUEUED) {
+        if (r->version[0]) snprintf(out, cap, menu_text(UI_CAT_QUEUE_STAY), r->version);
+        else snprintf(out, cap, "%s", menu_text(UI_CAT_QUEUE_STAY_PLAIN));
+    } else if (!r->kept) {
+        return 0;
+    } else {
+        snprintf(out, cap, "%s", menu_text(UI_CAT_QUEUE_BACK_PLAIN));
+    }
+    return 1;
+}
+
 int cat_waits_line(const CatRow *r, char *out, size_t cap) {
     if (cap) out[0] = 0;
-    if ((r->waits & CAT_WAITS_UPDATE) && r->version[0]) snprintf(out, cap, menu_text(UI_CAT_JOB_WAITS_UPDATE), r->version);
+    const char *to = r->waits & CAT_WAITS_QUEUED ? r->wait_version : r->version;
+    if (r->waits & CAT_WAITS_BACK) {
+        if (to[0]) snprintf(out, cap, menu_text(UI_CAT_QUEUE_WAITS_BACK), to);
+        else snprintf(out, cap, "%s", menu_text(UI_CAT_QUEUE_WAITS_BACK_PLAIN));
+        return 1;
+    }
+    if ((r->waits & CAT_WAITS_UPDATE) && to[0]) snprintf(out, cap, menu_text(UI_CAT_JOB_WAITS_UPDATE), to);
     else if (r->waits & CAT_WAITS_UPDATE) snprintf(out, cap, "%s", menu_text(UI_CAT_JOB_WAITS_UPDATE_PLAIN));
     else if (r->waits & CAT_WAITS_SETTING) snprintf(out, cap, "%s", menu_text(UI_CAT_JOB_WAITS_SETTING));
     else return 0;

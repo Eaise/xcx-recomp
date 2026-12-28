@@ -568,6 +568,8 @@ typedef enum {
     UI_CAT_LIBRARY_UPDATED,   // after an update
     UI_CAT_PN_ITS_PAGE,       // mod page, beside the byline: opens the page of a mod that is not ours in the browser
     UI_CAT_PN_SITE_PAGE,      // ... on a site known by name (%s: GameBanana, Nexus Mods, GitHub)
+    UI_CAT_PN_DOWNLOADED,     // mod page, Versions: the pill on a version that is here but not used
+    UI_CAT_PN_BEFORE,         // mod page, Versions: the version before, when it has no number
     UI_CAT_P_FROM,   // mod page layout: the action bar: where it installs from (%s: Nexus Mods, GameBanana)
     UI_CAT_P_FROM_LIBRARY,   // mod page layout: the action bar: it installs from the mod library itself
     UI_CAT_P_NEEDS_FIRST,   // mod page layout: the action bar: a mod it needs that is not installed (%s)
@@ -738,6 +740,65 @@ typedef enum {
     UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,
     UI_CAT_CLASH_FYI_ALL_ABOVE, UI_CAT_CLASH_LOSES, UI_CAT_CLASH_WINS, UI_CAT_CLASH_MANY, UI_CAT_CLASH_ITEM,
     UI_CAT_QUEUE_CHECKING, UI_CAT_QUEUE_CHECK_LATER,
+    UI_CAT_QUEUE_ASK,   // the question; %s: the mod
+    UI_CAT_QUEUE_NEEDS_ONE,
+    UI_CAT_QUEUE_NEEDS,
+    UI_CAT_QUEUE_IN_ALL,   // after it; %s: a number
+    UI_CAT_QUEUE_MB,   // a mod's download; %s: a number
+    UI_CAT_QUEUE_NEEDED,   // %s: the size, as _MB
+    UI_CAT_QUEUE_NEEDED_PLAIN,   // ... not known
+    UI_CAT_QUEUE_UPDATED,
+    UI_CAT_QUEUE_UPDATED_PLAIN,
+    UI_CAT_QUEUE_TURNS_ON,
+    UI_CAT_QUEUE_AND_MORE,   // rows left out
+    UI_CAT_QUEUE_MORE_NOW,
+    UI_CAT_QUEUE_YES_ON,
+    UI_CAT_QUEUE_YES,
+    UI_CAT_QUEUE_CANT,
+    UI_CAT_QUEUE_CANT_VERSION,   // version, who, the range in words
+    UI_CAT_QUEUE_CANT_CLASH,   // version, who, version
+    UI_CAT_QUEUE_KEEPS_OLD,   // why an update can't be had: who, the version that is here
+    UI_CAT_QUEUE_CANT_TOGETHER,
+    UI_CAT_QUEUE_CANT_MANY,
+    UI_CAT_QUEUE_GONE,   // the mod, the one that stops it, why
+    UI_CAT_QUEUE_LEFT_OFF,   // the mod, why
+    UI_CAT_QUEUE_WHY_MORE,
+    UI_CAT_QUEUE_FULL,
+    UI_CAT_QUEUE_STRIP,
+    UI_CAT_QUEUE_STRIP_WAITS,
+    UI_CAT_QUEUE_STRIP_PLACED,
+    UI_CAT_QUEUE_BYTES,   // numbers
+    UI_CAT_QUEUE_WAITING,   // a card's tag, its page's bar
+    UI_CAT_QUEUE_FAIL_FETCH,
+    UI_CAT_QUEUE_FAIL_PLACE,
+    UI_CAT_QUEUE_NOTHING,
+    UI_CAT_QUEUE_READY_ONE,
+    UI_CAT_QUEUE_READY,
+    UI_CAT_QUEUE_READY_SOME,
+    UI_CAT_QUEUE_NEWS_READING,   // the Updates list, from here
+    UI_CAT_QUEUE_NEWS_OFFLINE,
+    UI_CAT_QUEUE_NEWS_NONE,
+    UI_CAT_QUEUE_UPD_ONE,
+    UI_CAT_QUEUE_UPD,
+    UI_CAT_QUEUE_UPD_NO,
+    UI_CAT_QUEUE_UPD_ALL,
+    UI_CAT_QUEUE_UPD_THIS,
+    UI_CAT_QUEUE_UPD_DONE,
+    UI_CAT_QUEUE_UPD_BY_HAND,
+    UI_CAT_QUEUE_UPD_WENT_BACK,   // the player or the safe start went back from the version this update brings
+    UI_CAT_QUEUE_ASK_UPDATE,
+    UI_CAT_QUEUE_CANT_UPDATE,
+    UI_CAT_QUEUE_TRY,
+    UI_CAT_QUEUE_BACK_PLAIN,      // the button on the version before
+    UI_CAT_QUEUE_STAY,            // the button while another version waits for the next start: %s the one that runs
+    UI_CAT_QUEUE_STAY_PLAIN,
+    UI_CAT_QUEUE_WAITS_BACK,      // %s the version before
+    UI_CAT_QUEUE_WAITS_BACK_PLAIN,
+    UI_CAT_QUEUE_DAMAGED,         // after "That didn't work: ": the new or the kept version that waited for this start
+    UI_CAT_QUEUE_TOUCHED,         // the same three ways: the installed copy was changed by hand or by XCX Setup
+    UI_CAT_QUEUE_WITH,            // another mod of the same group was left out
+    UI_CAT_QUEUE_LOST,            // the file that says what waits was damaged
+    UI_CAT_SETS_RUNS_SCRIPT,      // at a mod in a list of what is installed or turned on
     UI_CAT_CLASH_ACK, UI_CAT_CLASH_ACKED, UI_CAT_CLASH_UNDO, UI_CAT_CLASH_TABLE, UI_CAT_TABLE_SQUAD_MISSIONS,
     UI_CAT_TABLE_SQUAD_TIME, UI_CAT_TABLE_SQUAD_LEVELS, UI_CAT_TABLE_SQUAD_REWARDS, UI_CAT_TABLE_SQUAD_CREDITS,
     UI_CAT_TABLE_SQUAD_EXP, UI_CAT_TABLE_SQUAD_ITEMS, UI_CAT_TABLE_SQUAD_TASKS, UI_CAT_TABLE_SQUAD_PROGRESS,

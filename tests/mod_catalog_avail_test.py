@@ -363,6 +363,23 @@ class ModCatalogAvailTest(unittest.TestCase):
         out = self.run_check('en', 'rows', 'update:by-hand:2', 'rows', 'switch:by-hand:1', 'rows')
         self.assertEqual(self.waits(out, 'by-hand'), [0, 0, 1])
 
+    def test_a_version_that_waits_and_one_that_is_kept(self):
+        def library(letters):
+            self.write_lib([[*(r + [''] * 17)[:16], letters, *(r + [''] * 18)[17:]] if r[0] in ('potato', 'sky.night') else r for r in LIB])
+            return self.run_check('en', 'rows')
+        out = library('Q')
+        self.assertEqual(self.waits(out, 'potato'), [4 | 8])   # an update that can still be called off
+        self.assertRegex(out, r'(?m)^versions potato\|[^>|]*>9\|0 $')
+        self.assertRegex(out, r'(?m)^comes sky-pack\|night\|[^>|]*>9$')   # a part says so itself, and its entry's row has the bits
+        self.assertEqual(self.waits(out, 'sky-pack'), [4 | 8])
+        self.assertNotIn('versions sky-pack', out)
+        out = library('BK')
+        self.assertEqual(self.waits(out, 'potato'), [4 | 8 | 16])
+        self.assertRegex(out, r'(?m)^versions potato\|[^>|]*>8\|1 8$')
+        out = library('K')
+        self.assertEqual(self.waits(out, 'potato'), [0])
+        self.assertRegex(out, r'(?m)^versions potato\|([^>|]*)>\1\|1 8$')   # nothing waits: the one that is here
+
     def test_a_folded_rows_parts_wait(self):
         out = self.run_check('en', 'rows', 'update:sky.rain:2', 'rows', 'update:sky.night:2', 'rows')
         self.assertEqual(self.waits(out, 'sky-pack'), [0, 0, 4])   # rain is off, night is on

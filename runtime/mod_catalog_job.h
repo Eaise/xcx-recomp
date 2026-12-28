@@ -31,6 +31,14 @@ void cat_row_site(const CatRow *r, char *out, size_t cap);
 
 // "Version 1.2 is in the library. You have 1.0." for a row with CAT_F_UPDATE; 0 and "" for any other.
 int cat_update_line(const CatRow *r, char *out, size_t cap);
+// The page's button about the version before: "Use this version", or "Stay on 1.2" while another version waits for the next start (an
+// update or the way back). 0 and "" for a row without one. cat_back_press does what it says, on the library's thread; it does nothing
+// while the library works (modlib_status), so the button is greyed then.
+int cat_back_label(const CatRow *r, char *out, size_t cap);
+static inline void cat_back_press(const CatRow *r) {
+    if (r->waits & CAT_WAITS_QUEUED) modlib_unwait(r->id);
+    else if (r->kept) modlib_back(r->id);
+}
 // What waits for the next start besides the switch (CatRow.waits): the update that came, else the changed setting. 0 and ""
 // when neither does.
 int cat_waits_line(const CatRow *r, char *out, size_t cap);

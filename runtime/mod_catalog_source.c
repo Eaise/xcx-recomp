@@ -485,6 +485,12 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         snprintf(r->update_version, sizeof r->update_version, "%s", lib->version);
     }
     if (lib->page_update) r->flags |= CAT_F_UPDATE_PAGE;
+    if (lib->waits) {
+        r->waits |= CAT_WAITS_UPDATE | CAT_WAITS_QUEUED | (lib->waits == MODLIB_WAITS_BACK ? CAT_WAITS_BACK : 0);
+        snprintf(r->wait_version, sizeof r->wait_version, "%s", lib->wait_version);
+    }
+    r->kept = lib->kept;
+    snprintf(r->kept_version, sizeof r->kept_version, "%s", lib->kept_version);
     r->on = lib->enabled != 0;
 
     // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and enabled.txt
@@ -864,6 +870,8 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         snprintf(c->def, sizeof c->def, "b:0");
         snprintf(c->version, sizeof c->version, "%s", parts[i].version);
         c->whole = i == whole;
+        c->waits = (parts[i].waits & CAT_WAITS_QUEUED) != 0;
+        snprintf(c->wait_version, sizeof c->wait_version, "%s", parts[i].wait_version);
         for (int k = 0; k < n && !c->held_by[0]; k++)
             if (k != i && plib[k]->enabled && includes(plib[k], plib[i])) snprintf(c->held_by, sizeof c->held_by, "%s", part_key(plib[k]));
     }

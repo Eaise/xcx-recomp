@@ -46,7 +46,7 @@ static int if_here(const CatRow *rows, int j) { return j >= 0 && !(rows[j].flags
 static int if_there(const CatRow *rows, int j, const CatDep *d) {
     return d->entry[0] && d->part_state == CAT_PART_GONE ? -1 : if_here(rows, j);
 }
-static const char *need_version(const CatRow *r, const CatDep *d) { return d->entry[0] ? d->part_version : r->version; }
+static const char *need_version(const CatRow *r, const CatDep *d) { return d->entry[0] ? d->part_version : cat_version_next(r); }
 static int need_on(const CatRow *r, const CatDep *d) { return r->on && (!d->entry[0] || d->part_state == CAT_PART_ON); }
 
 void cat_dep_find_part(CatDep *d, const CatRow *rows, int n, const CatSetting *s) {
@@ -61,7 +61,7 @@ void cat_dep_find_part(CatDep *d, const CatRow *rows, int n, const CatSetting *s
     snprintf(d->entry, sizeof d->entry, "%s", rows[row].id);
     if (s) {
         snprintf(d->part, sizeof d->part, "%s", s->key);
-        snprintf(d->part_version, sizeof d->part_version, "%s", s->version);
+        snprintf(d->part_version, sizeof d->part_version, "%s", cat_part_version_next(s));
         d->part_state = !strcmp(s->stored, "b:1") || s->held_by[0] ? CAT_PART_ON : CAT_PART_OFF;
     } else snprintf(d->part, sizeof d->part, "%s", d->id + strlen(rows[row].id) + 1);
     char name[2 * CAT_NAME + CAT_ID + 4];
@@ -84,7 +84,7 @@ static int need_state(const CatRow *rows, int j, const CatDep *d) {
 
 static int lists_conflict(const CatRow *a, const CatRow *b) {
     for (int c = 0; c < a->conflict_count; c++)
-        if (!strcmp(a->conflicts[c].id, b->id) && cat_dep_clashes(&a->conflicts[c], b->version)) return 1;
+        if (!strcmp(a->conflicts[c].id, b->id) && cat_dep_clashes(&a->conflicts[c], cat_version_next(b))) return 1;
     return 0;
 }
 
@@ -157,7 +157,7 @@ void cat_deps_apply(CatRow *rows, int n) {
             const int listed = find_in(rows, n, order, con->id), j = if_here(rows, listed);
             snprintf(con->name, sizeof con->name, "%s", name_of(rows, listed, con->id));
             if (j < 0) con->state = CAT_DEP_MISSING;
-            else if (!cat_dep_clashes(con, rows[j].version)) con->state = CAT_DEP_MET;
+            else if (!cat_dep_clashes(con, cat_version_next(&rows[j]))) con->state = CAT_DEP_MET;
             else con->state = rows[j].on ? CAT_DEP_CONFLICT_ON : CAT_DEP_OFF;
             if (con->state == CAT_DEP_CONFLICT_ON && r->on && j != i) {   // said on both, whichever lists it
                 if (j < clash[i]) clash[i] = j;
