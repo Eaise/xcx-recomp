@@ -102,6 +102,20 @@ class ModZip(unittest.TestCase):
         said, _ = self.unpack(entries)
         self.assertEqual(said, 'error: ' + why)
 
+    def test_a_stop(self):
+        """Cancel while a download is unpacked: between two files, and inside a large one."""
+        z, out = self.tmp / 'mod.zip', self.tmp / 'out'
+        with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:
+            for n in 'ab':
+                f.writestr(f'romfs/{n}.bin', bytes(8 << 20))
+        for when, files in ('1', 1), ('-1', 0), ('-3', 0), ('-12', 0), ('99', 2):
+            with self.subTest(when=when):
+                shutil.rmtree(out, True)
+                out.mkdir()
+                r = subprocess.run([str(self.exe), str(z), str(out), when], capture_output=True, text=True, env=self.env)
+                self.assertEqual(r.stdout.startswith('error: '), when != '99', r.stdout)
+                self.assertEqual(len([p for p in out.rglob('*') if p.is_file()]), files)
+
     def test_root_files_beside_top_romfs(self):
         self.installs(['romfs/bdat/a.bdat', 'mod.json', 'cheats/EC4E.txt', 'Minimap/6_34.dds', 'MAPSCREEN/44_7.dds',
                        'Collectopedia/items/melon.dds', 'readme.txt', 'exefs/main.npdm'],
