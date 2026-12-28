@@ -518,7 +518,7 @@ static void tune_refresh(void) {
     static const char *const center_key[2] = {"XCX_STICK_CENTER_L", "XCX_STICK_CENTER_R"};
     for (int s = 0; s < 2; s++) {
         double d = cfg_double(dead_key[s]);
-        tune[s].dead = (float)(d < 0 ? 0 : d > 40 ? 0.4 : d / 100);   // the setting's range, 0..40 (cfg.c)
+        tune[s].dead = (float)(d < 0 ? 0 : d > 50 ? 0.5 : d / 100);   // the setting's range, 0..50 (cfg.c)
         input_stick_center_parse(cfg_get(center_key[s]), &tune[s].cx, &tune[s].cy);
     }
 }
