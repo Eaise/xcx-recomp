@@ -83,7 +83,7 @@ static void decide(void) {
     unsigned fit_num = 0, fit_den = 1;   // 0: full
     const char *fit = cfg_value("XCX_UI_FIT");
     if (!strcmp(fit, "21:9")) fit_num = 21, fit_den = 9;
-    else if (!strcmp(fit, "16:9") || !strcmp(fit, "1")) fit_num = 16, fit_den = 9;
+    else if (strcmp(fit, "full") && strcmp(fit, "0")) fit_num = 16, fit_den = 9;
     R.ui_fit = 1.0f;
     if (fit_num && (uint64_t)R.ow * fit_den > (uint64_t)R.oh * fit_num)
         R.ui_fit = ((float)fit_num * R.oh) / ((float)fit_den * R.ow);

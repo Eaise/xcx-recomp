@@ -172,6 +172,7 @@ int main(void) {
     check_size("1280x800", "16:9", 1);
     check_size("3440x1440", "16:9", 2560.0f / 3440);
     check_size("5120x1440", "16:9", 0.5f);
+    check_size("5120x1440", "unknown", 0.5f);
     check_size("7680x2160", "full", 1);
     check_size("9000x1080", "16:9", 1);
     check_size("3440x1440", "21:9", (21.0f * 1440) / (9.0f * 3440));
