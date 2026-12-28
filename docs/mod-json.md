@@ -60,6 +60,8 @@ The rest of the game skips them, except for `coop` in a mod with a `script`. The
 | Key | Takes | Without it | When it's wrong |
 |---|---|---|---|
 | `card` | an object, [below](#card) | a plain card | that part is left off |
+| `credits` | up to 8 groups: `group`, `names` (16, 64 bytes each), `line` (160 bytes), `text` | only the author | the group is left out |
+| `saves_need` | `{"which": "none"}` when saves keep working without the mod, as you've tried: its page says **Save safe** | nothing is said | nothing is said |
 | `scope` | `"all"`, `"save"` | `"all"` | the default |
 | `coop` | `"shared"`, `"local"`; `"never"` is accepted, but this version doesn't keep the mod out of co-op yet | unknown, counted as shared | the default; a mod with a `script` isn't started |
 | `applies` | `"live"`, `"area"`, `"load"`, `"restart"` | `"live"` | the default |

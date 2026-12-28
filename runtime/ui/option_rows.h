@@ -33,6 +33,9 @@ bool opt_focus_pending(void);   // opt_focus_key's row has not been drawn yet
 const char *opt_focus_wanted(void);   // that row's key, "" when none is pending
 // The next row is greyed out like one the environment fixes, with note under its label and in its description.
 void opt_disable_next(UiTextId note);
+void opt_disable_next_raw(const char *note);   // the same with a note of the caller's (kept until the row is drawn)
+// Greyed out with note in its description only, no line under the label: the page says it once for all its rows.
+void opt_disable_next_quiet(const char *note);
 // The last opt_* row drawn has the cursor or the mouse on it.
 bool opt_row_current(void);
 // The next row is a sub-row of the one above: indented, with a connector from the row above to its left edge.

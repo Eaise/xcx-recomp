@@ -55,6 +55,20 @@ static const Key CARD_KEYS[] = {
     {"text", &CARD_LANGS, 0},
     {NULL, NULL, 0}};
 static const Spec CARD = {.kind = K_OBJECT, .effect = MOD_EFFECT_VALUE, .keys = CARD_KEYS};
+static const Spec CREDIT_NAMES = {.kind = K_LIST, .effect = MOD_EFFECT_VALUE, .over = MOD_EFFECT_CUT, .hi = 16, .item = &T64};
+static const Key CREDIT_KEYS[] = {
+    {"group", &T96, KEY_NEED},
+    {"names", &CREDIT_NAMES, 0},
+    {"line", &T160, 0},
+    {"text", &LANG160, 0},
+    {NULL, NULL, 0}};
+static const Spec CREDIT = {.kind = K_OBJECT, .effect = MOD_EFFECT_ENTRY, .keys = CREDIT_KEYS};
+static const Spec CREDITS = {.kind = K_LIST, .effect = MOD_EFFECT_VALUE, .over = MOD_EFFECT_CUT, .hi = 8, .item = &CREDIT};
+static const Spec SAVES_WHICH = {.kind = K_WORD, .effect = MOD_EFFECT_VALUE, .words = "|none|"};
+static const Key SAVES_NEED_KEYS[] = {
+    {"which", &SAVES_WHICH, KEY_NEED},
+    {NULL, NULL, 0}};
+static const Spec SAVES_NEED = {.kind = K_OBJECT, .effect = MOD_EFFECT_VALUE, .keys = SAVES_NEED_KEYS};
 static const Spec SCOPE = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|all|save|"};
 static const Spec COOP = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|shared|local|"};
 static const Spec APPLIES = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|live|area|load|restart|"};
@@ -141,6 +155,7 @@ static const Spec PAGE_WHOLE = {.kind = K_WHOLE, .effect = MOD_EFFECT_PAGE, .lo 
 static const Spec PAGE_TYPE = {.kind = K_WORD, .effect = MOD_EFFECT_PAGE, .words = "|bool|integer|enum|"};
 static const Spec PAGE_APPLIES = {.kind = K_WORD, .effect = MOD_EFFECT_PAGE, .words = "|live|next-start|"};
 static const Spec PAGE_ALIASES = {.kind = K_LIST, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .hi = 8, .item = &P32};
+static const Spec PAGE_NEEDS = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 96};
 static const Spec PAGE_FORM = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE};
 static const Key PAGE_OPTION_KEYS[] = {
     {"id", &PAGE_ID, KEY_NEED | KEY_ONCE},
@@ -161,6 +176,7 @@ static const Key FIELD_KEYS[] = {
     {"applies", &PAGE_APPLIES, KEY_ONCE},
     {"shown_when", &PAGE_FORM, KEY_ONCE},
     {"aliases", &PAGE_ALIASES, KEY_ONCE},
+    {"needs", &PAGE_NEEDS, KEY_ONCE},
     {NULL, NULL, 0}};
 static const Spec FIELD = {.kind = K_OBJECT, .effect = MOD_EFFECT_PAGE, .closed = MOD_EFFECT_PAGE, .notes = 1, .keys = FIELD_KEYS};
 static const Spec FIELDS = {.kind = K_LIST, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 8, .item = &FIELD};
@@ -290,6 +306,8 @@ static const Key TOP_KEYS[] = {
     {"rewards", &REWARDS, 0},
     {"rows", &ROWS, 0},
     {"sites", &PLACES, 0},
+    {"credits", &CREDITS, 0},
+    {"saves_need", &SAVES_NEED, 0},
     {NULL, NULL, 0}};
 static const Spec TOP = {.kind = K_OBJECT, .effect = MOD_EFFECT_FILE, .keys = TOP_KEYS};
 static const Key INI_KEYS[] = {

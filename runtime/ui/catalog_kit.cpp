@@ -479,6 +479,47 @@ void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const ch
     dl->AddText(f, fs, ImVec2(p.x + f->CalcTextSizeA(fs, FLT_MAX, 0, text, end).x, p.y), col, "...");
 }
 
+int neighbors(const char *before, const char *here, const char *after, const char *place, float scale, bool pad) {
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImFont *f = ImGui::GetFont();
+    const float F = ImGui::GetFontSize();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float bw = ImGui::GetContentRegionAvail().x, bh = px(42, scale), cy = p.y + bh * 0.5f;
+    dl->AddRectFilled(p, ImVec2(p.x + bw, p.y + bh), look::kBand);
+    const char *l = pad ? "LB" : "Q", *r = pad ? "RB" : "E";
+    const float lw = look::cap_width(l, scale, false), rw = look::cap_width(r, scale, false), edge = px(14, scale);
+    if (before) look::cap(dl, p.x + edge, cy, l, scale, false);
+    if (after) look::cap(dl, p.x + bw - edge - rw, cy, r, scale, false);
+    const float x0 = p.x + edge * 2 + lw, x1 = p.x + bw - edge * 2 - rw, side = (x1 - x0) * 0.29f, s = px(14, scale);
+    const float left[4] = {x0, x0 + side, x1 - side, x1};
+    const char *names[3] = {before, here, after};
+    int hit = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!names[i]) continue;
+        const ImVec2 ta(roundf(left[i] + px(4, scale)), p.y + px(5, scale)), tb(roundf(left[i + 1] - px(4, scale)), p.y + bh - px(5, scale));
+        if (i == 1) {
+            look::slant(dl, ta, tb, s, look::kTabOn);
+            dl->AddRectFilled(ImVec2(ta.x, tb.y - px(3, scale)), ImVec2(tb.x - s, tb.y), look::kRim);
+        } else {   // the mouse's: a pad has LB and RB, and its cursor stays on the page
+            ImGui::SetCursorScreenPos(ta);
+            ImGui::PushID(i);
+            ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+            if (ImGui::InvisibleButton("##beside", ImVec2(tb.x - ta.x, tb.y - ta.y))) hit = i - 1;
+            ImGui::PopItemFlag();
+            if (ImGui::IsItemHovered()) look::slant(dl, ta, tb, s, look::kPlateHover);
+            ImGui::PopID();
+        }
+        const float gap = px(12, scale), pw = i == 1 && place[0] ? ImGui::CalcTextSize(place).x + gap : 0;
+        const float room = tb.x - ta.x - s * 2 - pw, nw = fminf(ImGui::CalcTextSize(names[i]).x, room);
+        const float x = roundf((ta.x + tb.x - nw - pw) * 0.5f), y = roundf(cy - F * 0.5f);
+        fit_text(dl, f, F, ImVec2(x, y), i == 1 ? look::kText : look::kTabText, names[i], room);
+        if (pw > 0) dl->AddText(ImVec2(roundf(x + nw + gap), y), look::kLabel, place);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + bh + px(10, scale)));
+    ImGui::Dummy(ImVec2(0, 0));
+    return hit;
+}
+
 // text in at most two lines of w at size fs: broken at the last space that fits, or between two CJK characters (a
 // word longer than the line is cut anywhere), the second line cut with "..." when the rest doesn't fit.
 void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 col, const char *text, float w) {

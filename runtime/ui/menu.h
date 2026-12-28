@@ -24,6 +24,7 @@ extern "C" {
 #endif
 
 // ---- state, any thread
+int menu_left_stick(float *x, float *y);  // the left stick (up +y); 1 while it holds a D-pad direction, as it does for the whole menu
 int menu_is_open(void);
 void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plus on the pad
 int menu_keys_off(void);                  // 1 while the menu's keys (F1, Esc, F10, F2, F3, F5, F6, the screenshot's) do nothing: XCX_FAKE_PAD runs

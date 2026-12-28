@@ -51,6 +51,7 @@ enum { CAT_APPLIES_LIVE = 0, CAT_APPLIES_AREA = 1, CAT_APPLIES_LOAD = 2, CAT_APP
 
 // Fine, a note (health_why says what), or blocked (it can't run as it stands).
 enum { CAT_HEALTH_OK = 0, CAT_HEALTH_NOTE = 1, CAT_HEALTH_BLOCKED = 2 };
+enum { CAT_UNSURE_NO, CAT_UNSURE_CHECKING, CAT_UNSURE_NEXT_START };   // against the other mods: being checked, or at the next start
 
 // Where a mod came from: built in, a library entry from Nexus Mods or GameBanana, any other library entry, or put in the
 // mods folder by hand (Imported: also any source the library does not name).
@@ -88,6 +89,7 @@ enum {
     CAT_F_LUA = 1u << 4,          // runs a script
     CAT_F_DATA = 1u << 5,         // a mod of game files (romfs)
     CAT_F_PENDING = 1u << 7,      // its on/off or a setting changed and waits for "applies"
+    CAT_F_TUTORIAL = 1u << 8,     // has a tutorial, which "Show me how" opens (ui/catalog_tutorial.h); our own mods only
     CAT_F_REMOVABLE = 1u << 9,    // installed from the library or a folder; not built in
     CAT_F_AVAILABLE = 1u << 10,   // in the library but not installed
     CAT_F_PARTS = 1u << 11,       // a library entry in parts (library.ini group) folded into one row; its settings are the
@@ -138,7 +140,10 @@ typedef struct {
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
     int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
-    char fyi[CAT_LINE];           // what is so and no fault: it is being made, or ready from the next start; "" when none
+    char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
+                                  // changes as another mod (mod_catalog_attention.h); "" when none
+    char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between
+    int unsure;                   // CAT_UNSURE_*: health is fine as far as it can be told (mod_catalog_attention.h)
     CatDep needs[CAT_NEEDS];      // depends
     int need_count;
     CatDep conflicts[CAT_NEEDS];
@@ -166,6 +171,9 @@ typedef struct {
     char shot_caption[CAT_SHOTS][CAT_LINE];
     char link_video[CAT_LINK];
     unsigned waits;               // what of this row waits for the next start, CAT_WAITS_*; 0 = nothing
+    int saves_safe;               // mod.json "saves_need" with "which": "none": saves keep working without the mod (the page's Save safe)
+    // What the mod costs in frame time, as we measured it: on a PC, and on a Steam Deck. "" = not measured; our own mods only.
+    char perf[CAT_LINE], perf_deck[CAT_LINE];
 } CatRow;
 
 // CatRow.waits: a change that only the next start of the game brings, whatever the row's own "applies" says.
@@ -229,6 +237,10 @@ int cat_picture_path(int row, const char *rel, char *out, size_t cap);
 int cat_set_on(int row, int on);
 // The same for one part of a folded row (CAT_F_PARTS): part is its setting (cat_setting). The other parts stay as they are.
 int cat_set_on_part(int part, int on);
+
+// The initials the page's byline shows for an author: the first letters of the first two words ("Vela Ferrante" VF),
+// or the first and the next capital inside one word ("TechnoOerba" TO). UTF-8; "" for no name.
+void cat_author_initials(const char *name, char *out, size_t cap);
 
 // The name of a CAT_SRC_* in the menu language ("Included", "Nexus Mods", "GameBanana", "Mod library", "Imported").
 const char *cat_source_name(int source);

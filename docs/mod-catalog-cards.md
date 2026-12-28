@@ -5,9 +5,8 @@ which other mods it needs, and when a change to it takes effect. This page is th
 [mod.json, field by field](mod-json.md) lists every other key.
 
 > **Status.** The [Mod Catalog](mod-catalog.md) shows a mod's name, tagline, cover, categories and author on its card, searches
-> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. No screen shows the
-> rest yet, such as the gallery, the links and the credits: they are for a page of the mod's own, which comes later
-> ([the design](https://github.com/jmars125/xcx-recomp/issues/608)). To see how the game reads yours, start it with
+> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. The page behind the card
+> shows the rest, such as the points, the gallery, the links and the credits. No screen draws the `icon` yet. To see how the game reads yours, start it with
 > `XCX_CATALOG_DUMP=1`: the log then has a line for every mod, with what is wrong in its card ([Testing](testing.md)).
 
 ## A minimal card
@@ -140,12 +139,21 @@ A mod that does two things can list two categories: `"category": ["gear", "quali
 | `audio` | Audio | music, voices, sound effects |
 | `interface` | Interface | menus, HUD, screens |
 | `quality-of-life` | Quality of life | small conveniences |
-| `cheats` | Cheats | changes that skip the game's challenge |
+| `cheats` | Cheats | changes that skip the game's challenge; achievements count as Casual while such a mod runs (below) |
 | `online` | Online | the online and squad side |
 | `classic` | Classic | the older game's behavior |
 | `other` | Other | anything else |
 
 The list is fixed; an id that isn't on it counts as Other. `progress` is read as `story` and `content` as `exploration`.
+
+**Cheats and achievements.** While a mod with `cheats` among its categories, first or not, runs, the achievements you
+earn count as Casual in RecompLauncher, as with a cheat code on ([achievements.md](achievements.md)). It counts even
+with all of the mod's settings at the game's own values. It counts what runs: not a mod that waits for the next start,
+and not one the game left out (another game version, something it needs is missing, too many Lua mods). A game-file mod
+turned off during play counts until the game closes, because its data tables stay loaded. For a mod in parts, only the
+parts that are in Cheats count. One turned on during play counts from then on if part of it works at once, such as its
+rules. The category is what the mod's author declares; the game doesn't check it. If your mod makes the game easier in
+a way a cheat would, list `cheats`.
 
 ## Pictures
 

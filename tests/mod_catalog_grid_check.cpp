@@ -102,7 +102,21 @@ void menu_text_begin(const char *, const char *, int, int, uint32_t, int) { entr
 int menu_text_poll(char *out, size_t cap) { snprintf(out, cap, "%s", entry_text.c_str()); return entry_answer; }
 }
 static bool covers_wait;   // the picture thread is still at them
-CatCover catalog_cover(const char *) { return CatCover{0, ImVec2(0, 0), ImVec2(1, 1), !covers_wait}; }
+CatCover catalog_picture(const char *, int) { return CatCover{0, ImVec2(0, 0), ImVec2(1, 1), !covers_wait}; }
+
+// ---- a mod's page: which one is open, and the bar's X
+static int page_row = -1;
+static std::string page_note;
+void catalog_page_open(int row) { page_row = row, ImGui::SetNavCursorVisible(false); }   // hidden, as on the real one
+void catalog_page_close(void) { page_row = -1; }
+bool catalog_page_shown(void) { return page_row >= 0; }
+void catalog_page_note(const char *t, bool) { page_note = t; }
+int catalog_page_row(void) { return page_row; }
+void catalog_page_draw(float, bool, float, void (*toggle)(int), kit::CardCover (*)(const CatRow *)) {
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false)) toggle(page_row);
+}
+int catalog_page_hints(kit::Hint *, int) { return 0; }
+bool catalog_page_holds_keys(void) { return false; }
 
 static bool bar_waits;   // the restart bar has something to say
 bool catalog_restart_bar(float, bool) {
@@ -176,6 +190,7 @@ static void needs(const char *who, const char *id) {
 static void start() {
     if (g_shown) catalog_window_hide();
     row_count = set_count = set_on_calls = seen_calls = missing_ours = 0, pad_page = false;
+    page_row = -1, page_note.clear();
     refuse_id.clear(), refuse_why = refusal = 0, needs_too = NULL;
     add("alpha", "Alpha", 1, CAT_F_DATA);
     add("beta", "Beta", 1, CAT_F_DATA);
@@ -198,16 +213,143 @@ static void installed_mods_only() {
     check(!seen("Avail A") && seen("0 of 3"), "nor when it is searched for");
 }
 
-static void every_way_switches() {
+static void x_switches_and_a_opens() {
     start();
     go("gamma"), press(X);
     check(rows[2].on && set_on_calls == 1 && seen_calls == 1, "X turns it on, and it is not new any more");
-    press(A);
-    check(!rows[2].on, "A turns it off");
-    click("Gamma");
-    check(rows[2].on && set_on_calls == 3, "a click too");
     press(ImGuiKey_Space);
-    check(!rows[2].on, "and Space");
+    check(!rows[2].on, "Space turns it off");
+    press(A);
+    check(page_row == 2 && set_on_calls == 2, "A opens its page");
+    press(X);
+    check(rows[2].on, "where X switches it too");
+    press(B);
+    check(page_row < 0 && g_shown, "B: the cards");
+    click("Gamma");
+    check(page_row == 2 && set_on_calls == 3, "a click opens it too");
+    press(B), press(ImGuiKey_Enter);
+    check(page_row == 2, "and Enter");
+    refuse_id = "gamma", press(X);
+    check(page_note.find("Gamma stayed as it was") != std::string::npos && rows[2].on, "a refusal is told on the page");
+}
+
+// LB / RB on a page go through the order the grid had when it opened, whatever changes under it.
+static void a_page_keeps_its_neighbors() {
+    start();
+    rows[1].flags |= CAT_F_NEW, gen++;
+    frames(4);
+    static int order[CAT_MODS_MAX];
+    const int n = list_rows(order, NULL);
+    int at = 0;
+    for (int i = 0; i < n; i++) if (order[i] == 1) at = i;
+    const int next = order[(at + 1) % n], before = order[(at + n - 1) % n];
+    go("beta");
+    press(A);
+    check(page_row == 1, "beta's page");
+    frames(2);
+    rows[1].flags &= ~(unsigned)CAT_F_NEW, rows[1].on = !rows[1].on, gen++;   // the marks of the last look go; it changes its place
+    static int fresh[CAT_MODS_MAX];
+    const int m = cat_query(&g_filter, (CatSort)g_sort, fresh, CAT_MODS_MAX);
+    int now_at = 0;
+    for (int i = 0; i < m; i++) if (fresh[i] == 1) now_at = i;
+    check(fresh[(now_at + 1) % m] != next || fresh[(now_at + m - 1) % m] != before, "the order did change (or this checks nothing)");
+    press(ImGuiKey_GamepadR1);
+    check(page_row == next, "RB: the neighbor it had at the opening");
+    press(ImGuiKey_GamepadL1);
+    press(ImGuiKey_GamepadL1);
+    check(page_row == before, "LB: the one before it");
+    // a link opened a mod: that page has no neighbors, and LB leads nowhere
+    start();
+    g_filter.chips = CAT_CHIP_ON;
+    frames(4);
+    const int on = list_rows(order, NULL);
+    check(on >= 2, "two mods are on");
+    int out = -1;
+    for (int i = 0; i < row_count && out < 0; i++) if (!rows[i].on) out = i;
+    g_focus = order[on - 1];
+    open_page(g_focus, true);
+    frames(2);
+    page_row = out;
+    frames(2);
+    press(ImGuiKey_GamepadL1), press(ImGuiKey_GamepadR1);
+    check(page_row == out, "LB and RB on a linked page");
+    press(B);
+    check(page_row == order[on - 1], "B: the page that led there");
+    press(ImGuiKey_GamepadL1);
+    check(page_row == order[on - 2], "whose neighbors are back");
+}
+
+// The strip over a page: the mods beside it by name, its place in the list, a click on a side.
+// B from a page puts the cursor on its mod's card, also when that is the card the page was opened from.
+static void a_closed_page_gives_the_cursor_back() {
+    start();
+    for (int steps = 0; steps < 2; steps++) {
+        for (int i = 0; i < 2; i++) {
+            const int row = i ? cat_find("gamma") : 0;
+            go(rows[row].id);
+            check(g_focus == row, "the cursor is on the card");
+            press(ImGuiKey_GamepadFaceDown);
+            check(catalog_page_shown(), "A opens its page");
+            if (steps) press(ImGuiKey_GamepadR1), press(ImGuiKey_GamepadL1);
+            frames(30);
+            press(ImGuiKey_GamepadFaceRight);
+            frames(5);
+            check(!catalog_page_shown() && g_focus == row, steps ? "stepped away and back: the cursor is on the card" : "back: the cursor is on the card");
+        }
+    }
+}
+
+// An install lands under an open page and the rows get other numbers: the way back is the mods', not the numbers'.
+static void the_way_back_outlives_a_rebuild() {
+    start();
+    g_focus = 0;
+    open_page(0);
+    frames(2);
+    page_row = 1;   // a link to Beta
+    frames(2);
+    check(g_page_depth == 1, "Beta's page, opened from Alpha's");
+    memmove(rows + 1, rows, sizeof *rows * (size_t)row_count), row_count++;
+    snprintf(rows[0].id, sizeof rows[0].id, "aaa"), snprintf(rows[0].name, sizeof rows[0].name, "Aaa");
+    gen++, page_row = 2;   // the page follows its mod
+    frames(3);
+    check(g_page_depth == 1, "the new number is no new page");
+    press(B);
+    check(page_row == 1 && !strcmp(rows[page_row].id, "alpha"), "B: Alpha");
+    press(B);
+    check(page_row < 0 && g_shown, "then the cards");
+    // the mod it came from is gone
+    start();
+    open_page(0);
+    frames(2);
+    page_row = 1;
+    frames(2);
+    memmove(rows, rows + 1, sizeof *rows * (size_t)--row_count), gen++, page_row = 0;
+    frames(2);
+    press(B);
+    check(page_row < 0 && g_shown, "its page can't come back: the cards");
+}
+
+// Opened by its id from What's New: B goes back there, and no mods stand beside it.
+static void a_page_opened_from_elsewhere() {
+    start(), catalog_window_hide();
+    check(catalog_window_lists_mod("beta") && !catalog_window_lists_mod("nowhere") && !catalog_window_lists_mod(NULL), "only a mod the catalog has");
+    catalog_window_open_mod("beta"), frames(4);
+    check(g_shown && page_row == 1 && !seen(" of 3"), "its page, without the strip");
+    press(ImGuiKey_GamepadR1);
+    check(page_row == 1, "RB leads nowhere");
+    press(B);
+    check(page_row < 0 && !g_shown, "B: the window closes, What's New is under it");
+    start(), go("beta"), press(A), frames(2);
+    check(seen(" of 3") && seen("LB"), "from the cards it has them");
+}
+
+// More by, on a page: the cards of that author.
+static void more_by_an_author() {
+    start();
+    snprintf(rows[1].author, sizeof rows[1].author, "Ann"), snprintf(rows[2].author, sizeof rows[2].author, "Ann"), gen++, frames(3);
+    go("beta"), press(A);
+    catalog_window_more_by("Ann"), frames(4);
+    check(page_row < 0 && seen("Beta") && seen("Gamma") && !seen("Alpha"), "the cards, the author's alone");
 }
 
 static void what_it_needs_is_asked() {
@@ -239,14 +381,14 @@ static void a_box_answers_the_first_press() {
         press(w.answer);
         check(set_on_calls == 2 && !seen("Turn off Beta?"), w.what);
     }
-    start();   // A opens it and stays down
+    start();   // X opens it and stays down
     needs_too = "alpha", go("beta");
-    ImGui::GetIO().AddKeyEvent(A, true), frames(90);
-    check(seen("Turn off Beta?") && !set_on_calls, "the A that opened the box does not answer it, held for long");
-    ImGui::GetIO().AddKeyEvent(A, false), frames(4);
+    ImGui::GetIO().AddKeyEvent(X, true), frames(90);
+    check(seen("Turn off Beta?") && !set_on_calls, "the X that opened the box does not answer it, held for long");
+    ImGui::GetIO().AddKeyEvent(X, false), frames(4);
     check(seen("Turn off Beta?") && !set_on_calls, "nor let go");
     press(A);
-    check(set_on_calls == 2, "the next one does");
+    check(set_on_calls == 2, "A does");
 }
 
 static void the_caps_are_of_the_device_in_use() {
@@ -415,7 +557,7 @@ static void a_pads_search() {
     check(!g_search_entry && !strcmp(g_filter.query, "gam"), "canceled: the search stays");
 }
 
-// A setting the search finds leads to its mod's card.
+// A setting the search finds leads to its mod's page.
 static void a_setting_leads_to_its_mod() {
     start();
     memset(sets, 0, sizeof sets), set_count = 1, sets[0].row = 1;
@@ -424,7 +566,9 @@ static void a_setting_leads_to_its_mod() {
     check(seen("Walking speed") && seen("fast"), "found by its label, with its value");
     snprintf(rows[1].tagline, sizeof rows[1].tagline, "walking"), gen++, frames(4);
     click("Walking speed"), frames(8);
-    check(g_focus == 1, "the cursor goes to its mod");
+    check(page_row == 1, "its mod's page");
+    press(B), frames(4);
+    check(page_row < 0 && !strcmp(g_filter.query, "walking"), "and back to what was found");
     rows[1].on = 0, gen++, g_filter.chips = CAT_CHIP_ON, frames(4);
     check(!seen("Walking speed"), "no setting of a mod the other filters leave out: picking it would lead to another card");
 }
@@ -531,7 +675,12 @@ int main(void) {
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     io.Fonts->Build();
     installed_mods_only();
-    every_way_switches();
+    x_switches_and_a_opens();
+    a_page_keeps_its_neighbors();
+    a_closed_page_gives_the_cursor_back();
+    the_way_back_outlives_a_rebuild();
+    a_page_opened_from_elsewhere();
+    more_by_an_author();
     what_it_needs_is_asked();
     a_box_answers_the_first_press();
     the_caps_are_of_the_device_in_use();
