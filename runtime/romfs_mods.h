@@ -74,12 +74,27 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 #define ROMFS_MOD_READY 10
 // Who makes what a mod must have compiled before it is let in (runtime/wasm_make.h; without one, as in most tests, nobody). state: 0 for
 // the mod in the folder dir, 1 being made, 2 not made, 3 made too late for this run, with why; romfs_mods_reload when that changes. again: the player switched the mod on,
-// so what failed is tried once more.
+// so what failed is tried once more. The others may be NULL, and are about a mod whose files the game makes ("build" in its mod.json,
+// runtime/mod_make.h): off: the player switched it off, so what is being made for it stops; files: the folder that has a romfs/ of made files
+// for the mod, 0 none; making and unmake: romfs_mods_making's and romfs_mods_unmake's.
+typedef struct {
+    int made, busy;    // the files are there; they are being made now
+    int done, total;   // parts of them (for facial hair, heads)
+    int seconds;       // about how long making them takes, for the text before the player installs the mod
+} RomfsMaking;
 typedef struct {
     int (*state)(const char *dir, char *why, size_t cap);
     void (*again)(const char *dir);
+    void (*off)(const char *dir);
+    int (*files)(const char *dir, char *out, size_t cap);
+    int (*making)(const char *dir, RomfsMaking *out);
+    void (*unmake)(const char *dir);
 } RomfsModsBuilder;
 void romfs_mods_builder(const RomfsModsBuilder *b);
+// How it stands with the files the game makes for the mod, on or off: 0 for a mod without any. Looks at names on the disk only.
+int romfs_mods_making(const char *id, RomfsMaking *out);
+// Deletes them, stopping what makes them first (up to some seconds): for a mod that is removed, once it is off and before its folder goes.
+void romfs_mods_unmake(const char *id);
 // The unmet answer for runtime/mod_whole.c's verdict (MOD_WHOLE_VERSION 1, MOD_WHOLE_FILES 2, MOD_WHOLE_VARIANTS 3).
 static inline int romfs_mods_unmet_of(int whole) {
     return whole == 1 ? ROMFS_MOD_VERSION : whole == 2 ? ROMFS_MOD_UNFIT : whole == 3 ? ROMFS_MOD_VARIANTS : 0;

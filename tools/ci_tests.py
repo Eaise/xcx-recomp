@@ -201,6 +201,7 @@ TESTS = [
     (['tests/wasm_mod_build_test.py', '-v'], BOTH, [], "the builder of WebAssembly mods: what it refuses, that a built mod is stopped, its tools' limits"),
     (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
     (['tests/wasm_make_test.py', '-v'], BOTH, [r'XCX_SMALL_DISK', r'an AppImage is a Linux thing'], "runtime/wasm_make.c: the game makes mods' libraries itself, whatever a player's PC does to it"),
+    (['tests/mod_make_test.py', '-v'], BOTH, [], "runtime/mod_make.c: the game makes a mod's files from its own: progress, a failure and Try again, off, an older version's, removing"),
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
     (['tests/game_watch_test.py', '-v'], BOTH, [], "runtime/game_watch.c: fast travel, wipe, zone move and New LA on a made-up "
      'game memory'),
@@ -309,6 +310,7 @@ SECONDS = {
     'tests/coop_transport_test.py': (64, 70),
     'tests/wasm_make_test.py': (24, 54),
     'tests/mod_layout_c_test.py': (22, 46),
+    'tests/mod_make_test.py': (25, 35),
     'tests/coop_addon_test.py': (27, 45),
     'tests/mod_wasm_test.py': (14, 36),
     'tests/installer_update_test.py': (33, 35),

@@ -264,6 +264,7 @@ static const Spec TOP_ID = {.kind = K_ID, .effect = MOD_EFFECT_STATE, .hi = 63};
 static const Spec TOP_VERSION = {.kind = K_NAME, .effect = MOD_EFFECT_STATE, .over = MOD_EFFECT_STATE, .hi = 31};
 static const Spec SCRIPT = {.kind = K_SCRIPT, .effect = MOD_EFFECT_SCRIPT};
 static const Spec API = {.kind = K_WHOLE, .effect = MOD_EFFECT_SCRIPT, .lo = 1, .hi = 2};
+static const Spec BUILD = {.kind = K_WORD, .effect = MOD_EFFECT_MOD, .words = "|facial-hair|"};
 static const Key TOP_KEYS[] = {
     {"id", &TOP_ID, 0},
     {"name", &T96, 0},
@@ -282,6 +283,7 @@ static const Key TOP_KEYS[] = {
     {"logic", &L_LOGIC, 0},
     {"script", &SCRIPT, 0},
     {"api", &API, 0},
+    {"build", &BUILD, 0},
     {"features", &FEATURES, 0},
     {"options", &OPTIONS, 0},
     {"variants", &VARIANTS, 0},

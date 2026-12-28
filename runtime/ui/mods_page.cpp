@@ -39,6 +39,7 @@ static char lib_rows[128][100];static int lib_row_count;
 static char lib_groups[16][100],lib_group_state[16][64];static ImVec2 lib_group_low[16],lib_group_high[16];static int lib_group_count;
 static float lib_box_height,lib_box_max;
 static ImGuiID lib_on_id;   // the picked mod's On box
+static ImGuiID lib_again_id;   // its Try again
 static char lib_ask[400],lib_ask_title[200];static ImVec2 lib_ask_low[2],lib_ask_high[2],lib_install_low,lib_install_high;static char lib_unmet[300];   // the question before a folder is replaced: its line, its two buttons
 static char lib_pane_mod[65];static int lib_wrapped;   // the mod the pane shows; rows whose title takes two lines
 static char lib_status[16][MOD_STATUS_TEXT],lib_status_row[16][65],lib_pane_status[MOD_STATUS_TEXT],lib_pane_kind[600],lib_pane_needs[ROMFS_MOD_WHY+400],lua_page_status[MOD_STATUS_TEXT];static int lib_status_count;   // status lines drawn (mod_status.h): rows, pane, Lua page
@@ -220,6 +221,7 @@ static const char *needs_of(const char *id,bool *red,bool made=false) {
     else if(unmet==ROMFS_MOD_VERSION&&why[0])snprintf(line[n],sizeof line[n],menu_text(UI_MODS_WRONG_VERSION),why,mod_whole_game_version());
     else if(unmet==ROMFS_MOD_VERSION)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_VERSIONS_BAD));
     else if(unmet==ROMFS_MOD_NUMBERED)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NUMBERED),why);
+    else if(RomfsMaking make;unmet==ROMFS_MOD_BUILDING&&romfs_mods_making(id,&make))snprintf(line[n],sizeof line[n],menu_text(UI_MODS_MAKING),make.done,make.total);
     else if(unmet==ROMFS_MOD_BUILDING)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_BUILDING));
     else if(unmet==ROMFS_MOD_READY)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_READY));
     else if(unmet==ROMFS_MOD_UNBUILT)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_UNBUILT),why);
@@ -835,6 +837,14 @@ static bool library(float scale,bool focus_first) {
             lib_on_id=ImGui::GetItemID();
 #endif
             pane_item();
+            if(r.enabled&&romfs_mods_unmet(r.id,nullptr,0)==ROMFS_MOD_UNBUILT){   // it could not be made ready: once more, without off and on
+                ImGui::SameLine(0,24*scale);
+                if(ImGui::Button(menu_text(UI_MODS_AGAIN)))modlib_set_enabled(r.id,1);
+#ifdef XCX_MOD_UI_TESTING
+                lib_again_id=ImGui::GetItemID();
+#endif
+                pane_item();
+            }
             ImGui::SameLine(0,24*scale);
             bool sure=!strcmp(confirm_remove,r.id);
             ImGui::BeginDisabled(r.builtin!=0);   // shipped with the build: turned off, never removed

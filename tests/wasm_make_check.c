@@ -3,6 +3,7 @@
 // beside the game.
 #include "../runtime/wasm_make.c"
 #include "../runtime/platform/platform.h"
+#include "../runtime/host.h"
 #include "../runtime/romfs_mods.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,6 +24,11 @@ void romfs_mods_reload(void) { __atomic_add_fetch(&reloads, 1, __ATOMIC_SEQ_CST)
 void romfs_mods_check_files(void) { __atomic_add_fetch(&checks, 1, __ATOMIC_SEQ_CST); }
 void romfs_mods_builder(const RomfsModsBuilder *b) { asked = b; }
 void rt_mods_shutdown(void) {}
+static char romfs[1200];
+const RtConfig *rt_config(void) {   // the game's files: romfs/ beside this program
+    static const RtConfig c = {.romfs = romfs};
+    return &c;
+}
 
 static double slowest;
 static int state_of(const char *dir, char *why) {
@@ -46,6 +52,11 @@ static int at_work(void) {
 //   ask:<mod>      one question, its answer printed
 //   done:<mod>     asked until it is no longer being made
 //   again:<mod>    switched on by the player
+//   and for a mod whose files the game makes (runtime/mod_make.h; tests/mod_make_test.py):
+//   off:<mod>      switched off by the player
+//   parts:<n>:<mod>  until n parts are done, a minute at most
+//   making:<mod>   how that stands, and which folder this run takes
+//   unmake:<mod>   the mod is removed
 //   move:<a>:<b>   a file or folder put in another's place (the old one is moved away)
 //   sleep:<ms>     and  stop  the game ends
 //   logged:<n>     until the builder has written n lines, a minute at most
@@ -53,7 +64,9 @@ static int at_work(void) {
 int main(int argc, char **argv) {
     char mods[1100], dir[1200], to[1200], old[1300], why[300];
     if (!plat_exe_path(mods, sizeof mods - 5)) return 2;   // not an argument: Windows would turn its letters into '?'
-    strcpy(plat_last_sep(mods), "/mods");
+    strcpy(plat_last_sep(mods), "/romfs/");   // with a separator at its end, as a player may write it
+    snprintf(romfs, sizeof romfs, "%s", mods);
+    strcpy(strstr(mods, "/romfs/"), "/mods");
     wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"));
     for (int i = 1; i < argc; i++) {
         char *what = argv[i], *name = strchr(what, ':');
@@ -68,6 +81,22 @@ int main(int argc, char **argv) {
             while ((s = state_of(dir, why)) == 1 && plat_now_ms() < end) plat_sleep_ms(5);
             printf("%s %d %s\n", name, s, why);
         } else if (!strcmp(what, "again")) asked->again(dir);
+        else if (!strcmp(what, "off")) asked->off(dir);
+        else if (!strcmp(what, "unmake")) asked->unmake(dir);
+        else if (!strcmp(what, "making")) {
+            RomfsMaking m = {0};
+            const int any = asked->making(dir, &m);
+            if (!asked->files(dir, to, sizeof to)) strcpy(to, "/-");
+            printf("making %s %d: made %d busy %d, %d of %d in %d s, used %s\n", name, any, m.made, m.busy, m.done, m.total, m.seconds, plat_last_sep(to) + 1);
+        } else if (!strcmp(what, "parts")) {
+            char *b = strchr(name, ':');
+            const uint64_t end = plat_now_ms() + 60000;
+            RomfsMaking m = {0};
+            *b++ = 0;
+            snprintf(dir, sizeof dir, "%s/%s", mods, b);
+            while (asked->making(dir, &m) && m.done < atoi(name) && plat_now_ms() < end) plat_sleep_ms(5);
+            printf("parts %d\n", m.done);
+        }
         else if (!strcmp(what, "sleep")) plat_sleep_ms((uint32_t)atoi(name));
         else if (!strcmp(what, "move")) {
             char *b = strchr(name, ':');

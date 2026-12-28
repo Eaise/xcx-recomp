@@ -2627,6 +2627,7 @@ static void remove_job(const char *id) {
     const int why = off ? MODLIB_WHY_NONE : write_why(0);
     if (off) {
         romfs_mods_reload();
+        romfs_mods_unmake(id);   // what the game made for it goes too, while its mod.json still says what that is
         // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
         snprintf(old, sizeof old, "%s/.gone-%s-%llu", root(), id, (unsigned long long)stamp());
         moved = rename_folder(dir, old, 0);

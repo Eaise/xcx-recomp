@@ -255,6 +255,7 @@
     "top-version": {"kind": "name", "wrong": "names", "over": "names", "max": 31},
     "script": {"kind": "script", "wrong": "script"},
     "api": {"kind": "whole", "wrong": "script", "min": 1, "max": 2},
+    "build": {"kind": "word", "wrong": "mod", "words": ["facial-hair"]},
     "top": {"x-note": "mod.json itself.", "kind": "object", "wrong": "file", "keys": {
       "id": {"takes": "top-id"},
       "name": {"takes": "t96"},
@@ -273,6 +274,7 @@
       "logic": {"takes": "l-logic"},
       "script": {"takes": "script"},
       "api": {"takes": "api"},
+      "build": {"takes": "build"},
       "features": {"takes": "features"},
       "options": {"takes": "options"},
       "variants": {"takes": "variants"},
