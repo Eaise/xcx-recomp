@@ -12,6 +12,8 @@ With the mod on, every male face (0 to 6) has both rows, and the Mustache grid h
 - Icons: every item of the two grids, and the Mustache and Beard rows of the category list, show a picture of their style, or of the bare face for none, on the face being edited ("The pictures"). When there are no pictures (another style list), the style items show the game's own icon of the face's second item.
 - Female faces, and every face without the mod, have the game's own rows.
 
+![The Beard grid of the character creator with eight beards, each with its picture.](images/character-creator-beards.webp)
+
 Without the mod the game's `HigeType` per male face is 0, 1, 1, 2, 2, 2, 2 (0: no facial hair rows, 1: Beard only, 2: both), so faces 0 to 2 lose rows the mod gives them.
 
 ## How the game draws and stores facial hair

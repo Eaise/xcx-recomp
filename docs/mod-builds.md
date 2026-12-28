@@ -27,6 +27,8 @@ doesn't bring them: it names a builder, and the game makes the files on the play
 5. **Removed:** the files are deleted, unless another installed mod names the same builder. A mod that comes with the game can be turned off but not
    removed, so its files stay (about 5 MB for `facial-hair`); `mods-built/` can be deleted by hand while the game is closed.
 
+![The Mods tab while the game makes the files of Facial Hair Styles, 1 of 7 done.](images/mod-builds-making.webp)
+
 ## How it runs
 
 The game carries the builder's scripts (`runtime/mod_make.c`) and takes only Python and numpy from XCX Setup, not the user's own Python packages, from the place Setup wrote into
