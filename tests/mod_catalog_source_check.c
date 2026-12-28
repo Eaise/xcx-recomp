@@ -11,7 +11,7 @@
 //   update there, M listed but not installed from here (manual), W a newer version on its own page, S<bytes> its download's
 //   size, H<version> the installed copy's version, last)
 // Commands, in order:
-//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number) before the first look
+//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
 //   rules-off:<id>                   the mod's rules were left out
@@ -19,6 +19,7 @@
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
 //   list                             it arrives: wait for the set
 //   late:<ms>                        with offline: it arrives this long after the first look, the library loading until then
+//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe>" a row
 //   nomem:<n>                        the n-th large allocation from here on fails (1 the first)
 //   install                          cat_source_install alone, then "rows <count>": once there are some (30 s at most), or
 //                                    after asking for 500 ms when it said there is no memory
@@ -406,7 +407,8 @@ static int run_one(char *a) {
         *st = *diag = 0;
         snprintf(v.id, sizeof v.id, "%s", id);
         snprintf(v.name, sizeof v.name, "%s", id);
-        v.status = atoi(st + 1);
+        v.at_start = st[1] == 'a';
+        v.status = atoi(st + 1 + v.at_start);
         snprintf(v.diagnostic, sizeof v.diagnostic, "%s", diag + 1);
         mod_ui_publish(&v);
         return 0;
@@ -604,6 +606,11 @@ static int run_one(char *a) {
         printf("\nsettings");
         for (int k = 0; k < m && k < 64; k++) printf(" %s", cat_setting(keys[k])->key);
         printf("\n");
+    } else if (!strcmp(a, "facts")) {
+        for (int i = 0; i < cat_count(); i++) {
+            const CatRow *r = cat_row(i);
+            printf("facts %s|%s|%s|%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "");
+        }
     } else if (!strncmp(a, "has:", 4)) {
         char *c = strchr(a + 4, ':');
         if (!c) return 2;

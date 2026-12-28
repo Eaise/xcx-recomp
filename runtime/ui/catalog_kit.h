@@ -107,6 +107,12 @@ void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const ch
 // The same over two lines, line apart.
 void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 col, const char *text, float w);
 
+// ---- over a mod's page
+// The band over a mod's page (the map screen's): the mods LB / RB (Q / E) lead to at its sides, the page's own between them with its
+// place in the list ("4 of 23", "" none). before, after: NULL when there is no other mod. Returns -1 or 1 when a side was
+// clicked, else 0; the keys are the caller's.
+int neighbors(const char *before, const char *here, const char *after, const char *place, float scale, bool pad);
+
 // ---- the grid of cards
 // rows: indexes for cat_row (cat_query's order). Lays out as many columns as fit min_w-wide cards in the space left
 // (at least 1), in a child that scrolls and keeps the focused card in view. The D-pad and the stick move between

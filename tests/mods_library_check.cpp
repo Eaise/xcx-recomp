@@ -25,6 +25,8 @@ static ModLibView test_view;
 extern "C" {
 __attribute__((weak)) void modlib_snapshot(ModLibView *v) { *v = test_view; }
 __attribute__((weak)) void modlib_refresh(void) {}
+__attribute__((weak)) int mod_in_play(const char *dir) { return strstr(dir, "live") != nullptr; }
+__attribute__((weak)) const char *romfs_mods_dir(void) { return "mods"; }
 // the test hooks are off here (XCX_NAV_TRACE's call sits behind TEST_HOOKS_ON())
 __attribute__((weak)) int g_test_hooks;
 __attribute__((weak)) int test_key_set(const char *) { return 0; }

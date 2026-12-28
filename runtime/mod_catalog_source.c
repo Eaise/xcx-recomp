@@ -23,6 +23,7 @@
 #include "mod_catalog_remote.h"
 #include "mod_catalog_seen.h"
 #include "mod_data_pages.h"
+#include "mod_in_play.h"
 #include "mod_json.h"
 #include "mod_library.h"
 #include "mod_page.h"
@@ -457,7 +458,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (!strcmp(lib->kind, "lua") || lua) r->flags |= CAT_F_LUA;
     if (!strcmp(lib->kind, "romfs")) r->flags |= CAT_F_DATA | (lib->no_files ? CAT_F_NO_FILES : 0);
     if (lib->builtin) r->flags |= CAT_F_BUILTIN, r->maker = CAT_MAKER_OURS, r->source = CAT_SRC_BUILTIN;
-    else r->flags |= CAT_F_REMOVABLE;
+    else {
+        r->flags |= CAT_F_REMOVABLE;
+        r->flags &= ~(unsigned)CAT_F_TUTORIAL;   // Show me how is for our own mods (docs/mod-folders.md)
+        r->perf[0] = r->perf_deck[0] = 0;        // only we measure the frame cost: another mod's claim is ignored
+    }
     const int ours = lib->builtin && builtin_mods_moved(lib->id);   // not somebody else's mod in a folder of that name
     lib_origin(r, lib, 0);
     if (lib->in_library && lib->update && !lib->manual) {
@@ -467,11 +472,13 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lib->page_update) r->flags |= CAT_F_UPDATE_PAGE;
     r->on = lib->enabled != 0;
 
-    // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and enabled.txt
-    // is read once at start, so both wait for the next one.
+    // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and so are some
+    // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card says.
     // A built-in part that ships no game files only switches a feature of the runtime: that is live.
     const int feature_only = lib->builtin && !(r->flags & CAT_F_LUA) && !builtin_mods_game_files(r->id);
-    if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
+    const int in_play = (r->flags & CAT_F_LUA) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
+    if (in_play) r->applies = CAT_APPLIES_LIVE;
+    else if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
     Seen *first = seen_of(r->id, r->on);
     int running = r->on;
     if (lua) running = lua->status == MOD_LOADED || lua->status == MOD_STARTING || lua->status == MOD_FAULTED;
@@ -714,11 +721,13 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
     snprintf(g->homepage, sizeof g->homepage, "%s", parts[0].homepage);
     g->maker = CAT_MAKER_COMMUNITY;
     g->flags = CAT_F_PARTS | CAT_F_REMOVABLE | CAT_F_SETTINGS;
+    g->saves_safe = 1;   // when every part says so
     g->applies = CAT_APPLIES_LIVE;
     for (int i = 0; i < n; i++) {
         const CatRow *p = &parts[i];
         g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
         g->on |= p->on;
+        g->saves_safe &= p->saves_safe;
         g->waits |= p->waits;
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;

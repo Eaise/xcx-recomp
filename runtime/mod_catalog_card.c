@@ -441,11 +441,32 @@ static void path(J *j, const char *key, char *out) {
     memcpy(out, p, CAT_PATH);
 }
 
-// The card's "text": {lang: {name, tagline, points}}; only lang's is kept.
+// "saves_need" with "which": "none" and nothing else to ask about: the mod says that saves keep working without it.
+static void saves_need(J *j, CatRow *r) {
+    char k[16], w[16] = "";
+    int n = 0, flag = 0;
+    r->saves_safe = 0;
+    if (!open(j, '{')) {
+        wrong(j, "saves_need", "an object");
+        return;
+    }
+    while (member(j, &n, k, sizeof k)) {
+        if (!strcmp(k, "which")) text(j, "saves_need.which", w, sizeof w);
+        else {
+            if (!strcmp(k, "flag")) flag = 1;
+            if (!skip(j, 2)) return;
+        }
+        if (j->bad) return;
+    }
+    r->saves_safe = !strcmp(w, "none") && !flag;
+}
+
+// The card's "text": {lang: {name, tagline, points, perf, perf_deck}}; only lang's is kept.
 typedef struct {
     char tagline[CAT_LINE];
     char points[CAT_POINTS][CAT_LINE];
     int point_count, has_tagline;
+    char perf[CAT_LINE], perf_deck[CAT_LINE];
 } Tr;
 static void translations(J *j, const char *lang, Tr *tr) {
     int n = 0;
@@ -473,6 +494,8 @@ static void translations(J *j, const char *lang, Tr *tr) {
             if (!strcmp(k, "tagline")) tr->has_tagline = text(j, "text.tagline", tr->tagline, sizeof tr->tagline);
             else if (!strcmp(k, "points")) points(j, tr->points, &tr->point_count);
             else if (!strcmp(k, "name") && j->name_tr) text(j, "text.name", j->name_tr, CAT_NAME);
+            else if (!strcmp(k, "perf")) text(j, "text.perf", tr->perf, sizeof tr->perf);
+            else if (!strcmp(k, "perf_deck")) text(j, "text.perf_deck", tr->perf_deck, sizeof tr->perf_deck);
             else if (!skip(j, 3)) return;
             if (j->bad) return;
         }
@@ -604,6 +627,8 @@ static void card(J *j, CatRow *r, const char *lang) {
             char s[CAT_LINE];
             if (text(j, "tagline", s, sizeof s)) memcpy(r->tagline, s, sizeof s);
         } else if (!strcmp(k, "points")) points(j, r->points, &r->point_count);
+        else if (!strcmp(k, "perf")) text(j, "perf", r->perf, sizeof r->perf);
+        else if (!strcmp(k, "perf_deck")) text(j, "perf_deck", r->perf_deck, sizeof r->perf_deck);
         else if (!strcmp(k, "category")) categories(j, r);
         else if (!strcmp(k, "tags")) {
             int m = 0;
@@ -654,6 +679,8 @@ static void card(J *j, CatRow *r, const char *lang) {
         memcpy(r->points, tr.points, sizeof tr.points);
         r->point_count = tr.point_count;
     }
+    if (tr.perf[0]) memcpy(r->perf, tr.perf, sizeof tr.perf);
+    if (tr.perf_deck[0]) memcpy(r->perf_deck, tr.perf_deck, sizeof tr.perf_deck);
 }
 
 // "scope" / "coop" / "applies": one of words (the default first); r keeps its value on anything else.
@@ -708,11 +735,15 @@ int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWa
         else if (!strcmp(k, "scope")) choice(&j, "scope", scopes, &t.scope);
         else if (!strcmp(k, "coop")) choice(&j, "coop", coops, &t.coop);   // the Lua host's words (mod_package.c)
         else if (!strcmp(k, "applies")) choice(&j, "applies", applies, &t.applies);
+        else if (!strcmp(k, "saves_need")) saves_need(&j, &t);
         else if (!strcmp(k, "depends")) deps(&j, "depends", NULL, t.needs, &t.need_count);
         else if (!strcmp(k, "conflicts")) deps(&j, "conflicts", t.id, t.conflicts, &t.conflict_count);
         else if (!strcmp(k, "name")) {
             char s[CAT_NAME];
             if (some_text(&j, "name", s, sizeof s)) memcpy(t.name, s, sizeof s);
+        } else if (!strcmp(k, "tutorial") && at(&j, '{')) {
+            t.flags |= CAT_F_TUTORIAL;   // its pages are tutorials_mod.c's; the rows' source keeps this for our mods only
+            if (!skip(&j, 1)) break;
         } else if (!strcmp(k, "version") && !t.version[0]) version_text(&j, t.version);
         else if (!skip(&j, 1)) break;
         if (j.bad) break;
@@ -822,4 +853,116 @@ const char *cat_source_name(int source) {
     static const UiTextId kNames[CAT_SRC_COUNT] = {UI_CAT_LIBRARY_SRC_IMPORTED, UI_CAT_LIBRARY_SRC_BUILTIN,
                                                     UI_CAT_LIBRARY_SRC_NEXUS, UI_CAT_LIBRARY_SRC_GAMEBANANA, UI_CAT_LIBRARY_LIBRARY};
     return menu_text(kNames[source >= 0 && source < CAT_SRC_COUNT ? source : CAT_SRC_IMPORTED]);
+}
+
+// ---- mod.json "credits" (mod_catalog_card.h): the Credits tab's groups
+
+static int credit_kind(const char *g) {
+    static const char *const kinds[] = {"testers", "inspiration", "thanks", "translation", "art", "code"};
+    for (int k = 0; k < (int)(sizeof kinds / sizeof *kinds); k++)
+        if (!strcasecmp(g, kinds[k])) return CAT_CREDIT_TESTERS + k;
+    if (!strcasecmp(g, "translations")) return CAT_CREDIT_TRANSLATION;
+    return CAT_CREDIT_OTHER;
+}
+
+static void credit_group(J *j, const char *lang, CatCreditGroup *g) {
+    int n = 0, have_tr = 0;
+    char k[16], tr[CAT_LINE] = "";
+    memset(g, 0, sizeof *g);
+    if (!open(j, '{')) {
+        wrong(j, "credits", "an object");
+        return;
+    }
+    while (member(j, &n, k, sizeof k)) {
+        if (!strcmp(k, "group")) text(j, "credits.group", g->group, sizeof g->group);
+        else if (!strcmp(k, "line")) text(j, "credits.line", g->line, sizeof g->line);
+        else if (!strcmp(k, "names")) {
+            int m = 0;
+            if (!open(j, '[')) {
+                wrong(j, "credits.names", "a list");
+                if (j->bad) return;
+                continue;
+            }
+            char name[CAT_AUTHOR];
+            while (item(j, &m)) {
+                if (!some_text(j, "credits.names", name, sizeof name)) {
+                    if (j->bad) return;
+                    continue;
+                }
+                if (!name[0]) continue;
+                if (g->name_count >= CAT_CREDIT_NAMES) {
+                    if (g->name_count++ == CAT_CREDIT_NAMES) say(j, "a \"credits\" group names more than %d; the rest left out", CAT_CREDIT_NAMES);
+                    continue;
+                }
+                memcpy(g->names[g->name_count++], name, sizeof name);
+            }
+            if (g->name_count > CAT_CREDIT_NAMES) g->name_count = CAT_CREDIT_NAMES;
+        } else if (!strcmp(k, "text")) {
+            int m = 0;
+            char l[24];
+            if (!open(j, '{')) {
+                wrong(j, "credits.text", "an object");
+                if (j->bad) return;
+                continue;
+            }
+            while (member(j, &m, l, sizeof l)) {
+                if (!at(j, '"')) wrong(j, "credits.text", "a string");
+                else if (lang && !strcmp(l, lang)) have_tr = text(j, "credits.text", tr, sizeof tr);
+                else if (!skip(j, 4)) return;
+                if (j->bad) return;
+            }
+        } else if (!skip(j, 3)) return;
+        if (j->bad) return;
+    }
+    if (have_tr && tr[0]) memcpy(g->line, tr, CAT_LINE);
+    g->kind = credit_kind(g->group);
+}
+
+int cat_card_credits(const char *json, size_t n, const char *lang, CatCredits *out, CatWarn warn, void *ctx) {
+    J j = {json, json + n, 0, warn, ctx, NULL};
+    out->count = 0;
+    if (!json) return 0;
+    if (n >= 3 && !memcmp(json, "\xef\xbb\xbf", 3)) j.p += 3;
+    if (lang && !strcmp(lang, "en")) lang = NULL;
+    int count = 0;
+    char k[24];
+    if (!open(&j, '{')) return 0;
+    while (member(&j, &count, k, sizeof k)) {
+        if (strcmp(k, "credits")) {
+            if (!skip(&j, 1)) break;
+            continue;
+        }
+        int m = 0;
+        if (!open(&j, '[')) {
+            wrong(&j, "credits", "a list");
+            if (j.bad) break;
+            continue;
+        }
+        while (item(&j, &m)) {
+            CatCreditGroup g;
+            credit_group(&j, lang, &g);
+            if (j.bad) break;
+            if (!g.name_count && !g.line[0]) {
+                say(&j, "a \"credits\" group with no names and no line; left out");
+                continue;
+            }
+            if (!g.group[0]) {
+                say(&j, "a \"credits\" group has no \"group\"; left out");
+                continue;
+            }
+            if (out->count >= CAT_CREDIT_GROUPS) {
+                if (out->count++ == CAT_CREDIT_GROUPS) say(&j, "\"credits\" holds more than %d groups; the rest left out", CAT_CREDIT_GROUPS);
+                continue;
+            }
+            out->groups[out->count++] = g;
+        }
+        if (out->count > CAT_CREDIT_GROUPS) out->count = CAT_CREDIT_GROUPS;
+        if (j.bad) break;
+    }
+    ws(&j);
+    if (j.bad || j.p != j.e) {
+        out->count = 0;
+        return 0;
+    }
+    return 1;
 }

@@ -103,6 +103,15 @@ class ModCatalogAvailTest(unittest.TestCase):
                 got[f[1]] = (f[2], f[3], f[9], f[10], f[11][5:] if len(f) > 11 and f[11].startswith('held:') else '')
         return got
 
+    # ---- entries in parts
+    def test_a_row_of_parts_is_save_safe_when_every_part_is(self):
+        safe = json.dumps({'saves_need': {'which': 'none'}})
+        for part in ('all', 'night'):
+            (self.mods / f'sky.{part}/mod.json').write_text(safe, encoding='utf-8')
+        self.assertIn('facts sky-pack|||\n', self.run_check('en', 'facts'))
+        (self.mods / 'sky.rain/mod.json').write_text(safe, encoding='utf-8')
+        self.assertIn('facts sky-pack|||S\n', self.run_check('en', 'facts'))
+
     # ---- Available rows
     def test_available_row(self):
         rows = self.rows(self.run_check('en', 'rows'))
@@ -352,8 +361,12 @@ class ModCatalogAvailTest(unittest.TestCase):
 
     def test_a_script_mods_update(self):
         self.lua_mod('1')
-        for status in (1, 4, 3):   # loaded, stopped by a fault, refused at this start
-            out = self.run_check('en', f'lua:cam:{status}:why', 'rows', f'update:cam:{status + 1}', 'rows')
+        # one that runs and can start and stop in play: the new copy comes in at once
+        out = self.run_check('en', 'lua:cam:1:', 'rows', 'update:cam:2', 'rows')
+        self.assertEqual(self.waits(out, 'cam'), [0, 0])
+        # one with a part that is read at start waits: loaded, stopped by a fault, refused at this start
+        for status in (1, 4, 3):
+            out = self.run_check('en', f'lua:cam:a{status}:why', 'rows', f'update:cam:{status + 10}', 'rows')
             # refused: another start with the same files changes nothing; with the update it may
             self.assertEqual(self.waits(out, 'cam'), [0, 4], status)
 
