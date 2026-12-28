@@ -346,7 +346,7 @@ class CommandLineTest(TempCase):
         self.assertIn('accept=20', lines)                # chapter 3 in the log
         self.assertEqual(lines[-1], '')
         self.assertEqual(set(rep), {'after', 'point', 'mission', 'story', 'level', 'fields', 'data', 'grants', 'expect',
-                                    'missions_done', 'flags', 'bypassed', 'notes'})
+                                    'missions_done', 'map', 'flags', 'bypassed', 'notes'})
         self.assertEqual((rep['after'], rep['story']), ('3', F.end_of(3)))
         self.assertEqual(rep['level'], 18)               # chapter 4's recommended level, written to Cross
         self.assertEqual(rep['missions_done'], {'1': 'prologue', '9': 'chapter 1', '15': 'chapter 2',
@@ -379,8 +379,8 @@ class CommandLineTest(TempCase):
     def test_a_game_folder_gives_the_same_state(self):
         folder = F.fake_game(self.dir / 'game', F.spec())
         a, b = self.dir / 'a.txt', self.dir / 'b.txt'
-        self.quiet('--game', folder, 'state', '--after', '5', '--out', str(a))
-        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))
+        self.quiet('--game', folder, 'state', '--after', '5', '--learned', 'off', '--out', str(a))
+        self.quiet('--bdat', str(self.bdat), 'state', '--after', '5', '--out', str(b))     # no scripts to read
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertNotIn(b'\r', a.read_bytes())           # the same bytes on every system
 
@@ -505,6 +505,17 @@ class GrantsTest(unittest.TestCase):
         self.assertEqual(self.lines(items=['material:516x10'], gear=['Elma:armor:40', 'bag:armor:40']),
                          ['item 26 516 10', 'item 2 40 1', 'equip 11 2 40', 'item 2 40 1'])
 
+    def test_each_kind_of_item_has_its_type(self):
+        for kind, typ, table in (('precious', 25, 'ITM_RareRscList'), ('material', 26, 'ITM_MaterialList'),
+                                 ('collectible', 27, 'ITM_CollectList'), ('probe', 28, 'ITM_BeaconList'),
+                                 ('key', 29, 'ITM_PreciousList'), ('battle', 31, 'ITM_BattleItem')):
+            with self.subTest(kind):
+                for item in kind + ':4x2', '%d:4x2' % typ:
+                    st = savegen.State(None)
+                    grants.apply(st, F.tables({table: (['A'], {4: {}})}), {}, items=[item])
+                    self.assertEqual(st.grants, ['item %d 4 2' % typ])
+                    self.assertEqual([x['type'] for x in st.expect['items']], [typ])
+
     def test_fuel_goes_up_to_what_the_runtime_takes(self):
         self.assertEqual(self.lines(fuel=grants.FUEL_MAX), ['fuel 999999936'])
 
@@ -556,7 +567,8 @@ class RefusedTest(TempCase):
                      ['--party', 'Elma,11'], ['--party', 'Elma,Lin,Gwin,Doug'], ['--funds', '1e5'],
                      ['--funds', '100000000'], ['--tickets', '10000'], ['--division', '9'], ['--division', '0'],
                      ['--class', 'cross=0'], ['--class', '99=5'], ['--class', 'Lin=21'], ['--links', 'x'],
-                     ['--items', '300:5'], ['--items', '5:40'], ['--items', 'key:104'], ['--items', 'key:103x0'],
+                     ['--items', '300:5'], ['--items', '30:1'], ['--items', '24:1'], ['--items', '5:40'],
+                     ['--items', 'key:104'], ['--items', 'key:103x0'],
                      ['--gear', 'cross:armor:x'], ['--fuel', '999999968'], ['--skell', '\u00b2'], ['--gear', '\u00b2:armor:40'],
                      ['--funds', '9' * 5000], ['--items', 'material:' + '9' * 5000],
                      ['--affinity', 'Lin=2,12=3'], ['--fuel', '\u0663'], ['--fuel', '0' * 600 + '1'], ['--skell', '52']):
@@ -772,7 +784,7 @@ class FieldsTest(unittest.TestCase):
         learn = [*classes.LEARN_ARTS, *classes.LEARN_SKILLS]
         for n in (1, 2, 3, 4, 28):
             sp['CHR_Class%02dGrowth' % n] = (learn, {r: {} for r in range(1, 21)})
-        sp['DEF_PcList'] = (list(classes.START_ARTS.values()), {12: {}})
+        sp['DEF_PcList'][0].extend(classes.START_ARTS.values())
         sp['npc_relatelist'] = (['flagname'], {1: {'flagname': 900}, 2: {'flagname': 901}})
         return sp
 
@@ -793,6 +805,66 @@ class FieldsTest(unittest.TestCase):
         st = make('--after', '1')                     # Elma and Lin
         at = {pc: st.data.get(0xF8 + pc * 0x7F8 + 0x7F4) for pc in range(23)}
         self.assertEqual({pc: v for pc, v in at.items() if v}, {11: ('u8', 6), 12: ('u8', 6)})
+
+    @staticmethod
+    def joined(st):
+        """The flags set in the word main+0x13c830 counts, by bit (gd+0x74208, 1-bit flags from gd+0x72E78 on)."""
+        first = (0x74208 - 0x72E78) * 8
+        return {i - first for (b, i), v in st.flags.items() if b == 1 and v == 1 and first <= i < first + 32}
+
+    def test_joined_flags(self):
+        for args, bits in ((['0'], set()),                               # Elma has none
+                           (['3'], {2, 3, 4, 5}), (['13.1'], {2, 3, 4, 5, 6, 7, 19}),
+                           (['13.1', '--members', 'all'], set(range(2, 23)))):      # all it counts
+            with self.subTest(args=args):
+                self.assertEqual(self.joined(make('--after', *args)), bits)
+        one = {1: 8, 2: 7, 4: 16, 6: 10, 8: 15, 9: 17, 10: 11, 12: 2, 13: 9, 15: 13, 16: 18, 17: 12, 18: 14, 19: 19,
+               20: 20, 21: 21, 22: 22}
+        for pc, bit in one.items():
+            with self.subTest(member=pc):
+                self.assertEqual(self.joined(make('--after', '0', '--members', str(pc))), {bit})
+
+    def test_a_member_the_story_lists_has_joined(self):
+        sp = F.spec()
+        F.cond(sp, 312, (1, 200))                                           # Lin, by the story value alone
+        self.assertEqual([self.joined(make('--after', k, '--members', 'Elma', sp=sp)) for k in ('3', '5')],
+                         [set(), {2, 6}])
+
+    def test_lao_keeps_his_joined_flag_after_he_leaves(self):
+        for after, roster, flag in (('3', False, False), ('5', True, True), ('12', False, True)):
+            with self.subTest(after=after):
+                st = make('--after', after)
+                self.assertEqual((3 in st.roster, 6 in self.joined(st)), (roster, flag))
+
+    def test_a_member_left_out_has_no_joined_flag(self):
+        self.assertEqual(self.joined(make('--after', '5', '--members', 'Elma')), {6})     # Lao follows the story
+
+    def test_a_finished_joining_mission_sets_the_joined_flag(self):
+        for mission, bit in {1332: 8, 1445: 16, 1469: 10, 1385: 15, 1415: 17, 1490: 11, 1305: 9, 1502: 13, 1526: 18,
+                             1547: 12, 148: 14, 2530: 20, 2515: 21, 1364: 22}.items():
+            with self.subTest(mission=mission):
+                st = savegen.build_state(game(), 0, [])
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), set())
+                st.done[mission] = 'asked for'
+                fields.joined_flags(st, K.MEMBER_NAMES)
+                self.assertEqual(self.joined(st), {bit})
+
+    def test_members_of_one_scene_get_their_joined_flags_together(self):
+        said = lambda st: [n for n in st.notes if 'holds places back' in n]
+        for pcs, note in (('5', 'Gwin: %s Doug, Irina'), ('5,14', 'Gwin, Irina: %s Doug')):
+            with self.subTest(members=pcs):
+                st = make('--after', '0', '--members', pcs)
+                self.assertEqual(self.joined(st), set())
+                self.assertEqual(said(st), [
+                    note % 'the item box still holds places back for them, as they join in one scene with'])
+        for pcs in ('12', '5,7,14'):
+            self.assertEqual(said(make('--after', '0', '--members', pcs)), [])
+        for have, notes in ((2, 1), (3, 0)):           # with the scene's flags in the state, nothing is held back
+            st = savegen.build_state(game(), 0, [5])
+            st.flags.update(((1, f), 1) for f in K.JOINED_FLAGS[5, 7, 14][:have])
+            fields.joined_flags(st, K.MEMBER_NAMES)
+            self.assertEqual(len(said(st)), notes)
 
     def test_party_slots(self):
         p = 0x1B5DC
@@ -820,6 +892,247 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.data('--links', '2')[1].flags.items() if k[0] == 4}, {(4, 901): 1})
         self.assertEqual({k: v for k, v in self.data('--links', 'all')[1].flags.items() if k[0] == 4},
                          {(4, 900): 1, (4, 901): 1})
+
+
+class RecruitGearTest(TempCase):
+    """What a recruit joins with is in the item box and worn (boxitems.py), read back from the bytes of the state."""
+    LISTS = {**dict.fromkeys(range(1, 6), 0x3A980), 6: 0x4A340, 7: 0x59D00}
+    SLOT = {6: 0, 7: 1, 2: 2, 1: 3, 3: 4, 4: 5, 5: 6}
+    START = {3: {7: 21}, 5: {1: 31}, 11: {6: 11}, 12: {6: 12, 7: 22, 2: 32, 1: 31}, 14: {7: 21, 3: 33, 4: 34, 5: 35}}
+
+    def make(self, *args):
+        """A state of a story whose members join with the pieces of START (pc id -> {item type: piece})."""
+        sp, cols = F.spec(), ['566D4EF4', '9D6D0F49', '02E6E21C', '64B8F2A5']     # three traits, the open augment slots
+        piece = lambda *cells: dict(zip(cols, cells))
+        for pc, pieces in self.START.items():
+            F.put_cells(sp, 'DEF_PcList', pc, {F.START_COLS[ty]: i for ty, i in pieces.items()})
+        sp['WPN_PcList'] = cols, {11: {}, 12: piece(501, 502, 503, 2), 21: {}, 22: piece(0, 0, 0, 6)}
+        sp['AMR_PcList'] = ['CC31335A', '23EF6075', 'F662067D', *cols], {     # with the armor slot, which --gear reads
+            31: {'CC31335A': 1, **piece(601)}, 32: {'CC31335A': 2, **piece(0, 602, 0, 1)}, 33: {'CC31335A': 3},
+            34: {'CC31335A': 4}, 35: {'CC31335A': 5},
+            36: {'CC31335A': 2, '23EF6075': 1, 'F662067D': 1, **piece(603, 0, 0, 1)}}       # a suit over the left arm
+        return make(*args, sp=sp)
+
+    def gear(self, *args):
+        """{(pc, item type): (id, serial, the record's 0x2C other bytes)} of what is worn, the box's entries as
+        {(type, serial): (id, those bytes)}; the seen mark, count and time of each are checked."""
+        d = bytearray(b'\xEE' * 0xB0000)             # a base save with something everywhere, but no other gear
+        for base in set(self.LISTS.values()):
+            d[base:base + 999 * 0x40] = (bytes(0x38) + b'\xEE' * 8) * 999
+        for at, (ty, v) in self.make(*args).data.items():
+            d[at:at + int(ty[1:]) // 8] = v.to_bytes(int(ty[1:]) // 8, 'little')
+        worn, box = {}, {}
+        for pc in range(23):
+            for ty, slot in self.SLOT.items():
+                i, link, rest = struct.unpack_from('<II44s', d, 0xB0 + pc * 0x7F8 + 0xC8 + slot * 0x34)
+                if rest != b'\xEE' * 44:
+                    self.assertEqual(link & 63, ty if i else 0)
+                    worn[pc, ty] = i, link >> 6, rest
+        for base in set(self.LISTS.values()):
+            for at in range(base, base + 999 * 0x40, 0x40):
+                word, time, serial, rest, tail = struct.unpack_from('<III44sQ', d, at)
+                if word:
+                    self.assertEqual((word >> 19, time, tail), (1 << 12 | 1, 1, 0))
+                    self.assertEqual((at - base) // 0x40, 788 - (serial - 1000000))
+                    self.assertEqual(self.LISTS[word >> 13 & 63], base)
+                    box[word >> 13 & 63, serial] = word & 0x1FFF, rest
+        return worn, box
+
+    def test_every_recruit_but_elma_owns_what_it_wears(self):
+        worn, box = self.gear('--after', '3')                        # Elma, Lin, Gwin, Doug (who has no gear), Irina
+        self.assertEqual({k: v[0] for k, v in worn.items()},
+                         {(pc, ty): self.START.get(pc, {}).get(ty, 0) for pc in (5, 7, 12, 14) for ty in range(1, 8)})
+        self.assertEqual(box, {(ty, serial): (i, rest) for (pc, ty), (i, serial, rest) in worn.items() if i})
+        # one sequence for the armor kinds, one for each weapon kind, in the order of the members; the first melee
+        # weapon is Lao's, who has not joined
+        self.assertEqual(sorted((ty, n - 1000000) for ty, n in box), [
+            (1, 0), (1, 2), (2, 1), (3, 3), (4, 4), (5, 5), (6, 0), (7, 1), (7, 2)])
+
+    def test_a_piece_keeps_its_place_and_serial_whoever_else_joins(self):
+        few, few_box = self.gear('--after', '3', '--members', 'Elma,Irina')
+        all_, all_box = self.gear('--after', '5')
+        self.assertEqual({pc for pc, _ in few}, {14})
+        self.assertEqual(few, {k: v for k, v in all_.items() if k[0] == 14})
+        self.assertEqual(few_box, {k: v for k, v in all_box.items() if k in few_box})
+
+    def test_every_place_is_one_the_game_lists(self):
+        # with nobody's joined flag set, a list has 999 - 21 * 10 places
+        for at in self.make('--after', '5').data:
+            for base in set(self.LISTS.values()):
+                if base <= at < base + 999 * 0x40:
+                    self.assertLess(at, base + 789 * 0x40)
+
+    def test_what_comes_later_has_a_higher_serial(self):
+        """A grant's equip takes the highest serial, so the count goes past the recruits' pieces, and never down."""
+        counts = {0x72E4C: 'armor', 0x72E44: 'ranged', 0x72E48: 'melee'}
+        lines = self.make('--after', '3').lines()
+        for at in counts:
+            self.assertIn('data:%x:u8|=32' % (at + 2), lines)
+            self.assertGreater(32 << 16, 1000000 + 999)
+            self.assertFalse([x for x in lines if x.startswith('data:%x:' % at)])
+        self.assertFalse([x for x in self.make('--after', '3', '--gear', 'keep').lines() if x.startswith('data:72e4')])
+
+    def test_nothing_else_changes(self):
+        plain, st = self.make('--after', '3', '--gear', 'keep').data, self.make('--after', '3').data
+        self.assertEqual({k: st[k] for k in plain}, plain)
+        lists, slots = set(self.LISTS.values()), {0xB0 + pc * 0x7F8 + 0xC8 for pc in (5, 7, 12, 14)}
+        for at in set(st) - set(plain):
+            self.assertTrue(any(b + 700 * 0x40 <= at < b + 789 * 0x40 for b in lists)
+                            or any(b <= at < b + 7 * 0x34 for b in slots), hex(at))
+
+    def test_a_place_without_a_piece_is_empty(self):
+        self.assertEqual(self.gear('--after', '3')[0][5, 6], (0, 0, bytes(6) + b'\xFF' * 12 + bytes(26)))
+
+    def test_a_piece_has_its_own_traits_and_augment_slots(self):
+        worn = self.gear('--after', '3')[0]
+        shut = 0xFFFF
+        for ty, want in ((6, (501, 502, 503, 0, 0, shut, shut, shut, shut)), (7, (0,) * 9),
+                         (2, (0, 602, 0, 0, shut, shut, shut, shut, shut)), (1, (601, 0, 0) + (shut,) * 6)):
+            with self.subTest(ty):
+                self.assertEqual(struct.unpack('<9H26x', worn[12, ty][2]), want)
+                self.assertFalse(any(worn[12, ty][2][18:]))          # no augments
+
+    def test_a_member_the_story_keeps_in_the_roster(self):
+        self.assertIn((3, 7), self.gear('--after', '5')[0])          # Lao, inside his story range
+        self.assertNotIn((3, 7), self.gear('--after', '9')[0])
+
+    def test_without_recruits_nothing_is_written(self):
+        self.assertEqual(self.gear('--after', '0'), ({}, {}))
+        self.assertNotIn('the gear they join with', str(self.make('--after', '0').notes))
+
+    def test_keep_leaves_the_gear_to_the_base_save(self):
+        self.assertEqual(self.gear('--after', '3', '--gear', 'keep'), ({}, {}))
+        self.assertNotIn('the gear they join with', str(self.make('--after', '3', '--gear', 'keep').notes))
+        both = self.make('--after', '3', '--gear', 'Keep, Lin:armor:32')
+        self.assertEqual(both.grants, ['item 2 32 1', 'equip 12 2 32'])
+
+    def test_gear_asked_for_wins_in_its_place(self):
+        worn, box = self.gear('--after', '3')
+        named = self.gear('--after', '3', '--gear', 'Lin:armor:32,Elma:armor:31,bag:armor:33')
+        self.assertEqual(named[1], box)                              # the piece joined with is in the box all the same
+        del worn[12, 2]
+        self.assertEqual(named[0], worn)                             # the grant fills that place
+        self.assertEqual(self.make('--after', '3', '--gear', 'Lin:armor:32').grants, ['item 2 32 1', 'equip 12 2 32'])
+
+    def test_a_joining_suit_comes_off_for_a_piece_named_under_it(self):
+        with mock.patch.dict(self.START, {12: {2: 36, 6: 12}}):
+            worn, box = self.gear('--after', '3')
+            self.assertEqual((worn[12, 2][0], worn[12, 4][0]), (36, 0))
+            for named, body in (('Lin:armor:34', 0), ('Lin:armor:31', 36), ('Doug:armor:34', 36)):
+                with self.subTest(named):
+                    got, got_box = self.gear('--after', '3', '--gear', named)
+                    self.assertEqual((got[12, 2][0], got_box), (body, box))
+                    self.assertEqual(got[12, 2], worn[12, 2] if body else worn[12, 3])       # else an empty place
+                    self.assertEqual(got[12, 6], worn[12, 6])
+
+    def test_the_report_names_the_recruits_it_dressed(self):
+        note, = [n for n in self.make('--after', '3').notes if 'the gear they join with' in n]
+        self.assertTrue(note.startswith('Gwin, Doug, Lin, Irina: '), note)
+        self.assertIn('--gear keep', note)
+
+
+class ShopGearTest(TempCase):
+    """--gear shop (shopgear.py): the strongest shop piece per place that level and class allow."""
+    ARMOR = {ty: 100 * ty + 1 for ty in range(1, 6)}        # the plain piece of each armor place
+
+    def make(self, *args, armor=(), weapons=()):
+        """A state after chapter 3 (level 20). Pieces: {id: (place or weapon kind, level, power, others)}."""
+        sp, marks = F.spec(), dict(zip(range(1, 6), ('2C4E362F', '23EF6075', 'CE09AD79', 'F662067D', '3CA97182')))
+        base = {'787020A7': 1, '99DF46CA': 1}
+        # ids 1 and 2 are strong and not sold, though the shop tables have rows of those numbers
+        amr = {i: (ty, 1, 5, {}) for ty, i in self.ARMOR.items()} | {1: (1, 1, 99, {}), 2: (2, 1, 99, {})} | dict(armor)
+        # weapon kinds 1 to 4 are ranged, 11 to 14 melee
+        wpn = {20 + k: (k, 1, 5, {}) for k in (1, 2, 3, 4, 11, 12, 13, 14)}
+        wpn |= {1: (1, 1, 99, {}), 2: (11, 1, 99, {}), **dict(weapons)}
+        sp['AMR_PcList'] = (['CC31335A', '96909221', 'F5797DE2', '64B8F2A5', *base, *marks.values()], {
+            i: {**base, 'CC31335A': ty, marks[ty]: 1, '96909221': lv, 'F5797DE2': n, **more}
+            for i, (ty, lv, n, more) in amr.items()})
+        sp['WPN_PcList'] = (['4EAEE32C', '56553282', '96909221', '1E689E67', '64B8F2A5', *base], {
+            i: {**base, '4EAEE32C': 1 + (k > 10), '56553282': k, '96909221': lv, '1E689E67': n, **more}
+            for i, (k, lv, n, more) in wpn.items()})
+        for col in ('566D4EF4', '9D6D0F49', '02E6E21C'):
+            sp['AMR_PcList'][0].append(col), sp['WPN_PcList'][0].append(col)
+        sold = lambda ids: (['a', 'b'], {n: {'a': i, 'b': 0} for n, i in enumerate(sorted(ids), 1)})
+        sp['SHP_AmrPC'], sp['SHP_WpnPC'] = (
+            sold(set(amr) - {1, 2, 199}), sold(set(wpn) - {1, 2, 99}))      # 199 and 99: not sold either
+        # class 2 for Cross; members: Gwin 5 -> 21, Doug 7 -> 23, Elma 11 -> 27, Lin 12 -> 28, Irina 14 -> 30
+        kinds = {1: (1, 11), 2: (2, 12), 21: (3, 13), 23: (1, 14), 27: (4, 11), 28: (2, 13), 30: (4, 12)}
+        sp['CHR_ClassInfo'] = (['8D8631DD', '66CA49D3', 'MaxLevel', *fields.PROMOTIONS], {
+            c: {'8D8631DD': kinds.get(c, (1, 11))[0], '66CA49D3': kinds.get(c, (1, 11))[1], 'MaxLevel': 10,
+                'promotion_A': 2 if c == 1 else 0} for c in range(1, 39)})
+        for c in range(1, 39):
+            sp['CHR_Class%02dGrowth' % c] = (['4740DC84', 'C009D20D', '9D485BDB', '627BC788'], {1: {}})
+        return make('--after', '3', '--level', '20', *args, sp=sp)
+
+    def worn(self, st):
+        lines = [tuple(x.split()) for x in st.grants]
+        for a, b in zip(lines[::2], lines[1::2]):            # each piece is given, then worn, before the next
+            self.assertEqual((a[0], b[0], a[1:3], a[3]), ('item', 'equip', b[2:], '1'))
+        out = {(int(who), int(ty)): int(i) for _, who, ty, i in lines[1::2]}
+        self.assertEqual(len(out), len(lines) // 2)
+        self.assertEqual({(e['who'], e['type']): e['id'] for e in st.expect['equip']}, out)
+        return out
+
+    def test_party_and_weapons_of_the_class(self):
+        got = self.worn(self.make('--gear', 'Shop', '--class', 'cross=2'))
+        weapons = {0: (22, 32), 5: (23, 33), 7: (21, 34), 11: (24, 31), 12: (22, 33), 14: (24, 32)}
+        self.assertEqual(got, {**{(who, ty): i for who in weapons for ty, i in self.ARMOR.items()},
+                               **{(who, 6 + k): i for who, pair in weapons.items() for k, i in enumerate(pair)}})
+
+    def test_members_left_out_get_nothing(self):
+        got = self.worn(self.make('--gear', 'shop', '--members', 'Elma,Lin'))
+        self.assertEqual({who for who, _ in got}, {0, 11, 12})
+
+    def test_cross_without_a_class_gets_armor_only(self):
+        st = self.make('--gear', 'shop')
+        self.assertEqual({ty for who, ty in self.worn(st) if not who}, {1, 2, 3, 4, 5})
+        self.assertIn('shop gear for level 20, on Cross (armor only: --class names no class for Cross) and members '
+                      'Gwin, Doug, Elma, Lin, Irina', st.notes)
+        st = self.make('--gear', 'shop', '--class', 'cross_rank=3')          # Drifter
+        self.assertEqual([self.worn(st)[0, ty] for ty in (6, 7)], [21, 31])
+        self.assertIn('shop gear for level 20, on Cross and members Gwin, Doug, Elma, Lin, Irina', st.notes)
+
+    def test_the_strongest_piece_the_level_allows(self):
+        suit, later, third = {'CE09AD79': 1}, {'99DF46CA': 2}, {'787020A7': 3}
+        for name, pieces, want in (
+                ('stronger', {150: (1, 20, 9, {})}, 150), ('level too high', {150: (1, 21, 9, {})}, 101),
+                ('stronger at a lower level', {150: (1, 10, 9, {}), 151: (1, 20, 8, {})}, 150),
+                ('as strong, higher level', {150: (1, 10, 9, {}), 151: (1, 20, 9, {})}, 151),
+                ('alike', {150: (1, 10, 9, {}), 151: (1, 10, 9, {})}, 150),
+                ('second maker', {150: (1, 10, 9, {'787020A7': 2})}, 150),
+                ('third maker', {150: (1, 10, 9, third)}, 101), ('maker level 2', {150: (1, 10, 9, later)}, 101),
+                ('suit', {150: (1, 10, 9, suit)}, 101), ('not sold', {199: (1, 10, 9, {})}, 101)):
+            with self.subTest(name):
+                self.assertEqual(self.worn(self.make('--gear', 'shop', armor=pieces))[11, 1], want)
+        ranged = {97: (4, 20, 8, {}), 98: (4, 10, 9, {}), 99: (4, 20, 10, {})}
+        got = self.worn(self.make('--gear', 'shop', weapons=ranged))
+        self.assertEqual((got[11, 6], got[12, 6]), (98, 22))
+
+    def test_named_pieces_and_keep_beside_it(self):
+        got = self.worn(self.make('--gear', 'shop,Lin:armor:150', armor={150: (1, 1, 1, {}), 151: (1, 1, 9, {})}))
+        self.assertEqual((got[12, 1], got[11, 1], got[12, 2]), (150, 151, 201))
+        self.assertEqual(self.worn(self.make('--gear', 'shop')), self.worn(self.make('--gear', 'keep,shop')))
+
+    def test_a_named_suit_leaves_the_places_it_covers_empty(self):
+        suit = {150: (2, 1, 9, {'CE09AD79': 1, '3CA97182': 1})}         # the body, the right arm and the legs
+        for who, name in ((0, 'cross'), (11, 'Elma'), (12, 'Lin')):
+            for words in ('', 'keep,', 'shop,'):
+                with self.subTest(name + words):
+                    st = self.make('--gear', words + name + ':armor:150', armor=suit)
+                    worn = self.worn(st)
+                    places = {1, 2, 4} if 'shop' in words else {2}
+                    self.assertEqual({ty for k, ty in worn if k == who and ty < 6}, places)
+                    for slot in (4, 6):                                 # the records of the right arm and the legs
+                        at = 0xB0 + who * 0x7F8 + 0xC8 + slot * 0x34
+                        got = b''.join(st.data[at + x][1].to_bytes(4, 'little') for x in range(0, 0x34, 4))
+                        self.assertEqual(got, bytes(14) + b'\xFF' * 12 + bytes(26))
+        self.assertNotIn(0xB0 + 11 * 0x7F8 + 0xC8 + 4 * 0x34, self.make('--gear', 'Elma:armor:101').data)
+        with self.assertRaisesRegex(SystemExit, 'armor 301 is in a place'):
+            self.make('--gear', 'Elma:armor:150,Elma:armor:301', armor=suit)
+
+    def test_it_needs_a_level(self):
+        with self.assertRaisesRegex(SystemExit, 'shop needs the level'):
+            self.make('--gear', 'shop', '--level', 'keep')
 
 
 class ObjectivesTest(unittest.TestCase):

@@ -39,7 +39,7 @@ static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s (log: %s)\n", __FILE__, __LINE__, #c, last_log); fails++; } } while (0)
 
 static void reset(const char *mode) {   // a fresh start: no add-on, the table not filled
-    mode_now = -1, addon_on = 0;
+    mode_now = -1, addon_on = 0, sealed = 0;
     memset(&addon, 0, sizeof addon);
     mode_setting = mode, owners_setting = NULL, credited = NULL;
 }
@@ -126,10 +126,12 @@ int main(void) {
     CHECK(online_addon_register(&a) == 1);
     CHECK(online_route_apply() == 0 && online_owner(OPT_TASKS) == OWN_EXT);
     CHECK(online_addon_serves_squad());
+    CHECK(!online_mode_uses_sim(ONLINE_COOP) && online_mode_uses_sim(ONLINE_HYBRID) && online_mode_uses_sim(ONLINE_SIMULATED) &&
+          !online_mode_uses_sim(ONLINE_OFF));
     reset("coop");
     a = fake();
     a.options = PRIVATE | 1u << OPT_QUICK;
-    CHECK(online_addon_register(&a) == 1 && !online_addon_serves_squad());
+    CHECK(online_addon_register(&a) == 1 && !online_addon_serves_squad() && online_mode_uses_sim(ONLINE_COOP));
 
     // Simulated and Off: a registered add-on serves nothing.
     reset("simulated");

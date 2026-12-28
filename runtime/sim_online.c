@@ -13,13 +13,16 @@
 // to find. While joined, the squad's members are BLADEs of sim_roster.c's pool, in the Player List (members_update), and squad tasks run
 // (squad_local.c asks sim_online_joined).
 //
-// The switch: the Online mode row (xcx.ini online_mode, the F1 menu's Game tab; default Off). Off leaves the
-// game's online code as shipped. Read at start only, like the game's text file our wording goes in (sim_text.c), so a
-// run is wholly simulated or wholly as shipped, never half of each.
+// The switch: the Online mode row (xcx.ini online_mode, the F1 menu's Game tab; default Off). Off leaves the game's
+// online code as shipped. A change applies in the run (sim_online_apply): at once from Off, at the title and
+// at the load's online prompt (below), which sets the row too; in the world in any other mode at the title, so a squad
+// is never half one mode; once a stand-in session was handed out, one that turns the set off at the next start
+// (apply_blocked).
 #include "cfg.h"
 #include "coop_addon.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "romfs_mods.h"
 #include "test_hooks.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -31,6 +34,12 @@ enum { SIM_SLOTS = 0x400, SIM_NSLOTS = 32 };   // patch page +0x400..+0x4ff: hos
 _Static_assert(SIM_SLOTS + 8 * SIM_NSLOTS <= 0x1000, "the simulated online slots must fit on the patch page");
 
 static int sim_set = -1, join_on_load, leave_after_s;
+static int handed_out;   // a stand-in session or job went to the game: the set stays on for the run (apply_blocked)
+// A change of the row that waits (sim_online_apply; read by the F1 menu's thread for its note): 0 none, WAIT_TITLE
+// until the title screen, WAIT_START until the next start.
+enum { WAIT_TITLE = 1, WAIT_START = 2 };
+static int waiting, waiting_to;   // waiting_to: the mode a waiting change wants (the poll's retry asks apply_blocked)
+static int apply_mode(const char *why, int at_load);
 // The squad state: written by the game's online manager calls, the controller poll and a co-op add-on
 // (online_ext_session), read by them and by the add-on's thread (online_session, online_ext_on), so read and
 // written whole with relaxed atomics.
@@ -225,6 +234,7 @@ static int nsessions;
 static void sim_open_session(Cpu *c) {
     uint64_t out = c->x[8];
     int i = nsessions++;
+    SET(handed_out, 1);
     uint8_t *b = sessions[i % SESS_MAX];
     if (i < SESS_MAX) {
         memset(b, 0, SESS_SIZE);
@@ -253,6 +263,7 @@ static uint64_t failed_status_fn;
 static void sim_job_failed(Cpu *c) { c->x[0] = 2; }
 static uint64_t failed_job(void) {
     static uint64_t vtable[16], job[8];
+    SET(handed_out, 1);
     const RtLoaded *m = ldr_module(0);
     for (int k = 0; k < 16; k++) vtable[k] = m->base + 0x15e25cull;
     vtable[4] = failed_status_fn;
@@ -316,10 +327,14 @@ static void sim_join_session(Cpu *c) {
 static void sim_session_update(Cpu *c) { log_call(6, "session update", c); }
 
 // ---- Who serves each Online option: the routing table is runtime/online_route.c (shared with a co-op add-on, which
-// registers there). At start it fills the table from the Online row's mode; the patch set runs while any option is
-// ours: off in Online mode Off, and in Co-op only when the add-on serves every option simulated online answers
-// (online_route.c, answered[]: Connect to Server, Quick Assignment, the Player List, squad tasks).
-static void online_owners_init(void) { rt_patch_switch(sim_set, online_route_apply()); }
+// registers there). At start and on each change of the Online mode it fills the table from the row's mode; the patch
+// set runs while any option is ours: off in Online mode Off, and in Co-op only when the add-on serves every option
+// simulated online answers (online_route.c, answered[]: Connect to Server, Quick Assignment, the Player List, squad
+// tasks); and the squad screen's card hooks read again whether an add-on owns a card (native_ui_adapter.c).
+static void online_owners_init(void) {
+    rt_patch_switch(sim_set, online_route_apply());
+    rt_native_ui_route_read();
+}
 
 int sim_owns(int opt) { return sim_online_active() && online_owner(opt) == OWN_SIM; }
 
@@ -337,6 +352,8 @@ void online_ext_session(int on) {
     if (on && !was) session_answers_log();   // who answers the game's session test from now on
 }
 
+static void sim_prompt_answer(Cpu *c);   // the load's online prompt, below
+static void sim_squad_card(Cpu *c);
 static const struct { int slot; const char *name; GuestFn fn; } fns[] = {
     {0, "sim online: logged in", sim_logged_in},
     {2, "sim online: logged-in user", sim_user_ok},
@@ -350,16 +367,98 @@ static const struct { int slot; const char *name; GuestFn fn; } fns[] = {
     {12, "sim online: create private squad", sim_create_private},
     {13, "sim online: squad passcode", sim_squad_passcode},
     {14, "sim online: join by passcode", sim_join_passcode},
+    {23, "sim online: squad screen first card", sim_squad_card},
+    {24, "sim online: load prompt answer", sim_prompt_answer},
 };
+
+// ---- The load's online prompt (patch set online_prompt, recomp/patches-upd.txt): the game asks at a save's load
+// whether to play online or offline, and in this port its Online choice can't reach a server. Its box offers
+// Simulated Online (Solo), Co-op (Play with Friends) and Play in Offline Mode instead, in every Online mode, and the
+// choice sets the Online mode row (xcx.ini, as the F1 menu does) and applies it at once (apply_mode: the load comes
+// before any squad; only the wait for the next start holds here too). The game's own steps go on: an online choice
+// connects for the mode now set, Offline loads offline, and the game's Show / Hide box after it keeps its meaning.
+// Co-op is grayed while no co-op add-on is present (the message says why: sim_text.c). Hybrid is a fourth row only
+// while the row already says Hybrid, so a Hybrid player who keeps the box stays in it; anyone else sets Hybrid in the
+// F1 menu. Without our text (the text file couldn't be made) the set is off and the game's two choices stay.
+// Patch page words in the place of slots 25 and 26 (no host function may use those slots: sim_online_init checks):
+// Co-op's and Hybrid's disabled flag and whether Hybrid is offered, read by the box's build; and the latter as the
+// build read it (written there by the patch), which the answer reads, so a settings change while the box is up
+// doesn't shift its rows.
+enum { PROMPT_NO_COOP = 0x4c8, PROMPT_HYBRID = 0x4cc, PROMPT_HYBRID_SHOWN = 0x4d0, PROMPT_SLOT_A = 25, PROMPT_SLOT_B = 26 };
+static int prompt_set = -1;
+int sim_online_prompt_on(void) { return prompt_set >= 0 && rt_patch_enabled(prompt_set); }
+void sim_online_prompt_off(const char *why) {
+    if (!sim_online_prompt_on()) return;
+    rt_patch_switch(prompt_set, 0);
+    sim_text_refresh();   // the prompt's rows, if already set in the game's copy, go back (the game's box shows them)
+    rt_log("sim online: load prompt: the game's own (%s)", why);
+}
+
+static void prompt_page(void) {
+    uint8_t *page = rt_patch_page();
+    if (!page) return;
+    uint32_t no_coop = !online_coop_available(), hybrid = online_mode_setting() == ONLINE_HYBRID;
+    memcpy(page + PROMPT_NO_COOP, &no_coop, 4);
+    memcpy(page + PROMPT_HYBRID, &hybrid, 4);
+}
+
+// main+0x78b2dc (load scene, state 4, once the box has an answer): x20 = the choice, 1-based (Simulated, Co-op, then
+// Hybrid when offered, then Offline). Returns 1 for an online choice and 2 for Offline, which the next site moves to x20
+// for the game's test that follows. Not written to x20 here: the generated code keeps x19-x28 in locals across a call,
+// as the ABI has the callee preserve them (recomp/regs.py), so a write to them is lost.
+// The ONLINE_* mode of a choice (1 Simulated, 2 Co-op, 3 Hybrid, 4 Offline).
+static int pick_mode(unsigned pick) {
+    return pick == 1 ? ONLINE_SIMULATED : pick == 2 ? ONLINE_COOP : pick == 3 ? ONLINE_HYBRID : ONLINE_OFF;
+}
+static void sim_prompt_answer(Cpu *c) {
+    static const char *const modes[] = {NULL, "simulated", "coop", "hybrid", "off"};
+    uint32_t hybrid = 0;
+    memcpy(&hybrid, rt_patch_page() + PROMPT_HYBRID_SHOWN, 4);   // as the box was built
+    unsigned pick = (unsigned)c->x[20];
+    if (!hybrid && pick == 3) pick = 4;   // no Hybrid row: the third is Offline
+    if ((pick == 2 || pick == 3) && !online_coop_available()) pick = 4;   // grayed, so not picked; never without one
+    if (pick >= 1 && pick <= 4) {
+        if (cfg_from_env("XCX_ONLINE_MODE")) {
+            rt_log("sim online: load prompt: %s picked, but the environment sets XCX_ONLINE_MODE: left as it is", modes[pick]);
+        } else {
+            // Without an add-on a Co-op or Hybrid row runs as Simulated already: picking Simulated keeps the player's row
+            int keep = pick == 1 && !online_coop_available() && online_mode_setting() >= ONLINE_COOP;
+            keep |= online_mode_setting() == pick_mode(pick);   // unchanged: xcx.ini isn't rewritten at each load
+            if (!keep) cfg_set("XCX_ONLINE_MODE", modes[pick]), cfg_save();   // a few ms, behind the loading box
+            int now = apply_mode("the load prompt", 1);
+            rt_log("sim online: load prompt: %s picked%s%s", modes[pick], keep ? " (the row kept as it is)" : "",
+                   now ? "" : GET(waiting) == WAIT_START ? " (applies at the next start)" : " (waits for the title)");
+        }
+    }
+    c->x[0] = pick >= 1 && pick <= 4 ? (pick == 4 ? 2 : 1) : (uint32_t)c->x[20];
+}
+
+// main+0x716090 (the squad screen's constructor, x19 = the screen): the store of the card the cursor starts on, which
+// the adapter picks (rt_native_ui_first_card: in Co-op the first card the add-on serves, else the first card, the
+// game's 0). Changes no register.
+static void sim_squad_card(Cpu *c) {
+    uint32_t card = rt_native_ui_first_card();
+    *(uint32_t *)(uintptr_t)(c->x[19] + 0x90) = card;   // the instruction the site replaced: str wzr, [x19, #0x90]
+    if (card) rt_log("sim online: squad screen: the cursor starts on card %u (the add-on's)", card);
+}
 
 // After rt_patches_init, before hostfn_seal (boot.c).
 void sim_online_init(void) {
     uint8_t *page = rt_patch_page();
+    prompt_set = rt_patch_set("online_prompt");
+    int card_set = rt_patch_set("coop_card");
     if (!page || (sim_set = rt_patch_set("sim_online")) < 0) {
         online_route_close();   // no online play to route on this game build
+        if (prompt_set >= 0) rt_patch_switch(prompt_set, 0);
+        if (card_set >= 0) rt_patch_switch(card_set, 0);   // its slot is filled below, which this build skips
         return;
     }
     online_owners_init();   // the Online row's mode; switches the set to match
+    prompt_page();
+    for (size_t i = 0; i < sizeof fns / sizeof *fns; i++) {
+        if (fns[i].slot < 0 || fns[i].slot >= SIM_NSLOTS) rt_fatal("sim online: slot %d is off the page's slots", fns[i].slot);
+        if (fns[i].slot == PROMPT_SLOT_A || fns[i].slot == PROMPT_SLOT_B) rt_fatal("sim online: slot %d is the prompt's data", fns[i].slot);
+    }
 #ifndef XCX_NO_TEST_HOOKS
     join_on_load = test_key_set("XCX_SIM_JOINED");   // test key: in a squad as soon as the world loads
     const char *l = test_key("XCX_SIM_LEAVE_AFTER");   // test key: leave the squad this many seconds after joining
@@ -528,6 +627,49 @@ int sim_online_available(void) { return sim_set >= 0; }
 
 int sim_online_active(void) { return sim_set >= 0 && rt_patch_enabled(sim_set); }
 
+// The Online mode as the row now says (Co-op and Hybrid run as Simulated without an add-on, as at start), against the
+// mode this run applied.
+static int wanted_mode(void) {
+    int m = online_mode_setting();
+    return (m == ONLINE_COOP || m == ONLINE_HYBRID) && !online_coop_available() ? ONLINE_SIMULATED : m;
+}
+int sim_online_pending(void) { return GET(waiting); }
+// Why a change to mode `to` can't be taken now (0: it can). at_load: the load's online prompt, before this load
+// connects.
+static int apply_blocked(int to, int at_load) {
+    // Off turns the sim_online set off, and so does Co-op when the add-on serves all of simulated online's options. Once
+    // the game holds one of our stand-in sessions or jobs, the game's own code would then run on them (its session
+    // update reaches into Nintendo's library): not until the next start.
+    int set_off = !online_mode_uses_sim(to);
+    if (set_off && GET(handed_out)) return WAIT_START;
+    if (GET(joined) || GET(ext_session)) return WAIT_TITLE;
+    if (at_load || online_mode() == ONLINE_OFF) return 0;
+    // In the world, or in a load from the game's menu, the game holds itself logged in through the mode it runs in, squad or not (it
+    // asks all the time, and an add-on may be connecting unseen): that mode stays until the title. The title asks too,
+    // but nothing there hangs on the answer.
+    return rt_world_loaded() || romfs_mods_menu_loading() ? WAIT_TITLE : 0;
+}
+// Takes a change of the Online mode row now: the owner table and the patch set again, our rows in the game's text.
+// Returns 1 when the run now runs as the row says, 0 when the change waits (asked again at each poll). The poll's
+// thread and the game's (the prompt) both call it: one at a time.
+static int apply_mode(const char *why, int at_load) {
+    if (sim_set < 0) return 1;
+    static PlatMutex lock = PLAT_MUTEX_INIT;
+    plat_mutex_lock(&lock);
+    int was = online_mode(), to = wanted_mode(), wait = to == was ? 0 : apply_blocked(to, at_load);
+    SET(waiting, wait), SET(waiting_to, to);
+    if (to != was && !wait) {
+        online_owners_init();   // logs the new owners
+        SET(connected_seen, 0);   // answered in the mode just left
+        sim_text_refresh();
+        static const char *const names[] = {"off", "simulated", "coop", "hybrid"};
+        rt_log("sim online: switched in the run (%s): online mode %s -> %s", why, names[was], names[online_mode()]);
+    }
+    plat_mutex_unlock(&lock);
+    return !wait;
+}
+static int sim_online_apply(const char *why) { return apply_mode(why, 0); }
+
 // The squad's part of sim_online_on_input: the Player List's records, leaving, and the test keys.
 void sim_online_poll(void) {
     static int was_loaded;   // the controller-read thread only
@@ -538,6 +680,21 @@ void sim_online_poll(void) {
     }
     was_loaded = loaded;
     if (sim_set < 0) return;
+    static unsigned seen_version;
+    unsigned v = cfg_version();
+    if (v != seen_version) {   // a setting changed: the prompt's page words, then the Online mode row
+        seen_version = v;
+        prompt_page();
+        sim_online_apply("a settings change");
+    } else if (GET(waiting) == WAIT_TITLE && apply_blocked(GET(waiting_to), 0) != WAIT_TITLE) {   // what held it ended
+        sim_online_apply("at the title");
+    }
+    sim_text_poll();
+    static int prompt_checked;   // the prompt's rows are ours only when our text file was made: else the game's box
+    if (!prompt_checked && sim_text_tried()) {
+        prompt_checked = 1;
+        if (!sim_text_prompt_ready()) sim_online_prompt_off("our text file or its prompt rows weren't made");
+    }
     if (sim_online_active()) {
         if ((GET(joined) || GET(connected_seen)) && !loaded) leave("back at the title");
         if (!GET(joined) && loaded && join_on_load) join_on_load = 0, join("test key XCX_SIM_JOINED");

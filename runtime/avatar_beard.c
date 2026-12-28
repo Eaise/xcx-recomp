@@ -4,18 +4,19 @@
 // The model controller's facial-hair loop (main+0x32c8a4) sets their floats to 1 or 0 from two bits of the avatar
 // record, and the creator's Mustache and Beard grids have two items each (none, the face's own). The head mod that
 // tools/beard_mod.py builds gives each of the seven male heads one more component per style (higeU<n>, higeD<n>) and a
-// manifest with the style counts. While that mod is installed, this file
+// manifest with the style counts. While that mod is on (its mod.json names AVATAR_BEARD_FEATURE), this file
 //   - makes each grid one item per style long, each item and category row with the picture of its style on the face
 //     being edited (avatar_beard_icons.c; without the pictures the extra items show the game's icon of the second item),
 //   - keeps the picked item and the item under the cursor (the game keeps only on or off),
 //   - switches on exactly the components of those items on the creator's avatar,
-//   - keeps the picks in <profile>/facial-hair.txt, keyed by a hash of the avatar record, so a saved avatar loaded in
-//     the creator gets its styles back.
+//   - keeps the picks in <profile>/facial-hair.txt, keyed by a hash of the look in the avatar record, so a saved avatar
+//     loaded in the creator gets its styles back.
 //   - in the field, gives the player's own avatar the styles of its record's line in that file (player_model.c says
 //     which model is the player's).
 //   - says which model draws which styles, so that runtime/avatar_beard_fit.c moves them by the player's own values.
 // Every other model keeps the game's own components and has the numbered ones off: they start at 1 and the game never
-// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone.
+// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone, as they
+// do while its feature is off.
 #include "avatar_beard.h"
 #include "avatar_beard_fit.h"
 #include "avatar_beard_icons.h"
@@ -24,6 +25,7 @@
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
+#include "mod_state.h"
 #include "player_model.h"
 #include "romfs_mods.h"
 #include "test_hooks.h"
@@ -46,8 +48,7 @@
 #define GRID_CURSOR 0xc       // u32 of the grid widget (creator_ui.h CREATOR_UI_GRID)
 #define GRID_ITEMS 0x850      // u64 begin and end of the grid's 12-byte items
 #define CTL_DIRTY 0x2c0       // u32 of the model controller: bit 2 runs its facial-hair loop again
-#define RECORD_BYTES 0x94
-#define RECORD_FLAGS 0x57     // bit 5 Mustache on, bit 6 Beard on
+#define LOOK_FLAGS (0x57 - RECORD_LOOK)   // the look's byte with bit 5 Mustache on, bit 6 Beard on
 #define KIND_MUSTACHE 8       // the category list's kinds
 #define KIND_BEARD 9
 #define GRID_BEARD 8          // the grid item loop's kind of the Beard grid (7 is the Mustache's; recomp/avatar_beard.py)
@@ -59,7 +60,7 @@
 #define COMP_STRIDE 0xb0
 #define COMP_VALUE 0xa4       // the float of an entry
 #define COMP_MAX 256
-#define EDIT_BYTES 6          // a loaded record that differs from the last in at most this many bytes is the player's edit
+#define EDIT_BYTES 6          // a loaded record whose look differs from the last in at most this many bytes is the player's edit
                               // (a slider step changes one or two); more is another avatar or a preset
 
 // XCX_BEARD_TRACE (runtime/cfg_rows/test_avatar_beard.inc): log what the hooks see.
@@ -70,7 +71,7 @@ static int verbose(void) {
     return v;
 }
 
-// ---- the manifest: the style counts of the installed head mod
+// ---- the manifest: the style counts of the served head mod
 
 static const uint32_t max_style[2] = {AVATAR_BEARD_MAX_MUSTACHES, AVATAR_BEARD_MAX_BEARDS};
 static uint32_t n_style[2];     // [0] Mustache, [1] Beard: the installed mod's counts, 0 without the mod
@@ -203,8 +204,8 @@ static void manifest_probe(void) {
     static int said_no_bones;   // once a run: a mod built before the fit lines
     if (!why && n_style[0] + n_style[1] && !memcmp(style_bones, none, sizeof none) && !said_no_bones) {
         said_no_bones = 1;
-        rt_log("avatar beard: the facial hair mod was built by an older version of XCX Recomp (%s): its styles work, but your own size, "
-               "position and tilt for a mustache or beard are not shown until it is built again with tools/beard_mod.py", path);
+        rt_log("avatar beard: the facial hair mod was built by an older version of XCX Recomp (%s): build it again with tools/beard_mod.py, "
+               "for the mod.json that turns the rows on and the lines that your own size, position and tilt for a mustache or beard need", path);
     }
     if (n_style[0] == was[0] && n_style[1] == was[1] && styles_hash == was_hash && !why) return;
     if (why) rt_log("avatar beard: the head mod's %s %s: the Mustache and Beard grids are the game's", MANIFEST_NAME, why);
@@ -212,7 +213,10 @@ static void manifest_probe(void) {
     else rt_log("avatar beard: no facial hair styles installed: the Mustache and Beard grids are the game's");
 }
 
-// Whether a head mod with styles is installed. The manifest is read again when the enabled mods change.
+// Whether a head mod with styles is served and an enabled mod names AVATAR_BEARD_FEATURE. The manifest is read again
+// when the enabled mods change. The feature is asked every time and never kept with it: runtime/mod_state.c reads the
+// mods' mod.json again up to half a second after that change, so a kept answer could be the old list's. Without a head
+// mod's styles nothing is asked.
 static int feature_on(void) {
     uint32_t gen = romfs_mods_generation();
     if (gen != __atomic_load_n(&probed, __ATOMIC_ACQUIRE)) {
@@ -223,7 +227,7 @@ static int feature_on(void) {
         }
         plat_mutex_unlock(&probe_lock);
     }
-    return n_style[0] + n_style[1] > 0;
+    return n_style[0] + n_style[1] > 0 && mod_state_feature(AVATAR_BEARD_FEATURE, NULL, 0);
 }
 
 int avatar_beard_installed(uint32_t n[2], uint64_t *styles) {
@@ -271,9 +275,9 @@ static int side_n;
 static enum { SIDE_UNREAD, SIDE_READ, SIDE_REFUSED } side_state;
 static uint64_t own_key;      // the line this creator visit added or renamed last: an edit of that record may rename it
 // The table's lock. It is not recursive, so each holder takes it once and calls nothing that takes it again:
-// avatar_beard_pick around its side_put, avatar_beard_loaded for its whole body (the creator's thread changes the
-// table), side_flush around the file's write (a present or the exit), and field_picks around its side_find (the
-// field's read). No other lock is taken while it is held.
+// avatar_beard_pick and edited around their side_put, avatar_beard_loaded for its whole body (the creator's thread
+// changes the table), side_flush around the file's write (a present or the exit), and field_picks around its side_find
+// (the field's read). No other lock is taken while it is held.
 static PlatMutex side_lock;
 static int side_dirty;        // atomic: the table has changes the file does not have
 static uint64_t side_changed; // frame_step_ticks() of the last change (the creator's thread alone)
@@ -442,11 +446,13 @@ static void side_put(uint64_t key, unsigned up, unsigned low, uint64_t prev, int
     if (verbose()) rt_log("avatar beard: %s %016llx -> Mustache %u, Beard %u (%d lines)", SIDE_NAME, (unsigned long long)key, up, low, side_n);
 }
 
-static uint64_t record_key(uint64_t rec) {   // FNV-1a of the record without its two on/off bits
+// FNV-1a of the record's look without its two on/off bits. The name stays out: it is empty in a new game's creator and
+// typed later. So does what follows the look: the level and the EXP change in play.
+static uint64_t record_key(uint64_t rec) {
     uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < RECORD_BYTES; i++) {
-        uint8_t b = (uint8_t)LD8(rec + i);
-        if (i == RECORD_FLAGS) b &= (uint8_t)~0x60;
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) {
+        uint8_t b = (uint8_t)LD8(rec + RECORD_LOOK + i);
+        if (i == LOOK_FLAGS) b &= (uint8_t)~0x60;
         h = (h ^ b) * 1099511628211ull;
     }
     return h;
@@ -457,11 +463,12 @@ static uint64_t record_key(uint64_t rec) {   // FNV-1a of the record without its
 static uint32_t st[2];                   // the picked items: [0] Mustache, [1] Beard (0 none; item n is style n)
 static int hov[2] = {-1, -1};            // the item under a grid's cursor while that grid has the focus, else -1
 static uint32_t shown[2] = {~0u, ~0u};   // the items the creator's avatar was last told to draw
-static uint8_t last_rec[RECORD_BYTES];   // the record the picks belong to
+static uint8_t last_look[RECORD_LOOK_BYTES];   // the look the picks belong to
 static int have_rec;
 static int preset_pending = 1;           // the base selection was up and no avatar was loaded since: the next record
                                          // that differs from the base's is the preset the player chose
-static uint64_t last_key;                // the key of the record loaded last
+static uint64_t last_key;                // the key of the record loaded, picked for or edited last
+static uint64_t ui_key;                  // the key of the creator's own record at the last update, 0 before any
 static uint64_t styled_ctl;              // the model controller of the creator's avatar, noted by the update
 static __thread uint64_t cur_ctl;        // the controller whose facial-hair loop runs on this thread: set at each loop's
                                          // entry and never cleared, since the loop's exit has no hook (that needs another
@@ -535,12 +542,12 @@ void avatar_beard_loaded(uint64_t ui, uint64_t rec) {
     uint32_t face = face_of(ui);
     if (!feature_on() || face >= MALE_FACES) return;
     plat_mutex_lock(&side_lock);
-    uint8_t flags = (uint8_t)LD8(rec + RECORD_FLAGS);
-    uint8_t cur[RECORD_BYTES];
-    for (int i = 0; i < RECORD_BYTES; i++) cur[i] = (uint8_t)LD8(rec + i);
+    uint8_t cur[RECORD_LOOK_BYTES];
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) cur[i] = (uint8_t)LD8(rec + RECORD_LOOK + i);
+    uint8_t flags = cur[LOOK_FLAGS];
     int diff = 0;
     if (have_rec)
-        for (int i = 0; i < RECORD_BYTES; i++) diff += cur[i] != last_rec[i] && i != RECORD_FLAGS;
+        for (int i = 0; i < RECORD_LOOK_BYTES; i++) diff += cur[i] != last_look[i] && i != LOOK_FLAGS;
     uint64_t key = record_key(rec);
     uint32_t tab = LD16(ui + UI_TAB);
     // A record that differs in a few bytes is the player editing. One loaded at the base selection, or the first after
@@ -584,7 +591,7 @@ void avatar_beard_loaded(uint64_t ui, uint64_t rec) {
             rt_log("avatar beard: record %016llx loaded (%d bytes differ): %s, Mustache %u, Beard %u", (unsigned long long)key, diff,
                    k >= 0 ? "its picks were kept" : keep ? "the same avatar" : "a preset", st[0], st[1]);
     }
-    memcpy(last_rec, cur, sizeof cur);
+    memcpy(last_look, cur, sizeof cur);
     have_rec = 1;
     last_key = key;
     for (int i = 0; i < 2; i++) {
@@ -802,6 +809,22 @@ int avatar_beard_hige(Cpu *c) {
 
 // ---- the creator UI's update
 
+// Most rows of the Eyes, Makeup and body tabs (the pupils, a colour) write the creator's record without its record
+// loader, so avatar_beard_loaded never sees that look. The update compares the record itself: a look that changed since
+// the last update and that the loader did not bring is the player's edit, and the picks go with it. What the Avatar Data
+// window copies into the record is the loader's to judge.
+static void edited(uint64_t ui, uint32_t tab) {
+    uint64_t key = record_key(ui + UI_RECORD), prev = ui_key;
+    ui_key = key;
+    if (!prev || key == prev || key == last_key || !have_rec || tab == TAB_AVATAR_DATA) return;
+    plat_mutex_lock(&side_lock);
+    side_put(key, st[0], st[1], prev, 0);
+    plat_mutex_unlock(&side_lock);
+    for (int i = 0; i < RECORD_LOOK_BYTES; i++) last_look[i] = (uint8_t)LD8(ui + UI_RECORD + RECORD_LOOK + i);
+    last_key = key;
+    if (verbose()) rt_log("avatar beard: record %016llx edited -> Mustache %u, Beard %u", (unsigned long long)key, st[0], st[1]);
+}
+
 static uint32_t cat_kind(uint64_t ui) {   // the kind of the category under the category list's cursor, 0 if unknown
     uint64_t w = LD64(ui + UI_CATS);
     if (!w) return 0;
@@ -827,11 +850,12 @@ void avatar_beard_tick(uint64_t ui) {
         hov[0] = hov[1] = -1;
         have_rec = 0;
         preset_pending = 1;
-        last_key = own_key = 0;
+        last_key = own_key = ui_key = 0;
         return;
     }
     if (face_of(ui) >= MALE_FACES) {
         hov[0] = hov[1] = -1;
+        ui_key = 0;
         return;
     }
     styled_ctl = creator_ui_ctl(ui);
@@ -860,6 +884,7 @@ void avatar_beard_tick(uint64_t ui) {
     grid_focused = on_grid;
     hov[0] = h[0];
     hov[1] = h[1];
+    if (h[0] < 0 && h[1] < 0) edited(ui, tab);
     // A hairstyle or hair colour change builds the avatar again with a new controller, whose first facial-hair loop ran
     // before this update knew it: the new controller counts as a change, so the loop runs again.
     static uint64_t last_ctl;

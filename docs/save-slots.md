@@ -12,7 +12,7 @@ Status: checked on Linux with scripted input and screenshots ([ui-testing.md](ui
 - Each manual row shows its slot number (`No. 04`) in the corner where the auto save row has its label. An empty row shows the number after its usual "no save" text.
 - The auto save is one slot for every page. Continue on the title screen loads the newest save, as it does without pages. It looks at the auto save and the three slots of the page that holds the newest manual save.
 - The open part of the title bar, past the small slash, shows the page's name. It is `Page 2` until the player gives the page another name.
-- Y opens the host's text entry, the one the game's character naming uses. Y is a controller's Y, or the left mouse button, which is Y by default. The keyboard works with a controller. A name has up to 24 characters. Empty text puts `Page N` back.
+- Y opens the host's text entry, the one the game's character naming uses. Y is a controller's Y, or V or M, which are Y by default. The keyboard works with a controller. A name has up to 24 characters. Empty text puts `Page N` back.
 - The screens open on the page the player last used, also after a relaunch. A new profile starts on page 1, which is the game's own slots 01 to 03.
 
 ## Where the names and the pages are kept
