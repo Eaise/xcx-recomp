@@ -78,7 +78,7 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 // runtime/mod_make.h): off: the player switched it off, so what is being made for it stops; files: the folder that has a romfs/ of made files
 // for the mod, 0 none; making and unmake: romfs_mods_making's and romfs_mods_unmake's.
 typedef struct {
-    int made, busy;    // the files are there; they are being made now
+    int made, busy;    // the files are there and nothing is about to replace them; they are being made now
     int done, total;   // parts of them (for facial hair, heads)
     int seconds;       // about how long making them takes, for the text before the player installs the mod
 } RomfsMaking;

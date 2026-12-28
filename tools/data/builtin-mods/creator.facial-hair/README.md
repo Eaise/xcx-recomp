@@ -28,7 +28,7 @@ Your avatar wears them on foot and in a Skell's cockpit, in the hair color you p
 
 ## How to use it
 
-1. Turn the mod on. The game starts making the files the mod needs from your own game files. That takes about a minute, and you can play on.
+1. Turn the mod on. The game starts making the files the mod needs from your own game files. That takes about a minute, longer on a slow or busy PC, and you can play on.
 2. When the mod's page says that it is ready, start the game again.
 3. Open the character creator: start a new game, or edit your avatar later in the game.
 4. Pick a male face, go to the Hair tab and open **Mustache** or **Beard**.
@@ -55,7 +55,7 @@ The mod's page says why, and **Try again** starts over. The game needs the files
 
 ### Does it make them again?
 
-Only after an update that changes how they are made, or for another version of the game's files. Until the new ones are ready, the mod goes on with the old ones.
+Only after an update that changes how they are made, for another version of the game's files, or when the files are missing, damaged or from another PC. The mod goes on with the old ones while they are whole. Without them it waits for the new ones, which are used from the next start.
 
 ### Does it work on female faces?
 

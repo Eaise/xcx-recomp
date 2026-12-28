@@ -42,14 +42,14 @@
         "file": "pictures/beards.jpg",
         "caption": "On: every beard, on the same face",
         "text": {
-          "zh-Hans": "开启：同一张脸型可选择全部胡须"
+          "zh-Hans": "开启：同一张脸型可选择全部下巴胡须"
         }
       },
       {
         "file": "pictures/mustaches.jpg",
         "caption": "Mustaches are picked on their own",
         "text": {
-          "zh-Hans": "胡子可以单独选择"
+          "zh-Hans": "嘴边胡须可以单独选择"
         }
       },
       {
@@ -65,8 +65,8 @@
         "name": "胡须样式",
         "tagline": "每张男性脸型，都能选择所有胡须。",
         "points": [
-          "角色创建时，每张男性脸型都有4种胡子和8种胡须",
-          "胡子和胡须可以任意搭配",
+          "角色创建时，每张男性脸型都有4种嘴边胡须和8种下巴胡须",
+          "嘴边胡须和下巴胡须可以任意搭配",
           "列表中每种都有图片，颜色随发色变化",
           "游戏用你自己的游戏文件制作，大约一分钟，期间可以继续游戏",
           "关闭后，你的选择会为下次保留"
