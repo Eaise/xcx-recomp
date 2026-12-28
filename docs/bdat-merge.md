@@ -317,6 +317,10 @@ and one line per event:
   after the mods are read and before the tables are merged; not a conflict, and not counted as one;
 - **partly alike**: a mod some (not all) of whose changed tables a higher mod has exactly alike: how many of them,
   and which mods. Listed with the adds-nothing lines; not a conflict either;
+- **overlap**: a table in which two mods change some of the same values: how many of those both set alike and how many
+  differently, with a fingerprint of each mod's values there. The list of mods reads these lines: values set alike are a
+  quiet note on both mods, values set differently say which of the two wins. In the report only, and neither an event
+  nor a conflict;
 - **english**: in another language's text file, a table whose rows are a mod's English ones, as the mod has no copy
   of it for that language, or a whole English table that couldn't stand in (above). In the report only: not in the
   log or the Mods tab, and neither an event nor a conflict.
