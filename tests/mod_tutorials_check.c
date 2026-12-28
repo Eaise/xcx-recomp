@@ -65,12 +65,20 @@ int tutorial_first(Cpu *c, const char *id) {
 int tutorial_showing(Cpu *c) { return c->x[4] = 98, showing; }
 uint64_t battle_actor_leader(void) { return 5; }
 int battle_actor_fights(uint64_t a) { return (void)a, fights; }
-// Two enemies near the reader (actor 5): each may be in a fight or not, and has a target.
-static struct { int fights; uint64_t target; } enemy[2];
+// Three enemies near the reader (actor 5): each may be in a fight or not, and has a target. An actor's handle is its number too. The
+// reader has a Skell: seated they are the Skell and 6 is the pilot inside, on foot 6 is the parked Skell. 7 is the partner.
+static struct { int fights; uint64_t target; } enemy[3];
+static int seated;
+int battle_actor_pilots(BattlePilot out[BATTLE_PARTY]) {
+    out[0] = (BattlePilot){8, 9, 1};   // a companion in theirs
+    out[1] = (BattlePilot){5, 6, seated};
+    return 2;
+}
+int battle_actor_read(uint32_t h, uint32_t side, BattleActor *out) { return *out = (BattleActor){.act = h, .handle = h, .side = side}, 1; }
 int battle_actors(BattleActor *out, int max, int fighting) {
     int n = 0;
-    for (int i = 0; i < 2 && n < max; i++)
-        if (enemy[i].fights || !fighting) out[n++] = (BattleActor){.act = 100 + (uint64_t)i, .side = ACTOR_ENEMY, .fighting = enemy[i].fights};
+    for (int i = 0; i < 3 && n < max; i++)
+        if (enemy[i].fights || !fighting) out[n++] = (BattleActor){.act = 100 + (uint64_t)i, .side = ACTOR_ENEMY, .target = (uint32_t)enemy[i].target, .fighting = enemy[i].fights};
     if (n < max && (fights || !fighting)) out[n++] = (BattleActor){.act = 5, .side = ACTOR_PARTY, .fighting = fights};
     return n;
 }
@@ -179,20 +187,31 @@ int main(int argc, char **argv) {
     // has them in sight, nor for one that fights somebody else
     loads = 31, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
     WANT(opened == 1 && held == 1, "before the attack: player %d", held);
-    enemy[0].target = 5, enemy[1].fights = 1, enemy[1].target = 6, play(1000);
-    WANT(held == 1, "seen by one, another fights the partner: player %d", held);
-    enemy[0].fights = 1, play(500);
-    WANT(!held && showing, "attacked: player %d", held);
-    enemy[0].fights = enemy[1].fights = 0, play(1000);
+    enemy[2].target = 5, enemy[0].fights = enemy[1].fights = 1, enemy[0].target = 7, enemy[1].target = 9, play(1000);
+    WANT(held == 1, "seen by one, others fight the partner and a companion: player %d", held);
+    enemy[2].fights = 1, play(500);
+    WANT(!held && showing, "attacked by the third: player %d", held);
+    enemy[0].fights = enemy[1].fights = enemy[2].fights = 0, play(1000);
     WANT(!held, "the attack is over: player %d", held);
     showing = 0, play(1000);
     WANT(!held && !groups_now, "closed after an attack: player %d, groups %d", held, groups_now);
     // and none opens on a player who is attacked
-    enemy[0].fights = 1, loads = 32, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
+    enemy[2].fights = 1, loads = 32, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
     WANT(!opened && !held, "opened on an attacked player");
-    enemy[0].fights = 0, enemy[0].target = enemy[1].target = 0, play(4000);
+    enemy[2].fights = 0, play(4000);
     WANT(opened == 1 && held == 1, "after it: %d", opened);
-    showing = 0, play(1000);
+    // the actor they are not in: the parked Skell is not them, the pilot inside is
+    enemy[2].fights = 1, enemy[2].target = 6, play(1000);
+    WANT(held == 1, "the parked Skell is attacked: player %d", held);
+    seated = 1, play(500);
+    WANT(!held && showing, "the pilot in the Skell is attacked: player %d", held);
+    seated = 0, enemy[2].fights = 0, showing = 0, play(1000);
+    // alone the enemies stand still too: one whose fight began just as the window opened lets nobody go
+    session = 0, loads = 33, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
+    enemy[2].fights = 1, enemy[2].target = 5, play(1000);
+    WANT(opened == 1 && held == 1 && groups_now == 1, "alone: player %d, groups %d", held, groups_now);
+    showing = 0, enemy[2].fights = 0, enemy[0].target = enemy[1].target = enemy[2].target = 0, play(1000);
+    WANT(!held && !groups_now, "alone, closed: player %d, groups %d", held, groups_now);
     session = 0, opened = 5;
     // the player wants no tip windows
     loads = 12, nseen = 0, only_listed = 1, play(6000);
