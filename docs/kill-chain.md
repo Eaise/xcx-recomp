@@ -82,6 +82,9 @@ Nothing of Kill Chain is in `xcx.exe`. It is a mod like any other, made of parts
 
 All mods together can add 30 points to the chests of an enemy. Kill Chain takes up to 20 of them.
 
+Its cost is too small to measure in the frame time: three starts with the counter up took 3.53 ms a frame on average, and three
+without the mod 3.55 ms, at the same spot (RTX 4090, 1440p, no frame limit). Starts of one kind differ by more, up to 0.5 ms.
+
 `main.wasm` is made of the `main.c` beside it, by one exact compiler, so everybody gets the same bytes. After changing `main.c`:
 
 ```sh
