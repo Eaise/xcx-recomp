@@ -362,7 +362,7 @@ int bdat_merge_mod_lines(const char *id, int next, char (*out)[320], int *kinds,
 
 // The overlaps of this run's merges (the "overlap" lines of their reports): mods by id. Up to cap into out; the count.
 typedef struct {
-    char lo[65], hi[65];   // the lower mod in the Load order and the higher one, whose values are used
+    char lo[65], hi[65];   // the mod with the lower priority and the one above it, whose values are used
     char lo_name[96], hi_name[96];   // their names as the report gives them
     char key[64];          // the game file ("bdat/common.bdat")
     uint32_t table;        // the table's name hash

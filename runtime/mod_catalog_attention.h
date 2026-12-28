@@ -9,7 +9,7 @@
 // its hash and file. Alike only: CatRow.fyi on both mods, health untouched. Different: health NOTE on
 // both mods, with health_why naming the other mod and the table, until the player acknowledges that pair and table
 // ("I know: let <winner> win"). An acknowledgement keeps a fingerprint of both mods' values there and the order of the
-// pair, so it comes back when either mod's values change or the Load order puts the other one on top. They are kept
+// pair, so it comes back when either mod's values change or the player puts the other one on top. They are kept
 // in mod-catalog-acks.txt beside xcx.exe (as mod-catalog-seen.txt), not per save.
 //
 // A row may stand for several data mods (a library group folded into one card): a mod id that
@@ -37,7 +37,7 @@ int cat_attention_poll(void);
 typedef struct {
     char other[CAT_ID];         // the other mod
     char other_name[96];
-    char winner_name[96];       // whose values are used: the one above in the Load order
+    char winner_name[96];       // whose values are used: the one with the higher priority
     int wins;                   // 1: the row's own mod (or one of its parts) wins
     char setting[96];           // the setting in words ("squad mission rewards"; "FLD_X", "table 47F10B1E of common")
     unsigned same, differ;
