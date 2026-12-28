@@ -56,6 +56,9 @@ static int fetch_checks(const char *file) {
     // "first" and "again": two pictures the library had under one name
     const ModLibPicture a = {"https://example.org/a.jpg", "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e", 5};
     const ModLibPicture b = {"https://example.org/a.jpg", "b4c9e14061c2fd453b36700e3b0da008db2189c711ac629f0f583089164e267d", 5};
+    stopping = 1;
+    fetch_case("stopped", file, &a, "first", 100);
+    stopping = 0;
     fetch_case("offline", file, &a, NULL, 100);
     fetch_case("other-bytes", file, &a, "fIrst", 100);
     fetch_case("cut", file, &a, "fir", 100);
