@@ -979,14 +979,14 @@ static int flag_get(lua_State *L){ModState *m=owner(L);uint32_t v;if(!mod_game_f
 static int value_get(lua_State *L){ModState *m=owner(L);uint32_t v;if(!mod_game_value_get(m->package->id,luaL_checkstring(L,1),&v))lua_pushnil(L);else lua_pushinteger(L,v);return 1;}
 // api=2: what this build has, by name (docs/lua-mods.md, "Capabilities"): "game.<event>", "host.<call>" (dotted for
 // the tables: "host.action.give") and the event fields added after api=2 ("event.seq", "event.time",
-// "save.loaded.saved_version"). A script asks before it uses something newer than the build it was written for.
+// "save.loaded.saved_version", "enemy.defeated.own"). A script asks before it uses something newer than the build it was written for.
 static int has_name(const char *s,size_t n,int lua){
     static const char *const alone[]={"host.api","host.id","host.settings.register","host.provider.status",
         "host.provider.submit","host.ui.status","host.ui.enable","host.menu.register","host.native_ui.report",
         "host.native_ui.details_status","host.native_ui.toast","host.online.register_addon",
         "host.answer.set","save.loaded.saved_version",NULL};   // what a .wasm script can't ask for
     static const char *const names[]={"host.has","host.settings.get","host.log","host.limits","host.flag","host.value","host.action.flag","host.action.give","host.action.toast","host.action.tutorial",
-        "event.seq","event.time",NULL};
+        "event.seq","event.time","enemy.defeated.own",NULL};
     int has=(n>5&&n<29&&!memcmp(s,"game.",5)&&mod_game_kind(s+5))||(lua&&n>7&&!memcmp(s,"answer.",7)&&mod_game_question(s+7));
     for(int i=0;!has&&names[i];++i)has=!strcmp(s,names[i]);
     for(int i=0;lua&&!has&&alone[i];++i)has=!strcmp(s,alone[i]);

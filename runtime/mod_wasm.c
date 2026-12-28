@@ -118,7 +118,8 @@ static int start(void *script, char *why, size_t cap) {
 
 static int call(void *script, int on, const ModGameEvent *e, uint32_t seq, char *why, size_t cap) {
     static const char *const names[WASM_FIELDS] = {[WASM_FIELD_ROW] = "row", [WASM_FIELD_FAMILY] = "family", [WASM_FIELD_KIND] = "kind",
-                                                   [WASM_FIELD_ZONE] = "zone", [WASM_FIELD_FROM] = "from"};
+                                                   [WASM_FIELD_ZONE] = "zone", [WASM_FIELD_FROM] = "from", [WASM_FIELD_RANK] = "rank",
+                                                   [WASM_FIELD_OWN] = "own"};
     Script *s = script;
     uint32_t fields[WASM_FIELDS] = {0};
     if (e) {

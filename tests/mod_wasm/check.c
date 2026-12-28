@@ -20,8 +20,8 @@ static void did(const char *owner, const char *what, uint32_t a, uint32_t b) {
 }
 
 // ---- The game side (mod_game.h)
-static const char *const kinds[] = {"", "enemy.defeated", "save.loaded", "zone.entered", "fast.traveled", "party.wiped", "zone.moved", "city.entered"};
-enum { DEFEAT = 1, LOAD, ZONE, TRAVEL, WIPE, KINDS = 8 };
+static const char *const kinds[] = {"", "enemy.defeated", "save.loaded", "zone.entered", "fast.traveled", "party.wiped", "zone.moved", "city.entered", "chest.dropped"};
+enum { DEFEAT = 1, LOAD, ZONE, TRAVEL, WIPE, CHEST = 8, KINDS };
 static uint32_t rng, seqs[KINDS], clock_ms;
 static long left;
 int mod_game_kind(const char *name) {
@@ -38,10 +38,11 @@ int mod_game_take(ModGameEvent *e) {
     rng ^= rng << 13, rng ^= rng >> 17, rng ^= rng << 5;
     const uint32_t r = rng % 1000;
     memset(e, 0, sizeof *e);
-    e->kind = r < 800 ? DEFEAT : r < 960 ? TRAVEL : r < 975 ? ZONE : r < 990 ? WIPE : LOAD;
+    e->kind = r < 800 ? DEFEAT : r < 900 ? CHEST : r < 960 ? TRAVEL : r < 975 ? ZONE : r < 990 ? WIPE : LOAD;
     snprintf(e->name, sizeof e->name, "%s", kinds[e->kind]);
     e->seq = ++seqs[e->kind], e->fired_ns = (uint64_t)(clock_ms += 10) * 1000000u;
-    if (e->kind == DEFEAT) e->n = 3, strcpy(e->field[0], "row"), strcpy(e->field[1], "family"), strcpy(e->field[2], "kind"), e->value[0] = 2000 + r, e->value[1] = 600 + r % 40, e->value[2] = 700 + r % 37;
+    if (e->kind == DEFEAT) e->n = 4, strcpy(e->field[3], "own"), e->value[3] = r % 9 != 0, strcpy(e->field[0], "row"), strcpy(e->field[1], "family"), strcpy(e->field[2], "kind"), e->value[0] = 2000 + r, e->value[1] = 600 + r % 40, e->value[2] = 700 + r % 37;
+    if (e->kind == CHEST) e->n = 2, strcpy(e->field[0], "row"), strcpy(e->field[1], "rank"), e->value[0] = 2000 + r, e->value[1] = 1 + r % 3;
     if (e->kind == ZONE) e->n = 2, strcpy(e->field[0], "zone"), strcpy(e->field[1], "from"), e->value[0] = 1500 + r % 7, e->value[1] = 1500;
     return 1;
 }

@@ -11,6 +11,7 @@ void MOD_EXPORT(on_zone_entered)(void) {
 }
 void MOD_EXPORT(on_enemy_defeated)(void) {
     const uint32_t family = event_get(EVENT_FAMILY), row = event_get(EVENT_ROW);
+    if (!event_get(EVENT_OWN)) return;
     n++;
     if (family == last) action_flag("streak", n % 30);
     last = family;
@@ -20,4 +21,5 @@ void MOD_EXPORT(on_enemy_defeated)(void) {
     if (n % 101 == 0) action_give(2, event_get(EVENT_TIME), 1);
     if (n % 500 == 0) action_flag("power", setting("power"));
 }
+void MOD_EXPORT(on_chest_dropped)(void) { if (event_get(EVENT_RANK) == 1) action_give(4, event_get(EVENT_ROW), 1); }
 void MOD_EXPORT(on_settings_changed)(void) { mod_log(setting("power") == 2 ? "power is 2" : "power is something else"); }

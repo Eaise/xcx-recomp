@@ -121,7 +121,7 @@ return {
   Lua variable too (as `done` above).
 - `host.has(name)` says whether this build has a capability: `game.<event>`, `answer.<question>`, `host.<call>`
   (`host.action.give`, `host.log`) or a
-  field added after the event first shipped (`event.seq`, `event.time`, `save.loaded.saved_version`). A mod written for
+  field added after the event first shipped (`event.seq`, `event.time`, `save.loaded.saved_version`, `enemy.defeated.own`). A mod written for
   a newer build asks before it uses what it needs.
 - `host.limits` holds this build's limits as numbers: `mods`, `memory` (bytes per mod), `memory_total` (all mods), `steps_per_call`,
   `steps_per_event` (with one listener), `steps_floor` (added and kept back per listener), `event_queue`,
