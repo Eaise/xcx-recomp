@@ -524,6 +524,7 @@ static void work_create(void) {
 // The last save unmount: changes no Commit took are dropped.
 static void work_discard(void) {
     if (plat_xchg32(&save_dirty, 0)) rt_log("fs: save unmounted without Commit; changes discarded");
+    plat_xchg32(&slot_dirty, 0);
     if (remove_tree(work_root)) rt_log("fs: save working copy not fully deleted (a file still open?)");
 }
 
@@ -620,6 +621,7 @@ static uint32_t commit_run(void) {
         }
         have_next = 0;
         if (!take) {
+            next_slot = 0;
             commit_pending = 0;
             plat_mutex_unlock(&pend_lock);
             plat_mutex_unlock(&tx_lock);
@@ -658,7 +660,8 @@ static uint32_t save_commit(void) {
         rt_log("fs: save commit: copying the working copy failed (system error %u); committed save unchanged",
                plat_fs_os_error());
         remove_tree(next_root);
-        have_next = 0;
+        have_next = 0, next_slot = 0;
+        plat_xchg32(&slot_dirty, 0);   // a slot that failed never counts: a later commit of the settings is not the player's save
         plat_mutex_unlock(&pend_lock);
         return FS_R_INVALID_ARGUMENT;
     }
@@ -1894,6 +1897,12 @@ static void probe_storage(void) {
     CALL(S_CLOSE_FILE, h);
     CHECK(tx_commit() == 0 && !fs_save_busy() && fs_save_commits() == commits + 1, "Commit of a save slot counts");
     CHECK(RES(S_DELETE_FILE, U("save:/gamedata01")) == 0 && tx_commit() == 0 && fs_save_commits() == commits + 1, "and is counted once");
+    CHECK(RES(S_CREATE_FILE, U("save:/gamedata01"), 0) == 0 && RES(S_OPEN_FILE, U(&h), U("save:/gamedata01"), FS_OPEN_WRITE) == 0,
+          "a save slot's file, not committed");
+    CALL(S_CLOSE_FILE, h);
+    CALL(S_UNMOUNT, U("save"));
+    CHECK(RES(S_MOUNT_SAVE, U("save"), U(uid)) == 0 && tx_commit() == 0 && fs_save_commits() == commits + 1,
+          "a slot dropped by Unmount does not count with the next Commit");
     CHECK(RES(S_COMMIT, U("nomount")) == FS_R_PATH_NOT_FOUND, "Commit of an unknown mount");
 
     // paths
