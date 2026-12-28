@@ -4,7 +4,7 @@ A mod can give players a settings page in F1 > Mods: switches, sliders and lists
 sections, in the menu's language. A game-file mod declares its page in its `mod.json`; a Lua mod registers the same
 page from Lua (`host.settings.register`, [lua-mods.md](lua-mods.md)). Both are checked by the same rules, the values
 are kept in the same file, and both show the same way in F1 > Mods and on the Settings tab of the mod's page in the
-[mod catalog](mod-catalog.md).
+[mod catalog](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-catalog.md).
 
 A game-file mod's page sits under its On box in the library. While the mod is off, the page stays visible but greyed,
 with "Turn <mod> on to change these"; its values are kept.
