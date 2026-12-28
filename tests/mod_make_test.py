@@ -263,6 +263,13 @@ class Game(unittest.TestCase):
         self.assertEqual(got, [(0, ''), (0, '')], said)
         self.assertEqual(self.runs(), 1)
 
+    def test_an_update_without_a_builder(self):
+        at = self.make()
+        (self.mod('next') / 'mod.json').write_text('{}')
+        got, said = self.run_game('ask:hair', 'making:hair', 'move:next:hair', 'ask:hair', 'making:hair')
+        self.assertEqual(got, [(0, ''), (0, '')], said)
+        self.assertRegex(said, rf'(?s)making hair 1: [^\n]*used {at.name}\n.*moved 1\n.*making hair 0: [^\n]*used -')
+
     def test_removed(self):
         at = self.make()
         other = at.with_name(at.name[:-16] + '0' * 16)

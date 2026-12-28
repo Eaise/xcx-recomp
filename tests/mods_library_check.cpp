@@ -284,7 +284,7 @@ int main() {
     verify(lib_again_id, "a mod that could not be made ready has no Try again");
     unmet_asked = 0;
     for (int i = 0; i < 50; i++) frame();
-    verify(unmet_asked < 50, "what is wrong with a mod is read every frame");   // it may read files: once a second is enough
+    verify(unmet_asked < 10, "what is wrong with a mod is read every frame");   // it may read files: once a second is enough
     switched[0] = 0;
     ImGui::ActivateItemByID(lib_again_id);
     frame(), frame();

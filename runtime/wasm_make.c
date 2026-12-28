@@ -466,7 +466,7 @@ static int files(const char *dir, char *out, size_t cap) {
     const Module *m = known(path);   // only a mod with a builder is known by its mod.json
     const int ok = m && m->state == MADE && !m->late && m->made[0] && (size_t)snprintf(out, cap, "%s", m->made) < cap;
     plat_mutex_unlock(&lock);
-    return ok;
+    return ok && mod_make_of(dir) >= 0;   // an update of the mod may name no builder any more
 }
 
 static int making(const char *dir, RomfsMaking *out) {
