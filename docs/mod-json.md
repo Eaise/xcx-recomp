@@ -1,7 +1,8 @@
 # mod.json, field by field
 
 Every file a mod can describe itself with, and every key in them: what it takes, what happens without it, and what happens
-when it's wrong. This page is for looking things up.
+when it's wrong. This page is for looking things up. [`xcx.exe --check-mod`](mods/06-test-your-mod.md#check-the-files) finds the mistakes in
+a mod's files.
 
 | File | For |
 |---|---|
@@ -15,8 +16,8 @@ when it's wrong. This page is for looking things up.
 **Ids** start with `a-z` and go on with `a-z`, `0-9`, `.`, `_` and `-`. A folder's name may have 64 bytes; keep it to 63,
 the most the per-save state takes. Don't end one with a dot.
 
-**Save files as UTF-8 without a byte order mark.** With one, a mod's features, flags, regions and rules are left out, and a
-`mod.ini` is refused.
+**Save files as UTF-8 without a byte order mark.** The game skips one in `mod.json`, but older
+versions leave out such a mod's features, flags, regions and rules. A `mod.ini` that starts with one is refused.
 
 **Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. The exceptions:
 
@@ -25,6 +26,8 @@ the most the per-save state takes. Don't end one with a dot.
 - in `mod.ini`, it rejects the mod.
 
 In `"variants"` and a version 2 `"settings"`, keys that start with `x-` are yours, for notes.
+
+**Write keys and ids as they are**, not with a `\u` escape in them: most of the game's readers compare them as written.
 
 ## What makes a folder a mod
 
@@ -39,7 +42,7 @@ A folder with both `romfs` and a `script` is listed as a game-file mod, and its 
 
 ## mod.json
 
-At most 64 KiB when it names a `script`.
+At most 64 KiB when it names a `script`, else 1 MB: past that the rules and the settings page are left out.
 
 ### What it is
 

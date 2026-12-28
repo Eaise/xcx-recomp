@@ -1,4 +1,5 @@
 #include "mod_archive.h"
+#include "mod_check.h"
 #include "mods.h"
 #include "mod_wasm.h"
 #include "wasm_make.h"
@@ -1206,7 +1207,10 @@ static const char USAGE[] =
     "  --check-mods               as a start does with the mods (built-in mods put in place, numbers handed out to the\n"
     "                             profile), check every mod that is on and is all or nothing, names its game versions or\n"
     "                             has a .wasm against this game's files; exit 1 when one would not be applied, 2 when one can't be\n"
-    "                             told yet\n";
+    "                             told yet\n"
+    "  --check-mod FOLDER         look for mistakes in one mod's folder, for its author: a line for each one found, with its\n"
+    "                             place in the file. Has to come first, and needs no game files; exit 1 when there is an\n"
+    "                             error, 2 when the folder holds no mod\n";
 
 static int usage(const char *argv0) {
     fprintf(stderr, USAGE, argv0);
@@ -1305,6 +1309,7 @@ int main(int argc, char **argv) {
     // The archive reader (mod_archive.h): the game started this copy to open one archive. Before everything else: it
     // needs no guest memory, settings, log or window, and it must not wait for a game that restarts.
     if (argc == 2 && !strcmp(argv[1], MOD_ARCHIVE_ARG)) return mod_archive_serve();
+    if (argc >= 2 && !strcmp(argv[1], MOD_CHECK_ARG)) return mod_check_run(argc == 3 ? argv[2] : NULL);   // mod_check.h: needs nothing below
     // A restart from the menu (rt_restart_game): wait for the game this replaces to close, before anything here
     // claims memory, files or the window.
     const char *after = getenv("XCX_RESTART_AFTER");
