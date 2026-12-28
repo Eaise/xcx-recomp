@@ -2900,7 +2900,8 @@ int ui_text_defined(const char *lang, UiTextId id) {
 
 const char *ui_text_in(const char *lang, UiTextId id) {
     if ((unsigned)id >= UI_TEXT_COUNT) return "";
-    return ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    const char *text = ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    return text ? text : "";   // a text that only some languages have (UI_CAT_BUNDLE_PART_*)
 }
 
 const char *ui_text(UiTextId id) { return ui_text_in(ui_text_lang(ov_language()), id); }
