@@ -20,7 +20,7 @@ int menu_pad_last(void);   // ui/menu.h, which needs Vulkan's headers
 namespace kit {
 
 ImU32 health_dot(const CatRow &r) {
-    return r.health == CAT_HEALTH_BLOCKED ? kHealthBlocked : r.health == CAT_HEALTH_NOTE ? kHealthNote : kHealthOk;
+    return r.health == CAT_HEALTH_BLOCKED ? kHealthBlocked : r.health == CAT_HEALTH_NOTE ? kHealthNote : r.unsure ? kDim : kHealthOk;
 }
 
 static float px(float v, float scale) { return roundf(v * scale); }

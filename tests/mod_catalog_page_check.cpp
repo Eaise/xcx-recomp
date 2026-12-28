@@ -5,6 +5,9 @@
 #include "../runtime/ui/catalog_page.cpp"
 #include "../runtime/ui/catalog_settings.cpp"
 extern "C" {
+#include "mod_catalog_attention.h"
+}
+extern "C" {
 #include "input_glyphs.h"
 #include "tutorials.h"
 }
@@ -85,7 +88,8 @@ static int has_data_page;    // the mod has a settings page (mod_data_page), and
 static ModView data_page;
 static std::string setting_set;   // "<field> <value>"
 int mod_data_page(const char *, ModView *out) { return has_data_page ? *out = data_page, 1 : 0; }
-int mod_data_page_set(const char *, const char *field, int value, int) { return setting_set = std::string(field) + " " + std::to_string(value), 1; }
+static int set_done;             // the change is finished: saved at once
+int mod_data_page_set(const char *, const char *field, int value, int done) { return set_done = done, setting_set = std::string(field) + " " + std::to_string(value), 1; }
 static std::map<std::string, std::string> ui_texts;   // "<lang>/<key>" of mod.json's texts
 int mod_ui_text(const char *, const char *l, const char *key, char *out, size_t cap) {
     const auto i = ui_texts.find(std::string(l) + "/" + key);
@@ -93,7 +97,16 @@ int mod_ui_text(const char *, const char *l, const char *key, char *out, size_t 
 }
 static int kept_entries, forgotten;   // what the loaded save's state keeps for the mod
 int mod_state_has(const char *) { return kept_entries; }
-int mod_state_forget(const char *) { const int n = kept_entries; return forgotten++, kept_entries = 0, n; }
+static std::string state_id, forgot_id;   // the id in the mod's mod.json ("" none), and whose data was dropped
+int mod_rules_forget(const char *owner) { const int n = kept_entries; return forgot_id = owner, forgotten++, kept_entries = 0, n; }
+int mod_manifest_look(const char *, ModManifest *m) { return state_id.empty() ? 0 : (snprintf(m->id, sizeof m->id, "%s", state_id.c_str()), 1); }
+void mod_manifest_free(ModManifest *) {}
+static CatClash clash;   // the one the mod has ("" none)
+static int accepted;
+unsigned cat_attention_serial(void) { return 1; }
+int cat_attention_clashes(const char *, CatClash *out, int) { return clash.setting[0] ? *out = clash, 1 : 0; }
+int cat_attention_ack(const CatClash *, int on) { return accepted = clash.acked = on, 1; }
+void cat_attention_capital(const char *in, char *out, size_t cap) { snprintf(out, cap, "%s", in); }
 static ModSnapshot lua_now;   // what the Lua runtime shows
 static int lua_actions, lua_intents;
 void mod_ui_interaction(int) {}
@@ -153,7 +166,6 @@ int game_glyph_draw(ImDrawList *, int, ImVec2, ImVec2, ImU32) { return 0; }
 static int more_bys;
 void catalog_window_more_by(const char *) { more_bys++; }
 
-void catalog_attention_page(int, float) {}
 // The F1 menu's rows, as lines the cursor can stand on.
 static std::string focus_on;   // "" none, "*" the next row, else that row
 static int focus_first;
@@ -177,6 +189,7 @@ static bool row_drawn(const char *id, const char *label, const char *desc) {
     row_desc[id] = desc, row_why[id] = row_grey, row_grey.clear();
     return press_row == id && row_why[id].empty() ? press_row.clear(), true : false;
 }
+int opt_number_text(const char *id, const char *label, const char *desc, int, int, int cur) { return row_drawn(id, label, desc) ? cur + 1 : cur; }
 bool opt_row_text(const char *id, const char *label, const char *desc, bool) { return row_drawn(id, label, desc); }
 int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur) {
     ImGui::TextUnformatted(names[cur]);
@@ -766,9 +779,9 @@ static void the_settings_tab() {
     check(seen("Change"), "the footer: Change");
     check(row_why["mod:glow"].empty() && row_desc["mod:glow"] == "Glow", "one without a description says its label");
     press_row = "mod:glow", frames(2);
-    check(setting_set == "glow 0", "a press turns it");
+    check(setting_set == "glow 0" && set_done, "a press turns it, saved at once");
     press_row = "mod:size", frames(2);
-    check(setting_set == "size 5", "a number goes up by one");
+    check(setting_set == "size 5" && !set_done, "a number goes up by one; held down it is saved once, after the last step");
     press(DOWN), press(UP);
     check(g_at == AT_BODY, "among the rows the D-pad is theirs");
     press(UP);
@@ -848,7 +861,41 @@ static void forgetting_asks_first() {
     press(A), frames(3), press(ImGuiKey_GamepadFaceRight);
     check(!popup_open() && !forgotten && g_row >= 0, "B is No, on the page");
     press(A), frames(3), press(UP), press(A);
-    check(forgotten == 1 && !popup_open() && says("3"), "yes: gone, and how much");
+    check(forgotten == 1 && !popup_open() && says("3") && forgot_id == "keeps", "yes: gone, and how much");
+    state_id = "author.keeps", kept_entries = 2, gen++, frames(70);
+    press(A), frames(3), press(UP), press(A);
+    check(forgotten == 2 && forgot_id == "author.keeps", "the save has it under the id in its mod.json, not its folder's name");
+    state_id.clear();
+}
+
+// Two mods that set the same thing: what, who wins, and the button that accepts it, in the pad's reach without settings.
+static void a_clash_is_accepted() {
+    CatRow *r = start("late", CAT_F_DATA);
+    r->unsure = CAT_UNSURE_CHECKING;
+    open();
+    check(seen(menu_text(UI_CAT_QUEUE_CHECKING)) && !seen(menu_text(UI_CAT_PAGE_HEALTH_OK)), "not told yet: it doesn't say it is fine");
+    r->unsure = CAT_UNSURE_NO, gen++, frames(3);
+    check(seen(menu_text(UI_CAT_PAGE_HEALTH_OK)), "told");
+    snprintf(clash.setting, sizeof clash.setting, "Probe prices"), snprintf(clash.winner_name, sizeof clash.winner_name, "Rich"), snprintf(clash.other_name, sizeof clash.other_name, "Rich");
+    g_tab = TAB_SETTINGS, frames(70);
+    check(says("Probe prices") && says("let Rich win"), "what clashes, and the button");
+    open(), press(ImGuiKey_GamepadR2);
+    check(g_tab == TAB_SETTINGS && GImGui->NavCursorVisible && seen("Choose"), "RT to the tab is on the button");
+    press(UP), press(DOWN);
+    check(GImGui->NavCursorVisible && seen("Choose"), "DOWN from the tabs is on the button");
+    press(A);
+    check(accepted == 1 && seen(menu_text(UI_CAT_CLASH_UNDO)), "A accepts it");
+    press(UP);
+    check(g_at == AT_TABS, "UP: the tabs");
+    press(DOWN), press(A);
+    check(accepted == 0, "Undo");
+    memset(&clash, 0, sizeof clash);
+
+    // nothing to stand on, then the tabs: a button that appears takes no cursor
+    g_at = AT_BODY, frames(70), press(UP), press(DOWN), press(UP);
+    snprintf(clash.setting, sizeof clash.setting, "Probe prices"), frames(70);
+    check(g_at != AT_TABS || !GImGui->NavCursorVisible, "one that appears later leaves the cursor on the tabs");
+    memset(&clash, 0, sizeof clash);
 }
 
 // Cheats: achievements count as Casual while it is on.
@@ -1087,6 +1134,7 @@ int main(void) {
     the_settings_tab();
     a_lua_mods_settings();
     forgetting_asks_first();
+    a_clash_is_accepted();
     cheats_count_as_casual();
     the_sticks();
     show_me_how();

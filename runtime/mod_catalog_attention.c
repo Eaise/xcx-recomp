@@ -42,6 +42,9 @@ static unsigned serial;
 #define NAMES_MAX CAT_MODS_MAX
 static struct { char id[CAT_ID], name[CAT_NAME]; } names[NAMES_MAX];
 static int nnames;
+static int names_due;   // the overlaps are others than learn_names last saw
+
+static void fresh(void);
 
 // Under lock: remember row id's name.
 static void name_put(const char *id, const char *name) {
@@ -55,42 +58,58 @@ static void name_put(const char *id, const char *name) {
     snprintf(names[i].name, sizeof names[i].name, "%s", name);
 }
 
-// Under lock: the name mod's own mod.json gives (as the row builder reads it), remembered; 0 when it has none.
-static int json_name(const char *mod) {
-    const char *dir = romfs_mods_dir();
-    if (!dir) return 0;
-    char path[1200];
-    snprintf(path, sizeof path, "%s/%s/mod.json", dir, mod);
-    uint64_t n = 0;
-    char *json = (char *)plat_file_read(path, &n);
-    if (!json) return 0;
-    static CatRow tmp;   // under lock
-    cat_card_defaults(&tmp, mod);
-    const char *lang = menu_lang();
-    int ok = cat_card_json(&tmp, json, (size_t)n, lang && *lang ? lang : "en", NULL, NULL) && strcmp(tmp.name, mod);
-    free(json);
-    if (ok) name_put(mod, tmp.name);
-    return ok;
+// Under lock: the catalog's name for mod (its row's, or the row it is a part of: "<row id>.<part>"), or NULL. asked: also ""
+// for one learn_names found no name for.
+static const char *known_name(const char *mod, int asked) {
+    const char *best = NULL;
+    size_t best_n = 0;
+    for (int i = 0; i < nnames; i++) {
+        size_t n = strlen(names[i].id);
+        if ((names[i].name[0] || asked) && !strncmp(mod, names[i].id, n) && (!mod[n] || mod[n] == '.') && n > best_n)
+            best = names[i].name, best_n = n;
+    }
+    return best;
 }
 
-// Under lock: the catalog's name for mod (its row's, or the row it is a part of: "<row id>.<part>"), else fallback.
-// A mod the report names by its id (no library name) whose row isn't built yet: its mod.json's name.
+// Under lock: the name for mod, else fallback.
 static void name_of(const char *mod, const char *fallback, char *out, size_t cap) {
-    for (int pass = 0; pass < 2; pass++) {
-        const char *best = NULL;
-        size_t best_n = 0;
-        for (int i = 0; i < nnames; i++) {
-            size_t n = strlen(names[i].id);
-            if (!strncmp(mod, names[i].id, n) && (!mod[n] || mod[n] == '.') && n > best_n)
-                best = names[i].name, best_n = n;
-        }
-        if (best) {
-            snprintf(out, cap, "%s", best);
-            return;
-        }
-        if (pass || strcmp(fallback, mod) || !json_name(mod)) break;
+    const char *name = known_name(mod, 0);
+    snprintf(out, cap, "%s", name ? name : fallback);
+}
+
+// A mod the report names by its id (no library name) whose row isn't built yet: the name its own mod.json gives (as the
+// row builder reads it). The row builder's thread alone. The files are read outside the lock, which the menu takes each
+// frame.
+static void learn_names(void) {
+    static char ids[64][CAT_ID];
+    int n = 0;
+    plat_mutex_lock(&lock);
+    fresh();
+    for (int i = 0; names_due && i < noverlaps * 2 && n < 64; i++) {
+        const BdatOverlap *o = &overlaps[i / 2];
+        const char *id = i & 1 ? o->hi : o->lo, *name = i & 1 ? o->hi_name : o->lo_name;
+        int k = 0;
+        while (k < n && strcmp(ids[k], id)) k++;
+        if (k == n && !strcmp(name, id) && !known_name(id, 1)) snprintf(ids[n++], sizeof ids[0], "%s", id);
     }
-    snprintf(out, cap, "%s", fallback);
+    names_due = 0;
+    plat_mutex_unlock(&lock);
+    const char *dir = n ? romfs_mods_dir() : NULL;
+    for (int i = 0; dir && i < n; i++) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/%s/mod.json", dir, ids[i]);
+        uint64_t size = 0;
+        char *json = (char *)plat_file_read(path, &size);
+        static CatRow tmp;
+        cat_card_defaults(&tmp, ids[i]);
+        const char *lang = menu_lang();
+        const int ok = json && cat_card_json(&tmp, json, (size_t)size, lang && *lang ? lang : "en", NULL, NULL) && strcmp(tmp.name, ids[i]);
+        free(json);
+        plat_mutex_lock(&lock);
+        name_put(ids[i], ok ? tmp.name : "");
+        if (ok) serial++;   // the page's list
+        plat_mutex_unlock(&lock);
+    }
 }
 
 void cat_attention_ack_file(const char *path) {
@@ -185,19 +204,35 @@ static int acked(const BdatOverlap *o) {
     return i >= 0 && acks[i].fhi == o->fhi && acks[i].flo == o->flo;
 }
 
+// Under lock: a place for one more. When all are taken, the oldest one goes whose mods don't clash now (its mod is off or
+// removed, most likely), else the oldest.
+static int ack_room(void) {
+    if (nacks < ACKS_MAX) return nacks++;
+    int out = 0;
+    for (int i = 0; i < nacks; i++) {
+        int now = 0;
+        for (int k = 0; k < noverlaps && !now; k++)
+            now = acks[i].table == overlaps[k].table && !strcmp(acks[i].lo, overlaps[k].lo) && !strcmp(acks[i].hi, overlaps[k].hi) &&
+                  !strcmp(acks[i].key, overlaps[k].key);
+        if (now) continue;
+        out = i;
+        break;
+    }
+    memmove(acks + out, acks + out + 1, (size_t)(nacks - out - 1) * sizeof *acks);
+    return nacks - 1;
+}
+
 int cat_attention_ack(const CatClash *c, int on) {
     plat_mutex_lock(&lock);
     int i = ack_of(&c->o);
     if (on) {
-        if (i < 0 && nacks < ACKS_MAX) i = nacks++;
-        if (i >= 0) {
-            Ack *a = &acks[i];
-            memset(a, 0, sizeof *a);
-            snprintf(a->lo, sizeof a->lo, "%s", c->o.lo);
-            snprintf(a->hi, sizeof a->hi, "%s", c->o.hi);
-            snprintf(a->key, sizeof a->key, "%s", c->o.key);
-            a->table = c->o.table, a->fhi = c->o.fhi, a->flo = c->o.flo;
-        }
+        if (i < 0) i = ack_room();
+        Ack *a = &acks[i];
+        memset(a, 0, sizeof *a);
+        snprintf(a->lo, sizeof a->lo, "%s", c->o.lo);
+        snprintf(a->hi, sizeof a->hi, "%s", c->o.hi);
+        snprintf(a->key, sizeof a->key, "%s", c->o.key);
+        a->table = c->o.table, a->fhi = c->o.fhi, a->flo = c->o.flo;
     } else if (i >= 0) {
         memmove(acks + i, acks + i + 1, (size_t)(nacks - i - 1) * sizeof *acks);
         nacks--;
@@ -220,7 +255,7 @@ static int read_overlaps(int ahead) {
     if (n < 0) n = 0;
     if (have_read && n == noverlaps && !memcmp(got, overlaps, (size_t)n * sizeof *got)) return 0;
     memcpy(overlaps, got, (size_t)n * sizeof *got);
-    noverlaps = n, have_read = 1;
+    noverlaps = n, have_read = 1, names_due = 1;
     return 1;
 }
 
@@ -232,9 +267,8 @@ static void fresh(void) {
 }
 
 // Under lock: only the overlaps that a change of the list left as they were: both mods on, in the same order.
-static int drop_changed(void) {
-    static char ids[ROMFS_MODS_MAX * 4][65];
-    const int n = romfs_mods_priority(ids, (int)(sizeof ids / sizeof *ids));
+// ids: the n mods that are on, in that order.
+static int drop_changed(char (*ids)[65], int n) {
     int w = 0;
     for (int i = 0; i < noverlaps; i++) {
         int lo = -1, hi = -1;
@@ -250,7 +284,10 @@ static int drop_changed(void) {
 }
 
 int cat_attention_poll(void) {
-    const int s = romfs_mods_next();   // outside the lock: it may read the mods' settings
+    // outside the lock, which the menu takes each frame: these read files
+    static char ids[ROMFS_MODS_MAX * 4][65];   // the row builder's thread alone
+    const int s = romfs_mods_next();
+    const int n = s == ROMFS_NEXT_SAME || s == ROMFS_NEXT_MADE ? 0 : romfs_mods_priority(ids, (int)(sizeof ids / sizeof *ids));
     plat_mutex_lock(&lock);
     fresh_parts();
     int differs = s != next_state;
@@ -260,7 +297,7 @@ int cat_attention_poll(void) {
         differs |= read_overlaps(from_ahead);
     } else {
         fresh();
-        differs |= drop_changed();
+        differs |= drop_changed(ids, n);
     }
     if (differs) serial++;   // the page's list too
     plat_mutex_unlock(&lock);
@@ -498,6 +535,7 @@ void cat_attention_row(CatRow *r) {
         set_note(r, words);
     }
 
+    learn_names();
     static CatClash list[64];   // the row builder's thread alone
     int nlist, nsame = 0, open = 0, first_open = -1;
     const char *same_with = NULL, *all_with = NULL;

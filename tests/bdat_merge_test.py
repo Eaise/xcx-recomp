@@ -354,6 +354,16 @@ class BdatMerge(unittest.TestCase):
                 _, notes, _ = self.merge_json(g, *order)
                 self.assertEqual(sorted(p[:2] for p in self.overlaps(notes)), want)
 
+    def test_more_pairs_than_are_kept_are_said(self):
+        g = game()
+        mods = [(f'm{i:02}', mod_of(g)) for i in range(67)]
+        for i, (_, m) in enumerate(mods):
+            edit(m[0], 1, 1, 100 + i)
+        _, notes, _ = self.merge(g, *mods)
+        self.has(notes, 'overlap: table', 'more than 64 pairs of mods')
+        _, notes, _ = self.merge(g, *mods[:65])
+        self.assertEqual(len(self.overlaps(notes)), 64)   # all of them
+
     def test_tables_keep_their_bytes(self):
         g = game()
         a, b = mod_of(g), mod_of(g)

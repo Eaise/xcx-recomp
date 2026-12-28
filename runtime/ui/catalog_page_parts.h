@@ -56,6 +56,7 @@ extern bool g_has_rows;                // the tab drew settings (none: A changes
 extern bool g_forget_ask;              // open the forget confirm at the next popup point
 extern char g_note[256];               // a line under the buttons (a tutorial that can't be read, data forgotten)
 extern double g_note_until;
+void take_cursor(void);                // after a button of the tab: the cursor that came down from the tabs, while g_focus_btn
 void note(const char *t);
 bool has_tutorial(const CatRow *r);
 void show_me(const CatRow *r);

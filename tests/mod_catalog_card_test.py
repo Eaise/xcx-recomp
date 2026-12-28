@@ -424,10 +424,22 @@ class ModCatalogCardTest(unittest.TestCase):
         two = self.DIFF.replace('5E6F7A8B::', '0000ABCD:FLD_Other:')
         rows = self.rows(self.run_check('en', 'rows', extra=(self.DIFF, two)))
         self.assertEqual(rows['classic']['health'],
-                         '1:Other mods set some of the same values differently (2): see below.')
+                         '1:Other mods set some of the same values differently (2): see Settings.')
         # a mod that is off has no attention
         rows = self.rows(self.run_check('en', 'switch:classic:0', 'rows', extra=(self.DIFF,)))
         self.assertEqual(rows['classic']['health'], '0:')
+
+    def test_an_acknowledgement_fits_when_the_list_is_full(self):
+        # the oldest whose mods don't clash now makes room; the first line's mods do
+        line = '%s weather-core bdat/common.bdat %08X 0000000000000001 0000000000000001'
+        full = [line % ('old-weather', 0x5E6F7A8B)] + [line % ('gone', i) for i in range(1, 512)]
+        (self.settings / 'mod-catalog-acks.txt').write_text('\n'.join(full) + '\n', encoding='utf-8', newline='\n')
+        out = self.run_check('en', 'ack:classic:0:1', 'rows', 'acks',
+                             extra=(self.DIFF, self.DIFF.replace('classic', 'old-weather')))
+        self.assertEqual(self.rows(out)['classic']['health'], '0:')
+        kept = next(l for l in out.splitlines() if l.startswith('acks '))[5:].rstrip(';').split(';')
+        self.assertEqual((kept[:2], len(kept)), ([full[0], full[2]], 512))
+        self.assertIn('classic weather-core', kept[-1])
 
     def test_the_next_start_counts_before_the_restart(self):
         # turned on together, before a restart: checking, then who wins, by the merge made ahead

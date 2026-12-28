@@ -352,8 +352,7 @@ static int label_at(const char *s, const char *end, char (*label)[160], int n, s
 }
 
 // An "overlap: <lower>: with <higher>: table <hash>[ <name>]: N same, M differ, <fp> <fp>[, column <hash>]" line onto
-// r's overlaps;
-// under text_lock (exclusive).
+// r's overlaps; under text_lock (exclusive).
 static void add_overlap(Report *r, const char *key, const char *rest, const BdatModFiles *mods, char (*label)[160],
                         int n) {
     size_t ll;

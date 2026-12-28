@@ -648,6 +648,23 @@ bool opt_choice(const char *key, UiTextId label, const UiTextId *names, int n, U
     return opt_choice_list(key, label, values, shown, n, desc, -1, note);
 }
 
+int opt_number_text(const char *id, const char *label, const char *desc, int lo, int hi, int cur) {
+    char shown[16];
+    snprintf(shown, sizeof shown, "%d", cur);
+    g_own_label = label;
+    g_own_desc = desc;
+    const char *note = g_mark_next ? g_mark_note : NULL;
+    g_mark_note = NULL;
+    RowView v = {shown, false, true, note, true};
+    const int step = row(id, UI_MENU_ON, UI_MENU_ON, v);
+    g_own_label = g_own_desc = NULL;
+    if (!step) return cur;
+    if (step == 2) return cur < hi ? cur + 1 : lo;   // A / click past the top goes round; left / right stop at the ends
+    const long long range = (long long)hi - lo;
+    const long long by = !g_held || range <= 40 ? 1 : range / 200 > 10 ? range / 200 : 10;   // held: faster over a long range
+    const long long nv = cur + step * by;
+    return nv < lo ? lo : nv > hi ? hi : (int)nv;
+}
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step, const char *fmt) {
     const CfgMeta *m = cfg_meta(key);
     double v = cfg_double(key), def = m ? strtod(m->def, NULL) : lo;
