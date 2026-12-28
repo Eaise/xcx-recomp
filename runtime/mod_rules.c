@@ -371,7 +371,7 @@ static int action(Ctx *x, const char *s, size_t n, uint32_t on, Act *a, const ch
     memset(a, 0, sizeof *a);
     if (k < 0) { FAIL(x, "%s: can't read it at \"%.*s\"", where, (int)(s + n - bad), bad); return 0; }
     if (k == 1 && jeq(t[0].s, t[0].n, "tutorial")) { a->verb = A_TUTORIAL; return 1; }
-    if (k < 2 || t[0].op) { FAIL(x, "%s: an action starts with set, add, sub, flag, give or toast, or is tutorial", where); return 0; }
+    if (k < 2 || t[0].op) { FAIL(x, "%s: an action starts with set, add, sub, flag, give, toast or tutorial", where); return 0; }
     if (jeq(t[0].s, t[0].n, "set") || jeq(t[0].s, t[0].n, "add") || jeq(t[0].s, t[0].n, "sub")) {
         a->verb = t[0].s[0] == 's' ? (t[0].s[1] == 'e' ? A_SET : A_SUB) : A_ADD;
         if (k != 3) { FAIL(x, "%s: \"%.*s <value> <number or operand>\"", where, (int)t[0].n, t[0].s); return 0; }
