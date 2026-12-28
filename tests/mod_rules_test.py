@@ -43,9 +43,10 @@ class ModRules(unittest.TestCase):
             r = subprocess.run([str(exe)], capture_output=True, text=True, env=env, timeout=60)
             print(opt, r.stdout.strip().splitlines()[-1] if r.stdout.strip() else '')
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            # the example mods, the files themselves
-            for what, mod in (('example', 'kill-chain-rules'), ('gold', 'gold-chests'), ('row', 'same-kind')):
-                r = subprocess.run([str(exe), what, str(ROOT / 'examples' / 'mods' / mod / 'mod.json')],
+            # the example mods and Kill Chain, the files themselves
+            for what, mod in (('example', 'examples/mods/kill-chain-rules'), ('gold', 'examples/mods/gold-chests'), ('row', 'examples/mods/same-kind'),
+                              ('chain', 'tools/data/builtin-mods/kill-chain')):
+                r = subprocess.run([str(exe), what, str(ROOT / mod / 'mod.json')],
                                    capture_output=True, text=True, env=env, timeout=60)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 

@@ -33,10 +33,11 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 | `text/words.json` | the game's own words those texts use |
 | `tutorial/` | the tutorial's pictures |
 | `art/` | PNG pieces of the feature's own artwork |
+| `main.wasm`, `main.c` | the script of a mod that `mod.json` names it in (`"draw"` or `"script"`, [wasm-mods.md](wasm-mods.md)), always with its source. `tools/wasm_mod/make_ours.py` makes the one of the other |
 | `romfs/` | data tables and patches, only for a mod that has some |
 
 The source of a folder is `tools/data/builtin-mods/<id>/`, laid out the same with one difference: `romfs/` is called
-`files/` there, since a folder named `romfs` is kept for game files. Nothing in it is generated. A source folder with a
+`files/` there, since a folder named `romfs` is kept for game files. Nothing in it is generated but a script's `main.wasm`. A source folder with a
 `README.md` is installed by XCX Setup (`installer/mod_folders.py`); one without is still built into `xcx.exe`
 ([builtin-mods.md](builtin-mods.md)).
 

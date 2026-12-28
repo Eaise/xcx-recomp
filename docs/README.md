@@ -42,6 +42,11 @@ In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an 
 colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Mods
 tab.
 
+### [Kill Chain](kill-chain.md)
+
+Hunt one family of enemies and the chests get better the longer you keep at it. A counter under the minimap shows how many
+you have in a row, and breaks apart when something ends the chain. It's off by default: turn it on in the F1 menu's Mods tab.
+
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
 
 Pick from all 122 hairstyles on any face, for either gender. The original game gives each face its own short list; this
@@ -60,6 +65,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
 | [Battle spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |
+| [Kill Chain](kill-chain.md) | better chests for defeating one family of enemies in a row |
 | [Battle music](battle-music.md) | keeping the field music playing through ordinary fights, and the fight's music through Overdrive |
 | [Surround sound](surround-sound.md) | stereo or 5.1 speakers |
 | [Cheats](cheats.md) | the Cheats tab, with the built-in cheats and any your mods add |

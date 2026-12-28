@@ -917,7 +917,7 @@ static void updated_values(void) {
 
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
 static const char *file_text(const char *path) {
-    static char text[8192];
+    static char text[16384];
     FILE *f = fopen(path, "rb");
     WANT(f, "no %s", path);
     text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
@@ -1000,6 +1000,41 @@ static void same_kind(const char *path) {
     fire(MOD_EV_PARTY_WIPED, 0, 0, 0);
     WANT(!val("same-kind", "row"), "a wipe ends the row");
     mods_on(0, NULL, NULL);
+}
+
+// tools/data/builtin-mods/kill-chain/mod.json against a model of its page: the chain, its levels, what breaks it and what the counter
+// is told, in co-op too (argument "chain <file>").
+static void kill_chain(const char *path) {
+    mods_on(1, (const char *const[]){"kill-chain"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the mod loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    uint64_t r = 11;
+    uint32_t chain = 0, kind = 0, breaks = 0, broke = 0, top = 0, wrong = 0, partners = 0;
+    for (int i = 0; i < 20000; i++) {
+        r = mix(r);
+        if (r % 100 == 0) {
+            static const uint32_t moves[] = {MOD_EV_FAST_TRAVELED, MOD_EV_PARTY_WIPED, MOD_EV_ZONE_MOVED, MOD_EV_CITY_ENTERED};
+            fire(moves[r / 100 % 4], 1, 2, 0);
+            if (chain >= 5) breaks++, broke = chain;
+            chain = 0;
+        } else if (r % 400 == 1) loads++, mod_events_update(), chain = kind = breaks = broke = 0;   // a load ends it without the break
+        else {
+            const uint32_t own = (r >> 16) % 5 != 0, k = !own ? 0 : (r >> 32) % 32 ? 610 : 611;
+            mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, k, k, own}, 4);
+            partners += !own;   // another player's: neither adds nor ends
+            if (own && k != kind) {
+                if (chain >= 5) breaks++, broke = chain;
+                chain = 0, kind = k;
+            }
+            chain += own;
+        }
+        wrong += mod_answer(BONUS) != (chain < 5 ? 0u : chain < 10 ? 5u : chain < 20 ? 10u : chain < 35 ? 15u : 20u) ||
+                 val("kill-chain", "chain") != chain || val("kill-chain", "breaks") != breaks || val("kill-chain", "broke") != broke;
+        top = chain > top ? chain : top;
+    }
+    WANT(!wrong && top >= 35 && partners > 1000, "%u of 20000 wrong (longest chain %u, %u by a partner)", wrong, top, partners);
+    mods_on(0, NULL, NULL);
+    WANT(mod_answer(BONUS) == 0, "off: 0");
 }
 
 // ---- 3. several mods at once: each its own values and order, one event heard by all; the limit
@@ -1345,7 +1380,7 @@ int main(int argc, char **argv) {
         bench();
         return fails != 0;
     }
-    void (*const file)(const char *) = argc < 3 ? NULL : !strcmp(argv[1], "gold") ? gold_chests : !strcmp(argv[1], "row") ? same_kind : !strcmp(argv[1], "example") ? example : NULL;
+    void (*const file)(const char *) = argc < 3 ? NULL : !strcmp(argv[1], "gold") ? gold_chests : !strcmp(argv[1], "row") ? same_kind : !strcmp(argv[1], "chain") ? kill_chain : !strcmp(argv[1], "example") ? example : NULL;
     if (file) {
         file(argv[2]);
         printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
