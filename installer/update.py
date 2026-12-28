@@ -614,8 +614,7 @@ def options(args, state):
     shaders = (steps.get('prepare') or {}).get('shaders')
     args.prepare_shaders = shaders if shaders in CHOICES else 'now'
     args.lang = 'auto'
-    args.game = args.base = args.update = args.keys = args.dlss_file = None
-    args.dlc = None
+    args.game = args.dlss_file = None
 
 
 def build_exit(result, rep):
