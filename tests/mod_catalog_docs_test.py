@@ -31,7 +31,7 @@ class DocsTest(unittest.TestCase):
         rt = ROOT / 'runtime'
         subprocess.run([clang(), '-O1', '-Wall', '-Wextra', '-Werror', '-DCAT_MD_COUNT_STEPS', f'-I{rt}', '-o', str(cls.exe),
                         str(ROOT / 'tests/mod_catalog_docs_check.c'), str(rt / 'mod_catalog_docs.c'),
-                        str(rt / 'mod_catalog_paths.c')], check=True)
+                        str(rt / 'mod_catalog_paths.c'), str(rt / 'mod_catalog_text.c')], check=True)
 
     @classmethod
     def tearDownClass(cls):

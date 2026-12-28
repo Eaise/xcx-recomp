@@ -31,6 +31,8 @@ extern "C" {
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
 #include "ui/mods_page.h"
+#include "ui/catalog_covers.h"
+#include "ui/catalog_window.h"
 #include "ui/spoils_panel.h"
 #include "ui/update_ui.h"
 
@@ -115,6 +117,9 @@ static std::atomic<int> g_reset;    // opened or closed since the last laid-out 
 // The Quit Game prompt (menu_quit_prompt) is up in place of the menu: 1 it opened the menu state and closes it with No,
 // 2 it came up over the open menu and No returns there. Closing the menu ends it.
 static std::atomic<int> g_quit;
+// The menu closed (any thread): the mod catalog's window (ui/catalog_window.h), which lives on the menu's thread, goes
+// too at the next frame, so F1 opens on the F1 menu again.
+static std::atomic<int> g_catalog_close;
 // The prompt that asks for the two controllers (menu_pads_prompt), as g_quit: 1 it opened the menu state, 2 it came up
 // over the open menu.
 static std::atomic<int> g_pads;
@@ -133,7 +138,7 @@ static int change_open(int want) {
     if (g_open.load() != open) {
         g_open.store(open);
         if(!open)mod_ui_interaction(0);
-        if (!open) g_quit.store(0);
+        if (!open) g_quit.store(0), g_catalog_close.store(1);
         if (!open && g_pads.exchange(0)) input_pads_done();   // closed over its prompt (F1)
         g_reset.store(1);
         input_menu(open);
@@ -148,6 +153,13 @@ static void set_open(int open) { change_open(open); }
 static int g_failed_flag();
 static std::atomic<int> g_text;   // a text entry is up (menu_text_begin): it takes the input and the overlay
 extern "C" int menu_is_open(void) { return g_open.load(std::memory_order_relaxed); }
+#ifndef _WIN32
+extern "C" void gfx_window_sdl_text_input(int on);   // gfx_window_sdl.c: SDL text input on or off
+static void sdl_typing(int want) {   // on or off as the menu needs it; the present path only
+    static int typing;
+    if (want != typing) gfx_window_sdl_text_input(want), typing = want;
+}
+#endif
 extern "C" int menu_text_active(void) { return g_text.load(std::memory_order_relaxed); }
 // XCX_FAKE_PAD: a test run takes no keyboard (the window layers leave the menu's keys alone, the events are dropped)
 extern "C" int menu_keys_off(void) { return TEST_HOOKS_ON() && input_fake_pad_on(); }
@@ -199,6 +211,7 @@ extern "C" void menu_event_mouse_pos(float x, float y) { push({EV_POS, 0, 0, x, 
 extern "C" void menu_event_mouse_button(int button, int down) { push({EV_BUTTON, button, down, 0, 0}); }
 extern "C" void menu_event_wheel(float dx, float dy) { push({EV_WHEEL, 0, 0, dx, dy}); }
 extern "C" void menu_event_focus(int focused) { push({EV_FOCUS, focused, 0, 0, 0}); }
+extern "C" void menu_event_char16(unsigned c) { push({EV_CHAR, (int)c, 0, 0, 0}); }   // Windows WM_CHAR
 extern "C" void menu_event_text(const char *utf8) {
     uint16_t u[64];
     size_t n = swkbd_utf8_to_utf16(utf8, u, sizeof u / sizeof *u);
@@ -208,6 +221,7 @@ extern "C" void menu_event_text(const char *utf8) {
 // The device the player last pressed something on: the button caps of the tab band and the footer show its buttons (a
 // pad's) or keys. ImGui's own NavInputSource changes only on cursor moves, not on L / R.
 static bool g_pad_last;
+extern "C" int menu_pad_last(void) { return g_pad_last; }
 
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
@@ -236,9 +250,13 @@ static const struct { int bit; ImGuiKey key; } pad_keys[] = {
     {B_Y, ImGuiKey_GamepadFaceLeft}, {B_L, ImGuiKey_GamepadL1}, {B_R, ImGuiKey_GamepadR1},
     {B_ZL, ImGuiKey_GamepadL2}, {B_ZR, ImGuiKey_GamepadR2}, {B_LEFT, ImGuiKey_GamepadDpadLeft},
     {B_UP, ImGuiKey_GamepadDpadUp}, {B_RIGHT, ImGuiKey_GamepadDpadRight}, {B_DOWN, ImGuiKey_GamepadDpadDown},
+    {B_MINUS, ImGuiKey_GamepadBack},   // View / -: the mod page's More by (ImGui's own navigation leaves it alone)
+    {B_STICK_L, ImGuiKey_GamepadL3}, {B_STICK_R, ImGuiKey_GamepadR3},   // the mod page's large picture; ImGui leaves both alone
 };
 static uint64_t pad_prev;   // buttons at the last frame; a button held when the menu opened counts once released
 static int stick_dir = -1;  // the D-pad button the left stick holds, -1 none
+static float stick_x, stick_y;   // the left stick after its dead zone, y up (menu_left_stick)
+extern "C" int menu_left_stick(float *x, float *y) { return *x = stick_x, *y = stick_y, stick_dir >= 0; }
 
 // The left stick moves the cursor as the D-pad does (ImGui's own stick handling only scrolls the page): past half way
 // it holds the D-pad direction of its larger axis, kept until that axis falls under 0.35; ImGui repeats a held one.
@@ -259,6 +277,7 @@ static void pad_events(ImGuiIO &io, int reset) {
     stick_dir = stick_to_dpad(lx, ly);
     if (stick_dir >= 0) b |= 1ull << stick_dir;
     if (reset) {
+        stick_x = stick_y = 0;
         pad_prev = b;
         int source, family, layout;   // the hints start with the device the player last used (Minus + Plus opens it)
         static InputMap map;
@@ -272,6 +291,17 @@ static void pad_events(ImGuiIO &io, int reset) {
         if (b & ~pad_prev & m) g_pad_last = true;
     }
     pad_prev = b;
+    // the right stick, as analog keys: pages that scroll with it read them (the mod page); ImGui's own navigation leaves
+    // them alone. After the dead zone the game uses (input_pad_sticks' shaped axes, up +y).
+    int16_t raw[4];
+    int32_t sh[4];
+    const int sticks = input_pad_sticks(raw, sh);
+    stick_x = sticks ? sh[0] / 32767.0f : 0, stick_y = sticks ? sh[1] / 32767.0f : 0;
+    const float rx = sticks ? sh[2] / 32767.0f : 0, ry = sticks ? sh[3] / 32767.0f : 0;
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickLeft, rx < -0.15f, rx < 0 ? -rx : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickRight, rx > 0.15f, rx > 0 ? rx : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickUp, ry > 0.15f, ry > 0 ? ry : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickDown, ry < -0.15f, ry < 0 ? -ry : 0);
 }
 
 // ---- ImGui and its Vulkan back end (present path)
@@ -382,6 +412,7 @@ static VkDevice g_vk_dev;
 static void vk_down(void) {
     if (!g_vk_ok) return;
     spoils_panel_down(g_vk_dev);
+    catalog_covers_down(g_vk_dev);
     ImGui_ImplVulkan_Shutdown();
     g_vk_ok = 0;
     g_font_scale = 0;
@@ -402,7 +433,9 @@ static int vk_up(const MenuTarget *t) {
     ii.Device = t->device;
     ii.QueueFamily = t->queue_family;
     ii.Queue = t->queue;
-    ii.DescriptorPoolSize = 16 + spoils_panel_pool_need();   // the panel's frame pieces take a set each
+    // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows; 32: the font,
+    // the icon sheets and game_font.cpp's 16 button tiles, with room
+    ii.DescriptorPoolSize = 32 + spoils_panel_pool_need() + catalog_covers_pool_need();
     ii.MinImageCount = 2;
     ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than gfx_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
@@ -415,6 +448,7 @@ static int vk_up(const MenuTarget *t) {
     g_vk_ok = 1;
     g_vk_dev = t->device;
     spoils_panel_up(t->phys, t->device, t->queue, t->queue_family, g_vk_fmt);   // the Battle spoils panel's icons, frame
+    catalog_covers_up(t->phys, t->device, t->queue, t->queue_family);
     return 1;
 }
 
@@ -2779,13 +2813,14 @@ static void menu_version(char *out, size_t n) {
 }
 
 // The tabs shown, in tab_order's order (Credits last, after the Cheats tab while cheats are on), and L / R (Q / E on
-// the keyboard) stepping through them; cheats turned off on their own tab go back to the switch. Nothing steps while a
+// the keyboard, not while a text field has it) stepping through them; cheats turned off on their own tab go back to the switch. Nothing steps while a
 // prompt or popup has the input. Fills order, sets g_tab_request and the page that takes the cursor; returns how many
 // tabs show.
 static int menu_tabs(bool popup_was_open, int order[TAB_COUNT]) {
+    const bool typing = ImGui::GetIO().WantTextInput;   // Q and E are letters then
     int step = g_modal || binds_modal() || popup_was_open || upd_ui_window_up()                              ? 0
-             : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
-             : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false) ? -1
+             : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || (!typing && ImGui::IsKeyPressed(ImGuiKey_E, false)) ? 1
+             : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || (!typing && ImGui::IsKeyPressed(ImGuiKey_Q, false)) ? -1
                                                                                                          : 0;
     int tabs = tab_order(order);
     int pos = tab_position(order, tabs, g_tab);
@@ -4710,6 +4745,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     perf_tick(plat_now_ns(), t);
     bool open = g_open.load(std::memory_order_relaxed);
     if (TEST_HOOKS_ON()) plan_frame(frame);
+    catalog_window_text_poll();   // the catalog's search entry answered: it ends here, before the frame looks
+    catalog_covers_frame();       // the catalog's covers: finished loads become textures, unused ones go
+    if (g_catalog_close.exchange(0)) catalog_window_hide();
     bool text = g_text.load(std::memory_order_acquire);
     int prep_pct = -1;
     if (!prep_active(&prep_pct)) prep_pct = -1;
@@ -4724,6 +4762,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     hotkey_tick(frame, open, text);
 
     if(!open || text || g_failed_flag()){mod_ui_interaction(0);mod_data_pages_flush();}
+#ifndef _WIN32
+    if (!open) sdl_typing(0);   // closed from inside the search box: the frame below may end before it draws
+#endif
     if (!open && !text) {
         if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to xcx.ini now
         if (g_test.at && !g_test.opened && frame >= g_test.at) {
@@ -4838,7 +4879,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         if (g_style_game) ImGui::GetStyle() = g_game_scaled;   // the Menu style is the menu's own
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
-        else {
+        else if (!catalog_window_draw(scale)) {   // the mod catalog over F1
             layout_menu(t->width, t->height, scale);
             char version[96];
             menu_version(version, sizeof version);
@@ -4858,6 +4899,12 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     notice_draw(scale, (float)t->width, prep_pct >= 0);
     deck_tip_draw(scale, (float)t->width, (float)t->height, open);
     ImGui::Render();
+#ifndef _WIN32
+    {   // typing into the menu's own text field (the mod catalog's search) and its text entry: SDL sends text only while
+        // text input is on, which only the game's screen keyboard turned on (swkbd_sdl.c)
+        sdl_typing(open && (text || io.WantTextInput));
+    }
+#endif
     if (open) g_save_pending = opt_save_tick(0);
     g_cost_ns += plat_now_ns() - t0;
     if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.page + 1)) {

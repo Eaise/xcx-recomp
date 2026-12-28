@@ -13,7 +13,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mod_catalog.h"
 #include "mod_catalog_docs.h"
+#include "ui_text.h"
+
+const char *menu_text(UiTextId id) { (void)id; return "%s"; }   // mod_catalog_text.c, whose capitals alone are used here
+// mod_catalog_paths.c, whose rules for a path alone are used here
+const CatRow *cat_row(int i) { (void)i; return NULL; }
+int cat_source_file(int row, const char *name, char *out, size_t cap) { (void)row, (void)name, (void)out, (void)cap; return 0; }
+int cat_remote_path(const char *id, const char *rel, char *out, size_t cap) { (void)id, (void)rel, (void)out, (void)cap; return 0; }
 
 static char *slurp(const char *path, size_t *n) {
     FILE *f = fopen(path, "rb");

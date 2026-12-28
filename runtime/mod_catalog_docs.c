@@ -2,6 +2,7 @@
 // loads a picture or follows a link: it turns the text into blocks and runs of styled words, and the page draws them.
 #include "mod_catalog_docs.h"
 #include "mod_catalog_card.h"   // cat_card_path_ok: a picture's path, under the card's rules
+#include "mod_catalog_text.h"   // cat_md_upper
 #include "text_clean.h"
 
 #include <stdlib.h>
@@ -508,19 +509,6 @@ static void kinds(CatMdDoc *d) {
         }
         if (k->type == CAT_MD_TABLE_HEAD && (k->kind == CAT_MD_K_GLANCE || k->kind == CAT_MD_K_STATS))
             for (uint32_t r = 0; r < k->runs; r++) cat_md_upper(d->text + d->runs[k->run + r].at, d->runs[k->run + r].len);
-    }
-}
-
-void cat_md_upper(char *s, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c >= 'a' && c <= 'z') s[i] = (char)(c - 32);
-        else if (c == 0xD0 && i + 1 < n && (unsigned char)s[i + 1] >= 0xB0 && (unsigned char)s[i + 1] <= 0xBF) s[i + 1] = (char)((unsigned char)s[i + 1] - 0x20), i++;   // a-p
-        else if (c == 0xD1 && i + 1 < n && (unsigned char)s[i + 1] >= 0x80 && (unsigned char)s[i + 1] <= 0x8F) s[i] = (char)0xD0, s[i + 1] = (char)((unsigned char)s[i + 1] + 0x20), i++;   // r-ya
-        else if (c == 0xD1 && i + 1 < n && (unsigned char)s[i + 1] == 0x91) s[i] = (char)0xD0, s[i + 1] = (char)0x81, i++;   // yo
-        else if (c >= 0x80) {   // past the other bytes of this character
-            while (i + 1 < n && ((unsigned char)s[i + 1] & 0xC0) == 0x80) i++;
-        }
     }
 }
 

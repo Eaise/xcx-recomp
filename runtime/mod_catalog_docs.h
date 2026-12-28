@@ -123,8 +123,6 @@ void cat_md_changelog(CatMdDoc *d);
 // The heading of a changelog whose text names version (as a word: "1.2.0", "v1.2.0", "[1.2.0] - 2026-12-01"), else the first that starts
 // with the same version written shorter or longer ("1", "1.0" and "1.0.0" are one), or -1.
 int cat_md_version_heading(const CatMdDoc *d, const char *version);
-// Upper case in place, for small labels: ASCII and Cyrillic letters (the same byte lengths); the rest as it is.
-void cat_md_upper(char *s, size_t n);
 // FNV-1a over n bytes: a changelog's mark for "changed since the player last read it".
 uint32_t cat_doc_hash(const char *s, size_t n);
 // A README or CHANGELOG is read only this far: CAT_DOC_BYTES and a little more, so cat_md_parse finds the last line

@@ -65,6 +65,18 @@
       "links": {"takes": "links"},
       "text": {"takes": "card-langs"}
     }},
+    "credit-names": {"kind": "list", "wrong": "value", "over": "cut", "max": 16, "item": "t64"},
+    "credit": {"kind": "object", "wrong": "entry", "keys": {
+      "group": {"takes": "t96", "need": true},
+      "names": {"takes": "credit-names"},
+      "line": {"takes": "t160"},
+      "text": {"takes": "lang160"}
+    }},
+    "credits": {"kind": "list", "wrong": "value", "over": "cut", "max": 8, "item": "credit"},
+    "saves-which": {"kind": "word", "wrong": "value", "words": ["none"]},
+    "saves-need": {"kind": "object", "wrong": "value", "keys": {
+      "which": {"takes": "saves-which", "need": true}
+    }},
     "scope": {"kind": "word", "wrong": "default", "words": ["all", "save"]},
     "coop": {"kind": "word", "wrong": "default", "words": ["shared", "local"]},
     "applies": {"kind": "word", "wrong": "default", "words": ["live", "area", "load", "restart"]},
@@ -280,7 +292,9 @@
       "regions": {"takes": "regions"},
       "rewards": {"takes": "rewards"},
       "rows": {"takes": "rows"},
-      "sites": {"takes": "places"}
+      "sites": {"takes": "places"},
+      "credits": {"takes": "credits"},
+      "saves_need": {"takes": "saves-need"}
     }},
     "ini": {"x-note": "mod.ini: runtime/mod_package.c (manifest). Any mistake and the script doesn't run.", "kind": "object", "wrong": "script", "unknown": "script", "keys": {
       "id": {"takes": "any", "need": true},

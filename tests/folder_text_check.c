@@ -293,6 +293,28 @@ static void tutorials(void) {
     WANT(tutorials_from_mod("nine", 1) == 1 && added->npages == 8);
 }
 
+// The pages for the mod catalog's own viewer: nothing registered, the menu's language, the same names refused.
+static void views(void) {
+    const int adds = nadded, pics = npics;
+    TutorialView v;
+    menu = "en", cfg_v++, folder_texts_poll();
+    WANT(tutorial_view("tut", &v) == 6 && !strcmp(tutorial_view_text(&v, -1), "T"));
+    WANT(!strcmp(tutorial_view_text(&v, 0), "50% \001 \002 \003 \004") && !strcmp(v.picture[0], "tutorial/1.jpg"));
+    WANT(strlen(tutorial_view_text(&v, 1)) > 511 && !strcmp(v.picture[1], "tutorial/none.jpg"));   // gone: left out; the viewer sees that the file is
+    WANT(!v.picture[4][0] && !v.picture[5][0] && !strcmp(tutorial_view_text(&v, 5), tutorial_view_text(&v, 0)));   // outside the folder
+    TutorialView again;
+    WANT(tutorial_view("tut", &again) == 6 && again.texts == v.texts);   // its texts are kept
+    menu = "fr", cfg_v++, folder_texts_poll();
+    WANT(!strcmp(tutorial_view_text(&v, -1), "Tf") && !strncmp(tutorial_view_text(&v, 0), "50%", 3));
+    menu = "en", cfg_v++, folder_texts_poll();
+    WANT(tutorial_view("nine", &v) == 8 && !v.picture[0][0]);
+    static const char *const none[] = {"none0", "none1", "none2", "none5", "none6", "none7", "no-such-folder", "", NULL};
+    for (size_t i = 0; i < sizeof none / sizeof *none; i++) WANT(!tutorial_view(none[i], &v) && !v.npages, "%d", (int)i);
+    manifest("tut", "{\"id\": \"tut\", \"tab\": \"menu\", \"title\": \"gone\", \"pages\": [" P("tutorial/1.jpg", "title") "]}");   // an update
+    WANT(tutorial_view("tut", &v) == 1 && !strcmp(tutorial_view_text(&v, 0), "T") && !tutorial_view_text(&v, -1));
+    WANT(nadded == adds && npics == pics);
+}
+
 // ---- readers while the language changes
 static const FolderTextUse race_use[] = {{"a", "%d"}, {"b", "%d"}};
 static FolderTexts race = {"race", FOLDER_TEXT_MENU, race_use, 2, NULL};
@@ -331,7 +353,7 @@ int main(int argc, char **argv) {
     if (argc < 3 || strcmp(argv[1], "rest")) return 2;
     root = argv[2];
     map_game();
-    words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), two_readers();
+    words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), views(), two_readers();
     puts(fails ? "FAIL" : "ok");
     return fails != 0;
 }

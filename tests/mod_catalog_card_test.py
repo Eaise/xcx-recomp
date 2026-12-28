@@ -96,7 +96,7 @@ def build_source_check(out, extra=()):
     exe = out / ('mod_catalog_source_check' + ext)
     files = ['mod_catalog_source.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
              'mod_catalog_features.c', 'mod_catalog_deps.c', 'mod_catalog_version.c', 'mod_catalog_paths.c',
-             'mod_catalog_dump.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
+             'mod_catalog_dump.c', 'mod_catalog_remote.c', 'mod_catalog_seen.c', 'sha256.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
              f'platform/{plat}.c', 'platform/common.c']
     subprocess.run([clang(), '-O1', '-std=gnu17', '-Wall', '-Wextra', '-Wno-missing-field-initializers',
                     '-Wno-sign-compare', '-Wno-bitwise-instead-of-logical', '-Werror=implicit-function-declaration', '-DXCX_MOD_PAGES_TESTING',
@@ -230,6 +230,17 @@ class ModCatalogCardTest(unittest.TestCase):
         self.assertEqual(w['rank'], '1')
         self.assertEqual(w['settings'], '3')
         self.assertEqual(w['maker'], '0')
+
+    def test_what_only_our_mods_can_say(self):
+        """The tutorial and the measured frame cost are read from our own folders alone; Save safe from anybody's."""
+        said = {'card': {'perf': 'Small', 'perf_deck': 'Smaller', 'text': {'fr': {'perf': 'Faible'}}},
+                'tutorial': {'id': 'x', 'pages': []}, 'saves_need': {'which': 'none'}}
+        for mod in ('classic', 'old-weather'):
+            self.write(f'{mod}/mod.json', json.dumps(said))
+        out = self.run_check('en', 'facts')
+        self.assertIn('facts classic|Small|Smaller|TS\n', out)
+        self.assertIn('facts old-weather|||S\n', out)
+        self.assertIn('facts classic|Faible|Smaller|TS\n', self.run_check('fr', 'facts'))
 
     def test_name_from_mod_json_first(self):
         # mod.json's "name", then library.ini's, then the id
@@ -465,10 +476,10 @@ class CatalogDumpSwitchTest(unittest.TestCase):
         self.assertRegex(rows, r'(?m)^CFG_KEY\("CATALOG_DUMP"\)')
         self.assertIn('test_key_set("XCX_CATALOG_DUMP")', (ROOT / 'runtime/mod_catalog_dump.c').read_text(encoding='utf-8'))
 
-    def test_nothing_else_turns_the_list_on(self):
+    def test_only_the_mods_tab_and_the_dump_turn_the_list_on(self):
         calls = [p.name for p in sorted((ROOT / 'runtime').rglob('*.c*'))
                  if 'cat_source_install();' in p.read_text(encoding='utf-8')]
-        self.assertEqual(calls, ['mod_catalog_dump.c'])
+        self.assertEqual(sorted(calls), ['catalog_window.cpp', 'mod_catalog_dump.c'])
 
 
 if __name__ == '__main__':
