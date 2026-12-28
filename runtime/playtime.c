@@ -209,8 +209,8 @@ int probe_playtime(void) {
     char dir[1024];
     if (!plat_exe_path(dir, sizeof dir)) return 1;
     char *cut = plat_last_sep(dir);
-    if (!cut) return 1;
-    strcpy(cut + 1, "playtime-probe");
+    if (!cut || (size_t)(dir + sizeof dir - 1 - (cut + 1)) < sizeof "playtime-probe" - 1) return 1;
+    memcpy(cut + 1, "playtime-probe", sizeof "playtime-probe");   // keeps the NUL
     plat_file_mkdir_p(dir);
     char file[1100], bad[1110];
     snprintf(file, sizeof file, "%s/playtime.txt", dir);
