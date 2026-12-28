@@ -36,6 +36,10 @@
 
 static const char addon_name[] = "co-op";
 
+// The port of a room open to other computers when the setting coop_port names none, so that a router is set up for it
+// once. The default of the settings table's row (cfg_rows/coop.inc), which the F1 menu shows.
+enum { DEFAULT_PORT = 24872 };
+
 // What names a room: a port on this computer, or with a `count` in it an invite.
 typedef struct {
     unsigned port;
@@ -67,6 +71,7 @@ static struct {
     unsigned count_shown;   // the count in the screen's last text, while count_due
     unsigned port;          // the room's port, kept for the log line of the end
     Room room;              // the room this game is in or asked for
+    unsigned own_port;      // coop_port as it was at the create or join, 0 none: the menu can change it during the squad
     int in_room;            // coop_game_room(1) was called for the session that is up
     int from_settings;      // the room is the one coop_start asked for: a new invite of it goes on the clipboard
     int code_told;          // the screens were given the passcode of a room made again
@@ -76,6 +81,7 @@ static struct {
         unsigned next;      // the peer id of that game, in the room that ended
         uint64_t until, retry;
         Room room;          // the room that ended; on a game that joins, with the addresses of the one that creates
+        unsigned busy;      // on the game that creates: the port the last try could not open, 0 none
     } restart;
     // An internet room: the addresses the members next in line sent, by peer id, for the session that is up. They are
     // in the invite's terms: never in a log, and forgotten when the session ends.
@@ -191,6 +197,15 @@ static void say_ended(unsigned reason) {
     online_addon_toast(ui_text(reason == COOP_HUB_KICKED ? UI_COOP_REMOVED : UI_COOP_ENDED));
 }
 
+// What the screens say of a port that could not be opened.
+static void port_words(unsigned port, char *out, size_t cap) { snprintf(out, cap, ui_text(UI_COOP_PORT_BUSY), port); }
+
+static void say_port(unsigned port) {
+    char words[MOD_ACT_TEXT];
+    port_words(port, words, sizeof words);
+    mod_action_toast(addon_name, words);
+}
+
 // The restart is over, one way or the other: nothing of it is kept.
 static void again_forget(void) { memset(&g.restart, 0, sizeof g.restart); }
 
@@ -198,6 +213,7 @@ static void again_forget(void) { memset(&g.restart, 0, sizeof g.restart); }
 // draws on the game's squad screen, so a player in the field, who saw the restart begin, gets it there too.
 static void again_fail(const char *why) {
     rt_log("coop: the room did not start again: %s", why);
+    if (g.restart.busy) say_port(g.restart.busy);
     again_forget();
     mod_action_toast(addon_name, ui_text(UI_COOP_ENDED));
     if (coop_session_state(g.session) != COOP_SESSION_IDLE) coop_session_leave(g.session);   // on_session tells it
@@ -241,8 +257,7 @@ static int again_room(Room *room) {
     *room = g.restart.room;
     if (!*room->invite.secret) return 1;    // on one computer: the same port
     if (!g.restart.mine) return room->invite.count != 0;     // the addresses its creator sent, if they came
-    unsigned port = create_port();          // this game's own port if it names one, else the room's
-    if (port) room->port = port;
+    if (g.own_port) room->port = g.own_port;    // this game's own port if it named one, else the room's
     return 1;
 }
 
@@ -260,7 +275,9 @@ static void again_step(void) {
         return;
     }
     // A port that is still taken, or no socket: tried again until the time is over.
-    if (begin(g.restart.mine, &room, 0)) g.show_invite = g.restart.mine && g.from_settings && *room.invite.secret;
+    int up = begin(g.restart.mine, &room, 0);
+    g.restart.busy = !up && g.restart.mine ? room.port : 0;
+    if (up) g.show_invite = g.restart.mine && g.from_settings && *room.invite.secret;
 }
 
 // The next in line tells the others where it would listen, so that they can find the room it makes. In an internet
@@ -271,7 +288,7 @@ static void tell_addresses(void) {
     if (coop_next_creator(coop_roster_mask(g.session), creator) != self) return;
     uint64_t now = plat_now_ms();
     if (g.addresses_sent && now - g.addresses_sent < address_ms) return;
-    if (!g.mine.count) add_addresses(&g.mine, create_port() ? create_port() : g.port);
+    if (!g.mine.count) add_addresses(&g.mine, g.own_port ? g.own_port : g.port);
     uint8_t m[ADDRESSES_HEADER + COOP_INVITE_ADDRESSES * ADDRESS_BYTES] = {DOMAIN_ADDON, TYPE_ADDRESSES,
                                                                           (uint8_t)g.mine.count};
     for (unsigned i = 0; i < g.mine.count; i++)
@@ -448,6 +465,37 @@ static void add_addresses(CoopInvite *invite, unsigned port) {
     if (invite->count < COOP_INVITE_ADDRESSES) invite->address[invite->count++] = address;
 }
 
+int coop_addon_port_typed(const char *typed, char out[8]) {
+    while (*typed == ' ') typed++;
+    size_t n = strlen(typed);
+    while (n && typed[n - 1] == ' ') n--;
+    out[0] = 0;
+    if (!n) return 1;
+    if (n > 5 || strspn(typed, "0123456789") < n) return 0;
+    unsigned long port = strtoul(typed, NULL, 10);
+    if (port > 65535) return 0;
+    snprintf(out, 8, "%lu", port);
+    return 1;
+}
+
+int coop_addon_address_typed(const char *typed, char *out, size_t cap) {
+    size_t at = 0, entries = 0;
+    if (cap) out[0] = 0;
+    for (const char *p = typed; *p;) {
+        size_t used = 0, word = strcspn(p, ", ");
+        if (word) {
+            if (!coop_invite_address(p, DEFAULT_PORT, &used) || used != word || ++entries > COOP_INVITE_ADDRESSES ||
+                at + word + 3 > cap) {
+                if (cap) out[0] = 0;
+                return 0;
+            }
+            at += (size_t)snprintf(out + at, cap - at, "%s%.*s", at ? ", " : "", (int)word, p);
+        }
+        p += word + (p[word] != 0);
+    }
+    return 1;
+}
+
 // Starts a session: creates a room (port 0: one the OS picks) or joins it. `wait` is the card's wait the outcome
 // answers, 0 for a room the settings asked for. The lock is held.
 static int begin(int create, const Room *room, unsigned wait) {
@@ -473,6 +521,10 @@ static int begin(int create, const Room *room, unsigned wait) {
     }
     if (!(create ? coop_session_create(g.session, &config) : coop_session_join(g.session, &config))) return 0;
     g.wait = wait;
+    if (!room->again) {
+        const char *port = cfg_get("XCX_COOP_PORT");
+        g.own_port = port ? port_of(port) : 0;
+    }
     g.show_invite = create && !wait && *invite->secret;
     g.leaving = 0;
     g.port = coop_session_port(g.session);
@@ -491,12 +543,12 @@ static int begin(int create, const Room *room, unsigned wait) {
 // Which kind of room it is, for the log. Never the invite itself: players post their logs.
 static const char *kind_words(void) { return g.room.invite.count ? ", by invite" : ""; }
 
-// The port a created room takes: the setting coop_port, 0 or unset for one the OS picks.
+// The port the setting coop_port names, 0 when it names none.
 static unsigned create_port(void) {
     const char *set = cfg_get("XCX_COOP_PORT");
     unsigned port = set && *set ? port_of(set) : 0;
     if (set && *set && !port && strcmp(set, "0"))
-        rt_log("coop: coop_port %s is not a port (1 to 65535): any free port", set);
+        rt_log("coop: coop_port %s is not a port (1 to 65535): ignored", set);
     return port;
 }
 
@@ -516,11 +568,18 @@ static void room_new(Room *room) {
     room->capacity = create_capacity();
     const char *network = cfg_get("XCX_COOP_NETWORK"), *secret = cfg_get("XCX_COOP_SECRET");
     if (!network || strcmp(network, "1")) return;
-    if (secret && *secret && coop_invite_secret_get(secret, room->invite.secret)) return;
-    if (secret && *secret) rt_log("coop: coop_secret is not %d letters and digits: a new one", COOP_INVITE_SECRET);
-    uint8_t random[5];
-    if (plat_random(random, sizeof random)) coop_invite_secret(random, room->invite.secret);
-    else rt_log("coop: no random numbers for a secret: the room is for this computer only");
+    if (!(secret && *secret && coop_invite_secret_get(secret, room->invite.secret))) {
+        if (secret && *secret) rt_log("coop: coop_secret is not %d letters and digits: a new one", COOP_INVITE_SECRET);
+        uint8_t random[5];
+        if (!plat_random(random, sizeof random)) {
+            rt_log("coop: no random numbers for a secret: the room is for this computer only");
+            return;
+        }
+        coop_invite_secret(random, room->invite.secret);
+    }
+    // A room open to other computers has a fixed port unless the player asks for another, or for any free one (0).
+    const char *port = cfg_get("XCX_COOP_PORT");
+    if (!room->port && !(port && !strcmp(port, "0"))) room->port = DEFAULT_PORT;
 }
 
 // The Create Private Squad card. 2: the room is being made, and on_session answers the card's wait.
@@ -529,12 +588,18 @@ static int addon_create(char *passcode, int passcode_cap) {
     if (passcode && passcode_cap > 0) passcode[0] = 0;
     plat_mutex_lock(&g.lock);
     room_new(&room);
+    unsigned wait = online_addon_wait();
     int ok = 0;
     if (g.restart.on || (g.session && coop_session_state(g.session) != COOP_SESSION_IDLE)) {
         rt_log("coop: create refused: this game is already in the room on port %u",
                g.restart.on ? g.restart.room.port : g.port);
-    } else if (!begin(1, &room, online_addon_wait())) {
+    } else if (!begin(1, &room, wait)) {
         rt_log("coop: create failed: port %u (0: any free one) could not be opened (is it in use?)", room.port);
+        if (room.port) {    // the card's failure window says which port, in place of the game's own words
+            char words[MOD_ACT_TEXT];
+            port_words(room.port, words, sizeof words);
+            if (online_addon_report(wait, ONLINE_ADDON_FAILED, words)) ok = 2;
+        }
     } else {
         // the same passcode the answer carries, for a caller that reads the buffer
         if (passcode && passcode_cap > 0) passcode_of(&g.room, passcode, (size_t)passcode_cap);
@@ -639,6 +704,7 @@ static void start_from_settings(void) {
         if (begin(1, &room, 0)) rt_log("coop: coop_start: creating a room on port %u%s", g.port, kind_words());
         else {
             rt_log("coop: coop_start: create failed: the room's port %u could not be opened (is it in use?)", room.port);
+            if (room.port && !couch_brief()) say_port(room.port);   // no card: a toast, once for the split screen's tries
             couch_again();
         }
     } else if (room_of(set, &room)) {

@@ -28,6 +28,7 @@ default: turn on **Online mode** in the F1 menu to try it (it needs game version
 
 Explore Mira with your friends. Co-op, a separate add-on in the works, brings real players into the same world.
 Simulated online is built to work alongside it, so you'll be able to play among the BLADEs, with friends, or both.
+Friends can already meet in one room: [playing co-op with friends](coop-with-friends.md).
 
 ## Notable features
 
