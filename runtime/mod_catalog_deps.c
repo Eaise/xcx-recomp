@@ -7,6 +7,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+// After an snprintf into a fixed field: drop a UTF-8 character the cut left in half.
+static void trim_utf8(char *s) {
+    size_t len = strlen(s), i = len;
+    while (i && (s[i - 1] & 0xC0) == 0x80) i--;
+    if (!i) return;
+    const unsigned char lead = (unsigned char)s[i - 1];
+    const size_t want = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+    if (len - (i - 1) < want) s[i - 1] = 0;
+}
+
 // The rows by id, so a set of CAT_MODS_MAX rows with all their entries is looked up in a moment. One caller at a time.
 static const CatRow *sorting;
 static int by_id(const void *a, const void *b) {
@@ -18,7 +28,7 @@ static void sort_ids(const CatRow *rows, int n, int *order) {
     sorting = rows;
     qsort(order, (size_t)n, sizeof *order, by_id);
 }
-// The row of the mod with this id, -1 when it is not installed.
+// The row with this id, installed or listed as Available, -1 when there is none.
 static int find_in(const CatRow *rows, int n, const int *order, const char *id) {
     int lo = 0, hi = n;
     while (lo < hi) {
@@ -29,28 +39,47 @@ static int find_in(const CatRow *rows, int n, const int *order, const char *id) 
     return lo < n && !strcmp(rows[order[lo]].id, id) ? order[lo] : -1;
 }
 
-// What to call the mod an entry names, rows[j]: its name when it is installed (j >= 0), else the id.
-static const char *name_of(const CatRow *rows, int j, const char *id) {
-    return j >= 0 && rows[j].name[0] ? rows[j].name : id;
+// A row listed as Available (in the mod library, not installed) counts as not installed here.
+static int if_here(const CatRow *rows, int j) { return j >= 0 && !(rows[j].flags & CAT_F_AVAILABLE) ? j : -1; }
+
+// The same for the row that answers a depends entry: for a part, its entry's while the part itself is here.
+static int if_there(const CatRow *rows, int j, const CatDep *d) {
+    return d->entry[0] && d->part_state == CAT_PART_GONE ? -1 : if_here(rows, j);
+}
+static const char *need_version(const CatRow *r, const CatDep *d) { return d->entry[0] ? d->part_version : r->version; }
+static int need_on(const CatRow *r, const CatDep *d) { return r->on && (!d->entry[0] || d->part_state == CAT_PART_ON); }
+
+void cat_dep_find_part(CatDep *d, const CatRow *rows, int n, const CatSetting *s) {
+    d->entry[0] = d->part[0] = d->part_version[0] = 0, d->part_state = CAT_PART_GONE;
+    int row = s ? s->row : -1;
+    for (int i = 0; i < n && !s; i++) {
+        const size_t k = strlen(rows[i].id);
+        if (!strcmp(rows[i].id, d->id)) return;
+        if ((rows[i].flags & (CAT_F_PARTS | CAT_F_MANUAL)) && !strncmp(rows[i].id, d->id, k) && d->id[k] == '.' && d->id[k + 1]) row = i;
+    }
+    if (row < 0 || row >= n) return;
+    snprintf(d->entry, sizeof d->entry, "%s", rows[row].id);
+    if (s) {
+        snprintf(d->part, sizeof d->part, "%s", s->key);
+        snprintf(d->part_version, sizeof d->part_version, "%s", s->version);
+        d->part_state = !strcmp(s->stored, "b:1") || s->held_by[0] ? CAT_PART_ON : CAT_PART_OFF;
+    } else snprintf(d->part, sizeof d->part, "%s", d->id + strlen(rows[row].id) + 1);
+    char name[2 * CAT_NAME + CAT_ID + 4];
+    snprintf(name, sizeof name, "%s: %s", rows[row].name, s ? s->label : d->part);
+    snprintf(d->name, sizeof d->name, "%.*s", (int)sizeof d->name - 1, name);
+    trim_utf8(d->name);
 }
 
-// cat_version_matches for an entry: -1 too when its "version" couldn't be kept.
-static int matches(const char *version, const CatDep *d) {
-    return d->range_bad ? -1 : cat_version_matches(version, d->range);
+// What to call the mod an entry names, rows[j]: its name when it is installed or the library lists it (j >= 0), else the id.
+static const char *name_of(const CatRow *rows, int j, const char *id) {
+    return j >= 0 && rows[j].name[0] ? rows[j].name : id;
 }
 
 // CAT_DEP_MET / OFF / MISSING / WRONG_VERSION of one depends entry whose mod is rows[j] (j < 0: not installed).
 static int need_state(const CatRow *rows, int j, const CatDep *d) {
     if (j < 0) return CAT_DEP_MISSING;
-    if (matches(rows[j].version, d) < 1) return CAT_DEP_WRONG_VERSION;
-    return rows[j].on ? CAT_DEP_MET : CAT_DEP_OFF;
-}
-
-// Does a conflicts entry mean this version of its mod? A range or a version that can't be read counts as a conflict:
-// better a needless line than two clashing mods left on in silence.
-static int clashes_with(const CatDep *c, const char *version) {
-    unsigned v[3];
-    return matches(version, c) != 0 || !cat_version_parse(version, v);
+    if (cat_dep_matches(d, need_version(&rows[j], d)) < 1) return CAT_DEP_WRONG_VERSION;
+    return need_on(&rows[j], d) ? CAT_DEP_MET : CAT_DEP_OFF;
 }
 
 // CAT_WHY holds the longest of these whole: a name, a range in words and a version.
@@ -58,16 +87,16 @@ static void say(char out[CAT_WHY], UiTextId id, const char *a, const char *b) {
     snprintf(out, CAT_WHY, menu_text(id), a, b);
 }
 
-// The reason an entry that is missing or at a wrong version gives, with the mod as "Weather Core 1.2 or later", or just
-// its name when any version will do.
-static void unmet_reason(char out[CAT_WHY], const CatRow *rows, int j, const CatDep *d) {
+// The reason an entry gives that is missing (version NULL) or at a wrong version, with the mod as "Weather Core 1.2 or
+// later", or just its name when any version will do.
+static void unmet_reason(char out[CAT_WHY], const CatDep *d, const char *name, const char *version) {
     char words[CAT_LINE], label[CAT_NAME + CAT_LINE];
     cat_range_words(d->range, words, sizeof words);
-    snprintf(label, sizeof label, "%s%s%s", d->name, words[0] ? " " : "", words);
-    if (j < 0) say(out, UI_CAT_NEED_MISSING, label, "");
-    else if (matches(rows[j].version, d) < 0) say(out, UI_CAT_NEED_BAD_RANGE, label, "");
-    else if (!rows[j].version[0]) say(out, UI_CAT_NEED_NO_VERSION, label, "");
-    else say(out, UI_CAT_NEED_HAS, label, rows[j].version);
+    snprintf(label, sizeof label, "%s%s%s", name, words[0] ? " " : "", words);
+    if (!version) say(out, UI_CAT_NEED_MISSING, label, "");
+    else if (cat_dep_matches(d, version) < 0) say(out, UI_CAT_NEED_BAD_RANGE, label, "");
+    else if (!version[0]) say(out, UI_CAT_NEED_NO_VERSION, label, "");
+    else say(out, UI_CAT_NEED_HAS, label, version);
 }
 
 void cat_deps_apply(CatRow *rows, int n) {
@@ -96,14 +125,14 @@ void cat_deps_apply(CatRow *rows, int n) {
         const CatDep *off = 0;
         for (int d = 0; d < r->need_count; d++) {
             CatDep *dep = &r->needs[d];
-            const int j = need_row[i][d] = find_in(rows, n, order, dep->id);
-            snprintf(dep->name, sizeof dep->name, "%s", name_of(rows, j, dep->id));
+            const int listed = find_in(rows, n, order, cat_dep_row_id(dep)), j = need_row[i][d] = if_there(rows, listed, dep);
+            if (!dep->entry[0]) snprintf(dep->name, sizeof dep->name, "%s", name_of(rows, listed, dep->id));
             dep->state = need_state(rows, j, dep);
             if ((dep->state == CAT_DEP_MISSING || dep->state == CAT_DEP_WRONG_VERSION) &&
                 dep_health[i] != CAT_HEALTH_BLOCKED) {
                 dep_health[i] = CAT_HEALTH_BLOCKED;
                 stuck[i] = 1;
-                unmet_reason(dep_why[i], rows, j, dep);
+                unmet_reason(dep_why[i], dep, dep->name, j < 0 ? NULL : need_version(&rows[j], dep));
             }
             if (dep->state == CAT_DEP_OFF && r->on && !off) off = dep;
         }
@@ -115,10 +144,10 @@ void cat_deps_apply(CatRow *rows, int n) {
 
         for (int c = 0; c < r->conflict_count; c++) {
             CatDep *con = &r->conflicts[c];
-            const int j = find_in(rows, n, order, con->id);
-            snprintf(con->name, sizeof con->name, "%s", name_of(rows, j, con->id));
+            const int listed = find_in(rows, n, order, con->id), j = if_here(rows, listed);
+            snprintf(con->name, sizeof con->name, "%s", name_of(rows, listed, con->id));
             if (j < 0) con->state = CAT_DEP_MISSING;
-            else if (!clashes_with(con, rows[j].version)) con->state = CAT_DEP_MET;
+            else if (!cat_dep_clashes(con, rows[j].version)) con->state = CAT_DEP_MET;
             else con->state = rows[j].on ? CAT_DEP_CONFLICT_ON : CAT_DEP_OFF;
             if (con->state == CAT_DEP_CONFLICT_ON && r->on && j != i) {   // said on both, whichever lists it
                 if (j < clash[i]) clash[i] = j;

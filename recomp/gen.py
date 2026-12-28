@@ -59,6 +59,7 @@ import battle_results  # noqa: E402
 import battle_spoils  # noqa: E402
 import field  # noqa: E402
 import battle_music  # noqa: E402
+import stack_size  # noqa: E402
 import dev_warp  # noqa: E402
 import grass_empty  # noqa: E402
 import render_lists  # noqa: E402
@@ -273,6 +274,7 @@ class Emitter:
         self.battle_spoils = battle_spoils.verified(mod)
         self.field = field.verified(mod)
         self.battle_music = battle_music.verified(mod)
+        self.stack_size = stack_size.verified(mod)
         self.appendage = appendage.verified(mod)
         self.save_pages = save_pages.verified(mod)
         self.file_cancel = file_cancel.verified(mod)
@@ -752,6 +754,8 @@ class Emitter:
                     emit(i, '    ' + hook)
                 if self.grass_empty and (hook := grass_empty.after(mod, a)):
                     emit(i, '    ' + hook)
+                if self.stack_size and (hook := stack_size.after(mod, a)):
+                    emit(i, '    ' + hook)
                 if self.field and (hook := field.after(mod, a)):
                     emit(i, '    ' + hook)
             elif k == 'trap':
@@ -835,12 +839,16 @@ def chunk_text(name, number, emitter, fns):
         hook_header += '#include "enemy_index.h"\n'
     if any('creator_ui_' in s for s in body):
         hook_header += '#include "creator_ui.h"\n'
+    if any('creator_modify_' in s for s in body):
+        hook_header += '#include "creator_modify.h"\n'
     if any('avatar_hair_' in s for s in body):
         hook_header += '#include "avatar_hair.h"\n'
     if any('avatar_beard_' in s for s in body):
         hook_header += '#include "avatar_beard.h"\n'
     if any('grass_empty_' in s for s in body):
         hook_header += '#include "grass_empty.h"\n'
+    if any('stack_size_' in s for s in body):
+        hook_header += '#include "stack_size.h"\n'
     if emitter.uses_patch_math:
         hook_header += '#include "patch_math.h"\n'
     vdef = '#define RT_VLOCALS 1\n' if emitter.v_locals else ''   # runtime/simd.h: the V-locals accessors
@@ -1158,6 +1166,7 @@ def main():
     tutorials.validate_patches(table)
     dev_warp.validate_patches(table)
     grass_empty.validate_patches(table)
+    stack_size.validate_patches(table)
     mod_state.validate_patches(table)
     romfs_mods.validate_patches(table)
     render_lists.validate_patches(table)

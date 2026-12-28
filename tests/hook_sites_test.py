@@ -23,6 +23,7 @@ import battle_spoils  # noqa: E402
 import dev_warp  # noqa: E402
 import field  # noqa: E402
 import battle_music  # noqa: E402
+import stack_size  # noqa: E402
 import file_cancel  # noqa: E402
 import grass_empty  # noqa: E402
 import hook_checks  # noqa: E402
@@ -126,6 +127,12 @@ class HookSites(unittest.TestCase):
         self.mismatch(avatar_beard)
         self.refuses(avatar_beard, avatar_beard.WORDS)
         self.assertIn(f'{avatar_beard.LOADED:#x}', hook_checks.refusal({avatar_beard.LOADED}))
+
+    def test_stack_size(self):
+        self.check(stack_size)
+        self.mismatch(stack_size)
+        self.refuses(stack_size, stack_size.WORDS)
+        self.assertIn(f'{stack_size.ADD_CHECK:#x}', hook_checks.refusal({stack_size.ADD_CHECK}))   # the compares too
 
     def test_grass_empty(self):
         self.check(grass_empty)

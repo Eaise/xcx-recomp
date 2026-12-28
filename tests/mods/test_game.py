@@ -220,16 +220,18 @@ class GameEvents(unittest.TestCase):
             self.assertNotIn('game: reef',out,why)
 
     def test_coop_key(self):
-        # "shared" (the default) or "local"; anything else rejects the package, in mod.json and mod.ini alike
+        # "shared" (the default), "local" or "never"; anything else rejects the package, in mod.json and mod.ini alike
         d=self.root/'reef'; d.mkdir(); (d/'logic.lua').write_text(COUNTER,encoding='utf-8'); self.enable('reef')
-        for coop,ok in [('"local"',True),('"shared"',True),('"both"',False),('1',False)]:
+        for coop,ok in [('"local"',True),('"shared"',True),('"never"',True),('"both"',False),('1',False)]:
             (d/'mod.json').write_text('{"script": "logic.lua", "coop": '+coop+'}',encoding='utf-8')
             out=self.run_host()
             self.assertEqual('game: reef toast kills 2' in out,ok,coop)
         self.package('inifile',COUNTER); ini=self.root/'inifile'/'mod.ini'
         ini.write_text(ini.read_text(encoding='utf-8')+'coop=local\n',encoding='utf-8'); self.enable('inifile')
         self.assertIn('game: inifile toast kills 2',self.run_host())
-        ini.write_text(ini.read_text(encoding='utf-8').replace('coop=local','coop=yes'),encoding='utf-8')
+        ini.write_text(ini.read_text(encoding='utf-8').replace('coop=local','coop=never'),encoding='utf-8')
+        self.assertIn('game: inifile toast kills 2',self.run_host())
+        ini.write_text(ini.read_text(encoding='utf-8').replace('coop=never','coop=yes'),encoding='utf-8')
         self.assertIn('Invalid coop',self.run_host())
 
     # Author mode (docs/lua-mods.md, "Author mode"): what the rules leave open, done on purpose.

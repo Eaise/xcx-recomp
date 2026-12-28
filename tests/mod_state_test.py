@@ -108,6 +108,19 @@ class ModState(unittest.TestCase):
 
     # ---- the hooks
 
+    def test_the_folders_we_ship(self):
+        """Each folder of tools/data/builtin-mods, on: its features are, and nothing in its mod.json is refused."""
+        for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
+            mod, features = f.parent.name, json.loads(f.read_text(encoding='utf-8')).get('features', [])
+            with self.subTest(mod):
+                (self.mods / mod).mkdir()
+                shutil.copy(f, self.mods / mod)
+                self.enable(mod)
+                out = self.run_script(*[f'feature {x}' for x in features], f'needs {mod}')
+                self.assertEqual([line for line in out if line.startswith('feature ')], [f'feature 1 {mod}'] * len(features), out)
+                self.assertIn('needs 0 -', out)
+                self.assertFalse([line for line in out if mod in line and any(w in line for w in ('refused', 'ignored', 'unknown', 'not used'))], out)
+
     def test_flags_are_answered_from_the_mod_state(self):
         out = self.run_script(f'get 1 {FLAG}', f'set 1 {FLAG} 7', f'get 1 {FLAG}', f'set 1 {FLAG} 9',
                               'get 1 100', 'set 1 100 1', f'get 1 {0xFFFF}', f'get 1 {0xC000 - 1}')
@@ -284,6 +297,16 @@ class ModState(unittest.TestCase):
         self.assertEqual(self.answers(out, 'vget'), [['1', '2'], ['1', '6']])
         self.assertEqual(self.box(out)[0], ('box', ['304', '301:2', '303:6']))
         self.assertEqual(self.state()['mods']['reef']['values']['held/kelp'], 6)
+
+    def test_a_sum_of_two_counts_ends_at_255(self):
+        # an entry has 8 bits for the count; the "junk" mark above it (256 here) is no part of it and stays
+        for a, b, want in ((200, 200, 255), (255, 255, 255), (100, 100, 200), (256 + 200, 200, 256 + 255)):
+            with self.subTest(a=a, b=b):
+                self.box_mod()
+                self.run_script(*self.load(), f'boxput 303 {a}', 'present 1', *self.save())
+                out = self.run_script(f'blockput 1 303 {b}', *self.load(), 'vget reef held/kelp', 'box')
+                self.assertEqual(self.answers(out, 'vget'), [['1', str(want)]])
+                self.assertEqual(self.box(out)[0], ('box', ['304', f'303:{want}']))
 
     def test_mods_switched_off_while_the_game_runs_keep_the_box_until_the_next_load(self):
         self.box_mod()
@@ -739,11 +762,39 @@ class ModState(unittest.TestCase):
         out = self.run_script('needs reef', 'cap globe 1', 'needs reef')
         self.assertEqual(self.answers(out, 'needs'), [['1', 'globe'], ['0', '-']])
 
+    def test_a_byte_order_mark_changes_nothing_of_the_manifest(self):
+        manifest = json.dumps({
+            'id': 'marked', 'version': '3', 'features': ['example.extra-rules'], 'options': {'example.extra-rules': {'rate': 40}},
+            'regions': [{'name': 'cove', 'id': 26}], 'flags': [{'name': 'seen', 'type': 1, 'id': FLAG + 20, 'answer': 'always'}],
+            'rewards': [{'name': 'chest', 'index': REWARD + 1}]}).encode()
+        self.mod('folder', {})
+        self.enable('folder')
+        seen = []
+        for mark in (b'', b'\xef\xbb\xbf', b'\xef\xbb\xbf\xef\xbb\xbf'):
+            for d in (self.committed, self.working):   # every session starts without a save
+                shutil.rmtree(d)
+                d.mkdir()
+            (self.mods / 'folder' / 'mod.json').write_bytes(mark + manifest)
+            out = self.run_script(*self.load(), 'feature example.extra-rules', 'option example.extra-rules rate',
+                                  'answers folder', 'idof marked:seen', 'places', 'sets', f'set 1 {FLAG + 20} 6',
+                                  f'reward {REWARD + 1} 0', *self.save())
+            seen.append((out, self.state()['mods']))
+        self.assertEqual(self.answers(seen[0][0], 'feature')[0][0], '1')
+        self.assertIn('marked', seen[0][1])
+        self.assertEqual(seen[1], seen[0])
+        self.assertNotIn('marked', seen[2][1])   # one mark is stepped over, not two
+
     def test_every_missing_name_of_a_longer_list_is_named(self):
         self.reef_requires('globe', 'far-chart', 'moonlight', 'tides')
         out = self.run_script('cap far-chart 1', 'needs reef', 'cap globe 1', 'cap tides 1', 'needs reef')
         self.assertEqual([l for l in out if l.startswith('needs ')],
                          ['needs 1 globe, moonlight, tides', 'needs 1 moonlight'])
+
+    def test_what_a_player_can_do_about_a_capability(self):
+        OFF, ON, LACKS, UNKNOWN = 0, 1, 2, 3
+        out = self.run_script('capstate globe', 'cap globe 0', 'capstate globe', 'cap globe 1', 'capstate globe', 'cap mod-rules 0',
+                              'capstate mod-rules', 'capstate wasm-mods', 'capstate answer-later')
+        self.assertEqual([int(a[1]) for a in self.answers(out, 'capstate')], [UNKNOWN, OFF, ON, LACKS, LACKS, LACKS])
 
     def test_a_capability_with_an_invalid_name_is_refused(self):
         out = self.run_script('cap Globe 1', 'cap globe! 1', 'cap 9lives 1')
