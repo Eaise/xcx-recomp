@@ -995,7 +995,9 @@ static void an_update_from_the_page() {
     check(urls == 1 && url == "https://example.org/m" && !seen("Open its page"), "a newer version on its page only: the button opens it");
     r = start("never", CAT_F_LUA), r->coop = CAT_COOP_NEVER;
     open();
-    check(says(menu_text(UI_CAT_P_COOP_NEVER)), "a mod that isn't for co-op: a line says so");
+    check(says(menu_text(UI_CAT_P_COOP_NEVER_LIVE)) && !says(menu_text(UI_CAT_P_COOP_NEVER)), "a mod that isn't for co-op: a line says so");
+    r->applies = CAT_APPLIES_RESTART, gen++, frames(3);
+    check(says(menu_text(UI_CAT_P_COOP_NEVER)), "one that waits for a start: and that it takes a restart");
 }
 
 // Performance only where the card has a measurement.
