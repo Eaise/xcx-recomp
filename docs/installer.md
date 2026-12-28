@@ -155,8 +155,8 @@ what is in `mods/`:
   cheat that changes code is built in at the next Setup run, like any cheat file put in `mods/`), its `minimap/`
   tiles for the field minimap and `mapscreen/` tiles for the map screen ([regions.md](regions.md), "The minimap's
   picture"), its `collectopedia/` pictures for its collectibles
-  ([collectopedia-pictures.md](collectopedia-pictures.md)), and the `text/`, `tutorial/` and `art/` of a feature whose
-  code is part of XCX Recomp ([mod-folders.md](mod-folders.md)). The names match in any case and are installed as the game
+  ([collectopedia-pictures.md](collectopedia-pictures.md)), and the `text/` and `tutorial/` of its
+  [tutorial](tutorials.md#from-any-mod), with `art/` also those of a feature whose code is part of XCX Recomp ([mod-folders.md](mod-folders.md)). The names match in any case and are installed as the game
   spells them. An archive with two `romfs/` folders has no one folder of the mod, so nothing is taken from beside them.
   The game's F1 Mods tab does the same for the zips it installs. Releases up to 0.1.23, Setup and game alike, unpack
   only `romfs/`, so a mod installed with them loses these files; the library's lists do not tell such zips apart. The

@@ -97,6 +97,7 @@ TESTS = [
      "tools/build_game.py's parallel compiles from the processors and the installed or free memory"),
     (['tests/collect_sheets_test.py', '-v'], BOTH, [],
      "runtime/collect_sheets.c growing a picture sheet made in the test"),
+    (['tests/mod_tutorials_test.py', '-v'], BOTH, [], "when the tutorials of the player's mods open"),
     (['tests/tutorials_test.py', '-v'], BOTH, [],
      "runtime/tutorials.c: our rows in copies of made-up tip tables, the shown marks, the first opening, the pictures"),
     (['tests/cheats_clash_test.py', '-v'], BOTH, [], "tools/cheats.py's pairs of cheats that cannot act together"),

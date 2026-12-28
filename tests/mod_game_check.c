@@ -40,6 +40,7 @@ static int data_off;
 int mod_rules_mod_off(const char *o) { return data_off && strcmp(o, "plain"); }
 int mod_action_flag(const char *o, const char *n, uint32_t v) { (void)o, (void)n, (void)v; return 1; }
 int mod_action_item(const char *o, uint32_t t, uint32_t i, uint32_t c) { (void)o, (void)t, (void)i, (void)c; return 1; }
+int mod_tutorials_ask(const char *o) { (void)o; return 1; }
 int mod_action_toast(const char *o, const char *t) { (void)o, (void)t; return 1; }
 static int world;
 int mod_events_loaded(uint32_t *loads) { *loads = 3; return world; }

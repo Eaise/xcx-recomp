@@ -49,6 +49,7 @@ int mod_game_take(ModGameEvent *e) {
 int mod_game_flag(const char *o, const char *name, uint32_t v) { return did(o, name, v, 1), 1; }
 int mod_game_give(const char *o, uint32_t t, uint32_t id, uint32_t n) { return did(o, "give", t * 10000 + id, n), 1; }
 int mod_game_toast(const char *o, const char *text) { return did(o, text, 0, 2), 1; }
+int mod_game_tutorial(const char *o) { return did(o, "tutorial", 0, 3), 1; }
 int mod_game_flag_get(const char *o, const char *name, uint32_t *v) { return (void)o, *v = 7, !strcmp(name, "badge"); }
 int mod_game_value_get(const char *o, const char *name, uint32_t *v) { return (void)o, *v = 3, !strcmp(name, "kills"); }
 int mod_game_saved_version(const char *o, char *out, int cap) { return (void)o, (void)out, (void)cap, 0; }

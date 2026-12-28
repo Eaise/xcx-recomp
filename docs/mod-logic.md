@@ -78,6 +78,7 @@ off in the Mods tab stops at once; one that waits for the next start to stop hea
 | flag *name* *value* | sets a flag the mod's `mod.json` declares (`docs/mod-state.md`) |
 | give *type* *id* *count* | adds an item through the game's own add, as a reward would (type 1-63 but 27, id 1-8191, count 1-99) |
 | toast *text* | a notice card at the top left of the field, for 4 seconds, when the field is quiet |
+| tutorial | opens the mod's tutorial in the game's tip window, once in a save, when the field is free ([Tutorials](https://github.com/jmars125/xcx-recomp/blob/master/docs/tutorials.md#from-any-mod)); it isn't queued, and waits for the field itself |
 
 A toast waits while the game's map, a menu, a cutscene or a movie is up, and while the game shows a notice of its own
 in that corner; one that is up hides then too. Toasts show one at a time; at most 4 wait, and a fifth pushes out the
@@ -119,7 +120,7 @@ in order. A rule has no loop and runs no other rule, so an event costs at most i
   `event.<field>` (the fields in the table above; a rule on several events may read only a field they all have) and
   `flag:<name>` (a flag its `mod.json` declares in `"flags"`, checked when the rules load; in a rule a flag's name is
   lower case letters, digits, `.`, `_`, `:`, `/` and `-`).
-- **Actions**: `set`, `add`, `sub`, and the queued ones above: `flag <name> <operand>`, `give <type> <id> <count>`,
+- **Actions**: `set`, `add`, `sub`, `tutorial`, a word alone (`"requires": ["mod-tutorials"]`), and the queued ones above: `flag <name> <operand>`, `give <type> <id> <count>`,
   `toast <text> [operand]`. A queued action takes its operands as they are when the rule runs; a number written in a
   `give` is checked when the rules load. Once one of a mod's queued actions is refused, for any reason (a full queue,
   a value too big for the flag, a count out of range), the rest of its queued actions in that event are skipped. A
@@ -127,7 +128,7 @@ in order. A rule has no loop and runs no other rule, so an event costs at most i
   code, then the language without its region, then `en`, then the first given. Each text has at least one language; each is UTF-8 without control characters, of 1 to 95 bytes
   with each `{n}` counted as 10 (the longest number), so a toast is never cut.
 - **Shared or local**: `set`, `add`, `sub`, `flag`, `give` and answers change what two games in co-op must agree on
-  (shared); `toast` stays in the game that shows it (local). A mod whose rules only toast may say `"coop": "local"`
+  (shared); `toast` and `tutorial` stay in the game that shows them (local). A mod whose rules only do those may say `"coop": "local"`
   ([lua-mods.md](lua-mods.md)); one with any shared action should be `"shared"`, the default (nothing checks it yet).
 - A Lua package with the same id reads the values with `host.value(name)` ([lua-mods.md](lua-mods.md)).
 - **Later additions** to rules (an event, a condition, an action) each come with a capability name of their own,

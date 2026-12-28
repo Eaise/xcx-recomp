@@ -7,6 +7,7 @@
 #include "host.h"
 #include "mod_draw.h"
 #include "mod_events.h"
+#include "mod_tutorials.h"
 #include <stdatomic.h>
 
 // What hides the field's HUD:
@@ -29,7 +30,7 @@ void rt_field_update(void) {
     static uint64_t base, held;   // held: since when the mode is 7, and for how many presents
     static unsigned held_frames;
     atomic_fetch_add(&presents, 1);
-    if (!(mod_toast_pending() || mod_draw_boxes()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
+    if (!(mod_toast_pending() || mod_draw_boxes() || mod_tutorials_waiting()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
         atomic_store(&away, 0), atomic_store(&busy, 0), held = 0;
         return;
     }

@@ -250,7 +250,7 @@ class ModWasm(unittest.TestCase):
                 self.assertEqual(out.count('before the game has started'), 1 if early else 0)
                 self.assertEqual(out.count('asks for "no such", which its mod.json does not have'), 1)
                 self.assertNotIn('nor this', out)   # said once a mod
-                self.assertTrue(self.did['early'].startswith('1 calls' if early else '8 calls'), self.did)
+                self.assertTrue(self.did['early'].startswith('1 calls' if early else '10 calls'), self.did)
 
     def test_lua_mods_share_among_themselves(self):
         """What two Lua mods that ask for too much get is the same with WebAssembly mods beside them."""
