@@ -84,6 +84,7 @@ typedef enum {
     MOD_NOTE_SCRIPT_LINK,       // a: the mod's folder or file that is a link
     MOD_NOTE_WASM_REQUIRES,     // "requires" doesn't have the "wasm-mods" a .wasm script needs
     MOD_NOTE_WASM_API,          // a .wasm script with "api": 1
+    MOD_NOTE_WASM_FILE,         // the check the game makes before it uses a .wasm refused it; a: its reason (English), cut
     MOD_NOTE_INI_LINE,          // a line of mod.ini without "="
     MOD_NOTE_CODES
 } ModNoteCode;
@@ -124,7 +125,7 @@ typedef struct {
 } ModNotes;
 
 // The script file a mod names, as the caller found it (mod_notes_script says which to look for).
-enum { MOD_SCRIPT_UNKNOWN, MOD_SCRIPT_OK, MOD_SCRIPT_MISSING, MOD_SCRIPT_BIG, MOD_SCRIPT_COMPILED };
+enum { MOD_SCRIPT_UNKNOWN, MOD_SCRIPT_OK, MOD_SCRIPT_MISSING, MOD_SCRIPT_BIG, MOD_SCRIPT_COMPILED };   // of a .lua: a .wasm is mod_catalog_notes.c's
 
 typedef struct {
     const char *folder;               // the mod's folder name

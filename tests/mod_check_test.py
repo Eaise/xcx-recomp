@@ -24,7 +24,10 @@ import gen_mod_rules   # noqa: E402
 from installer import mods   # noqa: E402
 
 SOURCES = ['mod_notes', 'mod_catalog_notes', 'mod_catalog_card', 'mod_catalog_paths', 'mod_catalog_version', 'mod_catalog_category', 'mod_page', 'ui_text', 'mod_state',
-           'mod_ids', 'mod_strict', 'bdat_merge', 'gimk_merge', 'mod_settings', 'mod_package', 'mod_events', 'mod_was', 'folder_json', 'mod_check']
+           'mod_ids', 'mod_strict', 'bdat_merge', 'gimk_merge', 'mod_settings', 'mod_package', 'mod_events', 'mod_was', 'folder_json', 'mod_check', 'sha256', 'platform/tool_run',
+           'wasm_check', 'wasm_build', 'wasm_key', 'wasm_kit', 'wasm_lib', 'wasm_make', 'wasm_setup']
+WASM = (b'\0asm\1\0\0\0' b'\1\4\1\x60\0\0' b'\3\2\1\0' b'\5\4\1\1\1\1'   # the least the game takes: a memory and an empty init
+        b'\7\x11\2\6memory\2\0\4init\0\0' b'\x0a\4\1\2\0\x0b')
 CASE_KEYS = {'about', 'folder', 'pad', 'game', 'notes', 'setup'}
 GAME = {'whole': 'used', 'names': 'used', 'rules': 'none', 'page': 'none', 'was': 'none', 'card': 'used', 'script': 'none', 'coop': 'unknown'}
 # the part a note's effect speaks of (the lesser effects lose less than a part)
@@ -103,7 +106,7 @@ class GameTest(Laid, unittest.TestCase):
         rows = [line.split(' ') for line in r.stdout.splitlines()]
         got = {row[0]: row[1:] for row in rows if row[0] != 'note'}
         state = {'1': 'used', '0': 'none', '-1': 'lost'}
-        game = {'whole': 'lost' if got['numbers'][0] == '1' or got['requires'][0] != '0' else 'used', 'names': state[got['state'][0]],
+        game = {'whole': 'lost' if got['numbers'][0] == '1' or got['requires'][0] != '0' or got['wasm'][0] == '2' else 'used', 'names': state[got['state'][0]],
                 'rules': state[got['rules'][0]], 'page': state[got['page'][0]], 'was': state[got['was'][0]], 'script': state[got['script'][0]],
                 'card': 'used' if got['card'][0] == '1' else 'lost' if (folder / 'mod.json').is_file() else 'none', 'coop': got['card'][1]}
         notes = [f'{level} {code} {effect} {file}:{line} {" ".join(key)}'.rstrip() for _, level, code, effect, file, line, *key in
@@ -171,19 +174,37 @@ class GameTest(Laid, unittest.TestCase):
                 ({'requires': ['game-events']}, ['wasm-requires']), ({'requires': ['wasm-mods'], 'api': 1}, ['wasm-api']),
                 ({'api': 1}, ['wasm-requires', 'wasm-api']))):
             with self.subTest(data):
-                folder = self.made(f'wasm-{n}', {'script': 'main.wasm', **data}, 'main.wasm', b'\0asm\1\0\0\0')
+                folder = self.made(f'wasm-{n}', {'script': 'main.wasm', **data}, 'main.wasm', WASM)
                 game, notes = self.ask(self.exe, self.env, folder)
                 self.assertEqual(game['script'], 'lost' if codes else 'used')
                 self.assertEqual([x.split(' ')[:3] for x in notes], [['error', c, 'script'] for c in codes])
         # "requires" twice: the first counts
-        folder = self.made('wasm-twice', '{"script": "main.wasm", "requires": [], "requires": ["wasm-mods"]}', 'main.wasm', b'\0asm\1\0\0\0')
+        folder = self.made('wasm-twice', '{"script": "main.wasm", "requires": [], "requires": ["wasm-mods"]}', 'main.wasm', WASM)
         game, notes = self.ask(self.exe, self.env, folder)
         self.assertEqual((game['script'], [x.split(' ')[1] for x in notes]), ('lost', ['wasm-requires', 'key-twice']))
         # a broken file: the script would run but for that
         broken = '{"script": "main.wasm", %s"name": "Reef",}'
         for n, (key, effect) in enumerate((('"requires": ["wasm-mods"], ', 'all-but-script'), ('', 'file'))):
-            game, notes = self.ask(self.exe, self.env, self.made(f'wasm-broken-{n}', broken % key, 'main.wasm', b'\0asm\1\0\0\0'))
+            game, notes = self.ask(self.exe, self.env, self.made(f'wasm-broken-{n}', broken % key, 'main.wasm', WASM))
             self.assertEqual((game['script'], notes[0].split(' ')[2]), ('lost' if effect == 'file' else 'used', effect))
+        # one the game can't use leaves out the whole mod, also when nothing of it would run or the rest of mod.json is broken
+        for n, (code, script) in enumerate((('wasm-file', b'hello'), ('wasm-file', b''), ('wasm-file', WASM[:8]), ('script-big', b'\0' * ((1 << 20) + 1)), ('script-missing', None),
+                                            ('wasm-file', 'folder'))):
+            for how in ('plain', 'ini', 'broken'):
+                with self.subTest(code, n=n, how=how):
+                    data = {'script': 'main.wasm', 'requires': ['wasm-mods']}
+                    folder = self.made(f'wasm-bad-{n}-{how}', '{"script": "main.wasm", "requires": ["wasm-mods"],}' if how == 'broken' else data)
+                    if script == 'folder':
+                        (folder / 'main.wasm').mkdir()
+                    elif script is not None:
+                        (folder / 'main.wasm').write_bytes(script)
+                    if how == 'ini':
+                        (folder / 'main.lua').write_text('return {}')
+                        (folder / 'mod.ini').write_text('id=reef\napi=2\nlanguage=lua55-basic-v1\nversion=1.0.0\n', newline='\n')
+                    game, notes = self.ask(self.exe, self.env, folder)
+                    want = [['error', code, 'mod']] + ([['error', 'json-last-comma', 'file']] if how == 'broken' else [])
+                    self.assertEqual(game['whole'], 'lost')
+                    self.assertEqual([x.split(' ')[:3] for x in notes], want)
 
     def link(self, at, to):
         """1 when it could be made: Windows lets anybody link a folder (a junction), a file only some."""

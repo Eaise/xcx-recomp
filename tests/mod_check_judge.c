@@ -6,6 +6,7 @@
 // For each folder: "mod <folder>", then
 //   "numbers <1: left out> <why>"          mod_strict.c      a number of its own where only a name goes
 //   "requires <0 met | 1 | 2 no list> <why>"  mod_state.c
+//   "wasm <0 none, or ready | 1 to be made | 2 left out> <why>"  wasm_make.c   the library of its .wasm; without one the mod is left out
 //   "state <1 read | 0 none | -1 not used>" mod_state.c      flags, regions, features
 //   "rules <1 | 0 none | -1 left out> <why>" mod_rules.c     "logic"
 //   "page <1 | 0 none | -1 refused> <why>" mod_page.c        "settings"
@@ -22,6 +23,8 @@
 #include "mod_page.h"
 #include "mod_strict.h"
 #include "mod_was.h"
+#include "romfs_mods.h"
+#include "wasm_make.h"
 #include "bdat_merge.h"
 #include "dev_warp.h"
 #include "fs.h"
@@ -72,6 +75,9 @@ int romfs_mods_numbered(char (*ids)[65], int cap) { return (void)ids, (void)cap,
 int romfs_mods_unmet(const char *id, char *why, size_t cap) { return (void)id, (void)why, (void)cap, 0; }
 int romfs_mods_set_folders(uint32_t *out, int cap) { return (void)out, (void)cap, 0; }
 void romfs_mods_reload(void) {}
+void romfs_mods_check_files(void) {}
+static const RomfsModsBuilder *builder;
+void romfs_mods_builder(const RomfsModsBuilder *b) { builder = b; }
 uint32_t romfs_mods_generation(void) { return 1; }
 int romfs_mods_at_title(void) { return 1; }
 uint32_t romfs_mods_world_loads(void) { return 0; }
@@ -137,6 +143,7 @@ int main(int argc, char **argv) {
     if (argc < 3) return 2;
     mods_dir = argv[1];
     mod_capabilities_builtin();
+    wasm_make_init(0);
     mod_capability_set("game-events", 1), mod_capability_set("mod-rules", 1), mod_rules_capabilities(1), mod_capability_set("creator-hairstyles", 1), mod_capability_set("creator-facial-hair", 1);   // boot.c's
     for (int a = 2; a < argc; a++) {
         const char *folder = argv[a];
@@ -147,6 +154,10 @@ int main(int argc, char **argv) {
         printf("numbers %d %s\n", bad, why);
         const int unmet = mod_requires_unmet(folder, why, sizeof why);
         printf("requires %d %s\n", unmet, why);
+        char dir[2000];
+        snprintf(dir, sizeof dir, "%s/%s", mods_dir, folder);
+        const int wasm = builder->state(dir, why, sizeof why);
+        printf("wasm %d %s\n", wasm, why);
         ModManifest m;
         const int state = mod_manifest_look(folder, &m);
         printf("state %d\n", state);

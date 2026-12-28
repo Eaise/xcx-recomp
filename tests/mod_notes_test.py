@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = ROOT / 'runtime'
-SOURCES = ['mod_notes', 'mod_catalog_notes', 'mod_catalog_card', 'mod_catalog_paths', 'mod_catalog_version', 'mod_catalog_category', 'mod_page', 'mod_was', 'folder_json', 'ui_text']
+SOURCES = ['mod_notes', 'mod_catalog_notes', 'mod_catalog_card', 'mod_catalog_paths', 'mod_catalog_version', 'mod_catalog_category', 'mod_page', 'mod_was', 'folder_json', 'ui_text', 'wasm_check']
 Note = namedtuple('Note', 'severity code effect file line col times key a b fix text')
 
 
@@ -79,7 +79,7 @@ class NotesTest(unittest.TestCase):
         d = self.mods / name
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir()
-        for file, data in (('mod.json', text), ('mod.ini', ini), ('main.lua', script)):
+        for file, data in (('mod.json', text), ('mod.ini', ini), ('main.wasm' if 'main.wasm' in str(text) else 'main.lua', script)):
             if isinstance(data, dict):
                 data = json.dumps(data, indent=1, ensure_ascii=False)
             if data is not None:
@@ -323,6 +323,14 @@ class NotesTest(unittest.TestCase):
                 self.assertEqual((n.code, n.effect, n.severity), (code, 'script', '2'))
                 self.assertIn(words, n.text)
                 self.assertIn("The script doesn't run.", n.text)
+        wasm = {'script': 'main.wasm', 'version': '1.0.0', 'requires': ['wasm-mods']}   # the whole mod goes with it (mod_check_test.py)
+        for script, code, words in ((None, 'script-missing', "main.wasm isn't in the mod's folder"), (b'\0' * ((1 << 20) + 1), 'script-big', 'larger than 1 MB'),
+                                    ('hello', 'wasm-file', 'The game can\'t use this .wasm file: this is not a WebAssembly 1.0 module. ')):
+            with self.subTest(code):
+                n = self.one(wasm, script=script)
+                self.assertEqual((n.code, n.effect, n.severity), (code, 'mod', '2'))
+                self.assertIn(words, n.text)
+                self.assertIn("The mod isn't used.", n.text)
         n = [x for x in self.notes(json.dumps(lua) + ' ' * 65536)]
         self.assertEqual([(x.code, x.effect) for x in n], [('file-big', 'script')])
 

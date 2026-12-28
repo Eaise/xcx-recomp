@@ -1021,7 +1021,7 @@ void mod_notes_check(const ModNotesFiles *f, ModNotes *out) {
         w.depth = 0;
         note(&w, json_script ? w.s + w.script_at : NULL,
              f->script == MOD_SCRIPT_BIG ? MOD_NOTE_SCRIPT_BIG : f->script == MOD_SCRIPT_COMPILED ? MOD_NOTE_SCRIPT_COMPILED : MOD_NOTE_SCRIPT_MISSING,
-             MOD_EFFECT_SCRIPT, name, f->script != MOD_SCRIPT_BIG ? NULL : strstr(name, ".wasm") ? "1 MB" : "64 KB");
+             MOD_EFFECT_SCRIPT, name, f->script == MOD_SCRIPT_BIG ? "64 KB" : NULL);
     }
     in_order(&w, f);
 }
@@ -1090,7 +1090,7 @@ const char *mod_note_code_name(int code) {
         "unknown-key", "misspelled-key", "key-belongs-in-card", "key-not-in-card", "key-twice", "key-missing", "wrong-type", "too-long", "empty-text",
         "too-many", "too-few", "out-of-range", "unknown-word", "bad-id", "bad-name", "bad-tag", "bad-link", "bad-picture", "webp-picture",
         "bad-version", "bad-form", "own-number", "settings-refused", "old-name-skipped", "rules-refused", "requires-unmet", "id-not-folder", "bad-script-name", "script-missing", "script-big",
-        "script-compiled", "script-link", "wasm-requires", "wasm-api", "ini-line"};
+        "script-compiled", "script-link", "wasm-requires", "wasm-api", "wasm-file", "ini-line"};
     _Static_assert(sizeof names / sizeof *names == MOD_NOTE_CODES, "a name for each ModNoteCode");
     return code >= 0 && code < MOD_NOTE_CODES ? names[code] : names[0];
 }

@@ -9,6 +9,7 @@
 #include "platform/platform.h"
 #include "romfs_mods.h"
 #include "ui_text.h"
+#include "wasm_check.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,7 +67,7 @@ static void old_name(void *ctx, const char *where, const char *why) {
 
 // One more note of a whole part that is lost, at its place in mod.json, among the others in the order of the file. at: the path; why: the
 // reader's words.
-static void refused(const char *json, size_t n, ModNotes *out, int code, int effect, const char *at, const char *why) {
+static ModNote *refused(const char *json, size_t n, ModNotes *out, int code, int effect, const char *at, const char *why) {
     ModNote x;
     memset(&x, 0, sizeof x);
     x.severity = MOD_NOTE_ERROR, x.code = (uint8_t)code, x.effect = (uint8_t)effect, x.times = 1;
@@ -81,6 +82,7 @@ static void refused(const char *json, size_t n, ModNotes *out, int code, int eff
         out->note[i] = *p;
     }
     out->note[i] = x;
+    return &out->note[i];
 }
 
 // The key the reader's words begin with, `"shown_when" names no field ...`, when it is one of the object at `at`: the path goes to it.
@@ -138,16 +140,32 @@ static void requires_too(const char *id, const char *json, size_t n, ModNotes *o
     if (unmet == 1) refused(json, n, out, MOD_NOTE_REQUIRES, MOD_EFFECT_MOD, "requires", why);
 }
 
+// What is wrong with a .wasm script: 0, or the note's code with, for MOD_NOTE_WASM_FILE, the reason in why.
+static int wasm_wrong(const char *path, char *why, size_t cap) {
+    const int64_t size = plat_file_size(path);
+    if (size < 0) return MOD_NOTE_SCRIPT_MISSING;
+    if (size > 1 << 20) return MOD_NOTE_SCRIPT_BIG;   // wasm_check.c's
+    uint64_t n = 0;
+    uint8_t *data = size ? plat_file_read(path, &n) : NULL;
+    WasmChecked m;
+    const int ok = data && wasm_check(data, (size_t)n, &m, why, cap);
+    if (ok) free(m.bytes);
+    else if (!data) snprintf(why, cap, "it is empty or can't be read");
+    free(data);
+    return ok ? 0 : MOD_NOTE_WASM_FILE;
+}
+
+// The script beside the mod's files, as the Lua host takes it.
 static int script_file(const char *dir, const char *name) {
-    char path[4400];
+    char path[4400], why[200];
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return MOD_SCRIPT_UNKNOWN;
+    if (strstr(name, ".wasm")) return wasm_wrong(path, why, sizeof why) ? MOD_SCRIPT_UNKNOWN : MOD_SCRIPT_OK;   // mod_notes.c, script_ok: only at the end
     const int64_t size = plat_file_size(path);
     if (size < 0) return MOD_SCRIPT_MISSING;
-    const int wasm = strstr(name, ".wasm") != NULL;   // mod_notes.c, script_ok: only at the end
-    if (size > (wasm ? 1 << 20 : 65536)) return MOD_SCRIPT_BIG;   // mod_package.c: mod_internal.h's MOD_SOURCE_LIMIT, wasm_check.c's for a .wasm
+    if (size > 65536) return MOD_SCRIPT_BIG;   // mod_package.c: mod_internal.h's MOD_SOURCE_LIMIT
     uint64_t n = 0;
     unsigned char *text = plat_file_read(path, &n);
-    const int state = !text ? MOD_SCRIPT_UNKNOWN : !wasm && n && text[0] == 27 ? MOD_SCRIPT_COMPILED : MOD_SCRIPT_OK;
+    const int state = !text ? MOD_SCRIPT_UNKNOWN : n && text[0] == 27 ? MOD_SCRIPT_COMPILED : MOD_SCRIPT_OK;
     free(text);
     return state;
 }
@@ -155,6 +173,19 @@ static int script_file(const char *dir, const char *name) {
 static int script_state(const char *dir, const ModNotesFiles *f) {
     char name[64];
     return mod_notes_script(f, name, sizeof name) ? script_file(dir, name) : MOD_SCRIPT_UNKNOWN;
+}
+
+// A mod whose mod.json names a .wasm the game can't use is left out whole, also with a mod.ini beside it or a mistake in mod.json:
+// the name is looked for as wasm_make.c file_of does.
+static void wasm_too(const char *dir, const char *json, size_t n, ModNotes *out) {
+    char name[64], path[4400], why[200];
+    const size_t len = json_copy(json, n, "script", name, sizeof name) ? strlen(name) : 0;
+    if (len <= 5 || strcmp(name + len - 5, ".wasm") || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") != len - 5 ||
+        snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return;
+    const int code = wasm_wrong(path, why, sizeof why);
+    if (!code) return;
+    ModNote *x = refused(json, n, out, code, MOD_EFFECT_MOD, "script", code == MOD_NOTE_WASM_FILE ? why : name);
+    if (code == MOD_NOTE_SCRIPT_BIG) reason(x->b, sizeof x->b, "1 MB");
 }
 
 // The Lua host opens nothing through a link (mod_package.c snapshot), though the game's other readers do. A mod of one script is
@@ -217,6 +248,7 @@ int cat_notes_read_disk(const char *id, ModNotes *out) {
         settings_too(json, f.json_n, out);
         rules_too(id, json, f.json_n, out);
         requires_too(id, json, f.json_n, out);
+        wasm_too(dir, json, f.json_n, out);
     }
     const int linked = links_too(dir, &f, out);
     for (int i = 0; i < out->count && !linked; i++)
@@ -247,7 +279,8 @@ void cat_note_text(const ModNote *n, char *out, size_t cap) {
         T(LONG), T(EMPTY_TEXT), T(MANY), T(FEW), T(RANGE), T(WORD), T(ID), T(NAME), T(TAG), T(LINK), T(PICTURE), T(WEBP), T(VERSION),
         T(FORM), T(NUMBERED), T(SETTINGS), [MOD_NOTE_WAS] = UI_CAT_CHECK_WAS,
         [MOD_NOTE_RULES] = UI_CAT_CHECK_RULES, [MOD_NOTE_REQUIRES] = UI_CAT_CHECK_REQUIRES, T(FOLDER_ID), T(SCRIPT_NAME), T(SCRIPT_MISSING), T(SCRIPT_BIG), T(SCRIPT_COMPILED), [MOD_NOTE_SCRIPT_LINK] = UI_CAT_CHECK_SCRIPT_LINK,
-        [MOD_NOTE_WASM_REQUIRES] = UI_CAT_CHECK_WASM_REQUIRES, [MOD_NOTE_WASM_API] = UI_CAT_CHECK_WASM_API, T(INI_LINE)};
+        [MOD_NOTE_WASM_REQUIRES] = UI_CAT_CHECK_WASM_REQUIRES, [MOD_NOTE_WASM_API] = UI_CAT_CHECK_WASM_API,
+        [MOD_NOTE_WASM_FILE] = UI_CAT_CHECK_WASM_FILE, T(INI_LINE)};
 #undef T
     static const UiTextId does[MOD_EFFECTS] = {
         UI_CAT_NOTE_DOES_NONE, UI_CAT_NOTE_DOES_CUT, UI_CAT_NOTE_DOES_DEFAULT, UI_CAT_NOTE_DOES_VALUE, UI_CAT_NOTE_DOES_ENTRY,
@@ -267,5 +300,5 @@ void cat_note_text(const ModNote *n, char *out, size_t cap) {
     const int skipped = n->code >= MOD_NOTE_UNKNOWN && n->code <= MOD_NOTE_NOT_IN_CARD;
     if (w > 0 && (size_t)w < cap && (n->effect != MOD_EFFECT_NONE || skipped))
         // a reader's own words end without a period (all of them English); the other sentences bring theirs
-        snprintf(out + w, cap - (size_t)w, "%s %s", (n->code == MOD_NOTE_SETTINGS || n->code == MOD_NOTE_RULES) && out[w - 1] != '.' ? "." : "", menu_text(does[n->effect]));
+        snprintf(out + w, cap - (size_t)w, "%s %s", (n->code == MOD_NOTE_SETTINGS || n->code == MOD_NOTE_RULES || n->code == MOD_NOTE_WASM_FILE) && out[w - 1] != '.' ? "." : "", menu_text(does[n->effect]));
 }
