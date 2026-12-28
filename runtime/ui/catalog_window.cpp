@@ -373,11 +373,11 @@ static void request_toggle(int row) {
 }
 
 // Opens a row's page: a fresh trail. in_order: from the cards themselves, whose order the page can step through.
-static void open_page(int row, bool in_order = false) {
+static void open_page(int row, bool in_order = false, const char *key = NULL) {
     g_page_in_order = in_order;
     g_page_depth = 0;
     hold_list();   // the cards keep their order under the page
-    catalog_page_open(row);
+    catalog_page_open(row, key);
     page_was(row);
 }
 
@@ -644,7 +644,7 @@ void catalog_window_text_poll(void) {
 }
 
 // The settings the search found, over the cards: a group head, then up to two rows of hits, each
-// "label  value" with its mod's name; A or a click opens that mod's page.
+// "label  value" with its mod's name; A or a click opens that mod's page on it.
 static void settings_hits(float scale, int *hits, int n) {
     char head[64];
     snprintf(head, sizeof head, menu_text(UI_CAT_SETTINGS_HITS), n);
@@ -663,7 +663,7 @@ static void settings_hits(float scale, int *hits, int n) {
         ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
         if (ImGui::InvisibleButton("##hit", ImVec2(cw, h), ImGuiButtonFlags_EnableNav)) {
             rt_log("catalog: setting hit %s.%s", r->id, s->key);
-            open_page(s->row);
+            open_page(s->row, false, s->key);
         }
         ImGui::PopStyleColor();
         ctl_focus("##hit", UI_CAT_HINT_OPEN);

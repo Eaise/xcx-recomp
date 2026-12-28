@@ -28,6 +28,7 @@
 #include "imgui_internal.h"   // SetKeyOwner, NavCursorVisible, PushItemFlag
 
 #include "ui/catalog_covers.h"
+#include "ui/catalog_settings.h"
 #include "ui/catalog_tutorial.h"
 #include "ui/menu_look.h"
 
@@ -61,6 +62,13 @@ int catpage::g_moved = -1;
 bool catpage::g_right;
 bool catpage::g_pad;
 float catpage::g_scroll_to = -1;
+char catpage::g_focus_key[CAT_ID + 8];
+bool catpage::g_focus_new;
+bool catpage::g_focus_btn;
+bool catpage::g_has_rows;
+bool catpage::g_forget_ask;
+char catpage::g_note[256];
+double catpage::g_note_until;
 
 static unsigned g_mark;              // CAT_F_NEW or CAT_F_UPDATED as its card said it when the page was opened: it says so until it is left
 static uint64_t g_seen_gen;          // the rows (cat_generation) the page was last marked as seen in
@@ -84,10 +92,17 @@ static ImGuiID g_owner_id;           // the page's id as the owner of the X butt
 static int g_body_tab = -1;          // the tab whose body was drawn last (a tab change starts at the top)
 static bool g_up_held;               // UP brought the cursor to the tabs or the bar and is still down: it goes no further until pressed again
 static float g_page_top;             // where the page starts on the screen: what is above it is the window's
+static bool g_up_wait;               // UP was pressed on a row, g_up_from (0: Dear ImGui took the cursor off a row its window cuts):
+static ImGuiID g_up_from;            // ... when the cursor is still there at the next frame, it was the first
+static bool g_body_nav;              // the body had Dear ImGui's cursor at the last frame
 static bool g_pane_top;              // a picture was stepped to: the right pane shows it
 void catpage::cursor_to(int at) {
     g_at = at, g_moved = ImGui::GetFrameCount(), g_up_held = true;
     if (at != AT_BODY) ImGui::SetNavCursorVisible(false);
+}
+void catpage::note(const char *t) {
+    snprintf(g_note, sizeof g_note, "%s", t);
+    g_note_until = ImGui::GetTime() + 5.0;
 }
 void catalog_page_note(const char *text, bool plain) {
     g_say_plain = plain;
@@ -95,14 +110,16 @@ void catalog_page_note(const char *text, bool plain) {
     g_say_until = ImGui::GetTime() + 8.0;
 }
 
-void catalog_page_open(int row) {
+void catalog_page_open(int row, const char *key) {
     const CatRow *r = cat_row(row);
     if (!r) return;
     g_row = row;
     g_opening = true;
     snprintf(g_id, sizeof g_id, "%s", r->id);
     g_say[0] = 0;
-    g_tab = TAB_OVERVIEW, g_at = AT_BODY;
+    snprintf(g_focus_key, sizeof g_focus_key, "%s", key ? key : "");
+    g_focus_new = true, g_focus_btn = false, g_up_wait = false, g_note[0] = 0;
+    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY;   // a settings search hit opens on its row
     g_shot = 0;
     g_right = false, g_right_item = 0;
     g_notes_all = false;
@@ -110,8 +127,8 @@ void catalog_page_open(int row) {
     g_files_again = true;
     g_boxed = false;
     g_scroll_to = -1, g_body_tab = -1;
-    ImGui::SetNavCursorVisible(false);   // the keys start on the page, not on a button above it that had them last
-    rt_log("catalog: page %s", r->id);
+    if (g_tab != TAB_SETTINGS) ImGui::SetNavCursorVisible(false);   // the keys start on the page, not on a button above it that had them last
+    rt_log("catalog: page %s%s%s", r->id, key && *key ? " at " : "", key ? key : "");
 }
 
 void catalog_page_close(void) {
@@ -136,6 +153,7 @@ static void keep_keys(const CatRow *r) {
     if (ImGui::GetIO().WantTextInput) return;
     const auto keep = [](std::initializer_list<ImGuiKey> keys) { for (ImGuiKey k : keys) ImGui::SetKeyOwner(k, g_owner_id); };
     if (!ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) && !ImGui::IsKeyDown(ImGuiKey_UpArrow)) g_up_held = false;
+    if (g_tab == TAB_SETTINGS && g_at == AT_BODY) return;   // there they are the rows'
     const bool above = above_page();
     if (!above) keep({ImGuiKey_GamepadFaceDown, ImGuiKey_Enter, ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow});
     keep({ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow});
@@ -670,6 +688,10 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         ImGui::PopID();
     }
     g_right_links = link;
+    if (r->cheat_parts[0]) {
+        snprintf(t, sizeof t, menu_text(UI_CAT_P_CASUAL_PARTS), r->cheat_parts);
+        dot_line(t, kit::kHealthNote, look::kText, scale);
+    } else if (cat_row_in(r, CAT_CATEGORY_CHEATS)) dot_line(menu_text(UI_CAT_P_CASUAL), kit::kHealthNote, look::kText, scale);
     dot_line(menu_text(r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
     const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
     dot_line(menu_text(kAppliesText[ap]), ap == CAT_APPLIES_LIVE ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
@@ -914,6 +936,9 @@ static void chips(const CatRow *r, float scale) {
 // The tabs under the chips: the chosen one's words white over a darker plate with the cyan line.
 static void tab_to(const CatRow *r, int tab) {
     g_tab = tab;
+    if (g_tab == TAB_SETTINGS) g_right = false;
+    g_focus_new = g_at == AT_BODY;   // the rows' cursor, unless it stays on the tabs
+    ImGui::SetNavCursorVisible(g_tab == TAB_SETTINGS && g_at == AT_BODY);
     rt_log("catalog: page %s tab %d", r->id, g_tab);
 }
 
@@ -923,6 +948,8 @@ static void page_tabs(const CatRow *r, float scale) {
     const ImVec2 o = ImGui::GetCursorScreenPos();
     char names[PAGE_TABS][64];
     snprintf(names[TAB_OVERVIEW], 64, "%s", menu_text(UI_CAT_P_TAB_OVERVIEW));
+    if (r->setting_count) snprintf(names[TAB_SETTINGS], 64, menu_text(UI_CAT_P_TAB_SETTINGS), r->setting_count);
+    else snprintf(names[TAB_SETTINGS], 64, "%s", menu_text(UI_CAT_P_TAB_SETTINGS_NONE));
     snprintf(names[TAB_CHANGELOG], 64, "%s", menu_text(UI_CAT_P_TAB_CHANGELOG));
     snprintf(names[TAB_CREDITS], 64, "%s", menu_text(UI_CAT_P_TAB_CREDITS));
     dl->AddRectFilled(ImVec2(o.x, o.y + h - px(2, scale)), ImVec2(o.x + w, o.y + h), kRuleDim);
@@ -1027,6 +1054,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
     // a built-in part that ships no game files (live, mod_catalog_source.c) is a feature of the runtime too
     const bool files = (r->flags & CAT_F_DATA) && !((r->flags & CAT_F_BUILTIN) && r->applies < CAT_APPLIES_RESTART);
     if ((r->flags & CAT_F_DATA) && !files) tiles[nt].title = UI_CAT_PAGE_ADDS_FEATURE, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_FEATURE_TEXT));
+    if (r->setting_count) tiles[nt].title = UI_CAT_PAGE_ADDS_SETTINGS, snprintf(tiles[nt++].text, 160, menu_text(ui_plural_id(menu_lang(), r->setting_count, UI_CAT_PAGE_ADDS_SETTINGS_ONE, UI_CAT_PAGE_ADDS_SETTINGS_TEXT)), r->setting_count);
     if (r->flags & CAT_F_TUTORIAL) tiles[nt].title = UI_CAT_PAGE_ADDS_TUTORIAL, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_TUTORIAL_TEXT));
     if (r->flags & CAT_F_LUA) tiles[nt].title = UI_CAT_PAGE_ADDS_SCRIPT, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_SCRIPT_TEXT));
     if (files && !(r->flags & CAT_F_NO_FILES)) {
@@ -1190,9 +1218,11 @@ static void full_screen(int row, const CatRow *r, float scale, kit::CardCover (*
 
 // ---- "Show me how"
 
-static bool has_tutorial(const CatRow *r) { return (r->flags & CAT_F_TUTORIAL) && !(r->flags & CAT_F_AVAILABLE); }
-static void show_me(const CatRow *r) {
-    if (has_tutorial(r) && !catalog_tutorial_open(g_row, r)) catalog_page_note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));
+bool catpage::has_tutorial(const CatRow *r) { return (r->flags & CAT_F_TUTORIAL) && !(r->flags & CAT_F_AVAILABLE); }
+void catpage::show_me(const CatRow *r) {
+    if (!has_tutorial(r) || catalog_tutorial_open(g_row, r)) return;
+    if (g_tab == TAB_SETTINGS) note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));   // under its button
+    else catalog_page_note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));
 }
 
 // ---- keys the page takes itself (the window's are LB / RB and B; X, Y and the rest are here)
@@ -1206,8 +1236,10 @@ static void cursor_keys(int row, const CatRow *r, void (*toggle)(int)) {
     if (g_at == AT_TABS) {
         const int to = g_tab + (right ? 1 : 0) - (left ? 1 : 0);
         if (to != g_tab && to >= 0 && to < PAGE_TABS) tab_to(r, to);
-        else if (down) cursor_to(AT_BODY);
-        else if (up && bar) cursor_to(AT_BAR);
+        else if (down) {
+            cursor_to(AT_BODY);
+            if (g_tab == TAB_SETTINGS) g_focus_key[0] = 0, g_focus_new = g_focus_btn = true;
+        } else if (up && bar) cursor_to(AT_BAR);
         return;
     }
     if (down) cursor_to(AT_TABS);
@@ -1221,7 +1253,7 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
         return;
     }
     const bool closed = g_boxed;   // a box of the page was up in the last frame
-    if (g_boxed) ImGui::SetNavCursorVisible(g_cursor_was);
+    if (g_boxed && (g_tab != TAB_SETTINGS || g_at != AT_BODY)) ImGui::SetNavCursorVisible(g_cursor_was);
     g_boxed = false, g_cursor_was = GImGui->NavCursorVisible;
     if (closed && pressed(ImGuiKey_GamepadFaceRight, ImGuiKey_Escape)) {   // Dear ImGui shut it before this frame: the press was the box's
         g_took_back = ImGui::GetFrameCount();
@@ -1251,6 +1283,15 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
     }
     // Y is the page's (catalog_page_draw): asked for as its owner
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_None, g_owner_id) || (ImGui::IsKeyPressed(ImGuiKey_H, false) && !ImGui::GetIO().KeyCtrl)) show_me(r);
+    if (g_tab == TAB_SETTINGS && g_at == AT_BODY) {   // there the D-pad and A are the rows'; UP on the first one goes to the tabs
+        const bool up = pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow), above = above_page(), was = g_up_wait;
+        g_up_wait = false;
+        if (was && (GImGui->NavId == g_up_from || above)) cursor_to(AT_TABS);
+        else if (up && above) (void)0;
+        else if (up && g_body_nav) g_up_wait = GImGui->NavCursorVisible, g_up_from = GImGui->NavId;   // hidden (the mouse was used): it shows again first
+        else if (up) ImGui::NavMoveRequestCancel(), cursor_to(AT_TABS);
+        return;
+    }
     if (above_page() && ImGui::GetFrameCount() - g_moved > 2) {   // the keys are its own; DOWN comes back
         if (pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow)) cursor_to(has_switch(r) ? AT_BAR : AT_TABS);
         return;
@@ -1334,6 +1375,12 @@ static void right_pane(int row, const CatRow *r, float scale, kit::CardCover (*c
     g_rows_prev.swap(g_rows);
 }
 
+// Dear ImGui's cursor is on something of the page's own, shown or not (a click hides it). After the page is drawn.
+static bool cursor_in_body(void) {
+    const ImGuiWindow *w = GImGui->NavWindow;
+    return GImGui->NavId && GImGui->NavIdIsAlive && w && ImGui::WindowRectRelToAbs((ImGuiWindow *)w, w->NavRectRel[GImGui->NavLayer]).Max.y > g_page_top + 1;
+}
+
 void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int row), kit::CardCover (*cover_of)(const CatRow *r)) {
     g_pad = pad;
     // the rows may have been built again: follow the mod by its id; gone (removed), back to the grid
@@ -1368,11 +1415,14 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     chips(r, scale);
     page_tabs(r, scale);
     if (g_body_tab != g_tab) g_scroll_to = -1;
-    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoNavInputs);
+    const bool rows = g_tab == TAB_SETTINGS;   // Dear ImGui's cursor goes through them
+    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, rows ? 0 : ImGuiWindowFlags_NoNavInputs);
     if (g_body_tab != g_tab) ImGui::SetScrollY(0), g_body_tab = g_tab;
-    body_scroll(ImGui::GetWindowHeight());
+    if (g_at != AT_BODY) g_focus_new = false;   // no row takes the cursor from the tabs
+    if (!rows) body_scroll(ImGui::GetWindowHeight());
     switch (g_tab) {
     case TAB_OVERVIEW: overview_card(r, scale); break;
+    case TAB_SETTINGS: catalog_settings_body(row, r, scale); break;
     case TAB_CHANGELOG: versions_body(r, scale); break;
     default: credits_body(r, scale); break;
     }
@@ -1384,8 +1434,10 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     ImGui::EndChild();
     ImGui::EndChild();
     if (g_right_item > g_right_links) g_right_item = g_right_links;
+    g_body_nav = cursor_in_body();
     full_screen(row, r, scale, cover_of);
     if (catalog_tutorial_draw(scale, g_pad)) g_took_back = ImGui::GetFrameCount();
+    catalog_settings_confirm(r, scale);
 }
 
 // The footer leaves out the later ones first when they don't fit, so the least needed stand last; Back always shows.
@@ -1402,7 +1454,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
     const auto pane_hints = [&]() {
         if (g_pad && pictures) h[n++] = {"RS", "", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         else if (g_pad && g_right_scrolls) h[n++] = {"RS", "", menu_text(UI_CAT_P_HINT_SCROLL)};
-        else if (!g_pad && g_at == AT_BODY) h[n++] = {"", "Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
+        else if (!g_pad && g_at == AT_BODY && g_tab != TAB_SETTINGS) h[n++] = {"", "Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         if (g_pad && large) h[n++] = {"R3", "", menu_text(UI_CAT_P_HINT_FULL)};
     };
     if (g_at != AT_BODY && !above_page()) {   // on the tabs, or on the action bar
@@ -1424,11 +1476,13 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         if (g_pad && g_right_item && large) h[n++] = {"R3", "", menu_text(UI_CAT_P_HINT_FULL)};
         if (g_right_scrolls) h[n++] = {"RS", "Wheel", menu_text(UI_CAT_P_HINT_SCROLL)};
     } else {
+        if (g_tab == TAB_SETTINGS && !(r->flags & CAT_F_AVAILABLE) && (g_has_rows || cursor_shown()))   // no settings: only while the cursor is on a button
+            h[n++] = {"A", "Enter", menu_text(g_has_rows ? UI_CAT_PAGE_HINT_CHANGE : UI_CAT_P_HINT_CHOOSE)};
         x_hint();
         h[n++] = {"LT/RT", "Z/C", menu_text(UI_CAT_P_HINT_TABS)};
         if (has_tutorial(r)) h[n++] = {"Y", "H", menu_text(UI_CAT_PAGE_HINT_SHOW_ME)};
         pane_hints();
-        h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
+        if (g_tab != TAB_SETTINGS) h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
         static char more_by[160];
         if (author_mods(r->author) > 1) {   // as long as the author's name, and a click on the byline does it too
             snprintf(more_by, sizeof more_by, menu_text(UI_CAT_P_HINT_MORE_BY), r->author);

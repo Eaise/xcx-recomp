@@ -1,5 +1,5 @@
 """A Lua mod's settings on its mod catalog page: runtime/mod_catalog_lua.h's states, its texts in every
-language, and that F1 > Mods no longer draws a "Lua mod settings" section.
+language, and that the page's Settings tab (runtime/ui/catalog_settings.cpp) sends the player's input to the mod.
 
     python tests/mod_catalog_lua_test.py -v      (the state check needs clang: MSYS2 UCRT64, or XCX_CLANG=<path>)
 
@@ -26,6 +26,21 @@ class ModCatalogLuaTextTest(unittest.TestCase):
             for key, value in english.items():
                 self.assertTrue(texts[name][key], f'{name} {key}')
                 self.assertEqual(re.findall(rb'%.', texts[name][key]), re.findall(rb'%.', value), f'{name} {key}')
+
+    def test_a_stopped_script_says_where_its_reason_is(self):
+        """The Settings tab has no line with the reason: the right pane's Compatibility has it."""
+        for name in ('text_en', 'text_zh_hans'):
+            t = tables()[name]
+            for key in ('UI_CAT_LUA_STOPPED', 'UI_CAT_LUA_BLOCKED'):
+                self.assertIn(t['UI_CAT_PAGE_COMPAT'], t[key], f'{name} {key}')
+
+
+class ModCatalogLuaSourceTest(unittest.TestCase):
+    def test_the_settings_tab_takes_lua_input(self):
+        src = (ROOT / 'runtime/ui/catalog_settings.cpp').read_text(encoding='utf-8')
+        for needed in ('mod_ui_interaction(1)', 'rt_mods_ui_submit', 'rt_mods_ui_intent', 'UI_CAT_LUA_RETRY', 'UI_CAT_LUA_ACTIONS_NOTE',
+                       'cat_lua_state'):
+            self.assertIn(needed, src, needed)
 
 
 @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64, or XCX_CLANG)')

@@ -143,7 +143,7 @@ int mod_state_current(void);
 // into another zone, a save) and the state is yet to follow it, two seconds later or at the save's Commit: the same play
 // goes on, with the same values. 0 for a save time that moved at the title or while the in-game Load screen is up.
 int mod_state_same_play(void);
-// The mod catalog's "Forget this save's data" (ui/catalog_page.cpp): mod_state_has says how many entries the state of
+// The mod catalog's "Forget this save's data" (ui/catalog_settings.cpp): mod_state_has says how many entries the state of
 // the save the game holds keeps for owner (its flags, rewards and values, a section kept while it is off, its
 // site records); mod_state_forget drops them all and returns how many went, so the next save writes the
 // save's mod file without them. What the game holds in its own memory now (a site's state on the map) stays until

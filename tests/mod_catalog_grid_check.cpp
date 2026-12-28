@@ -123,7 +123,7 @@ CatCover catalog_picture(const char *, int) { return CatCover{0, ImVec2(0, 0), I
 // ---- a mod's page: which one is open, and the bar's X
 static int page_row = -1;
 static std::string page_note;
-void catalog_page_open(int row) { page_row = row, ImGui::SetNavCursorVisible(false); }   // hidden, as on the real one
+void catalog_page_open(int row, const char *) { page_row = row, ImGui::SetNavCursorVisible(false); }   // hidden, as on the real one
 void catalog_page_close(void) { page_row = -1; }
 bool catalog_page_shown(void) { return page_row >= 0; }
 void catalog_page_note(const char *t, bool) { page_note = t; }

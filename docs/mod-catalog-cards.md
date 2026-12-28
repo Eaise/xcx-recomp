@@ -147,7 +147,8 @@ A mod that does two things can list two categories: `"category": ["gear", "quali
 The list is fixed; an id that isn't on it counts as Other. `progress` is read as `story` and `content` as `exploration`.
 
 **Cheats and achievements.** While a mod with `cheats` among its categories, first or not, runs, the achievements you
-earn count as Casual in RecompLauncher, as with a cheat code on ([achievements.md](achievements.md)). It counts even
+earn count as Casual in RecompLauncher, as with a cheat code on ([achievements.md](achievements.md)). The mod's page
+says so ("Achievements count as Casual while this is on"). It counts even
 with all of the mod's settings at the game's own values. It counts what runs: not a mod that waits for the next start,
 and not one the game left out (another game version, something it needs is missing, too many Lua mods). A game-file mod
 turned off during play counts until the game closes, because its data tables stay loaded. For a mod in parts, only the
