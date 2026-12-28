@@ -40,7 +40,7 @@ static char lib_groups[16][100],lib_group_state[16][64];static ImVec2 lib_group_
 static float lib_box_height,lib_box_max;
 static ImGuiID lib_on_id;   // the picked mod's On box
 static char lib_pane_mod[65];static int lib_wrapped;   // the mod the pane shows; rows whose title takes two lines
-static char lib_status[16][MOD_STATUS_TEXT],lib_status_row[16][65],lib_pane_status[MOD_STATUS_TEXT],lib_pane_needs[ROMFS_MOD_WHY+400],lib_pane_kind[600],lua_page_status[MOD_STATUS_TEXT];static int lib_status_count;   // status lines drawn (mod_status.h): rows, pane, Lua page
+static char lib_status[16][MOD_STATUS_TEXT],lib_status_row[16][65],lib_pane_status[MOD_STATUS_TEXT],lib_pane_kind[600],lib_pane_needs[ROMFS_MOD_WHY+400],lua_page_status[MOD_STATUS_TEXT];static int lib_status_count;   // status lines drawn (mod_status.h): rows, pane, Lua page
 static char data_page_note[257];   // the note under a data mod's page
 static float lib_focus_line_bottom,lib_box_bottom;   // the focused row's line under its name; the list box's view
 // the Mod priority section as drawn (tests/mods_priority_check.cpp): each line and how it looks (P a priority row,
@@ -831,7 +831,7 @@ static void lua_page_set(const ModView &page,const ModField &f,int value,PageCha
 void mods_page(float scale,float bottom,bool focus_first) {
     if(TEST_HOOKS_ON())nav_trace("start",focus_first);
 #ifdef XCX_MOD_UI_TESTING
-    mods_widget_count=0;mods_retry_visible=false;mods_button_count=0;prio_count=0;memset(prio_off_shown,0,sizeof prio_off_shown);lib_row_count=0;lib_group_count=0;lib_wrapped=0;lib_status_count=0;lib_pane_status[0]=0;lib_pane_needs[0]=0;lib_pane_kind[0]=0;lua_page_status[0]=0;
+    mods_widget_count=0;mods_retry_visible=false;mods_button_count=0;prio_count=0;memset(prio_off_shown,0,sizeof prio_off_shown);lib_row_count=0;lib_group_count=0;lib_wrapped=0;lib_status_count=0;lib_pane_status[0]=0;lib_pane_kind[0]=0;lib_pane_needs[0]=0;lua_page_status[0]=0;
 #endif
     mod_ui_interaction(1);
     static ModSnapshot snapshot;mod_ui_snapshot_since(&snapshot);lua_snapshot=&snapshot;
