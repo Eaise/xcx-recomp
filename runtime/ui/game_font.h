@@ -1,5 +1,6 @@
-// The game's own numeral font and icon sheets for our overlays (the Battle Spoils panel, the Feats screen), read from the
-// player's game files once one of them is on (ui/font/numeric.wifnt, ui/image/font_icon.wilay, ui/image/icon_item.wilay); nothing of them ships with the port. The file
+// The game's own numeral font and icon sheets for our overlays (the Battle spoils panel, Feats, the mod catalog's tutorials, and the numerals in
+// mods' boxes), read from the player's game files at start (ui/font/numeric.wifnt, ui/image/font_icon.wilay,
+// ui/image/icon_item.wilay); nothing of them ships with the port. The file
 // formats are described at the top of game_font.cpp.
 #pragma once
 #include <stdint.h>
@@ -30,6 +31,6 @@ void game_icons_down(VkDevice dev);   // after the queue is idle, before ImGui_I
 int game_icons_count(int sheet);      // cells in the sheet, 0 when it isn't loaded
 // Draws cell id of a sheet into [p0, p1] tinted by col. 0 when there is no such cell.
 int game_icon_draw(ImDrawList *dl, int sheet, int id, ImVec2 p0, ImVec2 p1, ImU32 col);
-// Draws a controller glyph tile (an input_glyphs.h art id: Xbox, PlayStation, Steam or keyboard artwork) into [p0, p1] tinted by
-// col; each tile becomes a small ImGui texture the first time it is drawn. 0 when the tile or the device is missing.
+// Draws a controller glyph tile (an input_glyphs.h art id: Xbox, PlayStation, Steam or keyboard artwork) into [p0, p1]
+// tinted by col; each tile becomes a small ImGui texture the first time it is drawn. 0 when the tile or the device is missing.
 int game_glyph_draw(ImDrawList *dl, int art, ImVec2 p0, ImVec2 p1, ImU32 col);

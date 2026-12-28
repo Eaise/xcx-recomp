@@ -1,5 +1,5 @@
-// The game's own numeral font and icon sheets for our overlays (game_font.h). The files are read from the player's game
-// at run time; the port carries none of their content.
+// The game's own numeral font and icon sheets for our overlays (game_font.h): the Battle spoils panel, Feats, the mod catalog's tutorials
+// and, the numerals, mods' boxes. The files are read from the player's game at run time; the port carries none of their content.
 //
 // numeric.wifnt ('LAFT'): a header, a hash table from codepoint to glyph, a glyph table of (codepoint u16, left u8,
 // advance u8) and one texture: an R8 signed distance field, Tegra block-linear, with the 40-byte LBIM footer at the
@@ -9,10 +9,10 @@
 // far outside, rises through about 128 at the outline and peaks inside the strokes; the game draws its outline and
 // shadow from the lower values.
 //
-// The icon sheets, font_icon.wilay (button glyphs) and icon_item.wilay (item categories) ('LAHD'): the
-// layout header of collect_sheets.c with a cell table at 0x1e8 (count, 0, columns, rows, 1/columns, 1/rows, 0x2c) and a
-// 0x1c-byte record per cell from 0x214 (1, 1, uv width, uv height, u0, v0, u16 width, height). Its texture section (header word 0x24) gives at +0x1c the distance to the texture data and at +0x20
-// the data's size, which here takes in the footer's page (the BC7 mips end before it).
+// The icon sheets, font_icon.wilay (button glyphs) and icon_item.wilay (item categories) ('LAHD'): the layout header of collect_sheets.c with a cell table
+// at 0x1e8 (count, 0, columns, rows, 1/columns, 1/rows, 0x2c) and a 0x1c-byte record per cell from 0x214 (1, 1, uv
+// width, uv height, u0, v0, u16 width, height). Its texture section (header word 0x24) gives at +0x1c the distance
+// to the texture data and at +0x20 the data's size, which here takes in the footer's page (the BC7 mips end before it).
 #include "ui/game_font.h"
 #include <chrono>
 #include <math.h>
@@ -559,7 +559,7 @@ static int glyph_tex_up(GlyphTex &G, int art) {
 }
 
 int game_glyph_draw(ImDrawList *dl, int art, ImVec2 p0, ImVec2 p1, ImU32 col) {
-    if (art < 0) return 0;
+    if (art < 0 || !gl_dev) return 0;   // no device yet: not a tile that failed
     GlyphTex *G = NULL;
     for (GlyphTex &g : glyph_tex)
         if (g.art == art) G = &g;

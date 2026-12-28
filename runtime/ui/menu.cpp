@@ -30,11 +30,17 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_queue.h"
+#include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
+#include "ui/catalog_covers.h"
+#include "ui/catalog_window.h"
 #include "ui/spoils_panel.h"
 #include "ui/game_font.h"
 #include "ui/ui_pieces.h"
 #include "ui/update_ui.h"
+#include "ui/mod_box.h"
+#include "ui/screen_page.h"
 
 extern "C" {
 #include "builtin_mods.h"
@@ -46,6 +52,7 @@ extern "C" {
 #include "plan_log.h"    // ... and the log: condition
 #include "cheats.h"
 #include "credits.h"
+#include "mod_catalog_queue.h"
 #include "mod_library.h"
 #include "ov.h"
 #include "mods.h"
@@ -73,6 +80,10 @@ extern "C" {
 #include "ui_text.h"
 #include "shader_prepare.h"
 #include "mod_events.h"
+#include "game_field.h"
+#include "mod_draw.h"
+#include "mod_screen.h"
+#include "mod_texts.h"
 // host.h and vk.h pull in cpu.h, which is C only: the functions the menu needs from them, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void vk_queue_lock(void);
@@ -80,13 +91,13 @@ void vk_queue_unlock(void);
 void res_sizes(unsigned out[2], unsigned scene[2]);
 int res_output_fits(unsigned w, unsigned h);
 double frame_step_limit_hz(void);
+float res_ui_fit(void);
 void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]);
 const char *vk_upscale_mode(void);   // vk_upscale.c: the mode the upscaler last ran in ("DLAA", "Native AA", "Quality", ...); NULL while off
 const char *vk_upscale_started(void);   // vk_upscale.c: the temporal upscaler chosen at start ("dlss", "fsr4", "fsr3"), NULL none
 UiTextId vk_upscale_why(const char *chosen);   // vk_upscale.c: why chosen is not running, UI_TEXT_COUNT when nothing to say
 int rt_day_length_state(void);
 int rt_battle_results_available(void);
-int rt_battle_spoils_available(void);
 int rt_battle_music_available(void);
 extern int vk_mirror_on;   // vk_memory.c: pools used as buffers get a device-local mirror (discrete GPU, or XCX_MEMORY=mirror|verify)
 extern const char rt_game_name[];   // the game version shown, "2.0.0" (tools/build_game.py)
@@ -98,6 +109,7 @@ int rt_crowd_available(void);
 int rt_effects_available(void);   // vk_exec_draw.c: the Effects rows apply on this build
 int sim_online_available(void);   // sim_online.c
 int online_coop_available(void);  // online_route.c: a co-op add-on registered (Co-op and Hybrid)
+int online_kept_out(int mode);    // online_route.c: a mod that runs is not for that Online mode
 int sim_online_pending(void);     // sim_online.c: a change of the Online mode row waits: 1 for the title, 2 the next start
 int online_addon_serves_squad(void);  // online_route.c: the add-on serves Quick Assignment and squad tasks
 int online_mode_setting(void);  // online_route.c: the Online mode as set (ONLINE_* = the row's order)
@@ -118,6 +130,9 @@ static std::atomic<int> g_reset;    // opened or closed since the last laid-out 
 // The Quit Game prompt (menu_quit_prompt) is up in place of the menu: 1 it opened the menu state and closes it with No,
 // 2 it came up over the open menu and No returns there. Closing the menu ends it.
 static std::atomic<int> g_quit;
+// The menu closed (any thread): the mod catalog's window (ui/catalog_window.h), which lives on the menu's thread, goes
+// too at the next frame, so F1 opens on the F1 menu again.
+static std::atomic<int> g_catalog_close;
 // The prompt that asks for the two controllers (menu_pads_prompt), as g_quit: 1 it opened the menu state, 2 it came up
 // over the open menu.
 static std::atomic<int> g_pads;
@@ -136,7 +151,7 @@ static int change_open(int want) {
     if (g_open.load() != open) {
         g_open.store(open);
         if(!open)mod_ui_interaction(0);
-        if (!open) g_quit.store(0);
+        if (!open) g_quit.store(0), g_catalog_close.store(1);
         if (!open && g_pads.exchange(0)) input_pads_done();   // closed over its prompt (F1)
         g_reset.store(1);
         input_menu(open);
@@ -151,6 +166,13 @@ static void set_open(int open) { change_open(open); }
 static int g_failed_flag();
 static std::atomic<int> g_text;   // a text entry is up (menu_text_begin): it takes the input and the overlay
 extern "C" int menu_is_open(void) { return g_open.load(std::memory_order_relaxed); }
+#ifndef _WIN32
+extern "C" void gfx_window_sdl_text_input(int on);   // gfx_window_sdl.c: SDL text input on or off
+static void sdl_typing(int want) {   // on or off as the menu needs it; the present path only
+    static int typing;
+    if (want != typing) gfx_window_sdl_text_input(want), typing = want;
+}
+#endif
 extern "C" int menu_text_active(void) { return g_text.load(std::memory_order_relaxed); }
 // XCX_FAKE_PAD: a test run takes no keyboard (the window layers leave the menu's keys alone, the events are dropped)
 extern "C" int menu_keys_off(void) { return TEST_HOOKS_ON() && input_fake_pad_on(); }
@@ -202,6 +224,7 @@ extern "C" void menu_event_mouse_pos(float x, float y) { push({EV_POS, 0, 0, x, 
 extern "C" void menu_event_mouse_button(int button, int down) { push({EV_BUTTON, button, down, 0, 0}); }
 extern "C" void menu_event_wheel(float dx, float dy) { push({EV_WHEEL, 0, 0, dx, dy}); }
 extern "C" void menu_event_focus(int focused) { push({EV_FOCUS, focused, 0, 0, 0}); }
+extern "C" void menu_event_char16(unsigned c) { push({EV_CHAR, (int)c, 0, 0, 0}); }   // Windows WM_CHAR
 extern "C" void menu_event_text(const char *utf8) {
     uint16_t u[64];
     size_t n = swkbd_utf8_to_utf16(utf8, u, sizeof u / sizeof *u);
@@ -211,6 +234,7 @@ extern "C" void menu_event_text(const char *utf8) {
 // The device the player last pressed something on: the button caps of the tab band and the footer show its buttons (a
 // pad's) or keys. ImGui's own NavInputSource changes only on cursor moves, not on L / R.
 static bool g_pad_last;
+extern "C" int menu_pad_last(void) { return g_pad_last; }
 
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
@@ -239,9 +263,13 @@ static const struct { int bit; ImGuiKey key; } pad_keys[] = {
     {B_Y, ImGuiKey_GamepadFaceLeft}, {B_L, ImGuiKey_GamepadL1}, {B_R, ImGuiKey_GamepadR1},
     {B_ZL, ImGuiKey_GamepadL2}, {B_ZR, ImGuiKey_GamepadR2}, {B_LEFT, ImGuiKey_GamepadDpadLeft},
     {B_UP, ImGuiKey_GamepadDpadUp}, {B_RIGHT, ImGuiKey_GamepadDpadRight}, {B_DOWN, ImGuiKey_GamepadDpadDown},
+    {B_MINUS, ImGuiKey_GamepadBack},   // View / -: the mod page's More by (ImGui's own navigation leaves it alone)
+    {B_STICK_L, ImGuiKey_GamepadL3}, {B_STICK_R, ImGuiKey_GamepadR3},   // the mod page's large picture; ImGui leaves both alone
 };
 static uint64_t pad_prev;   // buttons at the last frame; a button held when the menu opened counts once released
 static int stick_dir = -1;  // the D-pad button the left stick holds, -1 none
+static float stick_x, stick_y;   // the left stick after its dead zone, y up (menu_left_stick)
+extern "C" int menu_left_stick(float *x, float *y) { return *x = stick_x, *y = stick_y, stick_dir >= 0; }
 
 // The left stick moves the cursor as the D-pad does (ImGui's own stick handling only scrolls the page): past half way
 // it holds the D-pad direction of its larger axis, kept until that axis falls under 0.35; ImGui repeats a held one.
@@ -261,18 +289,27 @@ static void pad_events(ImGuiIO &io, int reset) {
     else io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
     stick_dir = stick_to_dpad(lx, ly);
     if (stick_dir >= 0) b |= 1ull << stick_dir;
-    // The right stick up and down, as ImGui's analog keys: ImGui does nothing with them itself, the windows with notes
-    // scroll by them (update_ui.cpp notes_scroll). Past a dead zone of our own, since the player's setting may be 0.
-    const float tilt = fmaxf(-1.0f, fminf(ry / 32767.0f, 1.0f));   // up +
-    const float push = fmaxf(fabsf(tilt) - 0.2f, 0.0f) / 0.8f, up = tilt > 0 ? push : 0, down = tilt < 0 ? push : 0;
-    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickUp, up > 0, up);
-    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickDown, down > 0, down);
+    // The right stick, as ImGui's analog keys: ImGui does nothing with them itself, the windows with notes scroll by them
+    // (update_ui.cpp notes_scroll) and the mod page steps by them. Past a dead zone of our own, since the player's setting
+    // may be 0. Each key is sent once a frame: ImGui takes one change of a key a frame and keeps the others for later ones.
+    int16_t raw[4];
+    int32_t sh[4];
+    const int sticks = input_pad_sticks(raw, sh);
+    const auto axis = [&io](float v, ImGuiKey minus, ImGuiKey plus) {
+        const float push = fmaxf(fminf(fabsf(v), 1.0f) - 0.2f, 0.0f) / 0.8f, m = v < 0 ? push : 0, p = v > 0 ? push : 0;
+        io.AddKeyAnalogEvent(minus, m > 0, m);
+        io.AddKeyAnalogEvent(plus, p > 0, p);
+    };
+    const float side = sticks ? sh[2] / 32767.0f : 0, tilt = ry / 32767.0f;   // right +, up +
+    axis(tilt, ImGuiKey_GamepadRStickDown, ImGuiKey_GamepadRStickUp);
+    axis(side, ImGuiKey_GamepadRStickLeft, ImGuiKey_GamepadRStickRight);
     // the hints go to the controller as the stick is pushed, like a button's press: one held or drifting doesn't keep them
     static bool pushed;
     const bool was = pushed;
-    pushed = fabsf(tilt) > (was ? 0.4f : 0.5f);
+    pushed = fmaxf(fabsf(tilt), fabsf(side)) > (was ? 0.4f : 0.5f);
     if (pushed && !was && !reset) g_pad_last = true;
     if (reset) {
+        stick_x = stick_y = 0;
         pad_prev = b;
         int source, family, layout;   // the hints start with the device the player last used (Minus + Plus opens it)
         static InputMap map;
@@ -286,6 +323,7 @@ static void pad_events(ImGuiIO &io, int reset) {
         if (b & ~pad_prev & m) g_pad_last = true;
     }
     pad_prev = b;
+    stick_x = sticks ? sh[0] / 32767.0f : 0, stick_y = sticks ? sh[1] / 32767.0f : 0;
 }
 
 // ---- ImGui and its Vulkan back end (present path)
@@ -295,10 +333,9 @@ static int g_failed_flag() { return g_failed.load(std::memory_order_relaxed); }
 static int g_vk_ok;               // back end initialised for g_vk_fmt
 static VkFormat g_vk_fmt;
 static float g_font_scale;        // the scale of the uploaded font atlas; 0 when none is uploaded
-static ImFont *g_game_font;       // the game's numeral font in the atlas (ui/game_font.cpp); NULL when nothing uses it or it can't be read
-static bool g_font_numerals, g_icons;   // the atlas was made with it (game_art_wanted); the icon sheets are up
 static const char *g_font_lang;   // the menu language the font atlas was built for
 static const char *g_font_game_lang;   // keyboard labels follow game text independently
+static uint32_t g_font_mod_texts;       // and the pages of mods: which state of their texts it has
 static float g_style_scale;       // the scale the two styles below were last sized for
 static ImGuiStyle g_base_style;   // the menu's style at 1080 lines: Menu style Classic, and every other window
 static ImGuiStyle g_game_style;   // the same for Menu style Game: the menu and its quit prompt only
@@ -395,30 +432,17 @@ static void make_context(void) {
 
 static VkDevice g_vk_dev;
 
-// The game's numerals and icon sheets and the spoils panel's frame are read once something that draws with them is on:
-// with Battle spoils at Original and Feats off nothing is read or loaded.
-static bool game_art_wanted(void) { return rt_battle_spoils_on() || feats_on(); }
-static bool game_art_old(void) { return game_art_wanted() && (!g_font_numerals || !g_icons); }
-static void game_art_up(const MenuTarget *t) {
-    g_icons = true;
-    game_icons_up(t->phys, t->device, t->queue, t->queue_family);
-    if (ui_pieces_pool_need()) ui_pieces_up(t->phys, t->device, t->queue, t->queue_family, g_vk_fmt);
-}
-
 static void vk_down(void) {
     if (!g_vk_ok) return;
-    if (g_icons) ui_pieces_down(g_vk_dev), game_icons_down(g_vk_dev);
-    g_icons = false;
+    spoils_panel_down(g_vk_dev);
+    catalog_covers_down(g_vk_dev);
     ImGui_ImplVulkan_Shutdown();
     g_vk_ok = 0;
     g_font_scale = 0;
 }
 
 static int vk_up(const MenuTarget *t) {
-    if (g_vk_ok && g_vk_fmt == t->format) {
-        if (!g_icons && game_art_wanted()) game_art_up(t);
-        return 1;
-    }
+    if (g_vk_ok && g_vk_fmt == t->format) return 1;
     if (g_vk_ok) {   // the swapchain changed format: pipelines for the new one
         vk_queue_lock();
         vkQueueWaitIdle(t->queue);
@@ -432,8 +456,9 @@ static int vk_up(const MenuTarget *t) {
     ii.Device = t->device;
     ii.QueueFamily = t->queue_family;
     ii.Queue = t->queue;
-    // the font, the two icon sheets, a button glyph each (ui/game_font.cpp keeps 16) and the spoils panel's frame pieces
-    ii.DescriptorPoolSize = 24 + spoils_panel_pool_need();
+    // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows; 32: the font,
+    // the icon sheets and game_font.cpp's 16 button tiles, with room
+    ii.DescriptorPoolSize = 32 + spoils_panel_pool_need() + catalog_covers_pool_need();
     ii.MinImageCount = 2;
     ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than gfx_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
@@ -445,7 +470,8 @@ static int vk_up(const MenuTarget *t) {
     if (!ImGui_ImplVulkan_Init(&ii)) return 0;
     g_vk_ok = 1;
     g_vk_dev = t->device;
-    if (game_art_wanted()) game_art_up(t);
+    spoils_panel_up(t->phys, t->device, t->queue, t->queue_family, g_vk_fmt);   // the Battle spoils panel's icons, frame
+    catalog_covers_up(t->phys, t->device, t->queue, t->queue_family);
     return 1;
 }
 
@@ -457,10 +483,19 @@ static const struct { const char *lang; UiTextId name; } kCjk[] = {
     {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT},
 };
 
+// A page is up and its folder's texts were read after the font was made: only the languages whose characters are picked need them.
+static bool mod_screen_font_old(const char *game_lang) {
+    if (!mod_screen_live() || g_font_mod_texts == mod_texts_version()) return false;
+    for (const auto &c : kCjk)
+        if (!strcmp(c.lang, game_lang)) return true;
+    return false;
+}
+
 static int fonts_up(float scale) {
     enum { N = sizeof kCjk / sizeof *kCjk };
     const char *lang = menu_lang();
     const char *game_lang = ui_text_lang(ov_language());
+    const uint32_t mod_texts = mod_texts_version();
     ImFontAtlas *fa = ImGui::GetIO().Fonts;
     fa->Clear();
     ImFontConfig fc;
@@ -486,10 +521,12 @@ static int fonts_up(float scale) {
         b.AddText(ui_text_in("en", kCjk[i].name));
         if (!strcmp(code, lang)) {
             for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(code, (UiTextId)id));
-            // our mods whose words are in their folder: the description, the settings page and what they show in the game
+            // our mods whose words are in their folder: the description, the settings page, what they show in the game, their page
             const char *mods = romfs_mods_dir();
-            char files[3][32] = {"library.ini", "mod.json"};
+            char files[5][48] = {"library.ini", "mod.json"};
             snprintf(files[2], sizeof files[2], "text/%s.json", code);
+            snprintf(files[3], sizeof files[3], "README.%s.md", code);
+            snprintf(files[4], sizeof files[4], "CHANGELOG.%s.md", code);
             const char *mod;
             for (int k = 0; mods && (mod = builtin_mods_moved_at(k)); k++)
                 for (const char *file : files) {
@@ -509,6 +546,8 @@ static int fonts_up(float scale) {
                                              UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS,     // the update cards
                                              UI_COOP_ENDED, UI_COOP_RESTARTING, UI_COOP_YOURS};   // the co-op toasts
             for (UiTextId id : entry) b.AddText(ui_text_in(code, id));
+            const char *of_mod;   // the texts of the mods with a page
+            for (int k = 0; (of_mod = mod_texts_each(k)); k++) b.AddText(of_mod);
         }
         if (!strcmp(code, "zh-Hans"))
             for (int j = 0, n = cheats_count(); j < n; j++) b.AddText(cheats_row(j).name);
@@ -522,15 +561,7 @@ static int fonts_up(float scale) {
         mc.FontDataOwnedByAtlas = false;
         fa->AddFontFromMemoryTTF(data[i], (int)size, 26.0f * scale, &mc, ranges[i].Data);
     }
-    spoils_panel_font(fa, 26.0f * scale, roboto_ttf, (int)sizeof roboto_ttf);   // the item names'
-    // the overlays' numbers in the game's own numeral font; Roboto when the game file can't be read
-    g_font_numerals = game_art_wanted();
-    g_game_font = g_font_numerals ? game_font_add(fa, 26.0f * scale, roboto_ttf, (int)sizeof roboto_ttf, kRanges) : NULL;
-    if (g_game_font) {
-        fa->Build();
-        game_font_bake(fa);   // the game's glyphs into the alpha pixels before the upload converts them
-    }
-    spoils_panel_numerals(g_game_font);
+    spoils_panel_font(fa, 26.0f * scale, roboto_ttf, (int)sizeof roboto_ttf, kRanges);   // the item names' and the game's numerals
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
@@ -540,6 +571,7 @@ static int fonts_up(float scale) {
     rt_log("menu: font atlas at %.1f px, language names from %d of %d system fonts", 26.0f * scale, merged, (int)N);
     g_font_lang = lang;
     g_font_game_lang = game_lang;
+    g_font_mod_texts = mod_texts;
     g_font_scale = ok ? scale : 0;
     return ok;
 }
@@ -1132,8 +1164,9 @@ static void tab_graphics(float scale) {
 }
 
 // Game: Menu style (this menu's look), Cheats, the text languages (the game's and this menu's; the voices are on the
-// Sound tab), the in-game clock's Day and night rows, Battle (Battle results, Battle spoils), and the Online group
-// (simulated online).
+// Sound tab), the in-game clock's Day and night rows, Battle (Battle results), and the Online group
+// (simulated online). Our mods have no settings here: each has its page in the mod catalog, and one whose row was in a
+// release has a notice in that place, which opens the page (catalog_moved_rows).
 static void tab_game(float scale) {
     opt_begin("##game", scale);
     static const char *const style_values[] = {"game", "classic"};   // this menu's look (ui/menu_look.h)
@@ -1155,12 +1188,8 @@ static void tab_game(float scale) {
     static const char *const br_values[] = {"original", "streamlined"};
     const char *br_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_RESULTS_STREAMLINED)};
     opt_choice_list("XCX_BATTLE_RESULTS", UI_MENU_BATTLE_RESULTS, br_values, br_names, 2, UI_MENU_BATTLE_RESULTS_DESC);
-    if (!rt_battle_spoils_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    const char *bs_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_SPOILS_STREAMLINED)};
-    opt_choice_list("XCX_BATTLE_SPOILS", UI_MENU_BATTLE_SPOILS, br_values, bs_names, 2, UI_MENU_BATTLE_SPOILS_DESC);
-    // Target Lines had its row here and is a mod now (docs/target-lines.md): a notice in that place, which opens the Mods tab
-    if (!rt_target_lines_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    if (opt_button("##moved_target_lines", UI_MENU_TARGET_LINES, UI_MENU_MOVED_DESC, menu_text(UI_MENU_MOVED))) g_tab_request = TAB_MODS;
+    static const char *const moved[] = {"target-lines"};   // released with a row here (0.2.0); a mod whose row never was has no notice
+    catalog_moved_rows(moved, sizeof moved / sizeof *moved);
     {   // sim_online.c: the 2.0.0 update's online play with no server; greyed with its note on other game builds
         opt_group(UI_MENU_SIM_ONLINE_GROUP);
         // Online mode: Off / Simulated / Co-op / Hybrid, all four always listed. Without a
@@ -1171,10 +1200,14 @@ static void tab_game(float scale) {
                                     menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
         int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
         const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
+        unsigned kept_out = 0;   // the modes a mod that runs is not for, while there is an add-on to run them
+        for (int m = ONLINE_OFF; online_coop_available() && m <= ONLINE_HYBRID; m++) kept_out |= (unsigned)online_kept_out(m) << m;
+        if (kept_out >> mode_cur & 1) soon = menu_text(UI_CAT_KEPT_OUT);
         // A change that waits (in the world in any mode but Off: the title; a stand-in session handed out: the next start;
         // sim_online.c apply_blocked): say so under the row
         if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
+        else if (kept_out) opt_choice_disabled_next(kept_out, menu_text(UI_CAT_KEPT_OUT));
         opt_choice_list("XCX_ONLINE_MODE", UI_MENU_SIM_ONLINE, mode_values, mode_names, 4, UI_MENU_SIM_ONLINE_DESC,
                         mode_cur, soon);
         // The simulated online rows below follow the mode chosen in the row above (grayed, not hidden): Off has no
@@ -1203,7 +1236,7 @@ static void tab_game(float scale) {
     {   // a second player on this computer (coop_couch.h), whatever the Online mode above says
         opt_group(UI_COUCH_GROUP);
         static const UiTextId couch_why[] = {UI_COUCH_ADD, UI_COUCH_NO_SPLIT, UI_MENU_NEEDS_GAME_200, UI_COUCH_IN_ROOM,
-                                             UI_COUCH_THERE};   // by COUCH_
+                                             UI_COUCH_THERE, UI_CAT_KEPT_OUT};   // by COUCH_
         static const UiTextId couch_wrong[] = {UI_COUCH_ADD, UI_COUCH_FAILED, UI_COUCH_NO_START, UI_COUCH_OWN};   // likewise
         if (g_pads_row.load() && !--g_pads_row) opt_focus_key(coop_couch_split() ? "##couch_pads" : "##couch_add");
         const int couch_no = coop_couch_blocked(), couch_bad = coop_couch_failed();
@@ -1383,8 +1416,8 @@ static void stick_view(float scale) {
     opt_text(UI_MENU_STICK_LEGEND);
 }
 
-// The deadzone steps: whole percents 0..40 and 7.63, the default (2500 of 32767, the runtime's original deadzone).
-enum { DEAD_STEPS = 42 };
+// The deadzone steps: whole percents 0..50 and 7.63, the default (2500 of 32767, the runtime's original deadzone).
+enum { DEAD_STEPS = 52 };
 static const char *const *dead_list(bool names) {
     static char text[2][DEAD_STEPS][12];
     static const char *ptr[2][DEAD_STEPS];
@@ -2818,13 +2851,14 @@ static void menu_version(char *out, size_t n) {
 }
 
 // The tabs shown, in tab_order's order (Credits last, after the Cheats tab while cheats are on), and L / R (Q / E on
-// the keyboard) stepping through them; cheats turned off on their own tab go back to the switch. Nothing steps while a
+// the keyboard, not while a text field has it) stepping through them; cheats turned off on their own tab go back to the switch. Nothing steps while a
 // prompt or popup has the input. Fills order, sets g_tab_request and the page that takes the cursor; returns how many
 // tabs show.
 static int menu_tabs(bool popup_was_open, int order[TAB_COUNT]) {
+    const bool typing = ImGui::GetIO().WantTextInput;   // Q and E are letters then
     int step = g_modal || binds_modal() || popup_was_open || upd_ui_window_up()                              ? 0
-             : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
-             : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false) ? -1
+             : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || (!typing && ImGui::IsKeyPressed(ImGuiKey_E, false)) ? 1
+             : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || (!typing && ImGui::IsKeyPressed(ImGuiKey_Q, false)) ? -1
                                                                                                          : 0;
     int tabs = tab_order(order);
     int pos = tab_position(order, tabs, g_tab);
@@ -3008,7 +3042,7 @@ static void hint_line(float x, float cy, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     bool pad = g_pad_last;
     const struct { const char *pad1, *pad2, *key1, *key2; bool face; UiTextId word; } hints[] = {
-        {"A", NULL, "Enter", NULL, true, UI_MENU_HINT_CHANGE},
+        {"A", NULL, "Enter", NULL, true, opt_on_moved() ? UI_CAT_HINT_OPEN : UI_MENU_HINT_CHANGE},
         {"B", NULL, "Esc", NULL, true, UI_MENU_HINT_BACK},
         {"L", "R", "Q", "E", false, UI_MENU_HINT_TABS},
     };
@@ -4608,7 +4642,7 @@ static void feats_notice_draw(const MenuTarget *t) {
     gfx_fit_rect(16, 9, (int)t->width, (int)t->height, r);
     const float X = (float)r[0], Y = (float)r[1], H = (float)r[3], u = H / 720.0f;
     ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
-    ImFont *f = ImGui::GetFont(), *nf = g_game_font ? g_game_font : f;
+    ImFont *f = ImGui::GetFont(), *nf = spoils_panel_numerals() ? spoils_panel_numerals() : f;
     auto width = [&](ImFont *ff, float sz, const char *str) { return ff->CalcTextSizeA(sz * u, FLT_MAX, 0, str).x; };
     char num[24], tier[32];
     const char *unit, *kind = folder_text(&feats_texts, FEATS_T_KIND), *name = feats_name_in(feats_get(i)->def, menu_lang());
@@ -4658,6 +4692,46 @@ static void mod_toast_draw(const MenuTarget *t) {
     uint64_t at;
     if (!mod_toast_now(text, sizeof text, &at)) return;
     toast_card(t, text, (float)(plat_now_ns() / 1000000 - at) / 1000.0f, MOD_TOAST_MS / 1000.0f, 0);
+}
+// The boxes of the mods that draw (runtime/mod_draw.c), one under the other below the mini-map and the button prompt under it, right aligned
+// and below a Skell's fuel gauge. Not on the title screen, while a save loads, in the game's own menus, shops, scenes and talks or behind its Battle Spoils window: a mod's box belongs to the field's HUD and goes where that goes.
+static bool mod_boxes_live(void) { return mod_draw_wants() && rt_world_loaded() && !field_hud_away() && !field_busy() && !field_spoils_up(); }
+static void mod_boxes_draw(const MenuTarget *t) {
+    if (!mod_boxes_live()) return;
+    const uint64_t now_ms = plat_now_ns() / 1000000;
+    // the picture in the window, which may have black bars, and the 16:9 part of it the game's HUD is made for
+    int pic[4], r[4];
+    gfx_fit_rect(t->image_w, t->image_h, (int)t->width, (int)t->height, pic);
+    gfx_fit_rect(16, 9, pic[2], pic[3], r);
+    // "Fit interface to widescreen" moves the mini-map to the edge of a wide picture (nvn_api_cmd.c, ui_fit): the boxes go with it
+    const float u = (float)r[3] / 720.0f, half = fminf((float)r[2] / res_ui_fit(), (float)pic[2]) * 0.5f;
+    const float right = (float)(pic[0] + r[0]) + (float)r[2] * 0.5f + half - 40 * u, y0 = (float)(pic[1] + r[1]);
+    ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
+    float top = MOD_DRAW_TOP;
+    for (int i = 0; i < mod_draw_count(); i++) {
+        const WasmBox *b;
+        const WasmShape *s;
+        int n;
+        if (!mod_draw_frame(i, now_ms, &b, &s, &n)) continue;
+        const float at = top;
+        if (wasm_draw_box(b) || mod_draw_place(&top, b->h))   // a box the game doesn't allow takes no room: mod_box_draw says why
+            mod_box_draw(dl, b, s, n, right, y0 + at * u, u, ImGui::GetFont(), spoils_panel_numerals(), now_ms, mod_draw_text, mod_draw_left_out, i);
+        else
+            mod_draw_left_out(i, "all of it: no room left under the mini-map and the other boxes");
+    }
+}
+// The page a mod opened from the game's menu (runtime/mod_screen.c): over everything of the game, under F1.
+static void mod_screen_draw(const MenuTarget *t) {
+    if (!mod_screen_live()) return;
+    ModScreenFrame f;
+    const float W = (float)t->width, H = (float)t->height;
+    screen_page_begin(ImGui::GetFont(), W, H, mod_screen_text);
+    if (mod_screen_frame(screen_page_measure, &f)) {
+        const uint64_t began = plat_now_ns();
+        screen_page_draw(g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList(), ImGui::GetFont(), f.page, W, H,
+                         f.alpha, began / 1000000, mod_screen_text, mod_screen_left_out);
+        mod_screen_painted(plat_now_ns() - began);
+    }
 }
 static bool feats_notice_live(void) {
     uint64_t at;
@@ -4822,7 +4896,7 @@ static void feats_screen_draw(const MenuTarget *t) {
     }
     const float tsec = (float)(now / 1000000 % 600000) / 1000.0f;
     ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
-    ImFont *f = ImGui::GetFont(), *nf = g_game_font ? g_game_font : f;
+    ImFont *f = ImGui::GetFont(), *nf = spoils_panel_numerals() ? spoils_panel_numerals() : f;
     auto C = [&](int r_, int g_, int b_, float a_ = 1.0f) { return IM_COL32(r_, g_, b_, (int)(255 * a_ * fade)); };
     auto Ct = [&](const int *c, float a_ = 1.0f) { return C(c[0], c[1], c[2], a_); };
     auto S = [&](float x, float y) { return ImVec2(X + x * u, Y + y * u); };
@@ -5475,11 +5549,17 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     perf_tick(plat_now_ns(), t);
     bool open = g_open.load(std::memory_order_relaxed);
     if (TEST_HOOKS_ON()) plan_frame(frame);
+    catalog_window_text_poll();   // the catalog's search entry answered: it ends here, before the frame looks
+    cat_queue_tick(plat_now_ms());   // the catalog's installs go on while it is closed
+    if (!open) catalog_queue_menu_closed();
+    catalog_covers_frame();       // the catalog's covers: finished loads become textures, unused ones go
+    if (g_catalog_close.exchange(0)) catalog_window_hide();
     bool text = g_text.load(std::memory_order_acquire);
     int prep_pct = -1;
     if (!prep_active(&prep_pct)) prep_pct = -1;
     bool notice = notice_active(open);
     registered_route(open,text);
+    mod_screen_watch();
     upd_ui_tick(open);   // the title screen starts the day's update check; the title card's clock
     if (!open && !text && !g_failed_flag() && upd_ui_take_open()) {   // the first start on a new version: What's new
         set_open(1);                                                   // opens F1 for itself at the title screen
@@ -5489,6 +5569,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     hotkey_tick(frame, open, text);
 
     if(!open || text || g_failed_flag()){mod_ui_interaction(0);mod_data_pages_flush();}
+#ifndef _WIN32
+    if (!open) sdl_typing(0);   // closed from inside the search box: the frame below may end before it draws
+#endif
     if (!open && !text) {
         if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to xcx.ini now
         if (g_test.at && !g_test.opened && frame >= g_test.at) {
@@ -5497,8 +5580,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             g_tab_request = 0;
             set_open(1);
             open = true;
-        } else if (!g_perf_mode && prep_pct < 0 && !notice && !deck_tip_active(open) && !spoils_panel_live() && !mod_toast_live() && !feats_screen_live() && !feats_notice_live() && !key_note_live() && !upd_ui_live() &&
-                   !spoils_panel_font_old() && !game_art_old() &&   // the names' font is made as the world loads, not at the first fight
+        } else if (!g_perf_mode && prep_pct < 0 && !notice && !deck_tip_active(open) && !spoils_panel_live() && !mod_toast_live() && !mod_boxes_live() && !mod_screen_live() && !feats_screen_live() && !feats_notice_live() && !key_note_live() && !upd_ui_live() &&
+                   !spoils_panel_font_old() &&   // the names' font is made as the world loads, not at the first fight
                    !(TEST_HOOKS_ON() && (plan_in_step() || rt_perf_step_status(NULL, 0)))) {
             // nothing to show (no overlay, no preparation progress, no test plan or perf stepper box): the overlay
             // alone costs nothing
@@ -5517,17 +5600,18 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     float scale = menu_scale(t->height);
     const char *game_lang = ui_text_lang(ov_language());
     if (!g_font_lang || strcmp(g_font_lang, menu_lang()) || strcmp(g_font_game_lang, game_lang) ||
-        spoils_panel_font_old() || (game_art_wanted() && !g_font_numerals))
-        g_font_scale = 0;   // the language or the battle spoils names changed
+        spoils_panel_font_old() || mod_screen_font_old(game_lang))
+        g_font_scale = 0;   // the language or the battle spoils names changed, or a page has texts the font was not made for
     if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the menu stays closed");
         g_failed.store(1);
         feats_screen_close();
-        mod_menu_support(-1);mod_menu_invalidate();
+        mod_menu_support(-1);mod_menu_invalidate();mod_screen_no_overlay();
         mod_ui_interaction(0);
         set_open(0);
         return 0;
     }
+    if (mod_screen_up()) spoils_panel_tiles();
     look::latch();   // the Menu style of this frame
     if (g_style_scale != scale) {
         g_base_scaled = g_base_style;
@@ -5603,12 +5687,22 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         plat_mutex_unlock(&text_lock);
     } else if (open) {
         if (g_style_game) ImGui::GetStyle() = g_game_scaled;   // the Menu style is the menu's own
+        static bool boxed;   // the last frame drew the box about a mod folder in F1's place
+        const bool was_boxed = boxed;
+        boxed = false;
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
-        else {
-            // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn
+        else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
+            boxed = true;
+        }
+        // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
+        // is the mod catalog, which otherwise draws in F1's place while it is shown
+        else if (upd_ui_alone() || !catalog_window_draw(scale)) {
             if (upd_ui_alone()) mod_ui_interaction(0);
-            else layout_menu(t->width, t->height, scale);
+            else {
+                if (was_boxed && g_tab_request < 0) g_focus_page = g_tab;   // F1's window appears anew: its first row takes the cursor
+                layout_menu(t->width, t->height, scale);
+            }
             char version[96];
             menu_version(version, sizeof version);
             upd_ui_window(version, t->width, t->height, scale, g_pad_last);   // the update window over F1, while up
@@ -5621,7 +5715,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         ImGui::GetStyle() = g_base_scaled;
     }
     spoils_panel_draw((int)t->width, (int)t->height, open);
+    mod_boxes_draw(t);
     feats_notice_draw(t);
+    mod_screen_draw(t);
     mod_toast_draw(t);
     feats_screen_draw(t);   // over the HUD pieces above: the screen hides the game
     key_note_draw(t, frame);
@@ -5630,6 +5726,12 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     notice_draw(scale, (float)t->width, prep_pct >= 0);
     deck_tip_draw(scale, (float)t->width, (float)t->height, open);
     ImGui::Render();
+#ifndef _WIN32
+    {   // typing into the menu's own text field (the mod catalog's search) and its text entry: SDL sends text only while
+        // text input is on, which only the game's screen keyboard turned on (swkbd_sdl.c)
+        sdl_typing(open && (text || io.WantTextInput));
+    }
+#endif
     if (open) g_save_pending = opt_save_tick(0);
     g_cost_ns += plat_now_ns() - t0;
     if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.page + 1)) {

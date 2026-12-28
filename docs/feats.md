@@ -55,7 +55,8 @@ For authors: [Mod logic](mod-logic.md#feats) for rules, [Lua mods](lua-mods.md#f
 as a group (`runtime/feats.h`); mods' sections come through `runtime/mod_feats.c`.
 
 - **Tyrants**: the game's own defeat report, hooked in `runtime/game_field.c`. An enemy counts when its row of the game's
-  enemy list has the Tyrant flag.
+  enemy list has the Tyrant flag. In a co-op session only the player's own party's defeats count, the same ones as
+  `enemy.defeated.own` ([mod-logic.md](mod-logic.md)); the other players' count in their own games.
 - **Distance**: the position of the actor the player drives. A step of more than 125 m between two samples is a warp and is
   left out, as is one from another actor.
 - **Overdrives**: the game's table of running Overdrives. A slot that starts to run counts when it is the player's.

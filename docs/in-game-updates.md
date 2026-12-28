@@ -94,8 +94,9 @@ removes the package, and the window says what happened and offers **Update** aga
 XCX-Setup by hand. An update that sends no answer at all (stopped before it began) counts as ended after two hours. No
 quit starts a failed update again. If Setup's update mode can't be started after **Restart and update**, the game
 starts again as F1's Restart does. Setup's own record of the run is `update/result.json` ([installer.md](installer.md),
-"Updating from the game"). After a successful update the game removes the package it downloaded, except after a
-switch that kept the old version: then its Setup stays for going back.
+"Updating from the game"). After a successful update the game removes the package it downloaded, except when its Setup
+is still needed: after a switch that kept the old version, for going back, and after an update in place, to make mods
+with a `.wasm` ready ([wasm-mods.md](wasm-mods.md)), until a later update brings another or you press Play in another Setup.
 
 On Linux the AppImage mounts itself through FUSE; where `/dev/fuse` or `fusermount` is missing (some containers), the
 game asks it to unpack itself into a temporary folder and run from there instead.

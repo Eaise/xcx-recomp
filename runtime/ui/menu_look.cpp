@@ -170,4 +170,86 @@ bool button(const char *label, ImVec2 size, float scale) {
     return clicked;
 }
 
+// ---- where a line of CJK text may break
+
+static bool is_cjk(unsigned c) {
+    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) ||
+           (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x2FA1F);
+}
+// No line starts with these (closing punctuation, full width and Western), and none ends with an opening bracket.
+static bool no_line_start(unsigned c) {
+    static const unsigned k[] = {0x3001, 0x3002, 0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0xFF01, 0xFF1F, 0xFF09, 0x300D, 0x300F,
+                                 0x3011, 0x3009, 0x300B, 0x201D, 0x2019, 0x30FC, ',', '.', ':', ';', '!', '?', ')'};
+    for (unsigned x : k)
+        if (c == x) return true;
+    return false;
+}
+static bool no_line_end(unsigned c) { return c == 0xFF08 || c == 0x300C || c == 0x300E || c == 0x3010 || c == 0x3008 || c == 0x300A || c == 0x201C || c == '('; }
+
+static unsigned next_char(const char *s, const char *end, const char **next) {
+    unsigned c = 0;
+    const int n = ImTextCharFromUtf8(&c, s, end);
+    *next = s + (n > 0 ? n : 1);
+    return c;
+}
+
+bool cjk_break(unsigned prev, unsigned c) {
+    return c != ' ' && prev != ' ' && (is_cjk(c) || is_cjk(prev)) && !no_line_start(c) && !no_line_end(prev);
+}
+
+static float wrap_text(ImDrawList *dl, ImVec2 o, float width, float size, ImU32 col, const char *text, float *widest_out) {
+    ImFont *f = ImGui::GetFont();
+    const float scale = size / f->FontSize;
+    const char *s = text, *end = text + strlen(text);
+    int lines = 0;
+    float widest = 0;
+    if (s == end) lines = 1;
+    while (s < end) {
+        // one line: walk on while it fits, remembering the last place a break may go
+        const char *p = s, *brk = NULL, *brk_next = NULL;   // the line ends at brk; the next starts at brk_next
+        float w = 0;
+        unsigned prev = 0;
+        bool hard = false;
+        while (p < end) {
+            const char *q;
+            const unsigned c = next_char(p, end, &q);
+            if (c == '\n') { brk = p, brk_next = q, hard = true; break; }
+            if (c == ' ') brk = p, brk_next = q;   // at a space: the space goes with neither line
+            else if (p > s && cjk_break(prev, c))
+                brk = p, brk_next = p;               // between two characters, one of them CJK
+            const float cw = f->GetCharAdvance((ImWchar)(c <= 0xFFFF ? c : 0xFFFD)) * scale;
+            if (w + cw > width && p > s && c != ' ') {
+                if (!brk || brk <= s) brk = brk_next = p;   // nothing to break at: cut the word here
+                break;
+            }
+            w += cw, prev = c, p = q;
+        }
+        if (p >= end && !hard) brk = brk_next = end;
+        const char *le = brk;
+        while (le > s && le[-1] == ' ') le--;
+        if (dl) dl->AddText(f, size, ImVec2(o.x, o.y + lines * size), col, s, le);
+        widest = fmaxf(widest, f->CalcTextSizeA(size, FLT_MAX, 0, s, le).x);
+        lines++;
+        if (hard && brk_next >= end) lines++;   // a text ending in '\n' has an empty last line
+        s = brk_next;
+        if (!hard) while (s < end && *s == ' ') s++;   // a line never starts with the space it broke at
+    }
+    if (widest_out) *widest_out = widest;
+    return lines * size;
+}
+
+float draw_wrapped(ImDrawList *dl, ImVec2 o, float width, float size, ImU32 col, const char *text) {
+    return text ? wrap_text(dl, o, fmaxf(width, size), size, col, text, NULL) : 0;
+}
+
+void text_wrapped(const char *text) {
+    if (!text) return;
+    const float size = ImGui::GetFontSize(), width = fmaxf(ImGui::GetContentRegionAvail().x, size);
+    float widest = 0;
+    // one item, as ImGui's own wrapped text (lines a font height apart, no item spacing between them)
+    const float h = wrap_text(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), width, size,
+                              ImGui::GetColorU32(ImGuiCol_Text), text, &widest);
+    ImGui::Dummy(ImVec2(widest, h));
+}
+
 }   // namespace look
