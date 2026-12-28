@@ -566,7 +566,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     free(page);
     // Whatever the mod's own "applies" says, a setting read at start waits for the start. A mod whose switch needs one too
     // has nothing that reads it while it is off or before that start: its switch is what waits then, if anything.
-    if (changed_setting && (r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
+    if (changed_setting && (in_play ? r->on : r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
     r->setting_count = s->setting_count - at;
     if (r->setting_count) r->flags |= CAT_F_SETTINGS;
     s->count++;

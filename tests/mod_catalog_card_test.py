@@ -571,6 +571,13 @@ class ModCatalogCardTest(unittest.TestCase):
                 out = self.run_check('en', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
                 off, on = (self.rows('row weather-core|' + r)['pose-kit'] for r in out.split('row weather-core|')[1:])
                 self.assertEqual((off['applies'], on['on'], on['applies'], 'P' in on['flags'], on['waits']), (want, '1', want, want == '3', '1' if want == '3' else '0'))
+        # a setting read at the start waits for one only while the mod is on
+        self.write('pose-kit/mod.json', json.dumps({'logic': {}, 'settings': {'version': 2, 'id': 'options', 'title': 'T', 'fields': [
+            {'id': 'size', 'type': 'integer', 'default': 1, 'min': 0, 'max': 9, 'label': 'Size', 'applies': 'next-start'}]}}))
+        out = self.run_check('en', 'rows', 'pageset:pose-kit:size:2', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
+        off, changed, on = (self.rows('row weather-core|' + r)['pose-kit']['waits'] for r in out.split('row weather-core|')[1:])
+        self.assertEqual((off, changed), ('0', '0'))
+        self.assertNotEqual(on, '0')
         self.write('pose-kit/mod.json', json.dumps({'draw': 'main.wasm'}))
         self.write('pose-kit/romfs/a.bin', 'x')
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['pose-kit']['applies'], '3')
