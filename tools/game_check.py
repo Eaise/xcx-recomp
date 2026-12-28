@@ -29,10 +29,11 @@ def sha256(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def exefs_problems(exefs, expected):
-    """The code modules that do not match byte for byte. main.npdm is left out: it differs between copies of the game."""
+def exefs_problems(exefs, expected, names=EXEFS_CODE):
+    """The files of names that do not match byte for byte. main.npdm, which the game also checks when it starts, is asked
+    for by name: Setup checks it in the game it is given, and an install is not extracted again for it."""
     problems = []
-    for name in EXEFS_CODE:
+    for name in names:
         path = exefs / name
         if not path.is_file() or sha256(path) != expected['exefs_sha256'][name]:
             problems.append(name)
@@ -52,7 +53,11 @@ def romfs_verified(romfs, expected):
     index = romfs / 'index.json'
     if not index.is_file() or not (romfs / 'romfs.bin').is_file():
         return False
-    return romfs_matches(json.loads(index.read_text()), expected)
+    try:
+        report = json.loads(index.read_text())
+    except ValueError:   # cut short or damaged
+        return False
+    return isinstance(report, dict) and romfs_matches(report, expected)
 
 
 def romfs_matches(report, expected):
