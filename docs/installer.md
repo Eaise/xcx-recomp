@@ -10,7 +10,8 @@ holds only the game; the installer and its tools stay outside it.
    `XCX-Setup.exe`; on Linux `XCX-Setup-<version>-linux.AppImage`, makes it executable and starts it ("Linux release").
 2. Picks:
    - the 2.0.0 game: a folder with the extracted game (Folder...), which holds `exefs/`, the RomFS and any add-on content
-     ("Command line" has the layout), or a `.nup` file;
+     ("Command line" has the layout), or a `.nup` file. Another install folder that Setup built has the same layout
+     and works too when its game files are complete, for a second install or another PC;
    - the game language and the install folder.
 3. Waits for the setup, one time. The **Build** tab shows each step, its progress and the log. A step ends as Done only
    when it did its work; one that was turned off, does not fit the graphics card or is up to date says Skipped and why
