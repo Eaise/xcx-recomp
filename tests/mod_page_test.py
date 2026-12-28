@@ -60,7 +60,7 @@ class ModPageTest(unittest.TestCase):
         libs = ['-lwinmm', '-lbcrypt'] if os.name == 'nt' else ['-lpthread', '-lm', '-ldl']
         cls.exe = Path(cls.build.name) / ('mod_page_check' + ('.exe' if os.name == 'nt' else ''))
         subprocess.run([clang(), '-O1', '-Wall', '-Wextra', '-Werror=implicit-function-declaration', f'-I{rt}',
-                        f'-I{rt / "platform"}', str(ROOT / 'tests/mod_page_check.c'),
+                        f'-I{rt / "platform"}', str(ROOT / 'tests/mod_page_check.c'), str(rt / 'folder_json.c'),
                         str(rt / f'platform/{plat}.c'), str(rt / 'platform/common.c'), *libs, '-o', str(cls.exe)],
                        check=True)
 
