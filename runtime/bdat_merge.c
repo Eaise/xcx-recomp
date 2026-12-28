@@ -574,7 +574,7 @@ typedef struct {
     uint32_t col;    // the column name hash of the values set differently, while they are all in one column
     uint8_t mixed;   // they are in several columns (or a whole added row)
 } Overlap;
-typedef struct { Overlap v[OVERLAP_MAX]; int n; } Overlaps;
+typedef struct { Overlap v[OVERLAP_MAX]; int n, more; } Overlaps;   // more: a pair found no room
 
 static uint64_t fold(uint64_t h, const void *p, size_t n) {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 0x100000001b3ull;
@@ -596,7 +596,7 @@ static uint64_t fold_cell(uint64_t h, const Tab *t, uint32_t mr, uint32_t r, uin
 static Overlap *overlap_of(Overlaps *o, int hi, int lo) {
     for (int i = 0; i < o->n; i++)
         if (o->v[i].hi == hi && o->v[i].lo == lo) return &o->v[i];
-    if (o->n == OVERLAP_MAX) return NULL;
+    if (o->n == OVERLAP_MAX) return o->more = 1, NULL;
     Overlap *v = &o->v[o->n++];
     *v = (Overlap){(uint8_t)hi, (uint8_t)lo, 0, 0, 0xcbf29ce484222325ull, 0xcbf29ce484222325ull, 0, 0};
     return v;
@@ -624,6 +624,7 @@ static void differ_in(Overlap *v, uint32_t col, int whole_row) {
 // One line per pair: "overlap: <lower mod>: with <higher mod>: table <hash>[ <name>]: N same, M differ, <fingerprint
 // of the higher mod's values> <the lower one's>[, column <hash>]" (the column when every differing value is in it).
 static void overlap_lines(Events *ev, const Overlaps *o, uint32_t table) {
+    if (o->more) event(ev, OVERLAP, -1, "table %08X: more than %d pairs of mods; the others are not reported", table, OVERLAP_MAX);
     for (int i = 0; i < o->n; i++) {
         const Overlap *v = &o->v[i];
         const char *nm = json_table_name(&ev->mods[v->lo], table);
@@ -1306,7 +1307,7 @@ static int merge_table(Job *j, int *P, int np, Buf *out, char *why, size_t why_c
     Set added = {0};
     int ok = 0;
     Overlaps lap;   // the values two mods both change here (overlap_lines)
-    lap.n = 0;
+    lap.n = lap.more = 0;
     if (!gone) goto oom;
     if (owner >= 0) {
         const Change *c = j->ch[owner];

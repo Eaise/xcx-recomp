@@ -18,7 +18,9 @@ extern "C" {
 #include "mod_catalog_deps.h"
 #include "mod_catalog_lua.h"
 #include "mod_data_pages.h"
+#include "mod_ids.h"
 #include "mod_page.h"
+#include "mod_rules.h"
 #include "mod_settings.h"
 #include "mod_state.h"
 #include "mod_status.h"
@@ -41,7 +43,7 @@ static const char *page_text(const char *mod, const char *key, const char *en, c
 // A field's "needs" (mod.json settings: "other-mod>=2.0"): the reason it is unmet, or "" when met.
 static void needs_reason(const char *mod, const char *field, char *out, size_t cap) {
     out[0] = 0;
-    char key[160], need[96];
+    char key[160], need[97];
     snprintf(key, sizeof key, "%s.needs", field);
     if (!mod_ui_text(mod, "en", key, need, sizeof need) || !need[0]) return;
     char id[CAT_ID] = "";
@@ -125,21 +127,14 @@ static void view_rows(const CatRow *r, const ModView &page, bool lua, const char
             }
             const int nv = opt_choice_text(id, lab, full, np, f.option_count, f.value);
             if (nv >= 0) changed = true, value = nv;
-        } else {   // an integer: a stepper over the value and its two neighbors
-            char v[3][16];
-            const char *np[3];
-            int n = 0, cur = 0;
-            if (f.value > f.minimum) snprintf(v[n], 16, "%d", f.value - 1), np[n] = v[n], n++;
-            cur = n;
-            snprintf(v[n], 16, "%d", f.value), np[n] = v[n], n++;
-            if (f.value < f.maximum) snprintf(v[n], 16, "%d", f.value + 1), np[n] = v[n], n++;
-            const int nv = opt_choice_text(id, lab, full, np, n, cur);
-            if (nv >= 0) changed = true, value = f.value + (nv - cur);
+        } else {
+            value = opt_number_text(id, lab, full, f.minimum, f.maximum, f.value);
+            changed = value != f.value;
         }
         if (changed) {
             rt_log("catalog: %s.%s = %d", page.id, f.id, value);
             if (lua) lua_set(page, f, value);
-            else mod_data_page_set(page.id, f.id, value, 1);
+            else mod_data_page_set(page.id, f.id, value, f.type != MOD_INTEGER);   // a number held down is saved once, a second after its last step
         }
     }
 }
@@ -170,7 +165,7 @@ static void save_note(const ModView &m) {
 }
 
 // After a button: the cursor that came down from the tabs, where no row took it.
-static void take_cursor(void) {
+void catpage::take_cursor(void) {
     if (!g_focus_btn || (GImGui->LastItemData.ItemFlags & ImGuiItemFlags_Disabled)) return;
     g_focus_btn = false;
     ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
@@ -315,14 +310,32 @@ static void settings(int row, const CatRow *r, float scale) {
     if (script) lua_extras(*script, lua_state, scale);
 }
 
-// The owner the mod state keeps a mod's save data under: its id (our features keep theirs under their own id too).
+// The owner the mod state keeps a mod's save data under: the "id" of its mod.json, which may differ from its folder's name
+// (the row's id); our own features, which have no folder, keep theirs under the row's. "" with a mod.json that can't be used:
+// such a mod keeps nothing, and another may have the folder's name as its id. Read when the page shows another mod or
+// the rows are built again.
+static const char *state_owner(const CatRow *r) {
+    static char row_id[CAT_ID], owner[CAT_ID];
+    static uint64_t gen;
+    if (strcmp(row_id, r->id) || gen != cat_generation()) {
+        static ModManifest m;   // large
+        snprintf(row_id, sizeof row_id, "%s", r->id);
+        gen = cat_generation();
+        const int read = mod_manifest_look(r->id, &m);
+        snprintf(owner, sizeof owner, "%s", read > 0 ? m.id : read ? "" : r->id);
+        if (read > 0) mod_manifest_free(&m);
+    }
+    return owner;
+}
+
 static int forget_count(const CatRow *r) {
     static char last[CAT_ID];
     static int count;
     static double at = -10;
-    if (strcmp(last, r->id) || ImGui::GetTime() - at > 1.0) {   // takes the state's lock: once a second
-        snprintf(last, sizeof last, "%s", r->id);
-        count = mod_state_has(r->id);
+    const char *owner = state_owner(r);
+    if (strcmp(last, owner) || ImGui::GetTime() - at > 1.0) {   // takes the state's lock: once a second
+        snprintf(last, sizeof last, "%s", owner);
+        count = mod_state_has(owner);
         at = ImGui::GetTime();
     }
     return count;
@@ -364,7 +377,7 @@ void catalog_settings_confirm(const CatRow *r, float scale) {
         ImGui::Dummy(ImVec2(0, px(4, scale)));
         const bool done = kit::choice(menu_text(UI_CAT_NO), scale, true, 320) || kit::cancelled();
         if (yes) {
-            const int n = mod_state_forget(r->id);
+            const int n = mod_rules_forget(state_owner(r));
             snprintf(t, sizeof t, menu_text(ui_plural_id(menu_lang(), n, UI_CAT_PAGE_FORGOT_ONE, UI_CAT_PAGE_FORGOT)), n);
             note(t);
         }

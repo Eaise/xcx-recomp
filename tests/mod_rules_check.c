@@ -135,6 +135,14 @@ int mod_state_value(const char *owner, const char *name, uint32_t *v) {
         if (!strcmp(kept[i].owner, owner) && !strcmp(kept[i].name, name)) return *v = kept[i].v, 1;
     return 0;
 }
+int mod_state_forget(const char *owner) {
+    int n = 0, k = 0;
+    for (int i = 0; i < nkept; i++)
+        if (!strcmp(kept[i].owner, owner)) n++;
+        else kept[k++] = kept[i];
+    nkept = k;
+    return n;
+}
 void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
     value_writes++;
     for (int i = 0; i < nkept; i++)
@@ -573,6 +581,12 @@ static void answers_and_loads(void) {
     current = 1;
     mod_rules_update();
     WANT(mod_answer(BONUS) == 6, "the save in place, no event yet: %u", mod_answer(BONUS));
+    // the save's data forgotten: the rules start over, and the next event doesn't bring the old value back
+    WANT(mod_rules_forget("nobody") == 0 && mod_answer(BONUS) == 6, "another owner's");
+    WANT(mod_rules_forget("kept") == 1 && mod_answer(BONUS) == 0, "forgotten: %u", mod_answer(BONUS));
+    uint32_t left;
+    WANT(!mod_state_value("kept", "logic/n", &left), "nothing written back");
+    mod_state_set_value("kept", "logic/n", 6);
     // the mod state reads a mod turned on in play a moment later
     owner_off = "kept", loads++;
     mod_rules_update();

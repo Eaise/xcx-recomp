@@ -70,7 +70,10 @@ bool opt_row_text(const char *id, const char *label, const char *desc, bool on);
 // A choice over a list the caller builds, not a setting (a group of cheats): names[cur] shown, names[0] first (Off).
 // id, label and desc as for opt_row_text. Returns the index the player stepped to, or -1 when unchanged.
 int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur);
-// The next opt_row_text or opt_choice_text row takes a mark of the caller's (a cheat on until the next start only):
+// A whole number from lo to hi the caller keeps, by ones, and faster while left or right is held over a long range. id,
+// label and desc as for opt_row_text. Returns the number the player stepped to, cur when unchanged.
+int opt_number_text(const char *id, const char *label, const char *desc, int lo, int hi, int cur);
+// The next opt_row_text, opt_choice_text or opt_number_text row takes a mark of the caller's (a cheat on until the next start only):
 // note, when not NULL, shows under its value in place of the "default" mark, and the game's X button
 // (ImGuiKey_GamepadFaceUp, whichever pad button is bound to it) on the selected row or a right-click on the row asks to
 // flip it. opt_mark_flipped: the last such row was asked this frame. A grayed-out row takes no mark.

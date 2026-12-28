@@ -13,7 +13,7 @@ extern "C" {
 }
 
 namespace kit {
-ImU32 health_dot(const CatRow &r);   // red, amber or green
+ImU32 health_dot(const CatRow &r);   // red, amber or green; dim while it can't be told yet (CatRow.unsure)
 
 // Colors the catalog adds to the menu's.
 constexpr ImU32 kCaution = IM_COL32(240, 140, 120, 255);        // caution salmon ("Forget this save's data")

@@ -1,6 +1,5 @@
 // The mod page's attention part (ui/catalog_attention.h), under the page's health line: the quiet note (CatRow.fyi,
-// dim), then each setting (a table, or one column of it) this mod and another set differently (its line only when there are several: one alone is the
-// health line), with "I know: let <winner> win" (a slanted button the pad reaches like the page's others); an
+// dim), then each setting (a table, or one column of it) this mod and another set differently, with "I know: let <winner> win" (a slanted button the pad reaches like the page's others); an
 // acknowledged one stays listed, dim, with Undo. mod_catalog_attention.h has the rules and the storage.
 #include "ui/catalog_attention.h"
 
@@ -10,6 +9,7 @@
 #include "imgui.h"
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_page_parts.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -50,18 +50,16 @@ void catalog_attention_page(int row, float scale) {
         ImGui::PushID(i);
         ImGui::Dummy(ImVec2(0, px(4, scale)));
         if (!c->acked) {
-            if (g_n > 1) {   // one alone: the health line above already says it
-                char setting[sizeof c->setting];   // it starts the line: "Squad mission rewards: ..."
-                cat_attention_capital(c->setting, setting, sizeof setting);
-                snprintf(t, sizeof t, menu_text(UI_CAT_CLASH_ITEM), setting, c->winner_name, loser, c->winner_name,
-                         c->differ);
-                wrapped(t, kit::kHealthNote);
-            }
+            char setting[sizeof c->setting];   // it starts the line: "Squad mission rewards: ..."
+            cat_attention_capital(c->setting, setting, sizeof setting);
+            snprintf(t, sizeof t, menu_text(UI_CAT_CLASH_ITEM), setting, c->winner_name, loser, c->winner_name, c->differ);
+            wrapped(t, kit::kHealthNote);
             snprintf(t, sizeof t, menu_text(UI_CAT_CLASH_ACK), c->winner_name);
             if (kit::slant_button(t, ImVec2(0, 0), scale)) {
                 cat_attention_ack(c, 1);
                 g_list[i].acked = 1;   // at once; the rows follow at their next build
             }
+            catpage::take_cursor();
         } else {
             snprintf(t, sizeof t, menu_text(UI_CAT_CLASH_ACKED), c->winner_name, loser, c->setting);
             wrapped(t, kit::kDim);
@@ -69,6 +67,7 @@ void catalog_attention_page(int row, float scale) {
                 cat_attention_ack(c, 0);
                 g_list[i].acked = 0;
             }
+            catpage::take_cursor();
         }
         ImGui::PopID();
     }

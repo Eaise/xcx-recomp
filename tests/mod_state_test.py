@@ -1888,6 +1888,21 @@ class RuntimeValues(ModState):
         self.assertEqual(st['isle']['flags'], {})
         self.assertEqual(st['core-feature']['values'], {'score/4': 9500})
 
+    def test_forget_takes_the_sites_a_mod_that_is_on_found(self):
+        self.site_mods('shoal', 'cove')
+        self.run_script('newgame', 'site 110 1 0 0', 'site 111 26 2 3', *self.save())
+        out = self.run_script('newgame', 'site 110 1 0 0', 'site 111 26 2 3', *self.load(), 'has shoal', 'forget shoal',
+                              'has shoal', 'has cove', *self.save(time=1001))
+        self.assertEqual(self.answers(out, 'has'), [['1'], ['0'], ['1']])
+        self.assertEqual(self.answers(out, 'forget'), [['1']])
+        self.assertEqual(self.recorded(), {'shoal': {'fn/shoal': [110, 254, 0, 0]}, 'cove': {'fn/cove': [111, 26, 2, 3]}})
+        # that save again, the game's own bytes as they were: not found; and what is found after a forget counts
+        out = self.run_script('newgame', 'site 110 1 0 0', 'site 111 26 2 3', *self.load(time=1001), 'sites', 'has shoal',
+                              'forget cove', 'site 111 1 0 0', 'has cove', *self.save(time=1002))
+        self.assertEqual(self.sites(out), ['111:26.2.3'])
+        self.assertEqual(self.answers(out, 'has'), [['0'], ['1']])
+        self.assertEqual(self.recorded()['cove'], {'fn/cove': [111, 1, 0, 0]})
+
     def test_a_value_named_like_a_flag_stays_apart_from_it(self):
         out = self.run_script(f'set 1 {FLAG} 7', 'vset isle seen 3', f'get 1 {FLAG}', 'vget isle seen', *self.save())
         self.assertEqual(self.answers(out, 'get'), [['1', '7']])

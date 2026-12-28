@@ -656,7 +656,8 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
     for (int k = 0; r->health_why[0] && k < r->need_count; k++)
         if (r->needs[k].state != CAT_DEP_MET && (strstr(r->health_why, r->needs[k].id) || (r->needs[k].name[0] && strstr(r->health_why, r->needs[k].name))))
             said_below = true;
-    if (r->health == CAT_HEALTH_OK) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
+    if (r->health == CAT_HEALTH_OK && r->unsure) dot_line(menu_text(r->unsure == CAT_UNSURE_CHECKING ? UI_CAT_QUEUE_CHECKING : UI_CAT_QUEUE_CHECK_LATER), kit::kDim, look::kText, scale);
+    else if (r->health == CAT_HEALTH_OK) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
     else if (!said_below) dot_line(r->health_why[0] ? r->health_why : menu_text(UI_CAT_PAGE_HEALTH_NOTE), health_col(r->health), look::kText, scale);
     if (r->fyi[0]) dot_line(r->fyi, kit::kDim, kit::kDim, scale);
     if (const char *says = language_line(row, r); says[0]) dot_line(says, kit::kHealthNote, look::kText, scale);
@@ -937,7 +938,7 @@ static void chips(const CatRow *r, float scale) {
 static void tab_to(const CatRow *r, int tab) {
     g_tab = tab;
     if (g_tab == TAB_SETTINGS) g_right = false;
-    g_focus_new = g_at == AT_BODY;   // the rows' cursor, unless it stays on the tabs
+    g_focus_new = g_focus_btn = g_at == AT_BODY;   // the rows' cursor (or a button's), unless it stays on the tabs
     ImGui::SetNavCursorVisible(g_tab == TAB_SETTINGS && g_at == AT_BODY);
     rt_log("catalog: page %s tab %d", r->id, g_tab);
 }
@@ -1418,7 +1419,7 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     const bool rows = g_tab == TAB_SETTINGS;   // Dear ImGui's cursor goes through them
     ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, rows ? 0 : ImGuiWindowFlags_NoNavInputs);
     if (g_body_tab != g_tab) ImGui::SetScrollY(0), g_body_tab = g_tab;
-    if (g_at != AT_BODY) g_focus_new = false;   // no row takes the cursor from the tabs
+    if (g_at != AT_BODY) g_focus_new = g_focus_btn = false;   // no row takes the cursor from the tabs
     if (!rows) body_scroll(ImGui::GetWindowHeight());
     switch (g_tab) {
     case TAB_OVERVIEW: overview_card(r, scale); break;

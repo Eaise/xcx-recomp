@@ -337,7 +337,7 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_CLASH_FYI_ALL_ABOVE: return "A mod above it already makes every change it makes: nothing to do.";
     case UI_CAT_CLASH_LOSES: return "%s sets %s differently and wins (above it in Load order).";
     case UI_CAT_CLASH_WINS: return "%s sets %s differently; this mod wins (above it in Load order).";
-    case UI_CAT_CLASH_MANY: return "Other mods set some of the same values differently (%d): see below.";
+    case UI_CAT_CLASH_MANY: return "Other mods set some of the same values differently (%d): see Settings.";
     case UI_CAT_CLASH_TABLE: return "table %s of %s";
     case UI_CAT_CLASH_ACKED: return "Acknowledged: %s wins over %s (%s).";
     // setting names (a few)

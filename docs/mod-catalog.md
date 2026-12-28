@@ -98,7 +98,7 @@ says. You can also change a mod's settings in F1 > **Mods**, on the mod's row.
 Some mods run a script. Their settings appear once it runs: turn the mod on, and restart the game if its card says **Next start**.
 
 **Forget this save's data** can't be undone once you save the game. It never touches the game's own save, only what the mod
-kept beside it.
+kept beside it. A FrontierNav site the mod added stays on the map until you load that save again.
 
 When two mods that are on set the same thing to different values, one of them wins, and the Settings tab names it. If that is what you
 want, the button there says so and the warning goes away. In **Settings**, left and right belong to the settings. To reach the
