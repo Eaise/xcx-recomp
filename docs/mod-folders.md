@@ -13,9 +13,9 @@ Mods tab of XCX Setup (`installer/mods.py`, `kind_of`) and for the game (`runtim
 
 This page is the format. `tools/check_mod_folders.py` checks a folder against it.
 
-> **Status.** The mod's page in the [Mod Catalog](mod-catalog.md) shows the card, its pictures, `credits` and the tutorial. The code that
-> reads texts, a tutorial and artwork from a folder is there, and no feature uses it yet. No screen shows the README and the changelog
-> yet. The comments in a README, such as `<!-- side -->`, are marks for the page's layout, and a Markdown viewer skips them.
+> **Status.** The mod's page in the [Mod Catalog](mod-catalog.md) shows the card, its pictures, the README, the changelog, `credits`
+> and the tutorial. The code that reads texts, a tutorial and artwork from a folder is there, and no feature uses it yet. The comments in a
+> README, such as `<!-- side -->`, are marks for [the page's layout](mod-page.md), and a Markdown viewer skips them.
 
 ## The folder
 
@@ -23,8 +23,8 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 |---|---|
 | `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
 | `library.ini` | name, descriptions, `builtin = 1`, `default` ([builtin-mods.md](builtin-mods.md)) |
-| `README.md`, `README.<lang>.md` | what the mod is and does, for the player |
-| `CHANGELOG.md`, `CHANGELOG.<lang>.md` | what each version brought: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
+| `README.md`, `README.<lang>.md` | the page's Overview: what the mod is and does, for the player ([mod-page.md](mod-page.md)) |
+| `CHANGELOG.md`, `CHANGELOG.<lang>.md` | the page's Versions tab: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
 | `pictures/` | the cover, the gallery and the pictures the README names |
 | `text/<lang>.json` | the words the feature shows while you play |
 | `text/words.json` | the game's own words those texts use |

@@ -231,6 +231,7 @@ TESTS = [
     (['tests/mod_catalog_test.py', '-v'], BOTH, [], "the list of mods: filter, sort and search on its sample rows"),
     (['tests/mod_catalog_card_test.py', '-v'], BOTH, [], "the list of mods from the mods' folders: the card, settings, names, "
      "health, search, and XCX_CATALOG_DUMP"),
+    (['tests/mod_catalog_docs_test.py', '-v'], BOTH, [], "a mod's README and CHANGELOG as safe Markdown"),
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),

@@ -116,6 +116,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Enemy Index stages](enemy-index-stages.md) | Enemy Index entries that fill in as you defeat an enemy, as in the original release |
 | [mod.json, field by field](mod-json.md) | every key of every file a mod can have, with its limits |
 | [Mod catalog cards](mod-catalog-cards.md) | the optional `mod.json` keys that say what your mod is: pitch, pictures, what it needs and clashes with |
+| [A mod's page in the catalog](mod-page.md) | what a mod's README, changelog and credits show on its page, and the README's own blocks |
 | [Mod state](mod-state.md) | how a mod remembers events, discoveries and collectibles in your save |
 | [Answered flags and options](mod-flag-answers.md) | flags a built-in feature answers or hears, and the numbers a mod gives a feature in `mod.json` |
 | [Settings pages](mod-settings.md) | a settings page for your mod in the mod catalog, from `mod.json` or Lua: sections, descriptions, translations; conditions in your tables that follow a setting without a restart; variants and table values picked by a setting |

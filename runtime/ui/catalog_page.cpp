@@ -2,8 +2,8 @@
 //
 // Left pane: the name, the author and the tagline, the action bar (a switch and what the mod's state means), the chips
 // (categories, version, where it is from, Save safe), then three tabs that LT / RT switch, or the cursor on them:
-//   - Overview: the card's points and what the mod adds.
-//   - Versions: the version that is here, and whether it is the one in use.
+//   - Overview: the mod's README (ui/catalog_readme.cpp); without one the card's points and what the mod adds.
+//   - Versions: its CHANGELOG, with a mark on the version that is here; a dot on the tab while the player hasn't read it.
 //   - Credits: the card's author, mod.json "credits" groups, and the links.
 // Right pane: the gallery (the cover, the pictures, the video link's own thumbnail), then Compatibility (health, needs,
 // clashes, co-op, when it takes effect) and, where the card has a measurement (our own mods only), Performance: a line
@@ -12,7 +12,8 @@
 // Keys: X turns the mod on or off; Y is "Show me how"; RIGHT moves into the right pane, where LEFT / RIGHT step the
 // pictures, UP / DOWN reach the Compatibility links, A opens a picture large or a linked page, and B (or LEFT on the
 // first picture) goes back. UP from the top of a tab goes to the tabs (LEFT / RIGHT change them), then to the action bar,
-// then to what stands over the page. The left stick scrolls the text. The right stick is the right pane's on every tab:
+// then to what stands over the page. In a README UP / DOWN go from section to section, and A opens the works-with card
+// they stop at. The left stick scrolls the text. The right stick is the right pane's on every tab:
 // left / right the pictures, up / down scroll; R3 opens the picture large. LB / RB the previous / next mod (opened from
 // the cards) and B back are the window's (catalog_window.cpp), which asks catalog_page_holds_keys first.
 #include "ui/catalog_page.h"
@@ -30,6 +31,7 @@
 #include "imgui_internal.h"   // SetKeyOwner, NavCursorVisible, PushItemFlag
 
 #include "ui/catalog_covers.h"
+#include "ui/catalog_readme.h"
 #include "ui/catalog_settings.h"
 #include "ui/catalog_tutorial.h"
 #include "ui/menu_look.h"
@@ -73,6 +75,8 @@ bool catpage::g_has_rows;
 bool catpage::g_forget_ask;
 char catpage::g_note[256];
 double catpage::g_note_until;
+std::vector<Stop> catpage::g_stops;
+int catpage::g_stop = STOP_NONE;
 
 static unsigned g_mark;              // CAT_F_NEW or CAT_F_UPDATED as its card said it when the page was opened: it says so until it is left
 static uint64_t g_seen_gen;          // the rows (cat_generation) the page was last marked as seen in
@@ -109,9 +113,10 @@ static float g_page_top;             // where the page starts on the screen: wha
 static bool g_up_wait;               // UP was pressed on a row, g_up_from (0: Dear ImGui took the cursor off a row its window cuts):
 static ImGuiID g_up_from;            // ... when the cursor is still there at the next frame, it was the first
 static bool g_body_nav;              // the body had Dear ImGui's cursor at the last frame
+static float g_head_y = -1;          // the heading the D-pad went to last, which may be too far down to stand at the top
 static bool g_pane_top;              // a picture was stepped to: the right pane shows it
 void catpage::cursor_to(int at) {
-    g_at = at, g_moved = ImGui::GetFrameCount(), g_up_held = true;
+    g_at = at, g_stop = STOP_NONE, g_moved = ImGui::GetFrameCount(), g_up_held = true;
     if (at != AT_BODY) ImGui::SetNavCursorVisible(false);
 }
 void catpage::note(const char *t) {
@@ -145,7 +150,7 @@ void catalog_page_open(int row, const char *key) {
     g_hold_from = -1;   // a Y still down is the last page's
     snprintf(g_focus_key, sizeof g_focus_key, "%s", key ? key : "");
     g_focus_new = true, g_focus_btn = false, g_up_wait = false, g_note[0] = 0;
-    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY;   // a settings search hit opens on its row
+    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY, g_stop = STOP_NONE, g_head_y = -1;   // a settings search hit opens on its row
     g_shot = 0;
     g_right = false, g_right_item = 0;
     g_notes_all = false;
@@ -368,22 +373,29 @@ float catpage::b_header(ImDrawList *dl, ImVec2 o, float width, char *title, int 
 }
 
 // The rows are built anew every few seconds whether anything changed or not, and most of what the page reads from a mod's folder
-// can't be seen in them. This number moves only when the page's row or its mod.json did, or when a page opens: until then what
-// was read holds, and what the log said is not said again.
+// can't be seen in them. This number moves only when the page's row or one of the files it reads did, or when a page opens: until
+// then what was read holds, and what the log said is not said again.
 static uint64_t g_files_no;
 static struct FilesSeen {
     uint64_t gen;
-    int64_t size, mtime;
+    struct { int64_t size, mtime; } file[5];   // mod.json, the README and the CHANGELOG, and those of the menu's language
     CatRow row;
 } g_files_seen;
-static uint64_t files_no(int row, const CatRow *r) {
+uint64_t catpage::files_no(int row, const CatRow *r) {
     FilesSeen &s = g_files_seen;
     if (!g_files_again && s.gen == cat_generation() && !strcmp(s.row.id, r->id)) return g_files_no;
-    int64_t size = -1, mtime = 0;
-    char path[1024];
-    if (!(r->flags & CAT_F_AVAILABLE) && cat_source_file(row, "mod.json", path, sizeof path) && !plat_file_stat(path, &size, &mtime)) size = -1;
-    if (g_files_again || s.size != size || s.mtime != mtime || memcmp(&s.row, r, sizeof *r)) g_files_no++;
-    g_files_again = false, s.gen = cat_generation(), s.size = size, s.mtime = mtime, memcpy(&s.row, r, sizeof *r);
+    const char *lang = menu_lang();
+    char names[5][64] = {"mod.json", "README.md", "CHANGELOG.md"}, path[1024];
+    if (lang) snprintf(names[3], sizeof names[3], "README.%s.md", lang), snprintf(names[4], sizeof names[4], "CHANGELOG.%s.md", lang);
+    bool moved = g_files_again || memcmp(&s.row, r, sizeof *r);
+    for (int i = 0; i < 5; i++) {
+        int64_t size = -1, mtime = 0;
+        if (!(r->flags & CAT_F_AVAILABLE) && names[i][0] && cat_source_file(row, names[i], path, sizeof path) && !plat_file_stat(path, &size, &mtime)) size = -1;
+        moved |= s.file[i].size != size || s.file[i].mtime != mtime;
+        s.file[i].size = size, s.file[i].mtime = mtime;
+    }
+    if (moved) g_files_no++;
+    g_files_again = false, s.gen = cat_generation(), memcpy(&s.row, r, sizeof *r);
     return g_files_no;
 }
 
@@ -597,6 +609,7 @@ static void gallery(int row, const CatRow *r, float scale, kit::CardCover (*cove
         snprintf(t, sizeof t, menu_text(UI_CAT_MEDIA_AUTHOR), rel, note);
         wrapped(t, kit::kHealthNote);
     }
+    catalog_readme_skipped();
 }
 
 // On the Overview, under the pictures: what is wrong in the mod's own files, for its author. The worst first; past
@@ -1370,16 +1383,17 @@ static void chips(const CatRow *r, float scale) {
     ImGui::Dummy(ImVec2(0, y - o.y + line));
 }
 
-// The tabs under the chips: the chosen one's words white over a darker plate with the cyan line.
+// The tabs under the chips: the chosen one's words white over a darker plate with the cyan line; Versions with a dot while
+// the changelog changed since the player last read it.
 static void tab_to(const CatRow *r, int tab) {
-    g_tab = tab;
+    g_tab = tab, g_stop = STOP_NONE, g_head_y = -1;
     if (g_tab == TAB_SETTINGS) g_right = false;
     g_focus_new = g_focus_btn = g_at == AT_BODY;   // the rows' cursor (or a button's), unless it stays on the tabs
     ImGui::SetNavCursorVisible(g_tab == TAB_SETTINGS && g_at == AT_BODY);
     rt_log("catalog: page %s tab %d", r->id, g_tab);
 }
 
-static void page_tabs(const CatRow *r, float scale) {
+static void page_tabs(const CatRow *r, bool dot, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x, F = ImGui::GetFontSize(), h = roundf(F * 2.0f), padx = px(24, scale);
     const ImVec2 o = ImGui::GetCursorScreenPos();
@@ -1393,7 +1407,7 @@ static void page_tabs(const CatRow *r, float scale) {
     dl->AddRectFilled(ImVec2(o.x, o.y + h - px(2, scale)), ImVec2(o.x + w, o.y + h), kRuleDim);
     float x = o.x;
     for (int i = 0; i < PAGE_TABS; i++) {
-        const float tw = ImGui::CalcTextSize(names[i]).x + padx * 2;
+        const float tw = ImGui::CalcTextSize(names[i]).x + padx * 2 + (i == TAB_CHANGELOG && dot ? px(14, scale) : 0);
         ImGui::SetCursorScreenPos(ImVec2(x, o.y));
         ImGui::PushID(i);
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
@@ -1414,6 +1428,7 @@ static void page_tabs(const CatRow *r, float scale) {
         }
         const ImVec2 ts = ImGui::CalcTextSize(names[i]);
         dl->AddText(ImVec2(x + padx, roundf(o.y + (h - ts.y) * 0.5f)), on ? look::kText : kTagline, names[i]);
+        if (i == TAB_CHANGELOG && dot) dl->AddCircleFilled(ImVec2(x + padx + ts.x + px(9, scale), o.y + h * 0.36f), px(4, scale), kit::kHealthNote, 12);
         x += tw;
     }
     ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + h));
@@ -1432,35 +1447,69 @@ void catpage::body_scroll(float step_h) {
         rest -= sy * io.DeltaTime * 1400.0f;
         const float by = truncf(rest);
         rest -= by;
-        if (by != 0) ImGui::SetScrollY(ImGui::GetScrollY() + by), g_scroll_to = -1;
+        if (by != 0) ImGui::SetScrollY(ImGui::GetScrollY() + by), g_scroll_to = -1, g_stop = STOP_NONE;
     } else rest = 0;
     if (!popup_open()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true)) ImGui::SetScrollY(ImGui::GetScrollY() + step_h * 0.85f), g_scroll_to = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true)) ImGui::SetScrollY(ImGui::GetScrollY() - step_h * 0.85f), g_scroll_to = -1;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true)) ImGui::SetScrollY(ImGui::GetScrollY() + step_h * 0.85f), g_scroll_to = -1, g_stop = STOP_NONE;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true)) ImGui::SetScrollY(ImGui::GetScrollY() - step_h * 0.85f), g_scroll_to = -1, g_stop = STOP_NONE;
     }
-    if (g_scroll_to >= 0) {   // ease to the section
-        const float now = ImGui::GetScrollY(), target = fminf(g_scroll_to, ImGui::GetScrollMaxY());
-        const float next = now + (target - now) * fminf(1.0f, io.DeltaTime * 14.0f);
-        ImGui::SetScrollY(fabsf(target - next) < 1.0f ? target : next);
-        if (fabsf(target - next) < 1.0f) g_scroll_to = -1;
+    if (io.MouseWheel != 0) g_scroll_to = -1, g_stop = STOP_NONE;
+    if (g_scroll_to >= 0) {   // ease to the section, a pixel a frame at least: Dear ImGui would round less away, and it would never arrive
+        const float now = ImGui::GetScrollY(), left = fminf(g_scroll_to, ImGui::GetScrollMaxY()) - now, by = left * fminf(1.0f, io.DeltaTime * 14.0f);
+        if (fabsf(left) <= 1.0f) ImGui::SetScrollY(now + left), g_scroll_to = -1;
+        else ImGui::SetScrollY(now + (fabsf(by) < 1.0f ? (left > 0 ? 1.0f : -1.0f) : by));
     }
 }
 
-// UP / DOWN on a tab: a step of the page; UP at the top to the tabs. The left stick, which the menu turns into the D-pad, has
-// scrolled the text already (body_scroll): of it only a new push UP at the top counts here.
-void catpage::section_keys(float view) {
+// UP / DOWN on a tab: to the heading or the stop (g_stops: what A can take) before or after, else a step of the page; UP
+// at the top to the tabs. The left stick, which the menu turns into the D-pad, has scrolled the text already (body_scroll):
+// of it only a new push UP at the top counts here.
+void catpage::section_keys(float view, const Head *heads, int n, float top) {
     if (g_right || g_at != AT_BODY || popup_open()) return;
+    const float most = ImGui::GetScrollMaxY(), now = fminf(g_scroll_to >= 0 ? g_scroll_to : ImGui::GetScrollY(), most), F = ImGui::GetFontSize();
+    const Stop *at = NULL;
+    for (const Stop &s : g_stops)
+        if (s.id == g_stop) at = &s;
+    if (!at) g_stop = STOP_NONE;
+    const auto stop_at = [&](const Stop &s) {
+        g_stop = s.id, g_head_y = -1;
+        if (s.y - F * 2.5f < now) g_scroll_to = fmaxf(0.0f, s.y - F * 2.5f);
+        else if (s.y + s.h + F > now + view) g_scroll_to = s.y + s.h + F - view;
+    };
     if (g_moved == ImGui::GetFrameCount()) return;   // the press that came here
     const int dir = pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow, true) ? 1 : pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow, true) ? -1 : 0;
     if (!dir) return;
-    const float now = fminf(g_scroll_to >= 0 ? g_scroll_to : ImGui::GetScrollY(), ImGui::GetScrollMaxY());
-    if (dir < 0 && now <= 2) {
+    float sx, sy;
+    const bool stick = menu_left_stick(&sx, &sy) != 0;
+    if (g_head_y >= 0 && fabsf(now - fminf(g_head_y, most)) > 2) g_head_y = -1;   // scrolled away since
+    const float from = at ? at->y : g_head_y >= 0 ? g_head_y : now - 1;
+    const Stop *stop = NULL;   // the next one that way
+    for (const Stop &s : g_stops)
+        if (dir > 0 ? s.y > from + 1 && (!stop || s.y < stop->y) : s.y < from - 1 && (!stop || s.y > stop->y)) stop = &s;
+    float head = -1, over = -1;   // the next heading that way; the one the cursor stands under
+    for (int i = 0; i < n; i++) {
+        if (heads[i].level > 1 && n > 3) continue;   // long ones jump by # and ## sections
+        const float y = fmaxf(0.0f, top + heads[i].y - 4);
+        if (dir > 0 && head < 0 && y > fmaxf(from, now) + 2 && fminf(y, most) > now + 2) head = y;
+        if (dir < 0 && y < fminf(from, now) - 2) head = y;
+        if (y < from) over = y;
+    }
+    if (dir < 0 && now <= 2 && (stick || (!stop && !(at && over >= 0)))) {   // nothing above: a new press goes to the tabs
         if (pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow)) cursor_to(AT_TABS);
         return;
     }
-    float sx, sy;
-    if (menu_left_stick(&sx, &sy)) return;
-    g_scroll_to = fmaxf(0.0f, now + dir * view * 0.4f);
+    if (stick) return;
+    const bool near = stop && (dir > 0 ? stop->y < now + view : stop->y + stop->h > now - view);
+    if (dir < 0 && at && over >= now - 2 && !(stop && stop->y > over)) {   // from the first stop under a heading that is in view
+        g_stop = STOP_NONE;
+        return;
+    }
+    if (near && (head < 0 || (dir > 0 ? stop->y < head : stop->y > head))) return stop_at(*stop);
+    if (at && dir > 0 && head < 0 && now >= most - 2) return;   // the last one: the cursor stays
+    g_stop = STOP_NONE, g_head_y = head;
+    if (head >= 0) g_scroll_to = head;
+    else if (dir < 0 && n) g_scroll_to = 0;
+    else g_scroll_to = fmaxf(0.0f, now + dir * view * 0.4f);
 }
 
 // A heading of the Overview over the card's own points and tiles: as a README's ## heads (b_header), which stand above them on the same tab.
@@ -1531,9 +1580,8 @@ ImU32 catpage::pill_plate(UiTextId pill) {
     return pill == UI_CAT_P_ACTIVE_PILL ? IM_COL32(29, 107, 90, 255) : IM_COL32(58, 70, 86, 255);
 }
 
-// Versions: the version that is on this PC, and whether it is in use.
-static void versions_body(const CatRow *r, float scale) {
-    section_keys(ImGui::GetWindowHeight());
+// The version that is on this PC, and whether it is in use.
+static void version_row(const CatRow *r, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImFont *f = ImGui::GetFont();
     const float F = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x - px(14, scale), pad = px(15, scale), h = px(46, scale), ps = roundf(F * 0.7f);
@@ -1551,6 +1599,18 @@ static void versions_body(const CatRow *r, float scale) {
     dl->AddRectFilled(ImVec2(x, pt - px(3, scale)), ImVec2(x + pw, pt + ps + px(3, scale)), pill_plate(pill), 3.0f);
     dl->AddText(f, ps, ImVec2(x + px(7, scale), pt), look::kText, menu_text(pill));
     ImGui::Dummy(ImVec2(w, h));
+}
+
+// Versions: the changelog, which marks the version that is here; one that doesn't name it, or none, has it said above.
+static void versions_body(const CatRow *r, float scale) {
+    if (catalog_readme_version_head() < 0) {
+        version_row(r, scale);
+        ImGui::Dummy(ImVec2(0, px(10, scale)));
+    }
+    if (catalog_readme_changelog(scale)) return;
+    section_keys(ImGui::GetWindowHeight());
+    ImGui::Dummy(ImVec2(0, px(6, scale)));
+    wrapped(menu_text((r->flags & CAT_F_AVAILABLE) ? UI_CAT_P_CHANGELOG_AVAIL : UI_CAT_P_NO_CHANGELOG), kSub);
 }
 
 // A group of names under a heading, with its line.
@@ -1783,7 +1843,10 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
     if (g_at != AT_BODY) return cursor_keys(row, r, b, toggle);
     const bool take = pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter);
     if (!g_right) {
-        if (take && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);   // the action bar's button
+        if (take && g_stop >= 0) {   // the works-with card under the cursor
+            const int to = catalog_readme_partner(g_stop, g_tab == TAB_CHANGELOG);
+            if (to >= 0) catalog_page_open(to);
+        } else if (take && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);   // the action bar's button
         else if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) g_right = true, g_right_item = 0;
         return;
     }
@@ -1890,15 +1953,18 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     if (g_remove_ask && g_remove_part[0] && !part_setting(row, g_remove_part)) g_remove_ask = false;   // the part it asks about went
     if (!popup_open()) keep_keys();
     page_keys(row, r, toggle);
-    if (g_row != row || g_row < 0) return;   // More by closed it
+    if (g_row != row || g_row < 0) return;   // More by closed it, or a card opened another (drawn next frame)
     info_of(row, r);
+    catalog_readme_load(row, r);
+    g_stops.clear();
+    const bool dot = catalog_readme_dot() && g_tab != TAB_CHANGELOG;
     ImGui::BeginChild("##catalog_page", ImVec2(0, height), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     const float w = ImGui::GetContentRegionAvail().x, gap = px(30, scale), lw = floorf((w - gap) * 0.56f);
     ImGui::BeginChild("##left", ImVec2(lw, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     head(r, scale);
     action_bar(row, r, scale, toggle);
     chips(r, scale);
-    page_tabs(r, scale);
+    page_tabs(r, dot, scale);
     if (g_body_tab != g_tab) g_scroll_to = -1;
     const bool rows = g_tab == TAB_SETTINGS;   // Dear ImGui's cursor goes through them
     ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, rows ? 0 : ImGuiWindowFlags_NoNavInputs);
@@ -1906,7 +1972,9 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     if (g_at != AT_BODY) g_focus_new = g_focus_btn = false;   // no row takes the cursor from the tabs
     if (!rows) body_scroll(ImGui::GetWindowHeight());
     switch (g_tab) {
-    case TAB_OVERVIEW: overview_card(r, scale); break;
+    case TAB_OVERVIEW:
+        if (!catalog_readme_overview(r, scale)) overview_card(r, scale);
+        break;
     case TAB_SETTINGS: catalog_settings_body(row, r, scale); break;
     case TAB_CHANGELOG: versions_body(r, scale); break;
     default: credits_body(r, scale); break;
@@ -1983,6 +2051,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
     } else {
         if (g_tab == TAB_SETTINGS && !(r->flags & CAT_F_AVAILABLE) && (g_has_rows || cursor_shown()))   // no settings: only while the cursor is on a button
             h[n++] = {"A", "Enter", in_parts(r) && g_row_word ? g_row_word : menu_text(g_has_rows ? UI_CAT_PAGE_HINT_CHANGE : UI_CAT_P_HINT_CHOOSE)};
+        else if (g_stop >= 0) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
         else if (g_tab != TAB_SETTINGS) a_hint();
         x_hint();
         h[n++] = {"LT/RT", "Z/C", menu_text(UI_CAT_P_HINT_TABS)};
@@ -1990,6 +2059,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         if (has_tutorial(r) && !(b.remove && g_pad)) h[n++] = {"Y", "H", menu_text(UI_CAT_PAGE_HINT_SHOW_ME)};
         pane_hints();
         if (g_tab != TAB_SETTINGS) h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
+        if (g_tab == TAB_OVERVIEW && catalog_readme_jumps()) h[n++] = {"UP/DOWN", "Up/Down", menu_text(UI_CAT_P_HINT_SECTIONS)};
         static char more_by[160];
         if (author_mods(r->author) > 1) {   // as long as the author's name, and a click on the byline does it too
             snprintf(more_by, sizeof more_by, menu_text(UI_CAT_P_HINT_MORE_BY), r->author);
