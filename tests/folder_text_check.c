@@ -12,6 +12,20 @@
 #else   // (_GNU_SOURCE: folder_text_test.py gives it to every file it builds)
 #include <sys/mman.h>
 #endif
+#include <malloc.h>
+#include <stdlib.h>
+#include <string.h>
+// What is freed is wiped at once, so reading it afterwards fails here, whatever the C library leaves in it.
+static void wiped_free(void *p) {
+#ifdef _WIN32
+    if (p) memset(p, 0xdd, _msize(p));
+#else
+    if (p) memset(p, 0xdd, malloc_usable_size(p));
+#endif
+    __asm__ volatile("" : : "r"(p) : "memory");   // or the compiler drops the wipe, as nothing reads it before the free
+    free(p);
+}
+#define free wiped_free
 #include "../runtime/folder_json.c"
 #include "../runtime/folder_text.c"
 #include "../runtime/tutorials_mod.c"
@@ -295,7 +309,7 @@ static void jpeg(const char *rel, int w, int h, int marker) {   // marker + 0x10
 static void manifest(const char *mod, const char *tutorial) {
     char rel[64], s[4096];
     snprintf(rel, sizeof rel, "%s/mod.json", mod);
-    snprintf(s, sizeof s, "{\"id\": \"%s\", \"card\": {\"points\": [\"a\", 1.5, true]}%s%s}", mod, tutorial ? ", \"tutorial\": " : "", tutorial ? tutorial : "");
+    snprintf(s, sizeof s, "{\"id\": \"%s\", \"card\": {\"points\": [\"a\", 1.5, true]}%s%s}\n", mod, tutorial ? ", \"tutorial\": " : "", tutorial ? tutorial : "");
     file(rel, s);
 }
 static void tutorials(void) {
