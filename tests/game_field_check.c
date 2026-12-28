@@ -123,9 +123,10 @@ int main(void) {
     WANT(fired[1] == 0 && fired[2] == 0x11234, "a statistic that is no family");
     // whose it was: alone every defeat is the player's, in a session those the game counted
     for (int i = 0; i < 4; i++) {
-        session = i & 1, counted_noted = i >> 1;
+        session = i & 1, counted_noted = i >> 1, feats_told = 0;
         rt_field_defeat(&c);
         WANT(fired[3] == (i != 1), "session %d, counted %d: own %u", session, counted_noted, fired[3]);
+        WANT((feats_told != 0) == (i != 1), "session %d, counted %d: Feats told of %u", session, counted_noted, feats_told);
     }
     fired_n = 0, rt_field_chest(1988, 0), rt_field_chest(1988, 4);
     WANT(!fired_n, "a chest without a rank was told");

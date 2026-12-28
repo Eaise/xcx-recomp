@@ -85,6 +85,7 @@ int main(void){page(0x7002762000,8192);page(0x7001d57000,4096);uint8_t flag=1;ST
   assert(!strcmp((const char*)rt_mod_menu_label(v,1,6,0),"Feats")&&!strcmp((const char*)rt_mod_menu_label(v,1,7,0),"Page 0")&&!strncmp((const char*)rt_mod_menu_label(v,1,8,0),"Page 1 ",7));
   assert(rt_mod_menu_message(v,1,full+4*0x30+0x18,8*0x30,0x77)!=0x77&&rt_mod_menu_message(v,1,full+4*0x30+0x18,9*0x30,0x77)==0x77);
   {Cpu r={0};r.x[0]=o+3;r.x[1]=6;assert(rt_mod_screen_row(&r)&&answered[1]==0);r.x[0]=o+2;assert(!rt_mod_screen_row(&r)&&r.x[0]==o+2);}   // the first page is page 0 still; Feats' press is rt_feats_row's
+  for(uint64_t t=2;t<4;++t){Cpu r;cpu(&r,o+t,stack);r.x[1]=6;f_7000838fc0(&r);assert(r.x[0]==(t==2?43:42));}   // both hooks stand there, each for its own rows
   feats=0;rt_mod_menu_install(o);assert(block!=full&&LD32(block+4*0x30+0x20)==8);   // Feats was turned off, the pages stay
   pages=0;}
  mod_menu_runtime_row(NULL);
