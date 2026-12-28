@@ -289,6 +289,18 @@ class ModCatalogCardTest(unittest.TestCase):
                 r = got(UNBUILT)
                 self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
                 self.assertEqual(r['health'], '2:On, not loaded. ' + WHY)
+        # one script too many: the row says that, and that the rest of the mod waits for the next start
+        over = [[*r[:4], '1', *r[5:]] if r[0] == 'json-lua' else r for r in lib]
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in over) + '\n', encoding='utf-8', newline='\n')
+        r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{READY}')))['json-lua']
+        self.assertEqual((r['health'], r['fyi'], 'P' in r['flags']), ('1:On, but not running: only 64 script mods run at once', 'from the next start', True))
+        # a part of a mod: the mod's row says it
+        parts = [[*r[:2], '1', '0', *r[4:]] if r[0] == 'classic-ui' else r for r in lib]
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in parts) + '\n', encoding='utf-8', newline='\n')
+        for n, making, fyi in ((BUILDING, '1', 'being made ready'), (READY, '0', 'from the next start')):
+            r = self.rows(self.run_check('en', 'rows', extra=('unmet:classic-ui:x', f'unmet-is:{n}')))['classic']
+            self.assertEqual((r['parts'], r['making'], r['fyi'], r['health']), ('1', making, fyi, '0:'))
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
         self.write('lua-camera/mod.ini', 'id=lua-camera\napi=2\nlanguage=lua55-basic-v1\nversion=2.0.0\n')   # a package of its own
         r = self.rows(self.run_check('en', 'rows', extra=('lua:lua-camera:1:', 'unmet:lua-camera:x')))['lua-camera']
         self.assertEqual(r['health'], '0:')

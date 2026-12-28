@@ -342,6 +342,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lua && r->on && lua->status == MOD_INCOMPATIBLE && !building && !unbuilt && !ready) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
     if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
     r->making = building;
+    // also with one script too many: the mod's rules and flags start with the next start all the same
     if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
