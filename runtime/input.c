@@ -638,7 +638,8 @@ static void binds_refresh(void) {
     binds_seen = v;
     input_walk_configure(cfg_value("XCX_WALK_KEY"), cfg_double("XCX_WALK_SCALE"));
     char now[sizeof binds_applied];
-    size_t len = 0;
+    const char *layout = cfg_get("XCX_KEY_LAYOUT");
+    size_t len = (size_t)snprintf(now, sizeof now, "%s\n", layout ? layout : "");
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[32];
         snprintf(var, sizeof var, "XCX_BIND_%s", input_action_name(a));
@@ -647,7 +648,9 @@ static void binds_refresh(void) {
     }
     if (!strcmp(now, binds_applied)) return;
     memcpy(binds_applied, now, sizeof now);
+    const int was = input_map.key_layout;
     input_map_configure();
+    if (input_map.key_layout != was) rt_log("input: key layout %s", input_key_layout_name(input_map.key_layout));
 }
 
 static void start(void) {

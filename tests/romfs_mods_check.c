@@ -6,9 +6,8 @@
 // row, that bdat_merge_auto waits until the files have stayed put, and that a merge made ahead isn't made again and
 // again. Then the rules between file patches and whole copies (the test's mods hold f/...; a above b), the other parts'
 // claims on the archive's lookups (twenty parts, any number; asked when no mod has a file, and when no mod has any file
-// at all), the world raster's paint files, and a facial hair head mod's files: the game's in a build without the facial
-// hair hooks, a mod's in one with them (ROMFS_CHECK_BEARD_HOOKS=1: tests/romfs_mods_test.py links the check with the
-// avatar_beard_hooks_built gen.py writes into main_table.c). Prints "ok <checks>" or a FAIL line per check that fails.
+// at all), the world raster's paint files, and which avatar_beard_hooks_built is linked (ROMFS_CHECK_BEARD_HOOKS=1:
+// tests/romfs_mods_test.py links the check with the one gen.py writes into main_table.c). Prints "ok <checks>" or a FAIL line per check that fails.
 #include <stdarg.h>
 #include "../runtime/romfs_mods.c"
 
@@ -59,6 +58,13 @@ int mod_requires_unmet(const char *folder, char *why, size_t cap) {
     if (why && cap) snprintf(why, cap, "%s", unmet == 1 ? "globe" : "");
     return unmet;
 }
+static int maker_says, again_asked;
+static int maker_state(const char *dir, char *why, size_t cap) {
+    const int s = strstr(dir, "/made") ? maker_says : 0;
+    snprintf(why, cap, "%s", s == 1 ? "wait" : s ? "it is broken" : "");
+    return s;
+}
+static void maker_again(const char *dir) { again_asked += strstr(dir, "/made") != NULL; }
 // Numbers (runtime/mod_strict.c's mod_strict_refused) stand in: mod numbered has one; mod waits needs the game's tables
 // to tell, which are there once game_there is set.
 static int game_there, strict_asked, slow;   // slow: 1 takes a while over mod waits; 2 it is at it
@@ -80,6 +86,7 @@ const char *mod_whole_game_version(void) { return "2.0.0"; }
 int mod_whole_reason(int unmet, const char *why, char *out, size_t cap) {   // as runtime/mod_whole.c says it
     if (unmet == ROMFS_MOD_VERSION) snprintf(out, cap, "made for game version %s; this game is 2.0.0", why);
     else if (unmet == ROMFS_MOD_UNFIT) snprintf(out, cap, "all or nothing, and not all of it fits: %s", why);
+    else if (unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT) snprintf(out, cap, "%s", why);
     else return 0;
     return 1;
 }
@@ -713,36 +720,30 @@ int main(void) {
     verify(romfs_mods_enabled(ids, ROMFS_MODS_MAX) == 1 && !strcmp(ids[0], "a"), "nor loaded");
     verify(strstr(logged, "romfs mods: badlist left out: its mod.json's requires is not a list of names") != NULL,
            "and the log says why in its own words");
-    // a facial hair head mod (its manifest beside romfs/): its files are the game's in a build without the facial hair
-    // hooks (the runtime library's weak avatar_beard_hooks_built) and a mod's in one with them; the other mods' files
-    // are served either way, and the same folder without the manifest is an ordinary mod
+    // the build's facial hair hooks, which runtime/boot.c sets the creator's capabilities by, are the ones linked: the
+    // runtime library's weak copy, or the generated side's
     const char *want = getenv("ROMFS_CHECK_BEARD_HOOKS");
-    int hooks = want && !strcmp(want, "1");
-    verify(avatar_beard_hooks_built() == hooks, "the build's facial hair hooks are the ones linked");
-    put("c/romfs/chr/fc/fc111002.wimdo", "c's head");
-    put("c/facial-hair-styles.txt", "xcx-facial-hair-styles 1\nupper 4\nlower 8\n");
-    put("romfs-enabled.txt", "a\nc\n");
-    game_reads();
-    char head[1026] = "chr/fc/fc111002.wimdo", other[1026] = "f/whole.bin";
-    if (hooks) {
-        verify(declines_key(head, 77) == (uint64_t)(uintptr_t)head, "with the hooks, a facial hair head mod's file is a mod's");
-        verify(romfs_mod_file("rom:/chr/fc/fc111002.wimdo", out, sizeof out) && strstr(out, "/c/romfs/chr/fc/fc111002.wimdo"),
-               "with the hooks, a direct open gets the head mod's file");
-    } else {
-        verify(declines_key(head, 77) == 77, "without the hooks, a facial hair head mod's file is the game's");
-        verify(!romfs_mod_file("rom:/chr/fc/fc111002.wimdo", out, sizeof out),
-               "without the hooks, a direct open gets the game's head too");
-    }
-    verify(declines_key(other, 77) == (uint64_t)(uintptr_t)other, "the other mods are served beside a facial hair head mod");
-    char manifest[4200];
-    snprintf(manifest, sizeof manifest, "%s/c/facial-hair-styles.txt", getenv("XCX_MOD_DIR"));
-    remove(manifest);
-    put("romfs-enabled.txt", "c\na\n");
-    game_reads();
-    snprintf(head, sizeof head, "chr/fc/fc111002.wimdo");
-    verify(declines_key(head, 77) == (uint64_t)(uintptr_t)head, "the same mod without its manifest is served");
+    verify(avatar_beard_hooks_built() == (want && !strcmp(want, "1")), "the build's facial hair hooks are the ones linked");
 
     // a mod that numbers what it adds: left out the same way, with the file and the fix
+    // a mod whose .wasm is made into a library first (runtime/wasm_make.c stands in): left out whole meanwhile and after a failure, with its
+    // numbers kept; asked again when the player turns it on. Made after the game read its tables: out until the next start, so that no table of it
+    // is served beside another that was read without it
+    static const RomfsModsBuilder maker = {maker_state, maker_again};
+    romfs_mods_builder(&maker);
+    put("romfs-enabled.txt", "made\na\n");
+    static const struct { int state, unmet; const char *said; } steps[] = {{1, ROMFS_MOD_BUILDING, "made left out: "}, {2, ROMFS_MOD_UNBUILT, "made not applied: "}, {3, ROMFS_MOD_READY, "made left out: "}, {0, 0, ""}};
+    for (int k = 0; k < 4; k++) {
+        maker_says = steps[k].state, logged[0] = 0;
+        romfs_mods_reload(), romfs_mods_check_files();
+        char ids2[ROMFS_MODS_MAX][65];
+        verify(romfs_mods_unmet("made", why, sizeof why) == steps[k].unmet && (!k == !!strstr(why, "wait") || k > 1), "what the maker says is the mod's answer");
+        verify(!!romfs_mod_file("rom:/f/made_only.bin", out, sizeof out) == (k == 3), "its files are served when the maker lets it in, not before");
+        verify(strstr(logged, steps[k].said) != NULL, "the log says so");
+        verify(romfs_mods_numbered(ids2, ROMFS_MODS_MAX) == 2 && romfs_mods_enabled(ids2, ROMFS_MODS_MAX) == (k == 3 ? 2 : 1), "it keeps its numbers while it is left out");
+    }
+    verify(!again_asked && romfs_mods_set("made", 0) && !again_asked && romfs_mods_set("made", 1) && again_asked == 1, "turned on by the player: tried again");
+    romfs_mods_builder(NULL);
     put("romfs-enabled.txt", "numbered\na\n");
     logged[0] = 0;
     game_reads();

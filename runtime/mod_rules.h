@@ -24,9 +24,11 @@
 // at once with their operands as they are then, done at the frame's safe point). Every rule of an event runs, in file
 // order: "do" when all its conditions hold, else "else". Actions never run rules in the same evaluation.
 //
-// Answers are numbers the game asks mods for at a hook of its own ("Questions" below). A mod answers ahead of time: "from"
-// is the value to answer with, "through" a table that turns it into another number (the second column of the last row
-// whose first is at most the value).
+// Answers are numbers the game asks mods for at a hook of its own ("Questions" below). "from" is the value to answer
+// with, or a short sum: numbers, values, "ask.<input>" (what the hook hands over when it asks), + - * / (whole numbers,
+// a division by 0 is 0), == != < <= > >= (1 or 0), min(a, b), max(a, b) and brackets; below 0 at the end is 0.
+// A mod answers ahead of time, but for a sum that reads an input: that one is worked out as the hook asks.
+// "through" is a table that turns it into another number (the second column of the last row whose first is at most the value).
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -36,7 +38,9 @@ extern "C" {
 
 enum { MOD_RULES_MAX = 64, MOD_RULE_CONDS = 8, MOD_RULE_ACTS = 8, MOD_RULES_VALUES = 32, MOD_RULES_TEXTS = 16,
        MOD_RULES_FLAGS = 16, MOD_RULES_TABLES = 8, MOD_RULES_TABLE_ROWS = 32,
-       MOD_RULES_MODS = 264 };   // every game-file mod on (ROMFS_MODS_MAX), and 8 to spare
+       MOD_RULES_MODS = 264,     // every game-file mod on (ROMFS_MODS_MAX), and 8 to spare
+       MOD_RULES_SUM = 24,       // numbers, names and signs in an answer's sum
+       MOD_ASK_INPUTS = 4 };     // the most a question's hook hands over
 
 // ---- Questions
 // What the game asks mods, a fixed list (mod_rules.c, questions[]): mods answer by name, a hook reads by number. The
@@ -44,8 +48,14 @@ enum { MOD_RULES_MAX = 64, MOD_RULE_CONDS = 8, MOD_RULE_ACTS = 8, MOD_RULES_VALU
 enum { MOD_Q_CHEST_BONUS, MOD_QUESTIONS };
 // The answer now: one atomic read, any thread. It is worked out ahead, whenever it may change; the game never waits for a
 // mod. Rules that are off, or whose values aren't this save's yet, have no part in it.
+// Answers that read an input are not in it: a hook that has inputs asks with mod_ask.
 uint32_t mod_answer(int question);
-// Registers each question's capability, "answer-<name>" (docs/mod-state.md): on in a game that asks.
+// Asks now, with what the hook knows only at this moment: a number for each input questions[] names, in that order. Any thread.
+// With no answer that reads one it is mod_answer; else every answer to the question is worked out here, under the rules' lock.
+// While a save loads those that read one are left out. Nothing is kept of it: a mod that is gone at the next ask has no part in that one.
+uint32_t mod_ask(int question, const uint32_t *in);
+// Registers each question's capabilities (docs/mod-state.md), on in a game that asks: "answer-<name>", and "ask-<name>" for
+// sums and the inputs this build's questions[] names.
 void mod_rules_capabilities(int on);
 int mod_question(const char *name);   // its number, -1 when the game asks no such question
 // A script's answer (host.answer.set, runtime/mod_game.c), until it gives another. 1 set; 0 its mod is off, or no room; -1 the

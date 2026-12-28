@@ -11,6 +11,7 @@
 #include "avatar_hair.h"
 #include "creator_fit.h"
 #include "host.h"
+#include "mod_state.h"
 #include "romfs_mods.h"
 #include "platform/platform.h"
 
@@ -93,7 +94,10 @@ static uint32_t skin_bones(uint64_t skin) {
 void avatar_beard_fit_present(void) {
     static uint32_t dressed_was, changes_was, mods_was;   // this and the next one: the present's thread alone
     static int moved;
-    uint32_t now = __atomic_load_n(&dressed, __ATOMIC_ACQUIRE), changes = creator_fit_changes(), mods = romfs_mods_generation();
+    uint32_t now = __atomic_load_n(&dressed, __ATOMIC_ACQUIRE), changes = creator_fit_changes();
+    // The mods' switches too: runtime/mod_state.c answers for the feature from the list it has read, which follows the
+    // generation by up to half a second.
+    uint32_t mods = now ? romfs_mods_generation() + mod_state_switches() : 0;
     int again = now != dressed_was || (now && (changes != changes_was || mods != mods_was));
     if (!again && !moved) return;
     dressed_was = now, changes_was = changes, mods_was = mods;
