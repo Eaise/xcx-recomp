@@ -42,7 +42,7 @@ void centered(const char *, ImU32) {}
 void rule(float) {}
 bool cancelled(void) { return false; }
 float bar_button_width(const char *, float) { return 100; }
-bool bar_button(const char *id, const char *, ImVec2, ImVec2, float, bool) { return button(id, false); }
+bool bar_button(const char *id, const char *, ImVec2, ImVec2, float, bool, bool) { return button(id, false); }
 }
 
 static bool page_open = true, box_open;

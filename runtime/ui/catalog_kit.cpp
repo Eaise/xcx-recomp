@@ -93,7 +93,7 @@ bool box_begin(const char *id, float width, float scale, ImU32 border) {
 
 // A button of the bar at the right end of a..b: the cursor's plate when it is on it, its A cap (Enter) then. Returns
 // whether it was pressed. disabled: drawn dim, never pressed.
-bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled) {
+bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled, bool main) {
     ImGui::SetCursorScreenPos(a);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
     ImGui::BeginDisabled(disabled);
@@ -102,8 +102,8 @@ bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float sca
     ImGui::PopStyleColor();
     const bool foc = !disabled && ImGui::IsItemFocused() && GImGui->NavCursorVisible, hov = !disabled && ImGui::IsItemHovered();
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    look::row_plate(dl, a, b, px(8, scale), scale, foc, hov);
-    if (foc) look::rim(dl, a, b, px(8, scale), look::kRim, 2.0f * scale);
+    look::row_plate(dl, a, b, px(8, scale), scale, foc || (main && !disabled), hov);
+    if (foc || (main && !disabled)) look::rim(dl, a, b, px(8, scale), look::kRim, 2.0f * scale);
     const bool pad = pad_last();
     const char *cap = pad ? "A" : "Enter";
     const float cw = foc ? look::cap_width(cap, scale, pad) + px(8, scale) : 0;
@@ -520,6 +520,31 @@ float card_height(float w, float scale) {
     return roundf(w * 9.0f / 16.0f) + px(10, scale) + F + px(4, scale) + F * 0.82f * 2 + px(2, scale) + px(10, scale) + F * 0.72f + px(6, scale) + px(12, scale);
 }
 
+void names_line(const int *rows, const int *parts, int n) {
+    char line[640] = "", more[64];
+    size_t k = 0;
+    for (int i = 0; i < n; i++) {
+        char name[CAT_NAME * 2];
+        cat_plan_name(rows[i], parts ? parts[i] : 0, name, sizeof name);
+        if (k + strlen(name) + 2 >= sizeof line - sizeof more) {   // whole names only, and how many there are besides
+            snprintf(more, sizeof more, menu_text(UI_CAT_AND_MORE), n - i);
+            snprintf(line + k, sizeof line - k, " %s", more);
+            break;
+        }
+        if (name[0]) k += (size_t)snprintf(line + k, sizeof line - k, "%s%s", k ? ", " : "", name);
+    }
+    centered(line, look::kText);
+}
+
+const char *megabytes(uint64_t bytes, char out[24]) {
+    const double v = (double)bytes / 1048576.0;
+    if (v >= 9.95) snprintf(out, 24, "%.0f", v);
+    else snprintf(out, 24, "%.1f", v < 0.1 && bytes ? 0.1 : v);
+    const size_t n = strlen(out);
+    if (n > 2 && !strcmp(out + n - 2, ".0")) out[n - 2] = 0;
+    return out;
+}
+
 void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const char *text, float w) {
     if (f->CalcTextSizeA(fs, FLT_MAX, 0, text).x <= w) {
         dl->AddText(f, fs, p, col, text);
@@ -736,11 +761,11 @@ static int g_take_cursor;   // frames left for grid_take_cursor
 static bool g_take_focus;   // for the card of *focus, not the first one
 void grid_take_cursor(bool focused) { g_take_cursor = 8, g_take_focus = focused; }
 
-GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, float height, float scale) {
+GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, float height, float scale, const GridRows *list) {
     GridEvent ev = {GRID_NONE, -1};
     const float gap = px(14, scale), avail = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
-    const int cols = avail >= min_w ? (int)((avail + gap) / (min_w + gap)) : 1;
-    const float w = floorf((avail - gap * (cols - 1)) / cols), h = card_height(w, scale);
+    const int cols = list ? 1 : avail >= min_w ? (int)((avail + gap) / (min_w + gap)) : 1;
+    const float w = floorf((avail - gap * (cols - 1)) / cols), card_h = card_height(w, scale);
     ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_None);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
@@ -775,10 +800,13 @@ GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, 
     if (ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) want = -1;
     g_drawn_frame = ImGui::GetFrameCount();
     int now = -1;
+    float y = o.y;
     for (int i = 0; i < n; i++) {
         const CatRow *r = cat_row(rows[i]);
         if (!r) continue;
-        const ImVec2 a(o.x + (i % cols) * (w + gap), o.y + (i / cols) * (h + gap));
+        const float h = list ? list->height(rows[i], w, scale) : card_h;
+        const ImVec2 a(o.x + (i % cols) * (w + gap), list ? y : o.y + (i / cols) * (h + gap));
+        y += h;
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(r->id);   // the mod's, not the row's number: the cursor stays on its mod when the rows are built anew
         ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));   // the card draws its own rim
@@ -794,9 +822,10 @@ GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, 
             ev = {GRID_TOGGLE, rows[i]};
         ImGui::PopID();
         if (!ImGui::IsRectVisible(a, ImVec2(a.x + w, a.y + h))) continue;
-        card_draw(dl, r, a, w, scale, foc && ImGui::GetCurrentContext()->NavCursorVisible, hov);
+        if (list) list->draw(dl, rows[i], a, w, scale, foc && ImGui::GetCurrentContext()->NavCursorVisible, hov);
+        else card_draw(dl, r, a, w, scale, foc && ImGui::GetCurrentContext()->NavCursorVisible, hov);
     }
-    ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + ((n + cols - 1) / cols) * (h + gap)));
+    ImGui::SetCursorScreenPos(ImVec2(o.x, list ? y : o.y + ((n + cols - 1) / cols) * (card_h + gap)));
     ImGui::Dummy(ImVec2(0, 0));
     ImGui::EndChild();
     if (now >= 0) *focus = now;

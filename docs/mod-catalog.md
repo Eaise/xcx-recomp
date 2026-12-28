@@ -80,7 +80,7 @@ filter or the sort order.
 | **Install** | not installed yet |
 | **Get it from** and a site | not installed yet, and only its own page has the download |
 | **Installing**, **Updating** or **Removing** | what the library does with it now, and how far it is |
-| **Update available** | there is a newer version |
+| **Update available** | there is a newer version than yours. It stays until you have that version, or until the version waits for the next start |
 | **NEW** | you got it after your first visit to the catalog, and it wasn't in the mod library then either. It goes when you open the mod's page or turn the mod on or off in the catalog |
 | **UPDATED** | a newer version is installed than the one you saw last. It goes the same way |
 | A category or two, and a name | what kind of mod it is, and who made it |
@@ -110,7 +110,8 @@ be removed. **Install**, **Update** and **Remove** are there too: [Installing mo
 - **Parts**, in the place of Settings when a mod from the library comes in parts: a switch for each part you have. While the
   cursor is on one, X switches that part; anywhere else X and the switch at the top are for the whole mod.
 - **Versions**: what changed in each version, with the one you have marked **Active** (**Installed** while the mod is off). A dot on the tab
-  says that the changes are new since you last looked.
+  says that the changes are new since you last looked. When an update kept the version before it, that one is listed at the top as
+  **Downloaded**, with [**Use this version**](mod-catalog/installing.md#updates) to go back to it.
 - **Credits**: who made it, who helped, and its links.
 
 The panel on the right shows the mod's pictures, whether it is healthy, which mods it needs or clashes with, whether co-op partners
@@ -134,7 +135,8 @@ links on the right side of the page with a controller or the keys, go to one of 
 
 Press X on a card or a page. Most of the time that is all. The catalog asks first when:
 
-- **the mod needs other mods**: it lists what it would turn on along with it;
+- **the mod needs other mods**: it lists what it would turn on along with it, and offers to
+  [download those you don't have](mod-catalog/installing.md#mods-that-need-other-mods);
 - **other mods need the one you turn off**: it lists what would go off too;
 - **the mod clashes with one that is on**: it lists what it would turn off;
 - **it can't run**: it tells you why.

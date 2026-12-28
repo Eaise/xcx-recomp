@@ -28,6 +28,7 @@ void modlib_answer(int yes) { answers++, answer = yes, ask.why = MODLIB_ASK_NONE
 void rt_log(const char *, ...) {}
 const char *cfg_value(const char *) { return "en"; }
 unsigned cfg_version(void) { return 1; }
+void cat_plan_name(int, int, char *out, size_t) { *out = 0; }   // no list of mods in this box
 const char *ov_language(void) { return "en-US"; }
 const char *plat_ui_language(void) { return "en"; }
 int plat_font_path(const char *, char *, size_t) { return 0; }

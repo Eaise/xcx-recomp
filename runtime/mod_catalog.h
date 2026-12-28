@@ -173,6 +173,10 @@ typedef struct {
     char shot_caption[CAT_SHOTS][CAT_LINE];
     char link_video[CAT_LINK];
     unsigned waits;               // what of this row waits for the next start, CAT_WAITS_*; 0 = nothing
+    // The version that takes this one's place at the next start (while waits has CAT_WAITS_QUEUED, else ""), and the version
+    // before (kept: it is here; its version may be ""). cat_back_label and cat_back_press are the button for both.
+    char wait_version[CAT_VERSION], kept_version[CAT_VERSION];
+    int kept;
     int saves_safe;               // mod.json "saves_need" with "which": "none": saves keep working without the mod (the page's Save safe)
     // What the mod costs in frame time, as we measured it: on a PC, and on a Steam Deck. "" = not measured; our own mods only.
     char perf[CAT_LINE], perf_deck[CAT_LINE];
@@ -182,8 +186,12 @@ typedef struct {
 enum {
     CAT_WAITS_SWITCH = 1u << 0,    // turned on or off
     CAT_WAITS_SETTING = 1u << 1,   // a setting that is read at start
-    CAT_WAITS_UPDATE = 1u << 2,    // its files were replaced while it runs: the version from before runs until then
+    CAT_WAITS_UPDATE = 1u << 2,    // another version comes, or its files were replaced while it runs: the one from before runs until then
+    CAT_WAITS_QUEUED = 1u << 3,    // ... it comes at the start (ModLibRow.waits), so it can still be called off
+    CAT_WAITS_BACK = 1u << 4,      // ... and is the version before
 };
+// The version a row has at the next start: what a mod turned on now will find.
+static inline const char *cat_version_next(const CatRow *r) { return r->wait_version[0] ? r->wait_version : r->version; }
 
 // 1 when the row lists category k (a CatCategory) among its categories; a row with no bits counts under its primary one.
 int cat_row_in(const CatRow *r, int k);
@@ -213,7 +221,11 @@ typedef struct {
     char held_by[CAT_ID];
     int whole;                    // on a folded row's part: it holds all the others, so the row's switch turns on this one alone
     char version[CAT_VERSION];    // on a folded row's part: its own version (the row has the first part's)
+    int waits;                    // ... 1 while another version takes its place at the next start
+    char wait_version[CAT_VERSION];   // ... that one; may be ""
 } CatSetting;
+// The version a part has at the next start (cat_version_next for a row).
+static inline const char *cat_part_version_next(const CatSetting *s) { return s->wait_version[0] ? s->wait_version : s->version; }
 
 // ---- the rows
 // Picks up a newer set of rows if the source has one; cheap when nothing changed. While this is called, the source keeps the

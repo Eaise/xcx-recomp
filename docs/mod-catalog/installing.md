@@ -15,9 +15,9 @@ Mods marked **Install** come from the [community library](https://github.com/jma
 or **Install** on the mod's page. The game checks each download against the library's list before it uses it. A mod you install
 this way arrives turned off, so you can look at its settings first.
 
-The card and the page show how far the download is. The library does one thing at a time: while it works, the catalog says with
-which mod, and the next install waits until you ask for it again. An install goes on when you close the menu, but not when you
-close the game. When one fails, the card says why and offers **Retry**.
+You can go on installing while a download runs: the next card says **Waiting** until its turn comes. A strip at the top of
+the catalog shows what is being installed, with **Cancel**. Installs go on when you close the menu, but not when you close the
+game. When one fails, the catalog says why and offers **Try again**.
 
 The game reads the library's list once each time you play. Without a connection everything you already installed keeps
 working, and a line over the cards says the library couldn't be reached, with **Retry**. If the library's list needs a newer
@@ -25,6 +25,19 @@ XCX Recomp than yours, the line says that instead.
 
 A mod that needs something this version of the game doesn't have can't be installed: its card says what is missing. Most of the
 time a newer XCX Recomp has it.
+
+### Mods that need other mods
+
+When a mod needs others you don't have, the catalog lists them with their sizes and asks once:
+
+- **Install and turn on** downloads all of them and turns them on.
+- **Install only** downloads them and leaves them off.
+- **Cancel** changes nothing.
+
+Nothing is installed until all of them are downloaded. If one download fails, the catalog says why and offers **Try again**; nothing has changed
+until then. When a needed mod can't be had from the library, the question says so, and names the site that has it.
+
+You get the same offer when you turn on a mod you already have and something it needs is missing.
 
 ## From another site
 
@@ -53,11 +66,17 @@ On a Steam Deck in Game Mode the folder can't be opened: switch to Desktop Mode 
 
 ## Updates
 
-**Updates** above the grid shows the mods with a newer version. Open one and choose **Update** on its page.
+**Updates** above the grid lists every mod with a newer version, and what is new in it. X updates the mod under the cursor, and
+**Update all** takes all of them. A mod's own page has **Update** too.
 
-- **A mod that is running** gets its new version at the next start of the game.
+- **A mod that was on when the game started** gets its new version at the next start. Until then the version from before
+  runs, and the **Versions** tab of its page has **Stay on** with that version, if you don't want the new one.
 - **A mod from another site** says that a newer version is on its own page, and **Open page** takes you there.
 - **Your settings stay.**
+
+**Going back.** The version before an update is kept. The **Versions** tab of the mod's page lists it as **Downloaded**,
+with **Use this version**; with a controller, press Down on the D-pad to get to that button, then A. It keeps the mod's settings, and leaves the mod on or off as it is. The kept versions may take 2 GB together; the oldest
+goes first.
 
 ## When your own files are in the way
 

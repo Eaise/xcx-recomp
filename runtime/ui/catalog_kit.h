@@ -62,8 +62,8 @@ void rule(float scale);
 bool cancelled(void);
 
 // A button at the right end of a bar (Restart now) from a to b, with its A cap (Enter) while the cursor is on it; the width
-// its label needs. disabled: drawn dim, never pressed.
-bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled);
+// its label needs. disabled: drawn dim, never pressed. main: what the screen is for, lit without the cursor too.
+bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled, bool main = false);
 float bar_button_width(const char *label, float scale);
 
 // ---- pieces (nav items: the D-pad and the mouse reach them; A or a click presses them)
@@ -128,6 +128,11 @@ float card_height(float w, float scale);
 void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const char *text, float w);
 // The same over two lines, line apart.
 void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 col, const char *text, float w);
+// Megabytes as a player reads them: "14", "2.6", "0.1" for anything smaller.
+const char *megabytes(uint64_t bytes, char out[24]);
+// The mods of a list in a box, one after the other, and how many there are besides. parts: the one part of each that is meant
+// (CatPlan.turn_on_part), NULL for whole rows.
+void names_line(const int *rows, const int *parts, int n);
 
 // ---- over a mod's page
 // The band over a mod's page (the map screen's): the mods LB / RB (Q / E) lead to at its sides, the page's own between them with its
@@ -149,7 +154,12 @@ struct GridEvent {
     int row;           // its row (cat_row)
     int cursor = -1;   // the row of the card the cursor is on this frame, -1 when it is on no card (a chip, a button)
 };
-GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, float height, float scale);
+// Rows of their own look in place of the cards, one under the other.
+struct GridRows {
+    float (*height)(int row, float w, float scale);
+    void (*draw)(ImDrawList *dl, int row, ImVec2 a, float w, float scale, bool focused, bool hovered);
+};
+GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, float height, float scale, const GridRows *list = NULL);
 // The grid takes the cursor onto its first card in the next frames, wherever the cursor is (a search answered: the
 // results), or onto the card of *focus (focused). Tried for a few frames until that card has it.
 void grid_take_cursor(bool focused = false);

@@ -292,6 +292,10 @@ An install or update on the game's tab happens whole or not at all, also when th
   matches is replaced without a question. The tab asks before it replaces one that was put there by hand, was changed
   since, belongs to another mod with the same id, or has no such record because an older version installed it. After a yes,
   the old folder is kept in `mods/.previous/`, which nothing deletes.
+- The new version of a mod that runs waits in `mods/.queue/` and takes its place at the next start of the game, before anything reads
+  the mods (`mod_journal.c`). Mods installed together change together or not at all. A start checks a waiting version against its
+  `content` first, and leaves it out when it is damaged or when the copy it was for was changed or replaced meanwhile.
+- The version an update replaces is kept in `mods/.versions/`, one for each mod and 2 GB in all, so a mod can go back to it.
 - **Remove** turns the mod off, renames its folder and deletes it, also one that was changed by hand; none is kept. When the
   game ends before the rename, the mod can still be there, turned off, or with only its script on.
   When a list can't be written or the folder can't be renamed, the mod stays on as it was.

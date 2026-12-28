@@ -28,6 +28,11 @@ int cat_version_matches(const char *version, const char *range) { return !strcmp
 void modlib_status(ModLibStatus *s) { *s = lib; }
 void modlib_install(const char *id) { snprintf(asked, sizeof asked, "install %s", id); }
 void modlib_remove(const char *id) { snprintf(asked, sizeof asked, "remove %s", id); }
+static const char *damaged;
+static int left_why = MOD_JOURNAL_DAMAGED;
+int mod_journal_damaged_at(int n, char id[65]) { return damaged && !n && snprintf(id, 65, "%s", damaged) ? left_why : 0; }
+void modlib_back(const char *id) { snprintf(asked, sizeof asked, "back %s", id); }
+void modlib_unwait(const char *id) { snprintf(asked, sizeof asked, "unwait %s", id); }
 void modlib_remove_group(const char *id) { snprintf(asked, sizeof asked, "remove group %s", id); }
 int cat_part_id(int row, const char *part, char *out, size_t cap) { return row == 3 && !strcmp(part, "probe") && snprintf(out, cap, "pack.probe") > 0; }
 void modlib_refresh(void) { snprintf(asked, sizeof asked, "refresh"); }
@@ -36,6 +41,15 @@ const char *menu_text(UiTextId id) {
     switch (id) {
     case UI_CAT_JOB_UPDATE: return "has %s, you %s";
     case UI_CAT_JOB_UPDATE_ONLY: return "has %s";
+    case UI_CAT_QUEUE_DAMAGED: return "damaged";
+    case UI_CAT_QUEUE_TOUCHED: return "touched";
+    case UI_CAT_QUEUE_WITH: return "with";
+    case UI_CAT_QUEUE_LOST: return "lost";
+    case UI_CAT_QUEUE_BACK_PLAIN: return "use it";
+    case UI_CAT_QUEUE_STAY: return "stay on %s";
+    case UI_CAT_QUEUE_STAY_PLAIN: return "stay";
+    case UI_CAT_QUEUE_WAITS_BACK: return "goes back to %s";
+    case UI_CAT_QUEUE_WAITS_BACK_PLAIN: return "goes back";
     case UI_CAT_JOB_WAITS_UPDATE: return "came %s";
     case UI_CAT_JOB_WAITS_UPDATE_PLAIN: return "came";
     case UI_CAT_JOB_WAITS_SETTING: return "setting";
@@ -114,6 +128,31 @@ int main(void) {
     cat_waits_line(&rows[0], t, sizeof t);
     SAYS(t, "came 0.9");
 
+    // the version before: the button for it, and for staying while another waits
+    rows[0].waits = 0;
+    CHECK(!cat_back_label(&rows[0], t, sizeof t) && !t[0], "none is kept, no button");
+    rows[0].kept = 1;   // its version has no number
+    CHECK(cat_back_label(&rows[0], t, sizeof t), "kept");
+    SAYS(t, "use it");
+    cat_back_press(&rows[0]);
+    SAYS(asked, "back potato");
+    rows[0].waits = CAT_WAITS_UPDATE | CAT_WAITS_QUEUED, strcpy(rows[0].wait_version, "1.0");
+    cat_waits_line(&rows[0], t, sizeof t);
+    SAYS(t, "came 1.0");   // the one that comes, not the one that runs
+    cat_back_label(&rows[0], t, sizeof t);
+    SAYS(t, "stay on 0.9");
+    cat_back_press(&rows[0]);
+    SAYS(asked, "unwait potato");
+    rows[0].waits |= CAT_WAITS_BACK, strcpy(rows[0].wait_version, "0.8");
+    cat_waits_line(&rows[0], t, sizeof t);
+    SAYS(t, "goes back to 0.8");
+    rows[0].wait_version[0] = 0;
+    cat_waits_line(&rows[0], t, sizeof t);
+    SAYS(t, "goes back");
+    rows[0].flags |= CAT_F_PARTS;
+    CHECK(!cat_back_label(&rows[0], t, sizeof t), "an entry in parts has no one version before");
+    rows[0].flags &= ~CAT_F_PARTS, rows[0].waits = 0, rows[0].kept = 0;
+
     // a need that is not installed: whether the library has it
     lib.index_ok = 1;
     SAYS(need("hello", ""), "Hello: need, library");
@@ -156,8 +195,6 @@ int main(void) {
     cat_row_job(1, &job);
     SAYS(job.why, "Hello was not installed: no room.");
     lang = "ru";
-    cat_job_update(&rows[0]);
-    SAYS(asked, "install potato");
     finished("potato", MODLIB_DONE_FAILED, "");
     lib.last_kind = MODLIB_JOB_UPDATE;
     cat_row_job(0, &job);
@@ -173,7 +210,6 @@ int main(void) {
     lib.last_kind = MODLIB_JOB_REMOVE;
     cat_row_job(0, &job);
     SAYS(job.why, "not removed. Why: x");
-    cat_job_update(&rows[0]);
     memset(&lib, 0, sizeof lib);
     lib.state = MODLIB_WORKING, strcpy(lib.job, "potato"), lib.done = 1, lib.total = 4;
     lib.job_kind = MODLIB_JOB_UPDATE;
@@ -249,6 +285,18 @@ int main(void) {
     SAYS(need("ghost", ""), "ghost: need, too new");
     lib.state = MODLIB_LOADING;
     CHECK(cat_library_state() == CAT_LIBRARY_READING, "read again: the old reason doesn't count");
+    // a version that waited for this start and was damaged
+    memset(&lib, 0, sizeof lib), damaged = "hello";
+    CHECK(cat_row_job(1, &job) == CAT_JOB_FAILED && job.why[0], "the row says it");
+    CHECK(cat_row_job(0, &job) == CAT_JOB_NONE, "not another's");
+    static const struct { int why; const char *text; } kLeft[] = {
+        {MOD_JOURNAL_DAMAGED, "damaged"}, {MOD_JOURNAL_TOUCHED, "touched"}, {MOD_JOURNAL_WITH, "with"}, {MOD_JOURNAL_LOST, "lost"}};
+    for (int i = 0; i < 4; i++) {
+        left_why = kLeft[i].why, cat_row_job(1, &job);
+        SAYS(job.why, kLeft[i].text);
+    }
+    damaged = NULL;
+
     if (!failed) printf("ok\n");
     return failed;
 }

@@ -29,13 +29,16 @@
 #include "ui/catalog_folder.h"
 #include "ui/catalog_kit.h"
 #include "ui/catalog_page.h"
+#include "ui/catalog_queue.h"
 #include "ui/catalog_restart.h"
+#include "ui/catalog_updates.h"
 #include "ui/menu_look.h"
 #include "ui/mods_page.h"
 #include "ui/option_rows.h"
 
 extern "C" {
 #include "mod_catalog_job.h"      // cat_row_site
+#include "mod_catalog_queue.h"
 #include "mod_catalog_source.h"   // cat_source_install, cat_showing, cat_missing_ours
 #include "mod_catalog_remote.h"   // CAT_FETCH_PREFIX
 #include "mod_catalog_withdrawn.h"
@@ -285,6 +288,11 @@ static void card_state(const CatRow *r, kit::CardState *s) {
         s->tag = kit::CARD_TAG_JOB, s->progress = j.progress;
         return;
     }
+    if (cat_queue_waits(r->id)) {
+        snprintf(s->tag_text, sizeof s->tag_text, "%s", menu_text(UI_CAT_QUEUE_WAITING));
+        s->tag = kit::CARD_TAG_JOB, s->progress = -1;
+        return;
+    }
     if (j.state == CAT_JOB_FAILED) {
         snprintf(s->line, sizeof s->line, menu_text(UI_CAT_LIBRARY_FAILED), j.why);
         s->line_col = kit::kCaution;
@@ -298,6 +306,16 @@ static void card_state(const CatRow *r, kit::CardState *s) {
         s->tag = kit::CARD_TAG_WAIT, s->line_col = kit::kHealthNote;
         unmet_words(r, s->line, sizeof s->line);
     }
+}
+
+// What the queue has to say of an install that ended other than asked (its card may be out of sight by then).
+static void watch_installs(void) {
+    watch_leaving();
+    char t[sizeof g_note];
+    int plain;
+    if (!cat_queue_note(t, sizeof t, &plain)) return;
+    note(t, 8.0, plain != 0);
+    if (g_shown && g_tab == TAB_CATALOG && catalog_page_shown()) catalog_page_note(t, plain != 0);   // in the page's bar: there is no list to say it over
 }
 
 // ---- covers
@@ -476,7 +494,7 @@ static bool ask_follow(void) {
     return true;
 }
 
-// X on an Available card (in the library, not installed): installs it, says why this game can't take it, or where to get it.
+// X on an Available card (in the library, not installed): installs it with what it needs (ui/catalog_queue.h), says why this game can't take it, or where to get it.
 static void request_install(int row) {
     const CatRow *r = cat_row(row);
     if (r->flags & CAT_F_MANUAL) return ask_get(r);
@@ -485,13 +503,9 @@ static void request_install(int row) {
         unmet_words(r, t, sizeof t);
         return say(t);
     }
-    char busy[CAT_NAME + CAT_LABEL] = "";
-    if (cat_library_busy(busy, sizeof busy)) return busy_note(busy);
     hold_list();
     cat_row_seen(row);
-    (void)modlib_refusal();
-    if (cat_set_on(row, 1) != 0) refused_note(r->name, modlib_refusal());
-    else rt_log("catalog: %s: install asked for", r->id);
+    catalog_queue_ask(row);
 }
 
 // X on a card or a row of the launch pad, or the switch of a page: straight away when nothing else changes, else through the confirm.
@@ -505,6 +519,7 @@ static void request_toggle(int row) {
     CatPlan plan;
     const int on = !r->on;
     if (!cat_plan_toggle(row, on, &plan)) return apply(row, on, plan);
+    if (on && plan.blocked[0] && catalog_queue_ask(row)) return;   // the library has what it lacks
     g_ask.want = true, g_ask.row = row, g_ask.on = on, g_ask.plan = plan, g_ask.gen = cat_generation();
     snprintf(g_ask.id, sizeof g_ask.id, "%s", r->id);
     rt_log("catalog: confirm for %s %s (%d on, %d off%s)", r->id, on ? "on" : "off", plan.turn_on_count, plan.turn_off_count,
@@ -542,23 +557,6 @@ static void open_page(int row, int back = BACK_GRID, bool in_order = false, cons
     page_was(row);
 }
 
-// parts: the one part of each that is meant (CatPlan.turn_on_part), NULL for whole rows.
-static void names_line(const int *rows, const int *parts, int n) {
-    char line[640] = "", more[64];
-    size_t k = 0;
-    for (int i = 0; i < n; i++) {
-        char name[CAT_NAME * 2];
-        cat_plan_name(rows[i], parts ? parts[i] : 0, name, sizeof name);
-        if (k + strlen(name) + 2 >= sizeof line - sizeof more) {   // whole names only, and how many there are besides
-            snprintf(more, sizeof more, menu_text(UI_CAT_AND_MORE), n - i);
-            snprintf(line + k, sizeof line - k, " %s", more);
-            break;
-        }
-        if (name[0]) k += (size_t)snprintf(line + k, sizeof line - k, "%s%s", k ? ", " : "", name);
-    }
-    kit::centered(line, look::kText);
-}
-
 // The confirm, when one was asked for: a modal box in the middle of the screen. B or Esc is Cancel.
 static void confirm_draw(float scale) {
     if (g_ask.want) {
@@ -579,12 +577,12 @@ static void confirm_draw(float scale) {
         } else {
             if (p.turn_on_count) {
                 kit::centered(menu_text(UI_CAT_ALSO_ON), look::kLabel);
-                names_line(p.turn_on, p.turn_on_part, p.turn_on_count);
+                kit::names_line(p.turn_on, p.turn_on_part, p.turn_on_count);
                 ImGui::Spacing();
             }
             if (p.turn_off_count) {
                 kit::centered(menu_text(UI_CAT_ALSO_OFF), look::kLabel);
-                names_line(p.turn_off, NULL, p.turn_off_count);
+                kit::names_line(p.turn_off, NULL, p.turn_off_count);
                 ImGui::Spacing();
             }
             if (r->applies >= CAT_APPLIES_LOAD)
@@ -670,6 +668,9 @@ static void ctl_focus(const char *id, UiTextId word) {
     if (GImGui->NavCursorVisible && GImGui->NavId == ImGui::GetID(id)) g_ctl_word = (int)word;
 }
 
+// The Updates filter shows rows with what's new, not cards (ui/catalog_updates.h).
+static bool updates_list(void) { return (g_filter.chips & CAT_CHIP_UPDATE) != 0; }
+
 static void chips_row(float scale) {
     const float gap = px(8, scale), right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (size_t i = 0; i < sizeof kChips / sizeof *kChips; i++) {
@@ -683,9 +684,12 @@ static void chips_row(float scale) {
         char label[96];
         snprintf(label, sizeof label, "%s##chip%u", name, kChips[i].chip);
         if (kit::chip(label, count, on, scale)) {
-            g_filter.chips = kChips[i].chip ? g_filter.chips ^ kChips[i].chip : 0;
+            const unsigned was = g_filter.chips;
+            g_filter.chips = kChips[i].chip ? was ^ kChips[i].chip : 0;
             const unsigned one_of = CAT_CHIP_ON | CAT_CHIP_OFF | CAT_CHIP_AVAILABLE;   // no mod is two of these: the one picked last
             if (g_filter.chips & kChips[i].chip & one_of) g_filter.chips &= ~one_of | kChips[i].chip;
+            if (updates_list()) g_filter = CatFilter{CAT_CHIP_UPDATE, -1, "", "", 0};   // a list of its own: nothing narrows it
+            if (was & CAT_CHIP_UPDATE && kChips[i].chip != CAT_CHIP_UPDATE) g_filter.chips = kChips[i].chip;   // from it to another
         }
         ctl_focus(label, UI_CAT_FILTER);
     }
@@ -884,6 +888,30 @@ static void retry_button(float width, float scale) {
     ctl_focus(label, UI_CAT_GRID_RETRY);
 }
 
+// X on a row of the Updates list, and Update on it.
+static void request_update(int row) {
+    const CatRow *r = cat_row(row);
+    if (!r) return;
+    if (r->flags & CAT_F_UPDATE_PAGE && !(r->flags & CAT_F_UPDATE)) return ask_get(r);
+    hold_list();   // the row stays, and says it is done
+    catalog_queue_update(row);
+}
+
+static void updates_body(const int *rows, int n, float foot, float scale) {
+    const CatalogUpdates u = catalog_updates_draw(rows, n, &g_focus, ImGui::GetContentRegionAvail().y - foot, scale, job_words);
+    g_cursor_card = u.ev.cursor;
+    if (u.on_all) g_ctl_word = UI_CAT_QUEUE_UPD_ALL;
+    remember_focus();
+    if (u.all) {
+        char left[sizeof g_note];
+        hold_list();
+        catalog_updates_all(left, sizeof left);
+        if (left[0]) note(left);
+    }
+    if (u.ev.type == kit::GRID_TOGGLE) request_update(u.ev.row);
+    else if (u.ev.type == kit::GRID_OPEN) open_page(u.ev.row, BACK_GRID, true);
+}
+
 static void catalog_tab(float scale, bool pad, float foot) {
     const bool on_retry = g_ctl_word == UI_CAT_GRID_RETRY;   // the cursor was there at the last frame
     g_ctl_word = 0;
@@ -891,13 +919,16 @@ static void catalog_tab(float scale, bool pad, float foot) {
     follow_focus();
     chips_row(scale);
     ImGui::Dummy(ImVec2(0, px(2, scale)));
-    filter_pickers(scale);
-    ImGui::SameLine(0, px(16, scale));
+    const bool updates = updates_list();
+    if (!updates) {
+        filter_pickers(scale);
+        ImGui::SameLine(0, px(16, scale));
+    }
     static int rows[CAT_MODS_MAX];
     int passing;
     const int n = list_rows(rows, &passing);
     back_to_cards(rows, n);
-    {   // the search box, then "n of all" at the right
+    if (!updates) {   // the search box, then "n of all" at the right
         char shown[48];
         snprintf(shown, sizeof shown, menu_text(UI_CAT_SHOWN), passing, cat_count());
         const float sw = ImGui::CalcTextSize(shown).x, w = ImGui::GetContentRegionAvail().x - sw - px(16, scale);
@@ -951,6 +982,10 @@ static void catalog_tab(float scale, bool pad, float foot) {
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const float w = ImGui::GetContentRegionAvail().x;
         ImGui::Dummy(ImVec2(w, look::group_head(dl, ImGui::GetCursorScreenPos(), w, head, scale)));
+    }
+    if (updates && !said_below) {
+        g_no_match = false;
+        return updates_body(rows, n, foot, scale);
     }
     static int to_clear;   // frames left for Clear to take a pad's cursor, when the card that had it is gone
     if (n) to_clear = 0;
@@ -1145,16 +1180,34 @@ static void cards_footer(float scale, bool pad) {
     };
     if (g_ctl_word || g_no_match) {   // on a chip, a pick list, the search box or Clear: A names what it does, X has nothing to turn on
         const kit::Hint ctl[] = {{"A", "Enter", menu_text(g_ctl_word ? (UiTextId)g_ctl_word : UI_CAT_CLEAR)}, hints[2], hints[3], hints[4]};
+        if (updates_list() && !g_no_match) {   // nothing to search there
+            const kit::Hint few[] = {ctl[0], hints[3], hints[4]};
+            return kit::footer(few, 3, scale, pad);
+        }
         return kit::footer(ctl, 4, scale, pad);
     }
     const CatRow *r = g_cursor_card >= 0 ? cat_row(g_cursor_card) : NULL;
     static char words[CAT_NAME + 96];
+    if (updates_list()) {   // X updates the row
+        kit::Hint up[4];
+        int n = 0;
+        if (r) {
+            CatJob j;
+            cat_row_job(g_cursor_card, &j);
+            up[n++] = hints[0];
+            if (r->flags & CAT_F_UPDATE_PAGE && !(r->flags & CAT_F_UPDATE)) get_from(r, words, sizeof words), up[n++] = {"X", "Space", words};
+            else if ((r->flags & CAT_F_UPDATE) && !cat_queue_waits(r->id) && !job_words(j, words, sizeof words)) up[n++] = {"X", "Space", menu_text(UI_CAT_QUEUE_UPD_THIS)};
+        }
+        up[n++] = hints[3], up[n++] = hints[4];
+        return kit::footer(up, n, scale, pad);
+    }
     if (r) {   // Install on an Available card, what the library does with it, where to get it, Retry after a failure
         CatJob j;
         cat_row_job(g_cursor_card, &j);
         const bool avail = (r->flags & CAT_F_AVAILABLE) != 0;
         if (job_words(j, words, sizeof words)) hints[1] = {"", "", words};
         else if (avail && (r->flags & CAT_F_MANUAL)) get_from(r, words, sizeof words), hints[1].word = words;
+        else if (cat_queue_waits(r->id)) hints[1] = {"", "", menu_text(UI_CAT_QUEUE_WAITING)};
         else if (avail) hints[1].word = menu_text(j.state == CAT_JOB_FAILED ? UI_CAT_GRID_RETRY : UI_CAT_INSTALL);
     }
     kit::footer(hints, 5, scale, pad);
@@ -1188,7 +1241,7 @@ static void order_footer(float scale, bool pad) {
 bool catalog_window_draw(float scale) {
     if (!g_shown) return false;
     cat_refresh();
-    watch_leaving();
+    watch_installs();
     const bool pad = kit::pad_last();
     const bool popup_was_open = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId) || g_popup_last;
     const bool typing_was = g_typing_last;
@@ -1208,13 +1261,13 @@ bool catalog_window_draw(float scale) {
                 rt_log("catalog: tab %d", g_tab);
             }
         }
-        catalog_restart_bar(scale, page);
+        if (!catalog_queue_strip(scale)) catalog_restart_bar(scale, page);
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
         if (page) page_tab(scale, pad, foot);
         else if (g_tab == TAB_CATALOG) catalog_tab(scale, pad, foot);
         else load_order_tab(scale, foot);
         // keyboard: Ctrl+F (or /) to the search box
-        if (g_tab == TAB_CATALOG && !page && !typing_was && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
+        if (g_tab == TAB_CATALOG && !page && !typing_was && !updates_list() && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
             g_search_focus = true;
         if (kit::pick_list_open()) {   // A picks, B closes it
             const kit::Hint hints[] = {{"A", "Enter", menu_text(UI_CAT_PICK)}, {"B", "Esc", menu_text(UI_CAT_HINT_BACK)}};
@@ -1227,6 +1280,7 @@ bool catalog_window_draw(float scale) {
         get_draw(scale);
         catalog_folder_box(scale);
         confirm_draw(scale);
+        catalog_queue_boxes(scale);
     }
     kit::window_end();
     g_popup_last = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId);
@@ -1362,7 +1416,7 @@ static bool pad_ready(const int *on_rows, int n_on) {
 bool catalog_launch_pad(float scale, bool focus_first) {
     cat_source_install();   // the first look at F1 > Mods or F1 > Game: until then the list costs nothing
     cat_refresh();
-    watch_leaving();
+    watch_installs();
     kit::set_cover_source(cover_of);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x, h = px(132, scale), cut = px(16, scale);
@@ -1507,5 +1561,6 @@ bool catalog_launch_pad(float scale, bool focus_first) {
     }
     if (g_note[0] && ImGui::GetTime() < g_note_until) amber_line(g_note, g_note_plain);
     confirm_draw(scale);
+    catalog_queue_boxes(scale);
     return took;
 }

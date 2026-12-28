@@ -30,6 +30,7 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_queue.h"
 #include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
 #include "ui/catalog_covers.h"
@@ -49,6 +50,7 @@ extern "C" {
 #include "plan_log.h"    // ... and the log: condition
 #include "cheats.h"
 #include "credits.h"
+#include "mod_catalog_queue.h"
 #include "mod_library.h"
 #include "ov.h"
 #include "mods.h"
@@ -4829,6 +4831,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     bool open = g_open.load(std::memory_order_relaxed);
     if (TEST_HOOKS_ON()) plan_frame(frame);
     catalog_window_text_poll();   // the catalog's search entry answered: it ends here, before the frame looks
+    cat_queue_tick(plat_now_ms());   // the catalog's installs go on while it is closed
+    if (!open) catalog_queue_menu_closed();
     catalog_covers_frame();       // the catalog's covers: finished loads become textures, unused ones go
     if (g_catalog_close.exchange(0)) catalog_window_hide();
     bool text = g_text.load(std::memory_order_acquire);

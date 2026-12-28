@@ -9,7 +9,8 @@
 //   id kind enabled builtin over_limit group name author version description description_zh_hans
 //   [group_name source part includes homepage library part_names]   (library: letters, L in the library's index, U an
 //   update there, M listed but not installed from here (manual), W a newer version on its own page, S<bytes> its download's
-//   size, H<version> the installed copy's version, last)
+//   size, Q version 9 takes its place at the next start, B version 8, the one before, does, K version 8 is kept,
+//   H<version> the installed copy's version, last)
 // Commands, in order:
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
@@ -151,6 +152,9 @@ static void read_lib(void) {
         field(&p, libf, sizeof libf);
         r->in_library = strchr(libf, 'L') != NULL;
         r->update = strchr(libf, 'U') != NULL;
+        if (strchr(libf, 'Q')) r->waits = MODLIB_WAITS_UPDATE, snprintf(r->wait_version, sizeof r->wait_version, "9");
+        if (strchr(libf, 'B')) r->waits = MODLIB_WAITS_BACK, snprintf(r->wait_version, sizeof r->wait_version, "8");
+        if (strchr(libf, 'K')) r->kept = 1, snprintf(r->kept_version, sizeof r->kept_version, "8");
         r->page_update = strchr(libf, 'W') != NULL;
         r->manual = strchr(libf, 'M') != NULL;
         if (strchr(libf, 'S')) r->size = strtoull(strchr(libf, 'S') + 1, NULL, 10);
@@ -469,6 +473,11 @@ static void print_rows(void) {
                c->value, c->label_en, c->desc_en, c->aliases_en, c->stored, c->def, *c->held_by ? "|" : "",
                *c->held_by ? "held:" : "", c->held_by);
         if (c->whole) printf("whole %s|%s\n", cat_row(c->row)->id, c->key);
+        if (c->waits) printf("comes %s|%s|%s>%s\n", cat_row(c->row)->id, c->key, c->version, cat_part_version_next(c));
+    }
+    for (int i = 0; i < cat_count(); i++) {
+        const CatRow *r = cat_row(i);
+        if (r->kept || r->wait_version[0]) printf("versions %s|%s>%s|%d %s\n", r->id, r->version, cat_version_next(r), r->kept, r->kept_version);
     }
     fflush(stdout);
     plat_mutex_unlock(&out_lock);

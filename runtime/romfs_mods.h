@@ -157,15 +157,22 @@ int romfs_mods_premerge(void);
 // bdat_merge_next_status, bdat_merge_next_mod_tag).
 int romfs_mods_premerge_state(void);
 // For the mod catalog, what the next start's data tables will be: as this run's (SAME: bdat_merge_overlaps holds), made
-// ahead (MADE: bdat_merge_next_overlaps), or not known yet (CHECKING). A change of the list, a mod's files or a next-start
-// setting leads to one merge ahead once nothing has changed for a moment, on a thread of its own, below normal priority.
+// ahead (MADE: bdat_merge_next_overlaps), or not known yet (CHECKING). A change of the list, a mod's files, a version that waits or a
+// next-start setting leads to one merge ahead once nothing has changed for a moment, on a thread of its own, below normal priority.
 // Asked over and over by a worker thread while the catalog is open (it may read the mods' settings), never by the menu's.
 enum { ROMFS_NEXT_SAME, ROMFS_NEXT_CHECKING, ROMFS_NEXT_MADE };
 int romfs_mods_next(void);
-// With MADE: 1 for a mod that merge says nothing of, as its variants for the next start can't be told.
+// With MADE: 1 for a mod that merge says nothing of, as its version that waits, or its variants for the next start, can't be judged yet.
 int romfs_mods_next_unknown(const char *id);
 // Whether the loaded mod id has files of data tables. Any thread.
 int romfs_mods_in_tables(const char *id);
+// The versions that wait for the next start (runtime/mod_library.c, from mod_journal.h): each mod's id, the folder below
+// the mods folder it waits in and a number for which copy it is, up to cap into out (NULL: none); the count. *stamp (may
+// be NULL): another number whenever what waits changed, cheap to ask. Set once, before the catalog is used.
+#define ROMFS_MODS_WAITS 512
+typedef struct { char id[65], folder[96]; uint64_t mark; } RomfsModsWait;
+typedef int (*RomfsModsWaits)(RomfsModsWait *out, int cap, uint64_t *stamp);
+void romfs_mods_next_waits(RomfsModsWaits fn);
 // The ids of romfs-enabled.txt in order, the top (winning) mod first, into ids; the count. All of them, those left out
 // (romfs_mods_unmet) too (the Mods tab lists those, saying why): what is loaded is romfs_mods_enabled.
 int romfs_mods_priority(char (*ids)[65], int cap);

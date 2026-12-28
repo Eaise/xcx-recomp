@@ -32,6 +32,7 @@
 
 #include "ui/catalog_covers.h"
 #include "ui/catalog_readme.h"
+#include "ui/catalog_queue.h"
 #include "ui/catalog_settings.h"
 #include "ui/catalog_tutorial.h"
 #include "ui/menu_look.h"
@@ -44,6 +45,7 @@ extern "C" {
 #include "mod_catalog_deps.h"
 #include "mod_catalog_media.h"
 #include "mod_catalog_notes.h"
+#include "mod_catalog_queue.h"
 #include "mod_catalog_source.h"
 #include "mod_catalog_text.h"
 #include "mod_language.h"
@@ -113,6 +115,8 @@ static float g_page_top;             // where the page starts on the screen: wha
 static bool g_up_wait;               // UP was pressed on a row, g_up_from (0: Dear ImGui took the cursor off a row its window cuts):
 static ImGuiID g_up_from;            // ... when the cursor is still there at the next frame, it was the first
 static bool g_body_nav;              // the body had Dear ImGui's cursor at the last frame
+static bool g_enter;                 // DOWN from the tabs into a document
+static bool g_back_hit;              // A on the version before
 static float g_head_y = -1;          // the heading the D-pad went to last, which may be too far down to stand at the top
 static bool g_pane_top;              // a picture was stepped to: the right pane shows it
 void catpage::cursor_to(int at) {
@@ -150,7 +154,7 @@ void catalog_page_open(int row, const char *key) {
     g_hold_from = -1;   // a Y still down is the last page's
     snprintf(g_focus_key, sizeof g_focus_key, "%s", key ? key : "");
     g_focus_new = true, g_focus_btn = false, g_up_wait = false, g_note[0] = 0;
-    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY, g_stop = STOP_NONE, g_head_y = -1;   // a settings search hit opens on its row
+    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY, g_stop = STOP_NONE, g_head_y = -1, g_enter = g_back_hit = false;   // a settings search hit opens on its row
     g_shot = 0;
     g_right = false, g_right_item = 0;
     g_notes_all = false;
@@ -653,11 +657,11 @@ static int author_notes(float scale) {
     return items;
 }
 
-// What it needs isn't here yet, but the library is bringing it.
+// What it needs isn't here yet, but the queue or the library is bringing it.
 static bool need_comes(const CatDep &d) {
     const int row = cat_dep_row(&d);
     CatJob job;
-    return d.state == CAT_DEP_MISSING && row >= 0 && cat_row_job(row, &job) == CAT_JOB_INSTALLING;
+    return d.state == CAT_DEP_MISSING && row >= 0 && (cat_queue_waits(cat_row(row)->id) || cat_row_job(row, &job) == CAT_JOB_INSTALLING);
 }
 
 static void dep_line(const CatDep &d, char *out, size_t cap) {
@@ -797,11 +801,10 @@ static const char *opened_line(void) {
                      : g_opened > 0 ? UI_CAT_JOB_OPENED : g_opened < 0 ? UI_CAT_JOB_NOT_OPENED : UI_CAT_JOB_OTHER_SITE);
 }
 
-// The library works on another mod (its name, "" while it reads its list): Install and Update are greyed, and this says why.
-static void busy_line(const char *with, Bar *b) {
-    if (with[0]) snprintf(b->line, sizeof b->line, menu_text(UI_CAT_GRID_BUSY), with);
-    else snprintf(b->line, sizeof b->line, "%s", menu_text(UI_CAT_GRID_BUSY_READING));
-    b->cap = NULL, b->line_col = kSub;
+// Why a press has to wait: the library works on another mod (its name, "" while it reads its list).
+static void busy_words(const char *with, char *out, size_t cap) {
+    if (with[0]) snprintf(out, cap, menu_text(UI_CAT_GRID_BUSY), with);
+    else snprintf(out, cap, "%s", menu_text(UI_CAT_GRID_BUSY_READING));
 }
 
 // Its switch waits: for the next start, or for the next load of a save. A setting that waits is no switch.
@@ -816,11 +819,15 @@ static Bar bar_of(const CatRow *r) {
     CatJob job;
     cat_row_job(g_row, &job);
     const bool job_here = job.state != CAT_JOB_NONE && job.state != CAT_JOB_FAILED && job.state != CAT_JOB_LEFT;
-    char busy_with[CAT_NAME + CAT_LABEL];   // a part's name is its entry's and its own (cat_mod_name)
-    const bool busy = cat_library_busy(busy_with, sizeof busy_with) != 0;
+    const bool busy = cat_library_busy(NULL, 0) != 0;
     char t[CAT_LINE + 64];
     if (r->flags & CAT_F_AVAILABLE) {
-        if (job_here) {
+        if (!job_here && cat_queue_waits(r->id)) {
+            snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_QUEUE_WAITING));
+            b.head_col = look::kText, b.progress = 0;
+            return b;
+        }
+        if (job_here) {   // Cancel is on the strip over the page (ui/catalog_queue.cpp)
             snprintf(b.head, sizeof b.head, "%s", pct_head(UI_CAT_P_INSTALLING, UI_CAT_P_INSTALLING_WAIT, job, t, sizeof t));
             b.head_col = look::kText;
             b.progress = fmaxf(job.progress, 0);
@@ -862,8 +869,7 @@ static Bar bar_of(const CatRow *r) {
             snprintf(b.line, sizeof b.line, menu_text(newer ? UI_CAT_LIBRARY_NEWER : UI_CAT_LIBRARY_UNMET), r->unmet);
             b.line_col = kit::kHealthNote;
         }
-        if (busy && !r->unmet[0]) busy_line(busy_with, &b);
-        b.button = BTN_INSTALL, b.button_greyed = r->unmet[0] != 0 || busy;   // one at a time
+        b.button = BTN_INSTALL, b.button_greyed = r->unmet[0] != 0;   // while the library works, the install waits its turn
         return b;
     }
     const bool ours = (r->flags & CAT_F_BUILTIN) != 0;
@@ -934,8 +940,8 @@ static Bar bar_of(const CatRow *r) {
     if (cat_update_line(r, t, sizeof t)) {   // the library has another version: both, and Update
         snprintf(b.line, sizeof b.line, "%s", t);
         b.cap = NULL, b.line_col = kSub;
-        b.button = BTN_UPDATE, b.button_greyed = busy;
-        if (busy) busy_line(busy_with, &b);
+        b.button = BTN_UPDATE, b.button_greyed = cat_queue_waits(r->id) != 0;
+        if (b.button_greyed) snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_QUEUE_WAITING));
     }
     else if ((r->flags & CAT_F_UPDATE_PAGE) && !b.button && r->homepage[0]) {   // the newer version is on its page only
         snprintf(b.line, sizeof b.line, "%s", g_opened || g_copied ? opened_line() : menu_text(UI_CAT_FILE_PAGE_NEWER));
@@ -1065,10 +1071,10 @@ static void do_button(int row, const CatRow *r, int button, void (*toggle)(int))
     if (button == BTN_INSTALL) {
         rt_log("catalog: install %s", r->id);
         if (toggle) toggle(row);
-        else cat_set_on(row, 1);
+        else catalog_queue_ask(row);
     } else if (button == BTN_UPDATE) {
         rt_log("catalog: update %s", r->id);
-        cat_job_update(r);
+        catalog_queue_update(row);
     } else if (button == BTN_OPEN) {
         open_page(r);
     } else if (button == BTN_RESTART) {
@@ -1386,7 +1392,7 @@ static void chips(const CatRow *r, float scale) {
 // The tabs under the chips: the chosen one's words white over a darker plate with the cyan line; Versions with a dot while
 // the changelog changed since the player last read it.
 static void tab_to(const CatRow *r, int tab) {
-    g_tab = tab, g_stop = STOP_NONE, g_head_y = -1;
+    g_tab = tab, g_stop = STOP_NONE, g_head_y = -1, g_enter = false;
     if (g_tab == TAB_SETTINGS) g_right = false;
     g_focus_new = g_focus_btn = g_at == AT_BODY;   // the rows' cursor (or a button's), unless it stays on the tabs
     ImGui::SetNavCursorVisible(g_tab == TAB_SETTINGS && g_at == AT_BODY);
@@ -1476,6 +1482,10 @@ void catpage::section_keys(float view, const Head *heads, int n, float top) {
         if (s.y - F * 2.5f < now) g_scroll_to = fmaxf(0.0f, s.y - F * 2.5f);
         else if (s.y + s.h + F > now + view) g_scroll_to = s.y + s.h + F - view;
     };
+    if (g_enter) {   // down from the tabs: the version before stands first, so the cursor is on it at once
+        g_enter = false;
+        if (!g_stops.empty() && g_stops[0].id == STOP_BACK) stop_at(g_stops[0]);
+    }
     if (g_moved == ImGui::GetFrameCount()) return;   // the press that came here
     const int dir = pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow, true) ? 1 : pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow, true) ? -1 : 0;
     if (!dir) return;
@@ -1573,40 +1583,67 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
 // What the pill beside the version that is here says: in use, in use from the next start, or only installed.
 UiTextId catpage::version_pill(const CatRow *r) {
     if (r->flags & CAT_F_AVAILABLE) return UI_CAT_P_NOT_INSTALLED;
+    if ((r->waits & CAT_WAITS_UPDATE) && !(r->waits & CAT_WAITS_QUEUED)) return UI_CAT_PAGE_NEXT_START;   // its files were replaced while it runs
     if (!r->on == !switch_waits(r)) return UI_CAT_FILE_INSTALLED;   // off, or on from the next start or load: not in use now
     return UI_CAT_P_ACTIVE_PILL;
 }
 ImU32 catpage::pill_plate(UiTextId pill) {
-    return pill == UI_CAT_P_ACTIVE_PILL ? IM_COL32(29, 107, 90, 255) : IM_COL32(58, 70, 86, 255);
+    return pill == UI_CAT_P_ACTIVE_PILL ? IM_COL32(29, 107, 90, 255) : pill == UI_CAT_PAGE_NEXT_START ? IM_COL32(90, 71, 32, 255) : IM_COL32(58, 70, 86, 255);
 }
 
-// The version that is on this PC, and whether it is in use.
-static void version_row(const CatRow *r, float scale) {
+// One version of the mod with its pill; button: also the version before's, or the one for staying on this one (cat_back_label).
+static void version_row(const CatRow *r, const char *name, UiTextId pill, const char *button, bool busy, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImFont *f = ImGui::GetFont();
-    const float F = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x - px(14, scale), pad = px(15, scale), h = px(46, scale), ps = roundf(F * 0.7f);
-    if (!(r->flags & CAT_F_AVAILABLE)) heading(menu_text(UI_CAT_BACK_HEAD), scale);
+    const float F = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x - px(14, scale), pad = px(15, scale), h = px(button ? 60 : 46, scale), ps = roundf(F * 0.7f);
+    const float y = ImGui::GetCursorPosY(), bw = button ? kit::bar_button_width(button, scale) : 0, bh = px(44, scale);
     const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + w, a.y + h);
-    const float cy = (a.y + b.y) * 0.5f;
-    const UiTextId pill = version_pill(r);
-    char t[CAT_NAME + CAT_VERSION];
-    if (r->version[0]) snprintf(t, sizeof t, menu_text(UI_CAT_PAGE_VERSION), r->version);
-    else snprintf(t, sizeof t, "%s", r->name);   // it names no version
-    const float pw = f->CalcTextSizeA(ps, FLT_MAX, 0, menu_text(pill)).x + px(14, scale), tw = fminf(ImGui::CalcTextSize(t).x, w - pad * 2 - px(12, scale) - pw);
+    const float cy = (a.y + b.y) * 0.5f, end = button ? b.x - px(8, scale) - bw : b.x;
+    const float pw = f->CalcTextSizeA(ps, FLT_MAX, 0, menu_text(pill)).x + px(14, scale), tw = fminf(ImGui::CalcTextSize(name).x, end - a.x - pad * 2 - px(12, scale) - pw);
     dl->AddRectFilled(a, b, look::kPlate);
-    kit::fit_text(dl, f, F, ImVec2(a.x + pad, roundf(cy - F * 0.5f)), look::kText, t, tw + 1);
+    kit::fit_text(dl, f, F, ImVec2(a.x + pad, roundf(cy - F * 0.5f)), look::kText, name, tw + 1);
     const float x = a.x + pad + tw + px(12, scale), pt = roundf(cy - ps * 0.5f);
     dl->AddRectFilled(ImVec2(x, pt - px(3, scale)), ImVec2(x + pw, pt + ps + px(3, scale)), pill_plate(pill), 3.0f);
     dl->AddText(f, ps, ImVec2(x + px(7, scale), pt), look::kText, menu_text(pill));
+    if (button) {
+        const bool here = g_stop == STOP_BACK && g_at == AT_BODY && !g_right;
+        if (bar_btn("##back", ImVec2(end, cy - bh * 0.5f), ImVec2(end + bw, cy + bh * 0.5f), button, NULL, 2, busy, here, scale) || (g_back_hit && !busy)) {
+            rt_log("catalog: %s: %s", r->id, r->waits & CAT_WAITS_QUEUED ? "stay on this version" : "back to the version before");
+            cat_back_press(r);
+        }
+        g_stops.push_back(Stop{y, h, STOP_BACK});
+        ImGui::SetCursorScreenPos(a);
+    }
     ImGui::Dummy(ImVec2(w, h));
 }
 
-// Versions: the changelog, which marks the version that is here; one that doesn't name it, or none, has it said above.
-static void versions_body(const CatRow *r, float scale) {
-    if (catalog_readme_version_head() < 0) {
-        version_row(r, scale);
-        ImGui::Dummy(ImVec2(0, px(10, scale)));
+// The versions on this PC, over the changelog: the one that is here, unless the changelog marks it, and the one before it, or while
+// another one waits for the next start that one. Its button is greyed while the library works, with why under it.
+static void version_rows(const CatRow *r, float scale) {
+    char label[CAT_LABEL + CAT_VERSION], t[CAT_NAME + CAT_LABEL + 200];
+    const bool other = cat_back_label(r, label, sizeof label) != 0, queued = (r->waits & CAT_WAITS_QUEUED) != 0;
+    if (!other && catalog_readme_version_head() >= 0) return;
+    if (!(r->flags & CAT_F_AVAILABLE)) heading(menu_text(UI_CAT_BACK_HEAD), scale);
+    if (r->version[0]) snprintf(t, sizeof t, menu_text(UI_CAT_PAGE_VERSION), r->version);
+    else snprintf(t, sizeof t, "%s", r->name);   // it names no version
+    version_row(r, t, version_pill(r), NULL, false, scale);
+    if (other) {
+        char with[CAT_NAME + CAT_LABEL];
+        const bool busy = cat_library_busy(with, sizeof with) != 0;
+        const char *v = queued ? r->wait_version : r->kept_version;
+        if (v[0]) snprintf(t, sizeof t, menu_text(UI_CAT_PAGE_VERSION), v);
+        else snprintf(t, sizeof t, "%s", menu_text(queued && !(r->waits & CAT_WAITS_BACK) ? UI_MODS_UPDATE : UI_CAT_PN_BEFORE));
+        version_row(r, t, queued ? UI_CAT_PAGE_NEXT_START : UI_CAT_PN_DOWNLOADED, label, busy, scale);
+        if (busy) busy_words(with, t, sizeof t);
+        else if (!queued || !cat_waits_line(r, t, sizeof t)) snprintf(t, sizeof t, "%s", menu_text(UI_CAT_BACK_LINE));
+        wrapped(t, kSub);
     }
+    ImGui::Dummy(ImVec2(0, px(10, scale)));
+}
+
+// Versions: the versions that are on this PC, then the changelog.
+static void versions_body(const CatRow *r, float scale) {
+    version_rows(r, scale);
     if (catalog_readme_changelog(scale)) return;
     section_keys(ImGui::GetWindowHeight());
     ImGui::Dummy(ImVec2(0, px(6, scale)));
@@ -1740,6 +1777,7 @@ static void cursor_keys(int row, const CatRow *r, const Bar &b, void (*toggle)(i
         else if (down) {
             cursor_to(AT_BODY);
             if (g_tab == TAB_SETTINGS) g_focus_key[0] = 0, g_focus_new = g_focus_btn = true;
+            else g_enter = true;
         } else if (up && n) cursor_to(AT_BAR), g_bar_at = items[0];
         else if (a && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);
         return;
@@ -1760,7 +1798,7 @@ static void cursor_keys(int row, const CatRow *r, const Bar &b, void (*toggle)(i
 }
 
 static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
-    g_link_hit = -1;
+    g_link_hit = -1, g_back_hit = false;
     // Y is the page's (catalog_page_draw): asked for as its owner
     if (!ImGui::IsKeyDown(ImGuiKey_GamepadFaceLeft, g_owner_id) || g_remove_ask || popup_open()) g_hold_from = -1;
     if (popup_open()) {
@@ -1846,7 +1884,8 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
     if (g_at != AT_BODY) return cursor_keys(row, r, b, toggle);
     const bool take = pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter);
     if (!g_right) {
-        if (take && g_stop >= 0) {   // the works-with card under the cursor
+        if (take && g_stop == STOP_BACK) g_back_hit = true;
+        else if (take && g_stop >= 0) {   // the works-with card under the cursor
             const int to = catalog_readme_partner(g_stop, g_tab == TAB_CHANGELOG);
             if (to >= 0) catalog_page_open(to);
         } else if (take && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);   // the action bar's button
@@ -2054,7 +2093,10 @@ int catalog_page_hints(kit::Hint *out, int cap) {
     } else {
         if (g_tab == TAB_SETTINGS && !(r->flags & CAT_F_AVAILABLE) && (g_has_rows || cursor_shown()))   // no settings: only while the cursor is on a button
             h[n++] = {"A", "Enter", in_parts(r) && g_row_word ? g_row_word : menu_text(g_has_rows ? UI_CAT_PAGE_HINT_CHANGE : UI_CAT_P_HINT_CHOOSE)};
-        else if (g_stop >= 0) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
+        else if (g_stop == STOP_BACK) {
+            static char word[CAT_LABEL + CAT_VERSION];
+            if (!cat_library_busy(NULL, 0) && cat_back_label(r, word, sizeof word)) h[n++] = {"A", "Enter", word};
+        } else if (g_stop >= 0) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
         else if (g_tab != TAB_SETTINGS) a_hint();
         x_hint();
         h[n++] = {"LT/RT", "Z/C", menu_text(UI_CAT_P_HINT_TABS)};

@@ -20,8 +20,7 @@ int cat_job_line(const CatJob *job, char *out, size_t cap);
 // Why the library can't be read now (cat_library_state is OFFLINE or TOO_NEW), for a line on a page; "" when it can be.
 void cat_library_offline_text(char *out, size_t cap);
 
-// The page's Update and Remove (a folded row's parts together). cat_row_job says how it goes.
-void cat_job_update(const CatRow *r);
+// The page's Remove (a folded row's parts together). cat_row_job says how it goes.
 void cat_job_remove(const CatRow *r);
 // Removes one part of a folded row (part: its setting's key); the last one that is here is the whole mod. 0: no such part.
 int cat_job_remove_part(int row, const char *part);
@@ -31,6 +30,14 @@ void cat_row_site(const CatRow *r, char *out, size_t cap);
 
 // "Version 1.2 is in the library. You have 1.0." for a row with CAT_F_UPDATE; 0 and "" for any other.
 int cat_update_line(const CatRow *r, char *out, size_t cap);
+// The page's button about the version before: "Use this version", or "Stay on 1.2" while another version waits for the next start (an
+// update or the way back). 0 and "" for a row without one. cat_back_press does what it says, on the library's thread; it does nothing
+// while the library works (modlib_status), so the button is greyed then.
+int cat_back_label(const CatRow *r, char *out, size_t cap);
+static inline void cat_back_press(const CatRow *r) {
+    if (r->waits & CAT_WAITS_QUEUED) modlib_unwait(r->id);
+    else if (r->kept) modlib_back(r->id);
+}
 // What waits for the next start besides the switch (CatRow.waits): the update that came, else the changed setting. 0 and ""
 // when neither does.
 int cat_waits_line(const CatRow *r, char *out, size_t cap);

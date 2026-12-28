@@ -123,6 +123,8 @@ int mod_inflate(const uint8_t *src, size_t n, uint8_t *dst, size_t want);
 // Called between a stream's blocks and at each MB of a long one, NULL for nothing: the archive reader's process, which
 // does nothing else, shows with it that it still works on a large file. Never set in the game's own process.
 extern void (*mod_inflate_alive)(void);
+// While this is set and not 0, what this thread unpacks breaks off with an error, within a MB.
+extern _Thread_local const volatile int *mod_zip_stop;
 // Raw deflate of src into dst, which holds cap bytes: one block with the fixed Huffman codes. The compressed size, or
 // 0 when it would not fit in cap (the caller stores the data instead). For the bug report (runtime/bug_report.c).
 size_t mod_deflate(const uint8_t *src, size_t n, uint8_t *dst, size_t cap);
