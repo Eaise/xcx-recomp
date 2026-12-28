@@ -39,6 +39,10 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'tools' / 'savegen'))
 from bdat_fixture import Table, write_file  # noqa: E402
 import gamefiles  # noqa: E402
+import world  # noqa: E402
+
+SEEN = world.SEEN_SITE, world.SEEN_FROM     # the real ones; the made-up tables have no such site
+world.SEEN_FROM = 1 << 30
 from gamefiles import Tables, murmur3, xxh64  # noqa: E402
 import fields  # noqa: E402
 import gameconst as K  # noqa: E402
@@ -64,13 +68,15 @@ def cell(v, is_str):
 
 
 def build(name, columns, rows):
-    """A bdat_fixture.Table of one spec table: dense rows from the lowest id, unspecified cells 0."""
+    """A bdat_fixture.Table of one spec table: dense rows from the lowest id, unspecified cells 0, a column with a
+    negative number signed."""
     ids = sorted(rows)
     strs = {c for r in rows.values() for c, v in r.items() if isinstance(v, str)}
+    signed = {c for r in rows.values() for c, v in r.items() if isinstance(v, int) and v < 0}
     unknown = {c for r in rows.values() for c in r} - set(columns)
     if unknown:
         raise KeyError('%s has no column %s' % (name, ', '.join(sorted(unknown))))
-    cols = [(name_hash(c), 7 if c in strs else 3) for c in columns]
+    cols = [(name_hash(c), 7 if c in strs else 6 if c in signed else 3) for c in columns]
     out = []
     for i in range(ids[0], ids[-1] + 1):
         r = rows.get(i, {})

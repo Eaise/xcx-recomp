@@ -86,6 +86,14 @@ def as_cli(key, v):
     return str(v)
 
 
+def cross_class(v):
+    """The class the `class` option gives Cross (1 when it only has a rank), or None."""
+    given = {who.lower(): x for who, x in pairs(v or '')}
+    if 'cross' in given:
+        return number('class cross', given['cross'], 1, CROSS_CLASS_COUNT)
+    return 1 if 'cross_rank' in given else None
+
+
 def class_rows(tables):
     rows = {r['_id']: r for r in tables.rows('CHR_ClassInfo', [*PROMOTIONS, 'MaxLevel'])}
     return {k: r for k, r in rows.items() if 1 <= k <= CROSS_CLASS_COUNT}

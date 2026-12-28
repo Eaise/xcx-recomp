@@ -328,6 +328,8 @@ static void fake_leave(int game) {
     quiet(20);                  // its END, if it said one, is read and forgotten
 }
 
+static int many_alives(void) { return fake.alives > 20; }
+
 static void test_fake_hub(void) {
     fake.socket = plat_udp_open(PLAT_UDP_LOCALHOST, 0, COOP_TP_SOCKET_BUFFER);
     CHECK(fake.socket, "the fake hub's socket opened");
@@ -389,7 +391,7 @@ static void test_fake_hub(void) {
     // A member whose hub answers stays, for twice the loss time. Then the hub's address goes on sending, but
     // nothing this game takes: after loss_ms the room has ended, as with a hub that is silent.
     quiet(3000);
-    CHECK(!count(g, COOP_TP_ENDED, 0) && fake.alives > 20, "a member whose hub answers stays");
+    CHECK(until(many_alives) && !count(g, COOP_TP_ENDED, 0), "a member whose hub answers stays");
     fake.mode = FAKE_JUNK;
     uint64_t t0 = plat_now_ms();
     CHECK(wait_event(0, COOP_TP_ENDED, 0, 1) && last(g, COOP_TP_ENDED)->reason == COOP_TP_NO_ANSWER,
@@ -688,14 +690,14 @@ static void test_hub_checks(void) {
 static int two_and_three(void) { return tagged(&games[1], 3000) >= 40 && tagged(&games[2], 3001) >= 40; }
 
 static void test_loading_game(void) {
-    // The creator's game does not poll for twice the loss time, as while it loads. Its threads keep it in the room
-    // and keep the hub forwarding between the others.
+    // The creator's game does not poll for at least twice the loss time, as while it loads. Its threads keep it in
+    // the room and keep the hub forwarding between the others.
     unsigned a = coop_tp_self(games[1].tp), b = coop_tp_self(games[2].tp);
     CoopTp *creator = games[0].tp;
     games[0].tp = NULL;                                 // until() and quiet() leave it alone
     uint64_t t0 = plat_now_ms();
     int sent = 0;
-    while (plat_now_ms() - t0 < 3000) {
+    while (plat_now_ms() - t0 < 3000 || sent < 40) {     // on a busy PC a round takes longer than its 50 ms
         if (sent < 40) {
             coop_tp_send(games[1].tp, b, COOP_WIRE_CARRIER, message(3001, 1400), 1400);
             coop_tp_send(games[2].tp, a, COOP_WIRE_CARRIER, message(3000, 1400), 1400);

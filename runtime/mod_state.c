@@ -737,6 +737,7 @@ static int manifest_read(const char *folder, ModManifest *m, int quiet) {
     snprintf(m->id, sizeof m->id, "%s", folder);
     int folder_long = strlen(folder) >= sizeof m->id, renamed = 0;   // romfs_mods.c allows one byte more
     J j = {(const char *)text, (const char *)text + size, 0, 0};
+    if (size >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) j.p += 3;   // a byte order mark, as Notepad writes
     const char *k, *s; int kn, n, first = 1, long_name = 0, bad_name = 0, cap = 0, nregions = 0;
     if (!jlit(&j, '{')) j.bad = 1;
     while (!j.bad && jmember(&j, &first, &k, &kn)) {
@@ -1159,7 +1160,8 @@ static char *read_enabled_list(void) {
     return o.b;
 }
 
-static void load_manifests(const char *list) {
+static uint32_t features_version;   // mod_state_features_version
+static void read_manifests(const char *list) {
     for (int i = 0; i < nmods; i++) free(mods[i].options);
     nmods = ndecls = nanswer_names = 0;
     __atomic_store_n(&manifests_ids, mod_ids_generation(), __ATOMIC_RELAXED);
@@ -1170,6 +1172,11 @@ static void load_manifests(const char *list) {
         if (*line != '#') read_manifest(line);
     free(copy);
 }
+static void load_manifests(const char *list) {
+    read_manifests(list);
+    __atomic_add_fetch(&features_version, 1, __ATOMIC_RELEASE);   // after: who sees the new number gets the new answer
+}
+uint32_t mod_state_features_version(void) { return __atomic_load_n(&features_version, __ATOMIC_ACQUIRE); }
 
 static void init_once(void) {
     if (ready) return;
@@ -2740,6 +2747,18 @@ int mod_capability_on(const char *name) {
         if (!strcmp(caps[i], name)) on = caps_on[i];
     plat_mutex_unlock(&caps_lock);
     return on;
+}
+
+int mod_capability_state(const char *name) {
+    int state = MOD_CAP_UNKNOWN;
+    plat_mutex_lock(&caps_lock);
+    for (int i = 0; i < ncaps; i++)
+        if (!strcmp(caps[i], name)) state = caps_on[i] ? MOD_CAP_ON : MOD_CAP_OFF;
+    plat_mutex_unlock(&caps_lock);
+    // what runs with the game's own code: no setting turns it on
+    if (state != MOD_CAP_ON && (!strcmp(name, "wasm-mods") || !strcmp(name, "mod-rules") || !strcmp(name, "game-events") || !strncmp(name, "answer-", 7)))
+        state = MOD_CAP_LACKS;
+    return state;
 }
 
 static void why_add(char *why, size_t cap, size_t *used, const char *s, int n) {

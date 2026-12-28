@@ -19,12 +19,14 @@ typedef struct {
     int64_t size, mtime;   // mod.json's plat_file_stat at that read (size -1: not read yet)
     uint64_t checked;      // plat_now_ms() of the last look
     uint64_t set_ms;       // plat_now_ms() of a change not saved yet (0: all saved)
-    ModView view;
+    ModView *view;         // on the heap while state is not 0, else NULL
 } Entry;
 static PlatMutex lock = PLAT_MUTEX_INIT;
-#define ENTRIES 512   // mods looked at, with a page or not (a Lua mod asks about its own too); made on first use
-static Entry *entries[ENTRIES];
-static int count, pages, full_said;   // pages: entries in state 1
+static Entry *entries[MOD_DATA_PAGES];   // mods looked at, with a page or not (a Lua mod asks about its own too)
+static int count, full_said;
+#define SLOTS (2 * MOD_DATA_PAGES)      // a power of two, at most half full
+static uint16_t slots[SLOTS];           // entries by folder: index + 1, 0 empty (a mod's code may read a value each frame)
+_Static_assert(!(SLOTS & (SLOTS - 1)) && MOD_DATA_PAGES < 65536, "slot_of masks; a slot holds index + 1");
 static volatile int unsaved;   // some entry has set_ms (read without the lock by mod_data_pages_flush)
 static char root[1024];
 
@@ -32,8 +34,12 @@ static char root[1024];
 void mod_data_pages_root(const char *mods_dir) {
     plat_mutex_lock(&lock);
     snprintf(root, sizeof root, "%s", mods_dir ? mods_dir : "");
-    for (int i = 0; i < count; i++) free(entries[i]);
-    count = pages = 0;
+    for (int i = 0; i < count; i++) {
+        free(entries[i]->view);
+        free(entries[i]);
+    }
+    count = 0;
+    memset(slots, 0, sizeof slots);
     plat_mutex_unlock(&lock);
 }
 static const char *mods_dir(void) {
@@ -75,6 +81,20 @@ static uint32_t pages_version;
 uint32_t mod_data_pages_version(void) { return __atomic_load_n(&pages_version, __ATOMIC_ACQUIRE); }
 static void changed(void) { __atomic_add_fetch(&pages_version, 1, __ATOMIC_RELEASE); }   // with the lock held: readers wait on it
 
+// The entry's page set aside, for one that is refused (diagnostic, status) or, with state 0, for none.
+static void no_page(Entry *e, int state, const char *diagnostic) {
+    if (e->state == 1) mod_ui_text_set(e->folder, NULL);   // only texts this page set (a Lua page keeps its own)
+    free(e->view);
+    e->view = NULL;
+    e->state = state;
+    if (!state) return;
+    e->view = calloc(1, sizeof *e->view);
+    if (!e->view) rt_fatal("mod pages: out of memory");
+    snprintf(e->view->id, sizeof e->view->id, "%s", e->folder);
+    snprintf(e->view->diagnostic, sizeof e->view->diagnostic, "%s", diagnostic);
+    e->view->status = MOD_INCOMPATIBLE;
+}
+
 // Reads mods/<folder>/mod.json again when its size or last write changed; the entry keeps what it had when the
 // contents are the same.
 static void load(Entry *e) {
@@ -96,15 +116,8 @@ static void load(Entry *e) {
     e->hash = h;
     changed();
     if (!text) {
-        if (e->state == 1) mod_ui_text_set(e->folder, NULL);   // only texts this page set (a Lua page keeps its own)
-        pages -= e->state == 1;
-        memset(&e->view, 0, sizeof e->view);
-        snprintf(e->view.id, sizeof e->view.id, "%s", e->folder);
-        if (there) {   // shown as refused until it can be read: its page and @setting: values would be guesses
-            snprintf(e->view.diagnostic, sizeof e->view.diagnostic, "mod.json can't be read");
-            e->view.status = MOD_INCOMPATIBLE;
-        }
-        e->state = there ? -1 : 0;
+        // there: shown as refused until it can be read: its page and @setting: values would be guesses
+        no_page(e, there ? -1 : 0, "mod.json can't be read");
         return;
     }
     settings_dir_once();
@@ -117,11 +130,6 @@ static void load(Entry *e) {
     char err[300] = "";
     int r = mod_page_from_json((const char *)text, (size_t)size, v, &t, err, sizeof err);
     free(text);
-    if (r == 1 && e->state != 1 && pages >= MOD_DATA_PAGES) {   // refused, so the Mods tab says why
-        snprintf(err, sizeof err, "this build shows the pages of %d mods at most", MOD_DATA_PAGES);
-        r = -1;
-    }
-    pages -= e->state == 1;
     if (r == 1) {
         mod_settings_load(v);
         char line[257];
@@ -131,35 +139,33 @@ static void load(Entry *e) {
             ModField *f = &v->fields[i];
             f->start_value = f->value;
             // A page read again in the same run: a next-start field keeps the value it started with.
-            for (int k = 0; e->state == 1 && k < e->view.field_count; k++) {
-                const ModField *o = &e->view.fields[k];
+            for (int k = 0; e->state == 1 && k < e->view->field_count; k++) {
+                const ModField *o = &e->view->fields[k];
                 if (!strcmp(o->id, f->id) && o->type == f->type && o->option_count == f->option_count &&
                     o->start_value >= f->minimum && o->start_value <= f->maximum) f->start_value = o->start_value;
             }
         }
-        e->view = *v;
+        free(e->view);
+        e->view = v;
+        v = NULL;
         e->state = 1;
-        pages++;
         mod_ui_text_set(e->folder, t);
     } else {
         mod_page_text_free(t);
-        if (e->state == 1) mod_ui_text_set(e->folder, NULL);
         if (r < 0) rt_log("mods: %s/mod.json: settings page refused: %s", e->folder, err);
-        memset(&e->view, 0, sizeof e->view);
-        snprintf(e->view.id, sizeof e->view.id, "%s", e->folder);
-        snprintf(e->view.diagnostic, sizeof e->view.diagnostic, "%s", err);
-        e->view.status = r < 0 ? MOD_INCOMPATIBLE : MOD_LOADED;
-        e->state = r < 0 ? -1 : 0;
+        no_page(e, r < 0 ? -1 : 0, err);
     }
     free(v);
 }
+
 // The folder's entry (made and read on first use), NULL when the folder is no mod id or all entries are taken.
 static Entry *entry(const char *folder) {
     if (!folder_ok(folder)) return NULL;
-    for (int i = 0; i < count; i++)
-        if (!strcmp(entries[i]->folder, folder)) return entries[i];
-    if (count >= ENTRIES) {
-        if (!full_said) rt_log("mods: %s: more than %d mods looked at for a settings page; this one's is left out", folder, ENTRIES);
+    size_t slot = fnv((const uint8_t *)folder, strlen(folder)) & (SLOTS - 1);
+    for (; slots[slot]; slot = (slot + 1) & (SLOTS - 1))
+        if (!strcmp(entries[slots[slot] - 1]->folder, folder)) return entries[slots[slot] - 1];
+    if (count >= MOD_DATA_PAGES) {
+        if (!full_said) rt_log("mods: %s: more than %d mods looked at for a settings page; this one's is left out", folder, MOD_DATA_PAGES);
         full_said = 1;
         return NULL;
     }
@@ -168,6 +174,7 @@ static Entry *entry(const char *folder) {
     snprintf(e->folder, sizeof e->folder, "%s", folder);
     e->size = -1;
     entries[count++] = e;
+    slots[slot] = (uint16_t)count;
     load(e);
     return e;
 }
@@ -178,16 +185,16 @@ static void save(Entry *e) {
     e->set_ms = 0;
     ModView *v = malloc(sizeof *v);
     if (!v) rt_fatal("mod pages: out of memory");
-    *v = e->view;
+    *v = *e->view;
     uint64_t hash = e->hash;
     plat_mutex_unlock(&lock);
     mod_settings_save(v);
     plat_mutex_lock(&lock);
     if (e->hash == hash && e->state == 1) {   // still the page that was saved: keep how the write went
-        e->view.persistence_dirty = v->persistence_dirty;
-        e->view.stored_unread = v->stored_unread;
-        memcpy(e->view.save_note, v->save_note, sizeof v->save_note);
-        e->view.note_kind = v->note_kind, e->view.note_count = v->note_count;
+        e->view->persistence_dirty = v->persistence_dirty;
+        e->view->stored_unread = v->stored_unread;
+        memcpy(e->view->save_note, v->save_note, sizeof v->save_note);
+        e->view->note_kind = v->note_kind, e->view->note_count = v->note_count;
     }
     free(v);
 }
@@ -199,7 +206,7 @@ int mod_data_page(const char *folder, ModView *out) {
     if (e && e->state == 1 && e->set_ms && now - e->set_ms >= 1000) save(e);   // a change the Mods tab never finished
     if (e && now - e->checked >= 1000) load(e);
     int r = e ? e->state : 0;
-    if (e && r && out) *out = e->view;
+    if (e && r && out) *out = *e->view;
     plat_mutex_unlock(&lock);
     return r;
 }
@@ -225,10 +232,10 @@ int mod_data_page_set(const char *folder, const char *field, int value, int done
     int ok = 0;
     plat_mutex_lock(&lock);
     Entry *e = entry(folder);
-    for (int i = 0; e && e->state == 1 && field && i < e->view.field_count; i++) {
-        ModField *f = &e->view.fields[i];
+    for (int i = 0; e && e->state == 1 && field && i < e->view->field_count; i++) {
+        ModField *f = &e->view->fields[i];
         if (strcmp(f->id, field) || value < f->minimum || value > f->maximum) continue;
-        if (f->value != value || e->view.persistence_dirty) {
+        if (f->value != value || e->view->persistence_dirty) {
             f->value = value;
             changed();
             e->set_ms = plat_now_ms();   // the fallback save waits a second after the last change
@@ -246,8 +253,8 @@ int mod_data_page_value(const char *folder, const char *field, int *type, int *v
     int ok = 0;
     plat_mutex_lock(&lock);
     Entry *e = entry(folder);
-    for (int i = 0; e && e->state == 1 && field && i < e->view.field_count && !ok; i++) {
-        const ModField *f = &e->view.fields[i];
+    for (int i = 0; e && e->state == 1 && field && i < e->view->field_count && !ok; i++) {
+        const ModField *f = &e->view->fields[i];
         if (strcmp(f->id, field)) continue;
         int v = f->next_start ? f->start_value : f->value;
         if (type) *type = f->type;

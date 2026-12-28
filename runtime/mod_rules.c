@@ -13,6 +13,7 @@
 // changed: after an event, when a mod comes or goes, when a save's values are in place. A hook only reads the sum. An answer
 // that reads what the hook hands over ("ask.<input>") is worked out when it asks (mod_ask), under the lock: one short sum a mod.
 #include "mod_rules.h"
+#include "mod_limits.h"
 #include "host.h"
 #include "mod_events.h"
 #include "mod_ids.h"
@@ -107,7 +108,7 @@ typedef struct {
     uint8_t refused;   // the action queue refused one: its queued actions stop until the next event
 } Logic;
 _Static_assert(MOD_RULES_FLAGS <= 32 && MOD_RULES_VALUES <= 32, "a bit per flag and per value");
-_Static_assert(MOD_RULES_MODS >= ROMFS_MODS_MAX, "every enabled mod may carry rules");
+_Static_assert(MOD_RULES_MODS >= ROMFS_MODS_MAX + 8, "every enabled mod may carry rules, and the runtime has its own");
 
 static PlatMutex rlock = PLAT_MUTEX_INIT;
 static Logic *logics[MOD_RULES_MODS];
@@ -209,10 +210,19 @@ typedef struct {
     size_t cap;
     int failed;
     int rule, fail_rule;   // the rule being read (1 on, 0 outside the rules), and the one the first error is in
+    char at[MOD_RULES_AT], fail_at[MOD_RULES_AT];   // the same as a place in "logic", for the author's notes: "rules[2].do[0]"
 } Ctx;
 
-#define FAIL(x, ...) do { if (!(x)->failed) snprintf((x)->err, (x)->cap, __VA_ARGS__), (x)->fail_rule = (x)->rule; \
+#define FAIL(x, ...) do { if (!(x)->failed) snprintf((x)->err, (x)->cap, __VA_ARGS__), (x)->fail_rule = (x)->rule, \
+                              memcpy((x)->fail_at, (x)->at, sizeof (x)->at); \
                           (x)->failed = 1; } while (0)
+// How much of s to quote when it is longer than max: whole characters.
+static int whole_chars(const char *s, size_t n, size_t max) {
+    if (n <= max) return (int)n;
+    while (max && ((unsigned char)s[max] & 0xc0) == 0x80) max--;
+    return (int)max;
+}
+#define AT(x, ...) snprintf((x)->at, sizeof (x)->at, __VA_ARGS__)
 
 static int val_index(const Logic *L, const char *s, size_t n) {
     for (int i = 0; i < L->nvals; i++)
@@ -441,8 +451,9 @@ static int string_list(Ctx *x, J *j, const char *which, int rule, uint32_t on, R
     do {
         if (!jstr(j, &s, &n, &esc)) { FAIL(x, "rule %d: \"%s\" is a list of texts", rule, which); return 0; }
         char where[200];
-        snprintf(where, sizeof where, "rule %d, %s %d \"%.*s\"", rule, which, count + 1, (int)(n < QUOTE ? n : QUOTE), s);
+        snprintf(where, sizeof where, "rule %d, %s %d \"%.*s\"", rule, which, count + 1, whole_chars(s, n, QUOTE), s);
         const int cap = which[0] == 'i' ? MOD_RULE_CONDS : MOD_RULE_ACTS;
+        AT(x, "rules[%d].%s[%d]", rule - 1, which, count);
         if (count == cap) { FAIL(x, "rule %d: more than %d in \"%s\"", rule, cap, which); return 0; }
         if (esc) { FAIL(x, "%s: no backslashes in a rule", where); return 0; }
         int ok = which[0] == 'i' ? condition(x, s, n, on, &r->c[count], where)
@@ -464,6 +475,7 @@ static int rules_list(Ctx *x, J *j) {
         if (x->L->nrules == MOD_RULES_MAX) { FAIL(x, "more than %d rules", MOD_RULES_MAX); return 0; }
         const int idx = x->L->nrules + 1;
         x->rule = idx;
+        AT(x, "rules[%d]", idx - 1);
         Rule *r = &x->L->rules[x->L->nrules];
         memset(r, 0, sizeof *r);
         if (!jlit(j, '{')) { FAIL(x, "rule %d is not an object", idx); return 0; }
@@ -473,10 +485,11 @@ static int rules_list(Ctx *x, J *j) {
         while (jmember(j, &first, &k, &kn)) {
             char where[32];
             snprintf(where, sizeof where, "rule %d", idx);
-            if (jeq(k, kn, "on")) r->on = events_of(x, j, where);
+            if (jeq(k, kn, "on")) AT(x, "rules[%d].on", idx - 1), r->on = events_of(x, j, where);
             else jskip(j);
             if (x->failed) return 0;
         }
+        AT(x, "rules[%d]", idx - 1);
         if (j->bad) { FAIL(x, "rule %d is not readable as JSON", idx); return 0; }
         if (!r->on) { FAIL(x, "rule %d: no \"on\"", idx); return 0; }
         const char *after = j->p;
@@ -486,14 +499,16 @@ static int rules_list(Ctx *x, J *j) {
             else if (jeq(k, kn, "do")) string_list(x, j, "do", idx, r->on, r);
             else if (jeq(k, kn, "else")) string_list(x, j, "else", idx, r->on, r);
             else if (jeq(k, kn, "on")) jskip(j);
-            else { FAIL(x, "rule %d: \"%.*s\" is not a part of a rule (on, if, do, else)", idx, (int)kn, k); return 0; }
+            else { AT(x, "rules[%d]", idx - 1); FAIL(x, "rule %d: \"%.*s\" is not a part of a rule (on, if, do, else)", idx, (int)kn, k); return 0; }
             if (x->failed) return 0;
         }
         j->p = after;
+        AT(x, "rules[%d]", idx - 1);
         if (!r->nd && !r->ne) { FAIL(x, "rule %d does nothing (no \"do\" or \"else\")", idx); return 0; }
         x->L->on |= r->on;
         x->L->nrules++;
         x->rule = 0;
+        AT(x, "rules");
     } while (jlit(j, ','));
     if (!jlit(j, ']')) { FAIL(x, "\"rules\" list not closed"); return 0; }
     return 1;
@@ -504,6 +519,7 @@ static int values_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"values\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
+        AT(x, "values.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) {
             FAIL(x, "value \"%.*s\": a name is a lower case letter, then lower case letters, digits, '-', '_' and '.' (47 bytes"
                     " at most)", (int)kn, k);
@@ -547,6 +563,7 @@ static int texts_obj(Ctx *x, J *j) {
     int first = 1, esc;
     if (!jlit(j, '{')) { FAIL(x, "\"texts\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
+        AT(x, "texts.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) { FAIL(x, "text \"%.*s\": not a name", (int)kn, k); return 0; }
         if (text_index(x->L, k, kn) >= 0) { FAIL(x, "text \"%.*s\" twice", (int)kn, k); return 0; }
         if (x->L->ntexts == MOD_RULES_TEXTS) { FAIL(x, "more than %d texts", MOD_RULES_TEXTS); return 0; }
@@ -557,6 +574,7 @@ static int texts_obj(Ctx *x, J *j) {
         const char *k2; size_t kn2;
         if (!jlit(j, '{')) { FAIL(x, "text \"%s\" is an object of languages ({\"en\": \"...\"})", t->key); return 0; }
         while (jmember(j, &f2, &k2, &kn2)) {
+            AT(x, "texts.%s.%.*s", t->key, whole_chars(k2, kn2, 32), k2);
             if (t->n == LANGS) { FAIL(x, "text \"%s\": more than %d languages", t->key, LANGS); return 0; }
             if (!kn2 || kn2 >= sizeof t->lang[0]) {
                 FAIL(x, "text \"%s\": a language code is 1 to %d bytes", t->key, (int)sizeof t->lang[0] - 1);
@@ -586,6 +604,7 @@ static int texts_obj(Ctx *x, J *j) {
             t->n++;
         }
         if (j->bad) return 0;
+        AT(x, "texts.%s", t->key);
         if (!t->n) { FAIL(x, "text \"%s\" has no language", t->key); return 0; }
         x->L->ntexts++;
     }
@@ -597,6 +616,7 @@ static int tables_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"tables\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
+        AT(x, "tables.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) { FAIL(x, "table \"%.*s\": not a name", (int)kn, k); return 0; }
         for (int i = 0; i < x->L->ntables; i++)
             if (jeq(k, kn, x->L->tables[i].name)) { FAIL(x, "table \"%.*s\" twice", (int)kn, k); return 0; }
@@ -742,6 +762,7 @@ static int answers_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"answers\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
+        AT(x, "answers.%.*s", whole_chars(k, kn, 64), k);
         const int q = question_of(k, kn);
         if (q < 0) {
             FAIL(x, "answer \"%.*s\": the game asks no such question in this build; a newer build's needs its capability in"
@@ -802,6 +823,7 @@ static int compile(Ctx *x, const char *json, size_t n) {
                 if (j.bad) break;
                 continue;
             }
+            AT(x, "%s", parts[pass].name);
             const int ok = parts[pass].reader(x, &j);
             if (!ok || x->failed) { FAIL(x, "\"%s\" is not readable as JSON", parts[pass].name); return 0; }
         }
@@ -1181,9 +1203,9 @@ static void drop_logic(const char *owner) {
 // Compiles one owner's "logic" object (json[0..n) is the object, braces included); a flag its rules name must be one
 // man's "flags" declares (man NULL: not checked). 2 when it is the text the owner has loaded now (kept as it is, values
 // and rolls included); 1 with the compiled logic in *out, for install; 0 with the reason in err ("rule 3, if 1 \"chain
-// >> 0\": ...") and the rule it is in (0: none) in *rule.
+// >> 0\": ..."), the rule it is in (0: none) in *rule and, unless at is NULL, its place in "logic" in at (MOD_RULES_AT bytes).
 static int compile_logic(const char *owner, const ModManifest *man, const char *json, size_t n, char *err, size_t cap,
-                         int *rule, Logic **out) {
+                         int *rule, char *at, Logic **out) {
     *out = NULL;
     err[0] = 0;
     *rule = 0;
@@ -1201,6 +1223,7 @@ static int compile_logic(const char *owner, const ModManifest *man, const char *
     Ctx x = {.L = L, .man = man, .err = err, .cap = cap};
     if (!compile(&x, json, n)) {
         *rule = x.fail_rule;
+        if (at) memcpy(at, x.fail_at, sizeof x.fail_at);
         free(L);
         return 0;
     }
@@ -1235,7 +1258,7 @@ static int load_logic(const char *owner, const ModManifest *man, const char *jso
     int r;
     Logic *L;
     if (!err || !cap) err = spare, cap = sizeof spare;
-    const int got = compile_logic(owner, man, json, n, err, cap, rule ? rule : &r, &L);
+    const int got = compile_logic(owner, man, json, n, err, cap, rule ? rule : &r, NULL, &L);
     if (got == 1 && !install(L)) { snprintf(err, cap, "more than %d mods with rules", MOD_RULES_MODS); return 0; }
     if (!got && owner) drop_logic(owner);
     return got;
@@ -1281,7 +1304,8 @@ int mod_rules_text(const char *owner, const char *name, char *out, size_t cap) {
 
 // The "logic" of a mod's mod.json (folder: its folder under the mods' folder; the last "logic" when there are two, as
 // runtime/mod_state.c takes the last of a key). 1 with logic found, 0 without, -1 when the file has a "logic" but it,
-// or what follows it, does not read as JSON. A file that breaks before any "logic" counts as one without: the mod state
+// or what follows it, does not read as JSON, -2 when it has one and is larger than the settings page's reader takes
+// (runtime/mod_page.c). A file that breaks before any "logic" counts as one without: the mod state
 // reads the same file and leaves the whole mod out with its own log line. The logic is an object, which
 // runtime/mod_json.h's reader of top-level strings and numbers does not give, so this reads the file with the rules' own
 // reader; like runtime/mod_state.c it reads the whole file (only when the enabled mods change) and steps over a UTF-8
@@ -1306,7 +1330,29 @@ static int read_logic(const char *folder, char **text, const char **logic, size_
             found = 1;
         } else jskip(&j);
     }
-    return !found ? 0 : j.bad ? -1 : 1;
+    return !found ? 0 : size > MOD_LIMIT_JSON_BYTES ? -2 : j.bad ? -1 : 1;
+}
+
+int mod_rules_check(const char *folder, char *why, size_t cap, char *at) {
+    char *text = NULL, err[400] = "", place[MOD_RULES_AT] = "";
+    const char *logic = NULL;
+    size_t n = 0;
+    int got = read_logic(folder, &text, &logic, &n), rule = 0;
+    ModManifest *man = got > 0 ? calloc(1, sizeof *man) : NULL;
+    if (got < -1) got = -1, snprintf(err, sizeof err, "mod.json is larger than 1 MB");
+    else if (got < 0) snprintf(err, sizeof err, "it, or what follows it, is not readable as JSON");
+    else if (got && (!man || mod_manifest_look(folder, man) != 1)) got = -1, snprintf(err, sizeof err, "the rest of mod.json can't be used");
+    else if (got) {
+        Logic *L = NULL;
+        got = compile_logic(man->id, man, logic, n, err, sizeof err, &rule, place, &L) ? 1 : -1;
+        free(L);
+        mod_manifest_free(man);
+    }
+    free(man);
+    free(text);
+    snprintf(why, cap, "%s", err);
+    if (at) snprintf(at, MOD_RULES_AT, "logic%s%.*s", place[0] ? "." : "", MOD_RULES_AT - 8, place);
+    return got;
 }
 
 // The mods whose logic was left out, and the rule the error is in (0: not in one rule), for the line under each one's
@@ -1351,14 +1397,15 @@ void mod_rules_update(void) {
         if (!mods[i].has) continue;
         int k = 0;
         while (k < i && strcmp(mods[k].id, mods[i].id)) k++;
-        if (mods[i].has < 0) snprintf(mods[i].err, sizeof mods[i].err, "its \"logic\" or what follows it is not readable as JSON");
+        if (mods[i].has < -1) snprintf(mods[i].err, sizeof mods[i].err, "its mod.json is larger than 1 MB");
+        else if (mods[i].has < 0) snprintf(mods[i].err, sizeof mods[i].err, "its \"logic\" or what follows it is not readable as JSON");
         else if (!mods[i].id[0] || mod_manifest_look(folders[i], &man) != 1)
             snprintf(mods[i].err, sizeof mods[i].err, "its mod.json can't be used (the log says why)");
         else if (k < i)
             snprintf(mods[i].err, sizeof mods[i].err, "its id %s is the mod's in %s", mods[i].id, folders[k]), mod_manifest_free(&man);
         else {
             mods[i].got = compile_logic(mods[i].id, &man, mods[i].logic, mods[i].len, mods[i].err, sizeof mods[i].err,
-                                        &mods[i].rule, &mods[i].L);
+                                        &mods[i].rule, NULL, &mods[i].L);
             mod_manifest_free(&man);
         }
     }

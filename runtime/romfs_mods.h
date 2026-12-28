@@ -14,8 +14,8 @@ uint64_t romfs_mod_declines(uint64_t list, uint64_t path);
 // at boot; runtime/creator_layout.c, set by creator_layout_want; runtime/collect_sheets.c, set at boot). Any number of
 // parts; adding one already there does nothing.
 void romfs_mods_claim_also(int (*claims)(const char *key));
-// 1 in a build that has the Mustache and Beard hooks: defined by gen.py in main_table.c (recomp/avatar_beard.py
-// TABLE_TEXT), else romfs_mods.c's weak copy answers 0 and a facial hair head mod's files are left to the game.
+// 1 in a build that has the character creator hooks: defined by gen.py in main_table.c (recomp/avatar_beard.py
+// TABLE_TEXT), else romfs_mods.c's weak copy answers 0.
 int avatar_beard_hooks_built(void);
 
 // The room fs_host.c's open_file gives romfs_mod_file's path (its PATH_CAP): a data table is claimed only when the
@@ -42,7 +42,11 @@ int romfs_mods_menu_loading(void);
 // without those whose mod.json requires a capability that is unknown or off, or whose requires is not a list of names
 // (mod_requires_unmet), and without those that number what they add (mod_strict_refused); how many.
 // A generation bumped whenever the list changed or a mod was updated in place.
-#define ROMFS_MODS_MAX 32
+// ROMFS_MODS_MAX: the most mods of game files on at once. The first that many of the list count (one left out for a reason
+// of its own too, so another mod's place doesn't hang on it); a mod below them is left out, ROMFS_MOD_OVER. An array of
+// this many ids is 16 KB: on the heap or static in anything a thread of the game may call.
+#define ROMFS_MODS_MAX 256
+#define ROMFS_LIST_BYTES 32768   // of romfs-enabled.txt that are read, comments included
 int romfs_mods_enabled(char (*ids)[65], int cap);
 // The mods that get numbers for their names (runtime/mod_ids.c): romfs_mods_enabled's, and those left out whole (all or
 // nothing, ROMFS_MOD_UNFIT, for a variant, ROMFS_MOD_VARIANTS, or for a .wasm that has no library or got it after the start,
@@ -60,12 +64,14 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 #define ROMFS_MOD_UNFIT 5
 // ROMFS_MOD_VARIANTS: its mod.json's variants can't be used (runtime/mod_whole.c, MOD_WHOLE_VARIANTS); the reason in why
 #define ROMFS_MOD_VARIANTS 6
+// ROMFS_MOD_OVER: ROMFS_MODS_MAX mods are on above it; the reason in why
+#define ROMFS_MOD_OVER 7
 // A mod with a .wasm whose library is not there (romfs_mods_builder): being made, or it could not be, with the whole sentence in why
-#define ROMFS_MOD_BUILDING 7
-#define ROMFS_MOD_UNBUILT 8
+#define ROMFS_MOD_BUILDING 8
+#define ROMFS_MOD_UNBUILT 9
 // It got ready only after the game had asked, and the mod has a part that only a start reads (mod_in_play.h): letting it in now could give the
 // game some of its tables and not the others. In whole from the next start.
-#define ROMFS_MOD_READY 9
+#define ROMFS_MOD_READY 10
 // Who makes what a mod must have compiled before it is let in (runtime/wasm_make.h; without one, as in most tests, nobody). state: 0 for
 // the mod in the folder dir, 1 being made, 2 not made, 3 made too late for this run, with why; romfs_mods_reload when that changes. again: the player switched the mod on,
 // so what failed is tried once more.
@@ -102,6 +108,9 @@ void romfs_mods_reload(void);
 // where it was; any other goes last in romfs-enabled.txt, at the lowest priority. The game picks the change up within
 // CHECK_MS of romfs_mods.c.
 int romfs_mods_set(const char *id, int on);
+// A list of the mods folder, as text (free it); NULL when it is missing or empty, or, with *bad, there but not to be read: then it is not
+// written anew.
+char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad);
 // Looks at every mod file of the data tables the game read, once for all of them, for romfs_mods_tables_changed,
 // romfs_mod_changed and romfs_mods_premerge_state, which compare what was looked at last. The Mods tab calls it at each
 // refresh; otherwise mod files are looked at only at start-up, after a list change or an update, and by a merge made

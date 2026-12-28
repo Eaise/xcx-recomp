@@ -40,6 +40,10 @@ class Step:
         """True when the recorded output is still in place (cheap checks only)."""
         return True
 
+    def unsure(self, ctx, record):
+        """True when current() let an output pass that only the full check can vouch for."""
+        return False
+
     def verify(self, ctx, record):
         """True when the recorded output passes the full check (hashes); called before keeping another release's
         output."""
@@ -93,14 +97,14 @@ class Context:
         self.forced = set(forced)
 
     def verify_kept(self, progress_step):
-        """Full check of every kept step output that another release recorded (or of all with --verify). A step that
-        fails it is planned to run. Returns the ids that failed."""
+        """Full check of every kept step output that another release recorded or that its step is unsure of (or of all
+        with --verify). A step that fails it is planned to run. Returns the ids that failed."""
         failed = []
         for s in self.steps:
             rec = self.record(s.id)
             if self.runs[s.id] or self.reasons[s.id] != 'current' or s.always:
                 continue
-            if not (self.verify or rec.get('release') != self.layout.release):
+            if not (self.verify or rec.get('release') != self.layout.release or s.unsure(self, rec)):
                 continue
             if not s.verify(self, rec):
                 failed.append(s.id)

@@ -35,7 +35,7 @@ count.
   kind, name, rarity, level, Attack or Defense, and its battle traits with their tier (I to XX) and what each gives
   (+150, +25%, -20%, or a plain 50% for a chance). It stays 1.2 to 2.4 seconds, longer with more traits. Equal pieces
   with different traits get a line each.
-- **Copies sold** (an item already at 99) show Sold and the credits.
+- **Copies sold** (an item already at the most the bag holds) show Sold and the credits.
 
 ![A piece of gear in focus with its card: kind, name, rarity, level, Attack and three battle traits with what each gives.](images/battle-spoils-gear-card.webp)
 
@@ -62,12 +62,13 @@ in the game's nine languages.
 ## How it works
 
 The game opens the chests and hands the items over itself, so everything it does then still happens, such as selling the
-copies over 99. `recomp/battle_spoils.py` puts entry hooks in the 2.0.0 build: on the window's steps, its layout's
-opening and closing, and the HUD hide at its start. When the window reaches its second step, `runtime/battle_spoils.c`
+copies over a full stack. `recomp/battle_spoils.py` puts entry hooks in the 2.0.0 build: on the window's steps, its
+layout's opening and closing, and the HUD hide at its start. When the window reaches its second step, `runtime/battle_spoils.c`
 calls the game's own functions for each chest ("next chest", "open it") and Take All's hand-over, and moves the window
 to its closing step. Six frames later, once the items are in the bag, it runs the game's own check for a full one. The
 layout never plays and the HUD stays up. The panel's lines come from the window's own item records, and what the item
-box held just before the hand-over tells which copies went over 99.
+box held just before the hand-over tells which copies went over a full stack: 99, or 255
+with [Bigger Item Stacks](bigger-item-stacks.md).
 
 A window keeps the setting it started with, so switching it in the menu while the game's window is up changes the next
 fight (Battle results goes by the setting as it is, so its wait for the notices can change at once). At Original the

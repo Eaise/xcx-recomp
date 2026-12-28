@@ -20,7 +20,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from installer import cli, ini, runner, state, update  # noqa: E402
+from installer import cli, ini, mod_folders, runner, state, update  # noqa: E402
 from installer import steps as installer_steps  # noqa: E402
 from installer.layout import Layout  # noqa: E402
 
@@ -59,7 +59,7 @@ class Fake(runner.Step):
     def run(self, ctx):
         FAKE.ran.append((self.id, ctx.dest.name))
         if self.id == 'check':
-            if ctx.will_run('extract') and not getattr(ctx.options, 'base', None):
+            if ctx.will_run('extract') and not getattr(ctx.options, 'game', None):
                 raise runner.InstallError('check.inputs_needed')
             return {}
         if FAKE.fail == self.id:
@@ -106,7 +106,7 @@ class Fake(runner.Step):
 
 def fake_steps():
     return [Fake('check', always=True), Fake('extract'), Fake('lift', transient=True), Fake('compile'),
-            Fake('prepare'), Fake('cleanup', always=True)]
+            installer_steps.ModFolders(), Fake('prepare'), Fake('cleanup', always=True)]
 
 
 FAKE = SimpleNamespace(game='g1', ran=[], fail=None, cancel=None, block=None, env=[], tool=None)
@@ -141,7 +141,7 @@ class Bed(unittest.TestCase):
     def layout(self, release):
         return Layout(root=self.base, dev=False, release=release, python=Path('python'), tools=Path('tools'),
                       recomp=Path('recomp'), llvm=Path('llvm'), deps=None, runtime=Path('rt'),
-                      runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'),
+                      runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'),
                       temp=self.base / 'temp')
 
     def cli(self, release, *argv):
@@ -167,6 +167,251 @@ class Bed(unittest.TestCase):
     def backups(self):
         folder = self.game / 'update' / 'save-backups'
         return sorted(p.name for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []
+
+
+INI = 'name = Chain\nbuiltin = 1\n'
+
+
+def fill(folder, files):
+    for rel, text in files.items():
+        (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+        (folder / rel).write_bytes(text.encode())
+
+
+def held(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes().decode() for p in folder.rglob('*') if p.is_file()}
+
+
+class ModFoldersTest(Bed):
+    """Our mods' folders (installer/mod_folders.py) through the real step and the swap: the release's mods/ is
+    self.base/mods here (Bed.layout)."""
+    ONE = {'README.md': 'one', 'library.ini': INI, 'mod.json': '{}', 'text/old.json': 'old'}
+    TWO = {'README.md': 'two', 'library.ini': INI, 'mod.json': '{}', 'text/new.json': 'new'}
+
+    def setUp(self):
+        super().setUp()
+        self.mods = self.game / 'mods'
+        fill(self.base / 'mods' / 'chain', self.ONE)
+        fill(self.mods, {'mine/library.ini': 'name = Mine\n', 'mine/romfs/x': 'x', 'romfs-enabled.txt': 'mine\nchain\n'})
+        self.assertEqual(self.again('0.2.0'), 0)
+
+    def again(self, release):
+        """The player's Setup on the same folder."""
+        FAKE.ran = []
+        return self.cli(release, '--lang', 'en-US', '--dest', str(self.game))
+
+    def release_two(self):
+        mod_folders.remove(self.base / 'mods')
+        fill(self.base / 'mods' / 'chain', self.TWO)
+        fill(self.base / 'mods' / 'second', self.TWO)
+
+    def steps_run(self):
+        return [e['step'] for e in map(json.loads, self.out.splitlines()) if e['type'] == 'step' and e['state'] == 'started']
+
+    def others_whole(self):
+        self.assertEqual(held(self.mods / 'mine'), {'library.ini': 'name = Mine\n', 'romfs/x': 'x'})
+        self.assertEqual((self.mods / 'romfs-enabled.txt').read_text(), 'mine\nchain\n')
+        self.assertFalse((self.mods / 'builtin-mods.txt').exists())
+        self.assertEqual([p.name for p in self.mods.iterdir() if p.name.startswith('.')], [])
+
+    def stage_and_apply(self, release='0.2.1'):
+        staged = self.game / 'update' / 'staged'
+        before = held(self.mods)
+        self.assertEqual(self.cli(release, '--stage', str(staged), '--dest', str(self.game)), 0, self.out)
+        self.assertEqual(held(self.mods), before)   # the game may run: nothing of it changed
+        return self.cli(release, '--apply-staged', str(staged), '--dest', str(self.game))
+
+    def test_the_same_setup_repairs(self):
+        self.assertEqual(held(self.mods / 'chain'), self.ONE)
+        self.assertEqual(list(state.load(self.game)['steps']['mods']['folders']), ['chain'])
+        self.again('0.2.0')
+        self.assertEqual(self.steps_run(), ['check', 'cleanup'])   # nothing to do
+        for damage in (lambda: mod_folders.remove(self.mods / 'chain'),
+                       lambda: (self.mods / 'chain/README.md').write_text('eno')):
+            damage()
+            self.assertEqual(self.again('0.2.0'), 0)
+            self.assertEqual(self.steps_run(), ['check', 'mods', 'cleanup'])
+            self.assertEqual(held(self.mods / 'chain'), self.ONE)
+        self.others_whole()
+
+    def test_somebody_elses_mod_under_our_id(self):
+        mod_folders.remove(self.mods / 'chain')
+        theirs = {'library.ini': 'name = Theirs\n', 'romfs/y': 'y'}
+        fill(self.mods / 'chain', theirs)
+        self.assertEqual(self.again('0.2.0'), 0)
+        self.release_two()
+        self.assertEqual(self.again('0.2.1'), 0)
+        self.assertIn('warn.mod_folders_foreign', self.out)
+        self.assertEqual(held(self.mods / 'chain'), theirs)
+        self.again('0.2.1')
+        self.assertEqual(self.steps_run(), ['check', 'cleanup'])
+        self.release_two()
+        self.assertEqual(self.stage_and_apply('0.2.2'), 0)
+        self.assertEqual(held(self.mods / 'chain'), theirs)
+        self.assertEqual(self.cli('0.2.2', '--rollback', '--dest', str(self.game)), 0)
+        self.assertEqual(held(self.mods / 'chain'), theirs)
+
+    def test_a_folder_that_cannot_be_written_is_only_a_warning(self):
+        self.release_two()
+        with mock.patch.object(mod_folders, 'place', side_effect=PermissionError(13, 'in use')):
+            self.assertEqual(self.again('0.2.1'), 0)
+        self.assertIn('warn.mod_folders_failed', self.out)
+        self.assertEqual(held(self.mods / 'chain'), self.ONE)
+        self.assertEqual(self.again('0.2.1'), 0)   # tried again
+        self.assertEqual(held(self.mods / 'chain'), self.TWO)
+
+    def test_update_in_place(self):
+        self.release_two()
+        self.assertEqual(self.cli('0.2.1', '--apply-update', '--dest', str(self.game)), 0)
+        self.assertEqual(held(self.mods / 'chain'), self.TWO)
+        self.others_whole()
+
+    def test_staged_update_and_back_and_forth(self):
+        (self.mods / 'chain/README.md').write_text('edited by the player')
+        os.chmod(self.mods / 'chain/README.md', 0o444)
+        edited = held(self.mods / 'chain')
+        self.release_two()
+        self.assertEqual(self.stage_and_apply(), 0)
+        self.assertEqual((held(self.mods / 'chain'), held(self.mods / 'second')), (self.TWO, self.TWO))
+        self.assertEqual(held(self.game / 'update/previous/mods'), {f'chain/{k}': v for k, v in edited.items()})
+        self.assertFalse((self.game / 'mod-folders').exists())
+        for _ in range(2):
+            self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+            self.assertEqual(self.exe(), 'exe 0.2.0')
+            self.assertEqual(held(self.mods / 'chain'), edited)
+            self.assertFalse((self.mods / 'second').exists())   # 0.2.0 had none
+            self.others_whole()
+            self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+            self.assertEqual(self.exe(), 'exe 0.2.1')
+            self.assertEqual((held(self.mods / 'chain'), held(self.mods / 'second')), (self.TWO, self.TWO))
+            self.others_whole()
+
+    def test_mods_as_a_link(self):
+        real = self.base / 'other disk'
+        os.rename(self.mods, real)
+        update.make_link(real, self.mods)
+        self.release_two()
+        self.assertEqual(self.stage_and_apply(), 0)
+        self.assertTrue(update.is_link(self.mods))
+        self.assertEqual(held(real / 'chain'), self.TWO)
+        self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+        self.assertEqual(held(real / 'chain'), self.ONE)
+        self.others_whole()
+
+    def test_a_previous_folder_without_what_it_names_takes_nothing_away(self):
+        self.release_two()
+        self.assertEqual(self.stage_and_apply(), 0)
+        mod_folders.remove(self.game / 'update/previous/mods/chain')
+        self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+        self.assertEqual(held(self.mods / 'chain'), self.TWO)
+
+    def test_a_swap_that_fails_brings_the_folders_back(self):
+        self.release_two()
+        real = update.rename
+
+        def refuse(src, dst):
+            if Path(src).name == GAME_EXE and 'staged' in str(src):
+                raise PermissionError(13, 'in use')
+            return real(src, dst)
+        with mock.patch.object(update, 'rename', refuse):
+            self.assertEqual(self.stage_and_apply(), 4)
+        self.assertEqual(self.exe(), 'exe 0.2.0')
+        self.assertEqual(held(self.mods / 'chain'), self.ONE)
+        self.assertFalse((self.mods / 'second').exists())
+        self.assertFalse((self.game / 'update/previous.part').exists())
+        self.others_whole()
+
+    def unreadable(self, *names):
+        """The player's own files of these paths can't be opened, as one another program holds."""
+        real = open
+
+        def refuse(path, mode='r', *a, **k):
+            if 'r' in mode and any(Path(path) == self.mods / n for n in names):
+                raise PermissionError(13, 'in use', str(path))
+            return real(path, mode, *a, **k)
+        return mock.patch.object(mod_folders, 'open', refuse, create=True)
+
+    def test_an_unreadable_file_of_ours_holds_up_nothing(self):
+        fill(self.base / 'mods' / 'other', self.ONE)
+        self.assertEqual(self.again('0.2.0'), 0)
+        self.release_two()
+        fill(self.base / 'mods' / 'other', self.TWO)
+        with self.unreadable('chain/README.md'):
+            self.assertEqual(self.stage_and_apply(), 0)
+        self.assertEqual(self.exe(), 'exe 0.2.1')
+        self.assertEqual(held(self.mods / 'chain'), self.ONE)   # as it was; the others are the update's
+        self.assertEqual((held(self.mods / 'other'), held(self.mods / 'second')), (self.TWO, self.TWO))
+        self.others_whole()
+        self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+        self.assertEqual((held(self.mods / 'chain'), held(self.mods / 'other')), (self.ONE, self.ONE))
+        self.assertEqual(self.again('0.2.1'), 0)   # the next Setup run repairs it
+        self.assertEqual(held(self.mods / 'chain'), self.TWO)
+
+    def test_an_unreadable_folder_does_not_stop_the_undo(self):
+        fill(self.base / 'mods' / 'other', self.ONE)
+        self.assertEqual(self.again('0.2.0'), 0)
+        self.release_two()
+        fill(self.base / 'mods' / 'other', self.TWO)
+        real, ours, failed = update.rename, mod_folders.is_ours, []
+
+        def refuse(src, dst):
+            if Path(src).name == GAME_EXE and 'staged' in str(src):
+                failed.append(src)
+                raise PermissionError(13, 'in use')
+            return real(src, dst)
+
+        def is_ours(folder, files=None):
+            if failed and Path(folder).name == 'chain':
+                raise PermissionError(13, 'in use')
+            return ours(folder, files)
+        with mock.patch.object(update, 'rename', refuse), mock.patch.object(mod_folders, 'is_ours', is_ours):
+            self.assertEqual(self.stage_and_apply(), 4)
+        self.assertEqual(self.exe(), 'exe 0.2.0')
+        self.assertEqual(held(self.mods / 'other'), self.ONE)
+        self.assertFalse((self.game / 'update/swap.json').exists())
+
+    def test_a_swap_cut_short_at_any_rename(self):
+        """The helper dies before its n-th rename or journal: the next run undoes or finishes it, exe and folders alike."""
+        class Dead(BaseException):
+            pass
+        self.release_two()
+        staged = self.game / 'update' / 'staged'
+        n = 0
+        while True:
+            self.assertEqual(self.cli('0.2.1', '--stage', str(staged), '--dest', str(self.game)), 0, self.out)
+            left = [n]
+
+            def dying(real):
+                def call(*a, **k):
+                    if left[0] <= 0:
+                        raise Dead
+                    left[0] -= 1
+                    return real(*a, **k)
+                return call
+            with mock.patch.object(update, 'rename', dying(update.rename)), \
+                    mock.patch.object(mod_folders, 'rename', dying(mod_folders.rename)), \
+                    mock.patch.object(update.Action, 'write_journal', dying(update.Action.write_journal)):
+                try:
+                    self.cli('0.2.1', '--apply-staged', str(staged), '--dest', str(self.game))
+                    died = False
+                except Dead:
+                    died = True
+            if not died:
+                break
+            # the next helper that waits for the game recovers first (here one with nothing else to do)
+            action = update.Action('rollback', self.layout('0.2.1'), self.game)
+            with contextlib.redirect_stderr(io.StringIO()):
+                action.recover()
+            if self.exe() == 'exe 0.2.1':   # after the last rename: finished
+                self.assertEqual((held(self.mods / 'chain'), held(self.mods / 'second')), (self.TWO, self.TWO), n)
+                self.assertEqual(self.cli('0.2.1', '--rollback', '--dest', str(self.game)), 0)
+                mod_folders.remove(staged)
+            self.assertEqual(self.exe(), 'exe 0.2.0')
+            self.assertEqual(held(self.mods / 'chain'), self.ONE, n)
+            self.assertFalse((self.mods / 'second').exists(), n)
+            self.others_whole()
+            n += 1
+        self.assertGreater(n, 10)
 
 
 class ApplyUpdateTest(Bed):
@@ -257,11 +502,11 @@ class ApplyUpdateTest(Bed):
         state.save(self.game, st)
         args = SimpleNamespace(dlss=False, fsr4=False)
         update.options(args, st)
-        self.assertEqual((args.dlss, args.fsr4, args.prepare_shaders, args.lang, args.base), (True, False, 'off',
+        self.assertEqual((args.dlss, args.fsr4, args.prepare_shaders, args.lang, args.game), (True, False, 'off',
                                                                                              'auto', None))
 
     def test_bad_combinations_are_usage_errors(self):
-        for argv in (('--apply-update', '--rollback'), ('--wait-pid', '5'), ('--apply-update', '--keys', 'k'),
+        for argv in (('--apply-update', '--rollback'), ('--wait-pid', '5'), ('--apply-update', '--game', 'k'),
                      ('--apply-update', '--play'), ('--apply-update', '--lang', 'de'),
                      ('--apply-update', '--prepare-shaders=off'), ('--rollback', '--wait-pid', 'x'),
                      ('--rollback', '--wait-pid', '0')):

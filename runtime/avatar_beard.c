@@ -4,7 +4,7 @@
 // The model controller's facial-hair loop (main+0x32c8a4) sets their floats to 1 or 0 from two bits of the avatar
 // record, and the creator's Mustache and Beard grids have two items each (none, the face's own). The head mod that
 // tools/beard_mod.py builds gives each of the seven male heads one more component per style (higeU<n>, higeD<n>) and a
-// manifest with the style counts. While that mod is installed, this file
+// manifest with the style counts. While that mod is on (its mod.json names AVATAR_BEARD_FEATURE), this file
 //   - makes each grid one item per style long, each item and category row with the picture of its style on the face
 //     being edited (avatar_beard_icons.c; without the pictures the extra items show the game's icon of the second item),
 //   - keeps the picked item and the item under the cursor (the game keeps only on or off),
@@ -15,7 +15,8 @@
 //     which model is the player's).
 //   - says which model draws which styles, so that runtime/avatar_beard_fit.c moves them by the player's own values.
 // Every other model keeps the game's own components and has the numbered ones off: they start at 1 and the game never
-// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone.
+// sets them. Without the mod there are no numbered components and every hook leaves the game's values alone, as they
+// do while its feature is off.
 #include "avatar_beard.h"
 #include "avatar_beard_fit.h"
 #include "avatar_beard_icons.h"
@@ -24,6 +25,7 @@
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
+#include "mod_state.h"
 #include "player_model.h"
 #include "romfs_mods.h"
 #include "test_hooks.h"
@@ -37,11 +39,9 @@
 #define HIGE_CALLER (MAIN_BASE + 0x76d814)   // return address of the creator's category list's HigeType question
 #define UI_TAB 0x5fc          // u16: the creator's tab (below 3: the gender and base selection; 5: Hair)
 #define TAB_AVATAR_DATA 10    // the tab word while the Save/Load Avatar Data window is up (every editing tab opens it)
-#define UI_CATEGORY 0x708     // u32: the category list's cursor
 #define UI_MUSTACHE 0x714     // u32: the Mustache grid's picked item; the record loader sets it to 0 or 1 (record bit 5)
 #define UI_BEARD 0x718        // u32: the Beard grid's picked item (record bit 6)
 #define UI_FOCUS 0x758        // u32: 1 while the grid has the focus
-#define UI_CATS 0x2918        // u64: the category list widget (36-byte items from +0x498 to +0x4a0, the kind at +0xa)
 #define UI_RECORD 0xac        // the avatar record the creator edits
 #define GRID_CURSOR 0xc       // u32 of the grid widget (creator_ui.h CREATOR_UI_GRID)
 #define GRID_ITEMS 0x850      // u64 begin and end of the grid's 12-byte items
@@ -69,7 +69,7 @@ static int verbose(void) {
     return v;
 }
 
-// ---- the manifest: the style counts of the installed head mod
+// ---- the manifest: the style counts of the served head mod
 
 static const uint32_t max_style[2] = {AVATAR_BEARD_MAX_MUSTACHES, AVATAR_BEARD_MAX_BEARDS};
 static uint32_t n_style[2];     // [0] Mustache, [1] Beard: the installed mod's counts, 0 without the mod
@@ -202,8 +202,8 @@ static void manifest_probe(void) {
     static int said_no_bones;   // once a run: a mod built before the fit lines
     if (!why && n_style[0] + n_style[1] && !memcmp(style_bones, none, sizeof none) && !said_no_bones) {
         said_no_bones = 1;
-        rt_log("avatar beard: the facial hair mod was built by an older version of XCX Recomp (%s): its styles work, but your own size, "
-               "position and tilt for a mustache or beard are not shown until it is built again with tools/beard_mod.py", path);
+        rt_log("avatar beard: the facial hair mod was built by an older version of XCX Recomp (%s): build it again with tools/beard_mod.py, "
+               "for the mod.json that turns the rows on and the lines that your own size, position and tilt for a mustache or beard need", path);
     }
     if (n_style[0] == was[0] && n_style[1] == was[1] && styles_hash == was_hash && !why) return;
     if (why) rt_log("avatar beard: the head mod's %s %s: the Mustache and Beard grids are the game's", MANIFEST_NAME, why);
@@ -211,7 +211,10 @@ static void manifest_probe(void) {
     else rt_log("avatar beard: no facial hair styles installed: the Mustache and Beard grids are the game's");
 }
 
-// Whether a head mod with styles is installed. The manifest is read again when the enabled mods change.
+// Whether a head mod with styles is served and an enabled mod names AVATAR_BEARD_FEATURE. The manifest is read again
+// when the enabled mods change. The feature is asked every time and never kept with it: runtime/mod_state.c reads the
+// mods' mod.json again up to half a second after that change, so a kept answer could be the old list's. Without a head
+// mod's styles nothing is asked.
 static int feature_on(void) {
     uint32_t gen = romfs_mods_generation();
     if (gen != __atomic_load_n(&probed, __ATOMIC_ACQUIRE)) {
@@ -222,7 +225,7 @@ static int feature_on(void) {
         }
         plat_mutex_unlock(&probe_lock);
     }
-    return n_style[0] + n_style[1] > 0;
+    return n_style[0] + n_style[1] > 0 && mod_state_feature(AVATAR_BEARD_FEATURE, NULL, 0);
 }
 
 int avatar_beard_installed(uint32_t n[2], uint64_t *styles) {
@@ -820,15 +823,6 @@ static void edited(uint64_t ui, uint32_t tab) {
     if (verbose()) rt_log("avatar beard: record %016llx edited -> Mustache %u, Beard %u", (unsigned long long)key, st[0], st[1]);
 }
 
-static uint32_t cat_kind(uint64_t ui) {   // the kind of the category under the category list's cursor, 0 if unknown
-    uint64_t w = LD64(ui + UI_CATS);
-    if (!w) return 0;
-    uint64_t b = LD64(w + 0x498), e = LD64(w + 0x4a0);
-    uint32_t idx = LD32(ui + UI_CATEGORY);
-    if (e <= b || (e - b) % 36 || ((uint64_t)idx + 1) * 36 > e - b) return 0;   // idx + 1 in 64 bits: 0xffffffff is past the list
-    return LD16(b + (uint64_t)idx * 36 + 0xa);
-}
-
 static int grid_items(uint64_t g) {
     uint64_t b = LD64(g + GRID_ITEMS), e = LD64(g + GRID_ITEMS + 8);
     return e > b && (e - b) % 12 == 0 ? (int)((e - b) / 12) : 0;
@@ -862,7 +856,7 @@ void avatar_beard_tick(uint64_t ui) {
     static int grid_focused, cursor_fixes;   // a facial-hair grid had the focus on the last update; updates left to move its cursor
     int on_grid = 0;
     uint64_t g = LD64(ui + CREATOR_UI_GRID);
-    uint32_t kind = tab == 5 && LD32(ui + UI_FOCUS) == 1 && g ? cat_kind(ui) : 0;
+    uint32_t kind = tab == 5 && LD32(ui + UI_FOCUS) == 1 && g ? creator_ui_kind(ui) : 0;
     if (kind == KIND_MUSTACHE || kind == KIND_BEARD) {
         int beard = kind == KIND_BEARD, cur = (int)LD32(g + GRID_CURSOR), n = grid_items(g);
         on_grid = 1;
