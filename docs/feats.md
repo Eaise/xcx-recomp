@@ -39,6 +39,9 @@ A mod can add a section of its own, with up to eight records, from the rules in 
 dates and cards work the same. The section shows while that mod is on. Remove the mod and its records stay with the save, and
 they are back when the mod is.
 
+**Forget this save's data** on the Feats page of the mod catalog empties the whole book, other mods' sections too. On another
+mod's page it leaves that mod's records in the book.
+
 For authors: [Mod logic](mod-logic.md#feats) for rules, [Lua mods](lua-mods.md#feats) for scripts, and
 [examples/mods/feats-example](../examples/mods/feats-example), a whole small mod.
 

@@ -95,6 +95,9 @@ static atomic_uint card_value;       // the record it shows
 static int card_again;               // one that stepped back
 
 static uint32_t loads_seen = ~0u;
+static atomic_uint forgets_seen;   // mod_state_forgets when the records were last read
+// Data was forgotten since: what is held here must not be written back. The next update reads the records again.
+static int forgotten(void) { return mod_state_forgets() != atomic_load(&forgets_seen); }
 
 static atomic_int screen_wanted, screen_up, tips_wanted, viewed = -1;
 
@@ -252,6 +255,19 @@ static void load(void) {
     notice_drop();
 }
 
+// "Forget this save's data" (mod_state_forget): Feats' own empties every section, other mods' too, as all are kept under
+// its owner. Another mod's changes nothing here, and a card that waits stays.
+static void load_forgotten(void) {
+    atomic_store(&forgets_seen, mod_state_forgets());   // before the reading: a later one is seen at the next update
+    int gone = 0;
+    for (int i = 0; i < atomic_load(&nfeats); i++) {
+        const uint32_t was = feats[i].value;
+        load_one(i);
+        gone |= feats[i].value < was;
+    }
+    if (gone) notice_drop();
+}
+
 // Sections in their order; mods' sections share one order and go by mod id.
 static void section_add(const FeatGroup *g) {
     int k = ngroups++;
@@ -363,7 +379,8 @@ static void mod_counts(uint32_t loads) {
         int k = 0;
         while (k < nmod_defs && &mod_defs[k].d != d) k++;
         uint32_t add, best;
-        if (k == nmod_defs || d->gone ||
+        // a feat that is gone is asked too: its mod can have counted just before it was switched off
+        if (k == nmod_defs ||
             !mod_feats_take(mod_sections[mod_defs[k].section].owner, mod_defs[k].id, loads, &add, &best))
             continue;
         if (add) feats_add(i, add);
@@ -375,7 +392,7 @@ int feats_ready(void) { return counts && have_state && rt_world_loaded(); }
 
 // A counter changed: keep it, and earn the tiers it reached.
 void feats_set(int i, uint32_t value) {
-    if (!counts || !have_state || i < 0 || i >= atomic_load(&nfeats) || value == feats[i].value) return;
+    if (!counts || !have_state || forgotten() || i < 0 || i >= atomic_load(&nfeats) || value == feats[i].value) return;
     Feat *f = &feats[i];
     f->value = value;
     const uint32_t t = feats_tier_of(f->def->goals, value);
@@ -383,7 +400,7 @@ void feats_set(int i, uint32_t value) {
         const uint32_t now = (uint32_t)time(NULL);
         for (uint32_t k = f->tier; k < t; k++) f->at[k] = now;   // tiers passed at once share the date
         f->tier = t;
-        if (on && shown(f->group)) notice_add(i, t, value);   // tiers passed at once: one card, the highest
+        if (on && shown(f->group) && !f->def->gone) notice_add(i, t, value);   // tiers passed at once: one card, the highest
         rt_log("feats: %s tier %u earned (%u)", f->def->name, t, value);
     }
     store(i);
@@ -499,8 +516,10 @@ void rt_feats_update(void) {
     if (mod_feats_changes() != mods_changes || romfs_mods_generation() != mods_generation ||
         mod_rules_mods_generation() != rules_generation) mod_publish();
     if (!have_state && mod_state_current()) {
+        atomic_store(&forgets_seen, mod_state_forgets());
         load(), have_state = 1;
     }
+    else if (have_state && forgotten()) load_forgotten();
     if (have_state) mod_counts(mod_state_save_loads());   // the mods' counts are kept per save, not per mod switch
     if (!on) notice_drop();
     else {

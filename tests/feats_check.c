@@ -20,6 +20,8 @@ static int texts_read;
 int folder_texts_load(FolderTexts *t) { texts_read += t == &feats_texts || t == &feats_row_text; return 0; }
 uint32_t mod_state_loads(void) { return loads + switches; }
 uint32_t mod_state_save_loads(void) { return loads; }
+static uint32_t forgets;
+uint32_t mod_state_forgets(void) { return forgets; }
 int mod_state_current(void) { return current; }
 void mod_state_owner(const char *id) { (void)id; }
 int mod_state_value(const char *owner, const char *name, uint32_t *v) {
@@ -246,6 +248,28 @@ static void mod_tests(void) {
     declare("late.mod", MOD_FEATS_JSON, "Late", 1, one), rt_feats_update();
     const int late = on_wall("late.mod/hunts");
     WANT(late >= 0 && feats_get(late)->value == 7 && feats_get(late)->tier == 2, "records read late");
+
+    // "Forget this save's data": Feats' own empties the book, and nothing held goes back into the state
+    at_ms(500000);
+    feats_set(mine + TYRANTS, 5), feats_add_part(mine + DISTANCE, FOOT, 70);
+    nvals = 0, forgets++;
+    feats_add(mine + TYRANTS, 1), feats_add_part(mine + DISTANCE, FOOT, 1), mod_feats_report("late.mod", "hunts", 0, 1);   // before the next update
+    WANT(!nvals, "%d values went back before the records were read", nvals);
+    feats_view(mine + TYRANTS), at_ms(500600);
+    WANT(!feats_get(mine + TYRANTS)->value && !feats_get(mine + TYRANTS)->tier && !feats_get(mine + TYRANTS)->at[0] &&
+         !feats_get(mine + DISTANCE)->part[FOOT] && !feats_get(hunts)->value && val("tyrants") == 0xffffffffu, "forgotten");
+    WANT(feats_get(late)->value <= 1 && feats_notice(NULL, NULL, NULL) == -1, "another mod's, and a card for what is gone");
+    feats_add(mine + TYRANTS, 1);
+    WANT(val("tyrants") == 1 && val("tyrants.tier") == 0, "the next count: %u", val("tyrants"));
+    // another mod's data forgotten: the book and a card that waits stay
+    at_ms(510000), feats_set(mine + TYRANTS, 5), forgets++, at_ms(510600);
+    WANT(feats_get(mine + TYRANTS)->value == 5 && feats_notice(NULL, NULL, NULL) == mine + TYRANTS, "another mod's Forget");
+    // counted just before its mod was switched off: kept, without a card
+    at_ms(520000);
+    const uint32_t had = feats_get(late)->value;
+    mod_feats_report("late.mod", "hunts", 0, 6), mod_feats_drop("late.mod", MOD_FEATS_JSON), at_ms(520600);
+    WANT(on_wall("late.mod/hunts") < 0 && val("late.mod/hunts") == had + 6 && feats_notice(NULL, NULL, NULL) == -1, "the last count: %u", val("late.mod/hunts"));
+    declare("late.mod", MOD_FEATS_JSON, "Late", 1, one), rt_feats_update();
 
     // the limits: 16 mods, 64 feats between them
     static const char *const eight[] = {"a", "b", "c", "d", "e", "f", "g", "h"};

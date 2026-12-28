@@ -2117,11 +2117,13 @@ class RuntimeValues(ModState):
                         f'set 1 {FLAG} 7', *self.save())
         out = self.run_script('has extras', 'forget extras')
         self.assertEqual((self.answers(out, 'has'), self.answers(out, 'forget')), ([['0']], [['0']]))
+        self.assertEqual(self.answers(out, 'forgets'), [['0']])   # nothing held: nobody has to read again
         out = self.run_script('owner core-feature', *self.load(), 'present 10', 'has extras', 'has isle', 'has nobody',
                               'forget extras', 'has extras', 'vget extras tier/4', 'vget core-feature score/4',
                               'forget isle', f'get 1 {FLAG}', *self.save())
         self.assertEqual(self.answers(out, 'has'), [['1'], ['1'], ['0'], ['0']])
         self.assertEqual(self.answers(out, 'forget'), [['1'], ['1']])
+        self.assertEqual(self.answers(out, 'forgets'), [['1'], ['1']])
         self.assertEqual(self.answers(out, 'vget'), [['0', '0'], ['1', '9500']])
         self.assertEqual(self.answers(out, 'get'), [['1', '0']])
         st = self.state()['mods']

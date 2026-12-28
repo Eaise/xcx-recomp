@@ -169,7 +169,6 @@ static int provider_submit(lua_State *L);
 static int ui_status(lua_State *L);
 static int ui_enable(lua_State *L);
 static int feats_register(lua_State *L);static int feats_report_add(lua_State *L);static int feats_report_raise(lua_State *L);
-static void newer_note(ModState *m);static int flag_get(lua_State *L);static int value_get(lua_State *L);static int host_has(lua_State *L);static void push_limits(lua_State *L);static int answer_set(lua_State *L);static int action_flag(lua_State *L);static int action_give(lua_State *L);static int action_toast(lua_State *L);
 static void newer_note(ModState *m);static int flag_get(lua_State *L);static int value_get(lua_State *L);static int host_has(lua_State *L);static void push_limits(lua_State *L);static int answer_set(lua_State *L);static int action_flag(lua_State *L);static int action_give(lua_State *L);static int action_toast(lua_State *L);static int action_tutorial(lua_State *L);
 static void sync_view(ModState *m) {
     ModServiceView v;mod_provider_view(m->runtime->providers,(uint64_t)(m->package-m->runtime->plan->mods)+1,&v);

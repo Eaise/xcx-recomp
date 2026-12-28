@@ -579,7 +579,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(cmd, "has") && sscanf(line, "%*s %127s", a) == 1) {
             printf("has %d\n", mod_state_has(a));
         } else if (!strcmp(cmd, "forget") && sscanf(line, "%*s %127s", a) == 1) {
+            const uint32_t before = mod_state_forgets();
             printf("forget %d\n", mod_state_forget(a));
+            printf("forgets %u\n", mod_state_forgets() - before);
         } else if (!strcmp(cmd, "cap") && sscanf(line, "%*s %127s %lu", a, &u1) == 2) {
             mod_capability_set(a, (int)u1);
             printf("cap %s %d\n", a, mod_capability_on(a));

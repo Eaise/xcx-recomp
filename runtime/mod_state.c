@@ -192,6 +192,7 @@ static char save_dir[1100];
 static char runtime_owners[MAX_OWNERS][64];   // mod_state_owner: sections always read, whatever mods are on
 static int nruntime_owners;
 static uint32_t loads;          // bumped whenever the state is replaced (mod_state_loads)
+static uint32_t forgets;        // bumped by each mod_state_forget, once what it drops is gone (mod_state_forgets)
 static uint32_t save_loads;     // the same for a save alone, not a change of the enabled mods (mod_state_save_loads)
 static uint32_t switches;       // bumped when the enabled mods change (mod_state_switches). These two are read every frame, without the lock
 static _Thread_local uint32_t cur_reward;   // the mod reward row this thread's grant tested last (0: a game row)
@@ -3157,6 +3158,7 @@ int mod_state_forget(const char *owner) {
     if (!owner || !*owner || !mod_state_current()) return 0;   // also off with XCX_MOD_STATE=0
     plat_mutex_lock(&lock);
     int n = forget_locked(owner, 1);
+    __atomic_add_fetch(&forgets, 1, __ATOMIC_ACQ_REL);
     plat_mutex_unlock(&lock);
     rt_log("mod state: forgot %d entries of %s in this save", n, owner);
     return n;
@@ -3257,6 +3259,10 @@ int mod_state_saved_version(const char *owner, char *out, int cap) {
 
 uint32_t mod_state_save_loads(void) {
     return __atomic_load_n(&save_loads, __ATOMIC_ACQUIRE);
+}
+
+uint32_t mod_state_forgets(void) {
+    return __atomic_load_n(&forgets, __ATOMIC_ACQUIRE);
 }
 
 int mod_state_current(void) {
