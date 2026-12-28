@@ -1059,6 +1059,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = "A .wasm script needs \"wasm-mods\" in \"requires\".",
     [UI_CAT_CHECK_WASM_API] = "A .wasm script always has \"api\" 2. Write 2 or leave it out.",
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" can't be what draws: \"draw\" takes a file name of a-z, 0-9, _ and - that ends in .wasm.",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "A mod with \"draw\" needs \"wasm-draw\" in \"requires\".",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's settings page, flags and rules.",
 };
 
@@ -2019,6 +2021,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = ".wasm 脚本需要在 \"requires\" 中写上 \"wasm-mods\"。",
     [UI_CAT_CHECK_WASM_API] = ".wasm 脚本的 \"api\" 始终为 2。请写 2 或删除此项。",
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" 不能用于绘制：\"draw\" 的文件名只能用 a-z、0-9、_ 和 -，并以 .wasm 结尾。",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "带有 \"draw\" 的模组需要在 \"requires\" 中写上 \"wasm-draw\"。",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的设置页、标志和规则都不会生效。",
 };
 
