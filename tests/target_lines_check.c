@@ -5,6 +5,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include "../runtime/battle_actors.c"
+#include "../runtime/mod_switch.c"
+#include "../runtime/mod_carry_rows.c"
 #include "../runtime/target_lines.c"
 #include "../runtime/target_arcs.c"
 #include "../runtime/plan_challenge.c"
@@ -62,8 +64,22 @@ int plat_mem_read(uint64_t a, void *out, size_t n) {
 }
 uint64_t plat_now_ns(void) { return now; }
 int movie_playing(void) { return movie; }
-unsigned cfg_version(void) { return version; }
-const char *cfg_value(const char *name) { return !strcmp(name, "XCX_TARGET_LINES") ? setting : ""; }
+// the mod's folder and its switch, as mod_switch.c asks for them: "off", or on with this choice. env: the environment's
+static const char *env_word, *kept = "all";
+static int pages_read;
+int cfg_from_env(const char *name) { return !strcmp(name, "XCX_TARGET_LINES") && env_word; }
+const char *cfg_get(const char *name) { return cfg_from_env(name) ? env_word : NULL; }
+int mod_state_feature(const char *feature, char *owner, size_t cap) {
+    (void)owner, (void)cap;
+    return !strcmp(feature, "target-lines") && strcmp(setting, "off");
+}
+uint32_t mod_state_features_version(void) { return version; }
+uint32_t mod_data_pages_version(void) { return version; }
+int mod_data_page_value(const char *folder, const char *field, int *type, int *value, char *option, size_t cap) {
+    pages_read++;
+    if (strcmp(folder, "target-lines") || strcmp(field, "arcs") || !kept) return 0;
+    return *type = MOD_ENUM, *value = 0, snprintf(option, cap, "%s", kept), 1;
+}
 static char logged[4000];   // the test plan's lines since it was emptied
 void rt_log(const char *fmt, ...) {
     const size_t at = strlen(logged);
@@ -127,7 +143,10 @@ static void target(Who a, uint32_t h) { w32(a.at + 0x138, h); }
 static void drive(Who a, int foot) {
     heap[PARTY_OBJ + 0x16] = (uint8_t)foot, w32(PARTY_OBJ + (foot ? 0xc : 0x10), a.h);
 }
-static void set(const char *v) { setting = v, version++; }
+static void set(const char *v) {
+    setting = v, version++;
+    if (strcmp(v, "off")) kept = v;
+}
 
 static RtTargetLine L[64];
 // the arcs a frame later, and after the next walk
@@ -590,7 +609,21 @@ int main(void) {
     set("on_you"), n = arcs();
     WANT(n == 1 && L[0].kind == RT_TL_ON_YOU, "on_you: %d", n);
     set("sometimes");
-    WANT(rt_target_lines_mode() == 0, "an unknown word is off");
+    WANT(rt_target_lines_mode() == 3, "a choice this code doesn't know: the default");
+    kept = NULL, version++;
+    WANT(rt_target_lines_mode() == 3, "a folder without the choice: the default");
+    set("on_you");
+    WANT(rt_target_lines_mode() == 1, "on_you again");
+    const int had = pages_read;
+    for (int i = 0; i < 100; i++) rt_target_lines_mode();
+    WANT(pages_read == had, "the choice is read once, not each frame: %d", pages_read - had);
+    set("off");
+    WANT(rt_target_lines_mode() == 0, "turned off");
+    env_word = "enemies", version++;
+    WANT(rt_target_lines_mode() == 2, "the environment turns it on");
+    set("all"), env_word = "off", version++;
+    WANT(rt_target_lines_mode() == 0, "the environment turns it off");
+    env_word = NULL;
     set("all");
     WANT(rt_target_lines(3, L, 2) == 2, "max arcs");
 
@@ -626,7 +659,7 @@ int main(void) {
     WANT(arcs() == 0, "a target that fell before the change to All");
     fights(elma, 1), fights(foe, 1), arcs_walk();
 
-    // the body part the player goes for: their own arc ends there, every other at the chest
+    // the body part a fighter goes for: its arc ends there (the player's and a party member's alike)
     {
         const uint32_t rec = parts(foe, 3);
         const RtTargetLine *mine = NULL;
@@ -637,7 +670,13 @@ int main(void) {
         goes_for(cross, 2), goes_for(elma, 3);
         MINE();
         WANT(mine && mine->to_part == 2 && mine->to[0] == 11.5f && mine->to[1] == 4, "part 2: at %g %g", mine ? mine->to[0] : 0, mine ? mine->to[1] : 0);
-        for (int i = 0; i < n; i++) WANT(L[i].from_id == cross.h || !L[i].to_part, "another fighter's arc ends at a part");
+        // an arc to a target without parts (the enemy's arc to the player) stays at the chest
+        int elma_at = 0;
+        for (int i = 0; i < n; i++) {
+            if (L[i].from_id == elma.h) elma_at = L[i].to_part == 3 && L[i].to[0] == 12.5f && L[i].to[1] == 5;
+            else WANT(L[i].from_id == cross.h || !L[i].to_part, "an arc to a target without parts ends at a part");
+        }
+        WANT(elma_at, "a party member's arc does not end at the part she goes for");
         goes_for(cross, 4);
         MINE();
         WANT(AT_CHEST(), "a part the enemy does not have");

@@ -1,4 +1,5 @@
 #include "mod_archive.h"
+#include "mod_check.h"
 #include "mods.h"
 #include "mod_wasm.h"
 #include "wasm_make.h"
@@ -46,10 +47,12 @@
 #include "sha256.h"
 #include "bug_report.h"
 #include "creator_layout.h"
+#include "creator_modify.h"
 #include "pii_mask.h"
 #include "plan_log.h"
 #include "state_log.h"
 #include "test_hooks.h"
+#include "mod_library.h"
 #include "mod_whole.h"
 #include "update_check.h"
 
@@ -1206,7 +1209,10 @@ static const char USAGE[] =
     "  --check-mods               as a start does with the mods (built-in mods put in place, numbers handed out to the\n"
     "                             profile), check every mod that is on and is all or nothing, names its game versions or\n"
     "                             has a .wasm against this game's files; exit 1 when one would not be applied, 2 when one can't be\n"
-    "                             told yet\n";
+    "                             told yet\n"
+    "  --check-mod FOLDER         look for mistakes in one mod's folder, for its author: a line for each one found, with its\n"
+    "                             place in the file. Has to come first, and needs no game files; exit 1 when there is an\n"
+    "                             error, 2 when the folder holds no mod\n";
 
 static int usage(const char *argv0) {
     fprintf(stderr, USAGE, argv0);
@@ -1305,6 +1311,7 @@ int main(int argc, char **argv) {
     // The archive reader (mod_archive.h): the game started this copy to open one archive. Before everything else: it
     // needs no guest memory, settings, log or window, and it must not wait for a game that restarts.
     if (argc == 2 && !strcmp(argv[1], MOD_ARCHIVE_ARG)) return mod_archive_serve();
+    if (argc >= 2 && !strcmp(argv[1], MOD_CHECK_ARG)) return mod_check_run(argc == 3 ? argv[2] : NULL);   // mod_check.h: needs nothing below
     // A restart from the menu (rt_restart_game): wait for the game this replaces to close, before anything here
     // claims memory, files or the window.
     const char *after = getenv("XCX_RESTART_AFTER");
@@ -1389,9 +1396,11 @@ int main(int argc, char **argv) {
     test_hooks_init();   // after the settings and the log: whether any test key is set (test_hooks.h)
     if (TEST_HOOKS_ON() && test_key_set("XCX_TEST_CREATOR_LAYOUT")) creator_layout_want(1);   // docs/creator-layout.md
     wasm_make_init(!mode, mode ? NULL : rt_mods_look_again);   // makes mods with a .wasm ready for this PC; before anything looks at the mods
+    creator_modify_init();   // the creator's Modify row needs the 8-row list while the hairstyles mod is on
     if (!mode) {
         profile_fallback(&cfg);
         cfg.boot = cfg.seconds > 0;   // --seconds starts the game like --boot, with its checkpoints
+        modlib_put_back();   // an install that was cut off, before anything reads the mods
         mod_data_pages_install();   // before the Lua mods: their register asks whether a mod.json has the page
         upd_init();   // the update check's state file (update_check.c); the check itself waits for the title screen
         // the installed version's notes and whether this is its first start (What's new); a driven start (--seconds, an

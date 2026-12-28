@@ -873,13 +873,14 @@ SAMPLE_RUN = [
 
 
 SAMPLE_OK = [SAMPLE_START, {'type': 'plan', 'run': ['check', 'extract'], 'skip': {'lift': 'current', 'compile': 'current',
-                                                                       'prepare': 'current', 'cleanup': 'not_needed'}},
+                                                                       'mods': 'current', 'prepare': 'current', 'cleanup': 'not_needed'}},
              {'type': 'step', 'step': 'check', 'state': 'started'},
              {'type': 'step', 'step': 'check', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'extract', 'state': 'started'},
              {'type': 'step', 'step': 'extract', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'lift', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'compile', 'state': 'skipped', 'reason': 'current'},
+             {'type': 'step', 'step': 'mods', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'prepare', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'dlss', 'state': 'started'},
              {'type': 'step', 'step': 'dlss', 'state': 'skipped', 'reason': 'off'},
@@ -1050,7 +1051,7 @@ def parse(argv=None):
     ap.add_argument('--root', type=Path)
     ap.add_argument('--dest', type=Path, help='install folder')
     ap.add_argument('--play', action='store_true', help='start the game (after the setup, when it is needed)')
-    ap.add_argument('--mods-index', help='mod library index (format 2 or 3), an https URL or a file '
+    ap.add_argument('--mods-index', help='mod library index (format 2, 3 or 4), an https URL or a file '
                                          '(default: the library on GitHub); '
                                          'for trying library entries before they are published')
     own, after = split_args(argv)

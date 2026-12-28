@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include "../runtime/romfs_mods.c"
 
-static char logged[4096];   // every log line since the check last cleared it, one per line
+static char logged[65536];   // every log line since the check last cleared it, one per line
 // the last of the log's lines about patches of placement files
 static char gimk_patch_line[600];
 void rt_log(const char *fmt, ...) {
@@ -247,6 +247,135 @@ static void game_reads(void) {   // the game opening a file now and then: maybe_
 
 static void wait_merge(void) {
     for (int i = 0; i < 500 && __atomic_load_n(&ahead_busy, __ATOMIC_ACQUIRE); i++) plat_sleep_ms(10);
+}
+
+// ---- many mods on at once: the first ROMFS_MODS_MAX of the list count, one past them is left out and said so
+
+static int list_has(const char *text) {   // romfs-enabled.txt holds exactly text
+    char path[4200];
+    uint64_t n = 0;
+    snprintf(path, sizeof path, "%s/romfs-enabled.txt", getenv("XCX_MOD_DIR"));
+    char *got = (char *)plat_file_read(path, &n);
+    int same = got && n == strlen(text) && !memcmp(got, text, (size_t)n);
+    free(got);
+    return same;
+}
+
+static int status_has(const char *line) {
+    char path[4200];
+    uint64_t n = 0;
+    snprintf(path, sizeof path, "%s/mod-status.txt", getenv("XCX_MOD_DIR"));
+    char *got = (char *)plat_file_read(path, &n);
+    int has = got && strstr(got, line) != NULL;
+    free(got);
+    return has;
+}
+
+// The list with mods 1 to n on, "m001" the top one, comments among them; without the mod skip (0: none).
+static void many_list(char *text, size_t cap, int n, int skip) {
+    size_t w = (size_t)snprintf(text, cap, "# the top mod wins\n");
+    for (int k = 1; k <= n; k++) {
+        if (k % 50 == 0) w += (size_t)snprintf(text + w, cap - w, "# after %d\n", k - 1);
+        if (k != skip) w += (size_t)snprintf(text + w, cap - w, "m%03d\n", k);
+    }
+}
+
+static void many_mods(void) {
+    static char ids[2 * ROMFS_MODS_MAX][65], text[LIST_CAP * 2], want[LIST_CAP];
+    char out[ROMFS_MOD_PATH_CAP], rel[200], why[200];
+    enum { MOST = ROMFS_MODS_MAX, ALL = MOST + 1 };
+    for (int k = 1; k <= ALL; k++) {
+        snprintf(rel, sizeof rel, "m%03d/romfs/many/own%03d.bin", k, k);
+        put(rel, "own");
+        snprintf(rel, sizeof rel, "m%03d/romfs/many/shared.bin", k);
+        put(rel, "shared");
+        snprintf(rel, sizeof rel, "m%03d/romfs/bdat/many.bdat", k);
+        put(rel, "a table");
+    }
+    static const int counts[] = {32, 33, 64, 65, MOST, ALL};
+    for (size_t c = 0; c < sizeof counts / sizeof *counts; c++) {
+        int n = counts[c], loaded = n < MOST ? n : MOST;
+        char what[120];
+        many_list(text, sizeof text, n, 0);
+        put("romfs-enabled.txt", text);
+        logged[0] = 0;
+        romfs_mods_reload();
+        game_reads();
+        int own = 0;
+        for (int k = 1; k <= n; k++) {
+            char path[80], tail[80];
+            snprintf(path, sizeof path, "rom:/many/own%03d.bin", k);
+            snprintf(tail, sizeof tail, "/m%03d/romfs/many/own%03d.bin", k, k);
+            own += romfs_mod_file(path, out, sizeof out) && ends(out, tail);
+        }
+        snprintf(what, sizeof what, "%d mods on: the own file of each of the first %d is served, not of more", n, loaded);
+        verify(own == loaded, what);
+        snprintf(what, sizeof what, "%d mods on: the top one's shared file is served", n);
+        verify(romfs_mod_file("rom:/many/shared.bin", out, sizeof out) && ends(out, "/m001/romfs/many/shared.bin"), what);
+        snprintf(what, sizeof what, "%d mods on: a merged file is made from every loaded one", n);
+        verify(romfs_mod_file("rom:/bdat/many.bdat", out, sizeof out) && served_n == loaded, what);
+        int m = romfs_mods_enabled(ids, 2 * MOST), order_ok = m == loaded;
+        for (int k = 0; k < m; k++) order_ok &= atoi(ids[k] + 1) == k + 1;
+        snprintf(what, sizeof what, "%d mods on: the loaded ones, in the list's order", n);
+        verify(order_ok, what);
+        m = romfs_mods_priority(ids, 2 * MOST);
+        order_ok = m == n;
+        for (int k = 0; k < m; k++) order_ok &= atoi(ids[k] + 1) == k + 1;
+        snprintf(what, sizeof what, "%d mods on: the Mods tab lists every one, in order", n);
+        verify(order_ok, what);
+        snprintf(what, sizeof what, "%d mods on: the list's text is untouched", n);
+        verify(list_has(text), what);
+        snprintf(what, sizeof what, "%d mods on: only one past the most is left out, and the log says so", n);
+        verify(!strstr(logged, "left out") == (n <= MOST), what);
+    }
+    // the 257th: its verdict, the log, mod-status.txt
+    verify(romfs_mods_unmet("m256", why, sizeof why) == 0 && romfs_mods_unmet("m257", why, sizeof why) == ROMFS_MOD_OVER &&
+               strstr(why, "256 mods of game files are on above it") && !romfs_mods_not_applied(ROMFS_MOD_OVER),
+           "the last of the first 256 is loaded, the next one's verdict says why it is not");
+    verify(strstr(logged, "romfs mods: m257 left out: 256 mods of game files are on above it, the most at once") != NULL,
+           "the log names it");
+    verify(status_has("m256\tapplied\t\n") && status_has("m257\tleft out\t256 mods of game files are on above it, the most at once\n"),
+           "mod-status.txt has both");
+    verify(romfs_mods_unmet("not-listed", NULL, 0) == 0, "a mod that is not on is not past the most");
+    // turned off and on again: the place comes back, the comments stay, and the 257th is loaded meanwhile
+    many_list(want, sizeof want, ALL, 200);
+    verify(romfs_mods_set("m200", 0) && list_has(want), "one turned off: its line alone goes");
+    game_reads();
+    verify(romfs_mod_file("rom:/many/own257.bin", out, sizeof out) && !romfs_mods_unmet("m257", NULL, 0) &&
+               !romfs_mod_file("rom:/many/own200.bin", out, sizeof out),
+           "one turned off above it: the 257th is loaded");
+    verify(!status_has("left out"), "and mod-status.txt no longer names it");
+    verify(romfs_mods_set("m200", 1) == 1 && romfs_mods_priority(ids, 2 * MOST) == ALL && !strcmp(ids[199], "m200"),
+           "turned on again: back in its place");
+    // moved up past one: that one is the 257th now
+    put("romfs-enabled.txt", text);
+    verify(romfs_mods_move("m257", 1) == 1, "the 257th moved up");
+    game_reads();
+    verify(!romfs_mods_unmet("m257", NULL, 0) && romfs_mods_unmet("m256", NULL, 0) == ROMFS_MOD_OVER,
+           "it is loaded, and the one it passed is not");
+    // a mod left out for its own reason, and a line listed twice: the first counts among the first 256, the second doesn't
+    size_t w = (size_t)snprintf(text, sizeof text, "badlist\nm001\nm001\n");
+    for (int k = 2; k <= MOST; k++) w += (size_t)snprintf(text + w, sizeof text - w, "m%03d\n", k);
+    put("romfs-enabled.txt", text);
+    game_reads();
+    verify(romfs_mods_enabled(ids, 2 * MOST) == MOST - 1 && !strcmp(ids[MOST - 2], "m255") &&
+               !romfs_mods_unmet("m255", NULL, 0) && romfs_mods_unmet("m256", NULL, 0) == ROMFS_MOD_OVER &&
+               romfs_mods_unmet("badlist", NULL, 0) == 2,
+           "a mod left out for its own reason keeps its place among the 256, a repeated line takes none");
+    // a list longer than is read ends at its last whole line, said in the log
+    w = (size_t)snprintf(text, sizeof text, "m001\n");
+    while (w < LIST_CAP - 3) w += (size_t)snprintf(text + w, sizeof text - w, "# %.*s\n", LIST_CAP - 3 - w > 200 ? 200 : (int)(LIST_CAP - 3 - w),
+        "------------------------------------------------------------------------------------------------------------------"
+        "--------------------------------------------------------------------------------------------------------");
+    snprintf(text + w, sizeof text - w, "m002\nm003\n");
+    put("romfs-enabled.txt", text);
+    logged[0] = 0;
+    game_reads();
+    verify(romfs_mods_enabled(ids, 2 * MOST) == 1 && romfs_mod_file("rom:/many/own001.bin", out, sizeof out) &&
+               !romfs_mod_file("rom:/many/own002.bin", out, sizeof out) && strstr(logged, "is longer than 32768 bytes"),
+           "a list longer than is read: its last whole line within that ends it");
+    put("romfs-enabled.txt", "b\n");
+    game_reads();
 }
 
 int main(void) {
@@ -617,8 +746,11 @@ int main(void) {
     maker_says = 2, romfs_mods_reload(), romfs_mods_check_files();   // off and on before the list was looked at: the same list, and judged again
     maker_says = 0;
     verify(romfs_mods_set("made", 0) && romfs_mods_set("made", 1), "off and on");
-    verify(asked != answered && romfs_mods_unmet("made", why, sizeof why) == ROMFS_MOD_UNBUILT, "the answer is still the one before");
-    verify(romfs_mods_settled() && !romfs_mods_unmet("made", why, sizeof why), "asked to settle, it is the new one");
+    verify(asked == answered && !romfs_mods_unmet("made", why, sizeof why), "a switch is read at once: the answer is the new one");
+    maker_says = 2, romfs_mods_reload();   // an update is read at the next look
+    verify(asked != answered && !romfs_mods_unmet("made", why, sizeof why), "the answer is still the one before");
+    verify(romfs_mods_settled() && romfs_mods_unmet("made", why, sizeof why) == ROMFS_MOD_UNBUILT, "asked to settle, it is the new one");
+    maker_says = 0, romfs_mods_reload(), romfs_mods_check_files();
     romfs_mods_builder(NULL);
     put("romfs-enabled.txt", "numbered\na\n");
     logged[0] = 0;
@@ -783,6 +915,8 @@ int main(void) {
         romfs_mods_restore_list();
         game_reads();
     }
+
+    many_mods();
 
     if (!failures) printf("ok %d\n", checks);
     return failures;

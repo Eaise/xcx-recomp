@@ -29,5 +29,7 @@ void mod_status_clear(const char *mod_id);
 // mod_id's line for the mod state now, in the menu language, cut at a whole character to fit cap: 1 with a line, 0
 // (out empty) with none. For the menu, once per row drawn.
 int mod_status_line(const char *mod_id, char *out, size_t cap);
+// The same, only when the line says the mod's rules were left out: a fault.
+int mod_status_rules_off(const char *mod_id, char *out, size_t cap);
 // Lays out text with args as mod_status_line does, cut at a whole character to fit cap. Returns out.
 const char *mod_status_format(const char *text, const int32_t *args, int nargs, char *out, size_t cap);

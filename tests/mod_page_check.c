@@ -108,6 +108,12 @@ int main(int argc, char **argv) {
             else if (!strcmp(p[0], "text") && n >= 4) {
                 char out[MOD_PAGE_DESC_TR];
                 printf("text %s\n", mod_ui_text(p[1], p[2], p[3], out, sizeof out) ? out : "-");
+            } else if (!strcmp(p[0], "many") && n >= 2) {   // asks about this many mods with no folder
+                for (int k = 0; k < atoi(p[1]); k++) {
+                    char id[32];
+                    snprintf(id, sizeof id, "none%d", k);
+                    mod_data_page_declared(id);
+                }
             } else if (!strcmp(p[0], "wait")) plat_sleep_ms(1100);
             else if (!strcmp(p[0], "other")) mod_settings_texts(other_language);
             else if (!strcmp(p[0], "swap") && n >= 2) {

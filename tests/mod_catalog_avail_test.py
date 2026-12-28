@@ -1,0 +1,353 @@
+"""The library in the list of mods (runtime/mod_catalog_source.c over a made-up library): the library's mods that are not
+installed as Available rows, a library entry in parts folded into one row whose settings are its parts, and where every mod
+came from (CatRow.source).
+
+Builds tests/mod_catalog_source_check.c as tests/mod_catalog_card_test.py does.
+
+    python tests/mod_catalog_avail_test.py -v      (needs clang: MSYS2 UCRT64, or XCX_CLANG=<path to clang>)
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mod_catalog_card_test as card_test   # noqa: E402
+from side_by_side import load_tests  # noqa: E402, F401
+
+NEXUS = 'https://www.nexusmods.com/xenobladechroniclesx/mods/10'
+BANANA = 'https://gamebanana.com/mods/651545'
+
+# id kind enabled builtin over_limit group name author version description description_zh_hans
+# group_name source part includes homepage library
+LIB = [
+    ['sky.all', 'romfs', '0', '0', '0', 'sky-pack', 'Sky Pack: Everything', 'Vela', '1.0', '', '',
+     'Sky Pack', NEXUS, 'all', 'night,rain', '', ''],
+    ['sky.night', 'romfs', '1', '0', '0', 'sky-pack', 'Sky Pack: Night', 'Vela', '1.0', '', '',
+     'Sky Pack', NEXUS, 'night', '', '', ''],
+    ['sky.rain', 'romfs', '0', '0', '0', 'sky-pack', 'Sky Pack: Rain', 'Vela', '1.0', '', '',
+     'Sky Pack', NEXUS, 'rain', '', '', ''],
+    ['pack.a', 'romfs', '0', '0', '0', 'other-pack', 'Other pack: A', 'Someone', '2', '', '',
+     'Other pack', 'https://example.org/pack', 'a', '', '', ''],
+    ['pack.b', 'romfs', '0', '0', '0', 'other-pack', 'Other pack: B', 'Someone', '2', '', '',
+     'Other pack', 'https://example.org/pack', 'b', '', '', ''],
+    ['classic.one', 'romfs', '1', '1', '0', 'classic', 'Classic: One', 'TechnoOerba', '1', '', '',
+     'Classic', '', 'one', '', '', ''],
+    ['classic.two', 'romfs', '0', '1', '0', 'classic', 'Classic: Two', 'TechnoOerba', '1', '', '',
+     'Classic', '', 'two', '', '', ''],
+    ['potato', 'romfs', '1', '0', '0', '', 'Potato', 'Scan', '1', 'A potato.', '',
+     '', BANANA, '', '', BANANA, 'LUS1000H0.9'],
+    ['by-hand', 'romfs', '0', '0', '0', '', 'By Hand', '', '', '', '', '', 'folder', '', '', '', ''],
+    ['look-alike', 'romfs', '0', '0', '0', '', 'Look Alike', '', '', '', '', '',
+     'https://nexusmods.com.example.org/x', '', '', '', ''],
+    ['merged', 'romfs', '0', '0', '0', '', 'Merged', '', '', '', '', '', 'merge', '', '', '', ''],
+    ['hello', '-', '0', '0', '0', '', 'Hello', 'Lib', '1.2', 'Says hello.\nSecond line.\nThird line.',
+     'Says hello, translated.', '', '', '', '', BANANA, 'LS2097152'],
+    ['far-pack', '-', '0', '0', '0', '', 'Far Pack', 'Far', '1', 'Get it there.', '', '', '', '', '', NEXUS, 'LM'],
+    ['needs-hello', 'romfs', '1', '0', '0', '', 'Needs Hello', '', '1', '', '', '', 'folder', '', '', '', ''],
+    ['not-listed', '-', '0', '0', '0', '', 'Not Listed', '', '', '', '', '', '', '', '', '', ''],
+]
+
+
+@unittest.skipUnless(card_test.clang(), 'needs clang (MSYS2 UCRT64, or XCX_CLANG)')
+class ModCatalogAvailTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.build = tempfile.TemporaryDirectory()
+        cls.exe = card_test.build_source_check(Path(cls.build.name))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.build.cleanup()
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.mods = Path(tmp.name) / 'mods'
+        self.settings = Path(tmp.name) / 'mod-settings'
+        self.mods.mkdir()
+        self.settings.mkdir()
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(c.replace('\n', '\\n') for c in r) for r in LIB) + '\n',
+                                           encoding='utf-8', newline='\n')
+        for r in LIB:
+            if r[1] != '-':
+                (self.mods / r[0] / 'romfs').mkdir(parents=True)
+        (self.mods / 'needs-hello' / 'mod.json').write_text('{"depends": ["hello"]}', encoding='utf-8')
+
+    def write_lib(self, rows):
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(c.replace('\n', '\\n') for c in r) for r in rows) + '\n',
+                                           encoding='utf-8', newline='\n')
+
+    def run_check(self, lang, *cmds, env=None):
+        cmd_file = self.mods.parent / 'commands.txt'
+        cmd_file.write_text('\n'.join(cmds) + '\n', encoding='utf-8', newline='\n')
+        r = subprocess.run([str(self.exe), str(self.mods), str(self.settings), lang, '@' + str(cmd_file)],
+                           capture_output=True, text=True, encoding='utf-8', timeout=60, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn('timeout', r.stdout)
+        return r.stdout
+
+    rows = staticmethod(card_test.ModCatalogCardTest.rows)
+
+    @staticmethod
+    def parts(out, group):
+        """The folded row's settings in the last listing: {key: (label, desc, stored, def, held_by)}."""
+        got = {}
+        for line in out.splitlines():
+            if line.startswith('set ' + group + '|'):
+                f = line[4:].split('|')
+                got[f[1]] = (f[2], f[3], f[9], f[10], f[11][5:] if len(f) > 11 and f[11].startswith('held:') else '')
+        return got
+
+    # ---- Available rows
+    def test_available_row(self):
+        rows = self.rows(self.run_check('en', 'rows'))
+        h = rows['hello']
+        self.assertIn('A', h['flags'])                  # Available
+        self.assertIn('D', h['flags'])
+        self.assertNotIn('R', h['flags'])               # nothing to remove
+        self.assertEqual((h['name'], h['author'], h['version']), ('Hello', 'Lib', '1.2'))
+        self.assertEqual(h['tagline'], 'Says hello.')
+        self.assertEqual(h['points'], 'Second line.;Third line.')
+        self.assertEqual(h['on'], '0')
+        self.assertEqual(h['src'], '3')                 # GameBanana, from its homepage
+        self.assertEqual(h['home'], BANANA)
+        self.assertEqual(h['size'], '2097152')
+        self.assertNotIn('not-listed', rows)            # not installed and not in the library: nowhere
+        far = rows['far-pack']
+        self.assertIn('A', far['flags'])
+        self.assertIn('M', far['flags'])                # only its own page can give it
+        self.assertEqual(far['src'], '2')
+
+    def test_the_dump_waits_for_the_librarys_list(self):
+        # the list comes over the network, some time after the first set of rows
+        out = self.run_check('en', 'offline', 'late:1500', 'dump', env={**os.environ, 'XCX_CATALOG_DUMP': '1'})
+        self.assertEqual(out.count('log catalog dump: '), 1, out)
+        rows = [l[17:].split(' | ')[0] for l in out.splitlines() if l.startswith('log catalog row: ')]
+        self.assertIn('hello', rows)      # not installed
+        self.assertIn('potato', rows)
+        self.assertNotIn("library's list could not be read", out)
+
+    def test_the_dump_says_when_the_librarys_list_could_not_be_read(self):
+        out = self.run_check('en', 'offline', 'dump', env={**os.environ, 'XCX_CATALOG_DUMP': '1'})
+        said = "log catalog dump: the library's list could not be read; its mods that aren't installed are missing\n"
+        self.assertEqual(out.count(said), 1, out)
+        self.assertLess(out.index(said), out.index('log catalog dump: ', out.index(said) + len(said)))   # before the rows
+        self.assertNotIn('log catalog row: hello |', out)
+
+    def test_the_example_shows_only_while_installed(self):
+        example = ['greeter', '-', '0', '0', '0', '', 'Greeter', 'XCX Recomp', '1.0', 'An example.', '', '', '', '', '', '', 'LS1']
+        self.write_lib(LIB + [example])
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertNotIn('greeter', rows)
+        self.assertIn('hello', rows)                    # anyone else's mod of any name does
+        (self.mods / 'greeter' / 'romfs').mkdir(parents=True)
+        self.write_lib(LIB + [['greeter', 'romfs', '1'] + example[3:]])
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertEqual(rows['greeter']['on'], '1')
+
+    def test_available_translated_tagline_keeps_english(self):
+        h = self.rows(self.run_check('zh-Hans', 'rows'))['hello']
+        self.assertEqual(h['tagline'], 'Says hello, translated.')
+        self.assertEqual(h['tagline_en'], 'Says hello.')
+
+    def test_the_library_page_of_a_mod_that_is_not_installed(self):
+        # its card from the library's index; the pictures it names are files of a folder that isn't here
+        (self.mods / 'hello.page').write_text(json.dumps({
+            'coop': 'local', 'depends': [{'id': 'potato'}],
+            'card': {'category': 'gear', 'tags': ['one'], 'points': ['A point.'], 'cover': 'pictures/x.jpg',
+                     'gallery': [{'file': 'a.jpg', 'caption': 'First'}, 'b.jpg'],
+                     'text': {'zh-Hans': {'points': ['A point, translated.']}, 'de': {'tagline': 'Sagt hallo.'}}}}), encoding='utf-8')
+        h = self.rows(self.run_check('en', 'rows'))['hello']
+        self.assertEqual((h['cat'], h['tags'], h['points']), ('gear', 'one', 'A point.'))
+        self.assertEqual((h['cover'], h['shots']), ('', ''))
+        self.assertEqual((h['tagline'], h['tagline_en']), ('Says hello.', ''))
+        self.assertIn('A', h['flags'])
+        self.assertTrue(h['needs'].startswith('potato') and 'lamp' not in h['needs'], h['needs'])
+        (self.mods / 'hello.requires').write_bytes(b'requires=potato\nrequires=lamp\n')   # the list's own word, each mod once
+        needs = self.rows(self.run_check('en', 'rows'))['hello']['needs']
+        self.assertEqual((needs.count('potato'), 'lamp' in needs), (1, True), needs)
+        h = self.rows(self.run_check('zh-Hans', 'rows'))['hello']
+        self.assertEqual((h['tagline'], h['tagline_en'], h['points']),
+                         ('Says hello, translated.', 'Says hello.', 'A point, translated.'))
+        h = self.rows(self.run_check('de', 'rows'))['hello']
+        self.assertEqual((h['tagline'], h['tagline_en']), ('Sagt hallo.', 'Says hello.'))
+
+    def test_an_installed_mod_without_a_page_shows_the_library_one(self):
+        # potato came from a list without pages (or as a zip that has none), at the version the library has: no update
+        # would bring the page, so the library's shows
+        (self.mods / 'potato.page').write_text(json.dumps({
+            'coop': 'local', 'card': {
+                'category': 'gear', 'tags': ['one'], 'tagline': 'The page.', 'points': ['A point.'],
+                'gallery': [{'file': 'a.jpg', 'caption': 'First'}, 'b.jpg'], 'text': {'fr': {'tagline': 'La page.'}}}}),
+            encoding='utf-8')
+        p = self.rows(self.run_check('en', 'rows'))['potato']
+        self.assertEqual((p['cat'], p['tags'], p['tagline'], p['points']), ('gear', 'one', 'The page.', 'A point.'))
+        self.assertEqual((p['cover'], p['shots']), ('', ''))
+        self.assertNotIn('A', p['flags'])               # still installed, on, and removable
+        self.assertIn('R', p['flags'])
+        self.assertEqual((p['on'], p['version']), ('1', '0.9'))
+        p = self.rows(self.run_check('fr', 'rows'))['potato']
+        self.assertEqual((p['tagline'], p['tagline_en']), ('La page.', 'The page.'))
+        # its own mod.json without a card (settings, say) still says the rest; with a card, the folder's is the page
+        mine = self.mods / 'potato' / 'mod.json'
+        mine.write_text('{"coop": "shared", "settings": {"card": 1}}', encoding='utf-8')
+        p = self.rows(self.run_check('en', 'rows'))['potato']
+        self.assertEqual((p['cat'], p['coop']), ('gear', '0'))
+        mine.write_text('{"card": {"category": "audio", "tagline": "Mine."}}', encoding='utf-8')
+        p = self.rows(self.run_check('en', 'rows'))['potato']
+        self.assertEqual((p['cat'], p['tagline'], p['cover'], p['tags']), ('audio', 'Mine.', '', ''))
+
+    def test_a_capability_is_no_mod_to_get(self):
+        # one this game hasn't got, or has never heard of, takes a newer version of the game; one of a feature that is off keeps its name
+        for needs, unmet in (('wasm-mods', 'needs'), ('answer-later', 'needs'), ('of-a-later-version', 'needs'), ('globe', 'globe'), ('install', 'install')):
+            (self.mods / 'hello.unmet').write_text(needs)
+            self.assertEqual(self.rows(self.run_check('en', 'rows'))['hello']['unmet'], unmet)
+        for why, health in (('row-keys, wasm-mods', 'On, not loaded. It needs a newer version.'), ('globe', 'On, not loaded: needs globe')):
+            r = self.rows(self.run_check('en', f'unmet:potato:{why}', 'rows'))['potato']
+            self.assertEqual(r['health'], '2:' + health)
+        # an author who lists them as mods
+        for need, health in (('row-keys', '0:'), ('globe', '0:'), ('answer-later', '2:It needs a newer version.')):
+            (self.mods / 'potato' / 'mod.json').write_text(json.dumps({'depends': [need]}), encoding='utf-8')
+            r = self.rows(self.run_check('en', 'rows'))['potato']
+            self.assertEqual((r['health'], r['needs']), (health, ''))
+
+    def test_a_need_that_is_only_available_is_missing(self):
+        n = self.rows(self.run_check('en', 'rows'))['needs-hello']
+        self.assertEqual(n['needs'], 'hello()Hello=2')  # not installed, not "turned off"; the library's name for it
+        self.assertEqual(n['health'][:2], '2:')
+
+    # ---- an entry in parts is one row
+    def test_a_part_newer_on_its_own_page(self):
+        lib = self.mods / 'lib.tsv'
+        rows = [line.split('\t') for line in lib.read_text(encoding='utf-8').splitlines()]
+        for r in rows:
+            r[16:] = ['W'] if r[0] == 'sky.rain' else r[16:]
+        lib.write_text('\n'.join('\t'.join(r) for r in rows) + '\n', encoding='utf-8', newline='\n')
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertIn('W', rows['sky-pack']['flags'])   # the entry's row says so, and it is no update the game can fetch
+        self.assertNotIn('U', rows['sky-pack']['flags'])
+        self.assertNotIn('W', rows['other-pack']['flags'])
+
+    def test_an_entry_with_one_part(self):
+        lib = self.mods / 'lib.tsv'
+        lib.write_text(''.join(line for line in lib.read_text(encoding='utf-8').splitlines(True) if not line.startswith('pack.b\t')),
+                       encoding='utf-8', newline='\n')
+        self.assertEqual(self.rows(self.run_check('en', 'rows'))['other-pack']['tagline'], '1 part, turned on or off by itself.')
+
+    def test_parts_fold_into_one_row(self):
+        out = self.run_check('en', 'rows')
+        rows = self.rows(out)
+        for part in ('sky.all', 'sky.night', 'sky.rain'):
+            self.assertNotIn(part, rows)
+        t = rows['sky-pack']
+        self.assertEqual(t['name'], 'Sky Pack')          # the library's group name
+        self.assertEqual(t['tagline'], '3 parts, each turned on or off by itself.')
+        self.assertEqual(t['author'], 'Vela')
+        self.assertIn('G', t['flags'])
+        self.assertIn('R', t['flags'])
+        self.assertIn('D', t['flags'])
+        self.assertEqual(t['on'], '1')                  # a part is on
+        self.assertEqual(t['parts'], '3')
+        self.assertEqual(t['settings'], '3')
+        self.assertEqual(t['src'], '2')
+        self.assertEqual(t['cat'], 'other')
+        parts = self.parts(out, 'sky-pack')
+        self.assertEqual(parts['night'], ('Night', 'One part of Sky Pack.', 'b:1', 'b:0', ''))
+        self.assertEqual(parts['rain'][0], 'Rain')
+        self.assertEqual(parts['all'][2], 'b:0')
+        o = rows['other-pack']
+        self.assertEqual(o['name'], 'Other pack')
+        self.assertEqual(o['tagline'], '2 parts, each turned on or off by itself.')
+        self.assertEqual(o['on'], '0')
+        self.assertIn('classic.one', rows)              # built-in parts stay rows of their own
+        self.assertIn('classic.two', rows)
+        self.assertNotIn('classic', rows)
+
+    def test_a_mod_that_needs_a_part(self):
+        """a part has no row of its own: what needs one finds it in its entry's row, and it counts only while itself on"""
+        def needs(*depends):
+            (self.mods / 'needs-hello' / 'mod.json').write_text(json.dumps({'depends': list(depends)}), encoding='utf-8')
+            r = self.rows(self.run_check('en', 'rows'))['needs-hello']
+            return [int(n.rsplit('=', 1)[1]) for n in r['needs'].split(',')], int(r['health'].split(':')[0])
+        met, off, wrong = 0, 1, 3
+        self.assertEqual(needs('sky.night'), ([met], 0))
+        self.assertEqual(needs('sky.rain')[0], [off])          # its entry is on, by another part
+        self.assertEqual(needs('pack.a')[0], [off])
+        self.assertEqual(needs({'id': 'sky.night', 'version': '>=2'})[0], [wrong])
+
+    def test_all_part_holds_the_others(self):
+        # a part that is on and includes others (library.ini "includes") holds them
+        lib = [list(r) for r in LIB]
+        lib[0][2] = '1'
+        self.write_lib(lib)
+        out = self.run_check('en', 'rows')
+        parts = self.parts(out, 'sky-pack')
+        self.assertEqual(parts['night'][4], 'all')
+        self.assertEqual(parts['rain'][4], 'all')
+        self.assertEqual(parts['all'][4], '')
+
+    def test_available_entry_in_parts_and_long_line(self):
+        long = ('Quality-of-life changes: every chance shown as a percentage, shorter waits at the counter, '
+                'larger storage, stronger sensors, a longer day and more of whatever else you like.')
+        lib = [r for r in LIB if r[5] != 'sky-pack']
+        lib.append(['sky-pack', '-', '0', '0', '0', '', 'Sky Pack', 'Vela', '1.0', long, '', '', '', '',
+                    '', NEXUS, 'LM', 'Night, Stars, Rain'])
+        self.write_lib(lib)
+        t = self.rows(self.run_check('en', 'rows'))['sky-pack']
+        self.assertIn('A', t['flags'])
+        self.assertIn('M', t['flags'])
+        self.assertEqual(t['name'], 'Sky Pack')
+        self.assertEqual(t['points'], 'Includes: Night, Stars, Rain.')   # the parts' names from the index
+        tag = t['tagline']                              # a line too long for the list ends at a word, with "..."
+        self.assertTrue(tag.endswith('...'), tag)
+        self.assertLessEqual(len(tag.encode()), 160)
+        self.assertTrue(long.startswith(tag[:-3]), tag)
+        self.assertIn(long[len(tag) - 3], ' ,')
+
+    def test_a_folded_rows_part_is_pending(self):
+        out = self.run_check('en', 'rows', 'switch:sky.rain:1', 'rows')
+        first, last = out.split('row sky-pack|')[1:]
+        first, last = (self.rows('row sky-pack|' + o)['sky-pack'] for o in (first, last))
+        self.assertEqual([('P' in r['flags'], r['on']) for r in (first, last)], [(False, '1'), (True, '1')])
+
+    # ---- sources
+    def test_sources(self):
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertEqual(rows['potato']['src'], '3')
+        self.assertEqual(rows['potato']['home'], BANANA)
+        self.assertEqual(rows['classic.one']['src'], '1')
+        self.assertEqual(rows['by-hand']['src'], '0')
+        self.assertEqual(rows['merged']['src'], '0')
+        self.assertEqual(rows['look-alike']['src'], '4')   # not the site, only its name in the host: any other listing
+        self.assertIn('V', rows['potato']['flags'])         # the library has an update for it
+        self.assertEqual(rows['potato']['version'], '0.9')  # the installed copy's version, not the library's 1
+
+    def test_the_library_is_a_source(self):
+        git = 'https://github.com/someone/mod'
+        more = [['ours', 'romfs', '0', '0', '0', '', 'Ours', '', '1', '', '', '', 'library', '', '', '', ''],
+                ['listed', 'romfs', '0', '0', '0', '', 'Listed', '', '1', '', '', '', git, '', '', '', ''],
+                ['copied', 'romfs', '0', '0', '0', '', 'Copied', '', '1', '', '', '', '', '', '', git, 'L'],
+                ['to-get', '-', '0', '0', '0', '', 'To Get', '', '1', '', '', '', '', '', '', git, 'LS1'],
+                ['bare', '-', '0', '0', '0', '', 'Bare', '', '1', '', '', '', '', '', '', '', 'LS1']]
+        with open(self.mods / 'lib.tsv', 'a', encoding='utf-8', newline='\n') as f:
+            for r in more:
+                f.write('\t'.join(r) + '\n')
+                if r[1] != '-':
+                    (self.mods / r[0] / 'romfs').mkdir(parents=True)
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertEqual({r[0]: rows[r[0]]['src'] for r in more},
+                         {'ours': '4', 'listed': '4', 'copied': '0', 'to-get': '4', 'bare': '4'})
+
+    def test_a_part_in_cheats_puts_its_entry_there(self):
+        (self.mods / 'pack.b' / 'mod.json').write_text('{"card": {"category": ["gear", "cheats"]}}', encoding='utf-8')
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertEqual(rows['other-pack']['cats'], 'other,cheats')
+        self.assertNotIn('cheats', rows['sky-pack']['cats'])
+
+
+if __name__ == '__main__':
+    unittest.main()

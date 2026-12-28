@@ -29,7 +29,7 @@ from .shaders import has_shaders  # noqa: F401  (the window's Rebuild box)
 
 TEXT = Path(__file__).resolve().parent / 'text'
 UI_LANGUAGES = ('en',)
-STEP_ORDER = ('check', 'extract', 'lift', 'compile', 'prepare', 'dlss', 'ffx', *(() if ffx_windows() else ('fsr3',)),
+STEP_ORDER = ('check', 'extract', 'lift', 'compile', 'mods', 'prepare', 'dlss', 'ffx', *(() if ffx_windows() else ('fsr3',)),
               'cleanup')   # until the run's own list arrives (steps.py all_steps)
 # message parameter -> catalog id prefix of the names that replace its raw values
 PARAM_NAMES = {'lang': 'lang.', 'known': 'lang.', 'step': 'step.', 'input': 'param.input.'}
@@ -54,7 +54,7 @@ class Catalog:
     def has(self, id):
         return id in self.texts or id in self.english
 
-    def __call__(self, id, **params):
+    def __call__(self, id, /, **params):   # a message may have an id of its own (mods.moved)
         text = self.texts.get(id) or self.english.get(id)
         if text is None:
             return id
