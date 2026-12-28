@@ -20,7 +20,8 @@ __attribute__((weak)) int test_key_set(const char *) { return 0; }
 __attribute__((weak)) void rt_log(const char *, ...) {}
 static int installs;
 __attribute__((weak)) void modlib_install(const char *) { installs++; }
-__attribute__((weak)) void modlib_remove(const char *) {}
+static int removals;
+__attribute__((weak)) void modlib_remove(const char *) { removals++; }
 static char switched[65];   // the last modlib_set_enabled, as "<id> <on>"
 __attribute__((weak)) int modlib_set_enabled(const char *id, int on) { return snprintf(switched, sizeof switched, "%s %d", id, on) > 0; }
 static ModLibAsk test_ask;   // the question an install left
@@ -79,11 +80,14 @@ __attribute__((weak)) int rt_mods_ui_intent(const struct ModIntent *) { return 0
 __attribute__((weak)) int rt_mods_author_on(void) { return 0; }
 __attribute__((weak)) int romfs_mods_priority(char (*)[65], int) { return 0; }
 __attribute__((weak)) int romfs_mods_move(const char *, int) { return 0; }
-__attribute__((weak)) int romfs_mods_unmet(const char *, char *why, size_t cap) {
-    if (why && cap) why[0] = 0;
-    return 0;
+static uint32_t mods_generation = 1;
+static bool broken, late;   // the mod "alpha" has a .wasm the game can't use; or its library was made in this run
+__attribute__((weak)) int romfs_mods_unmet(const char *id, char *why, size_t cap) {
+    const bool is = broken && !strcmp(id, "alpha");
+    if (why && cap) snprintf(why, cap, "%s", is ? "the file is damaged: it ends too early" : "");
+    return is ? ROMFS_MOD_UNBUILT : late && !strcmp(id, "alpha") ? ROMFS_MOD_READY : 0;
 }
-__attribute__((weak)) uint32_t romfs_mods_generation(void) { return 1; }
+__attribute__((weak)) uint32_t romfs_mods_generation(void) { return mods_generation; }
 __attribute__((weak)) int romfs_mods_tables_changed(void) { return 0; }
 __attribute__((weak)) int bdat_merge_status(int, char *, size_t, int *) { return 0; }
 // runtime/mod_status.c's lines: one for alpha and one for beta (which is off) while status_shown
@@ -258,6 +262,17 @@ int main() {
     status_shown = false;
     frame();
     verify(lib_status_count == 0 && !lib_pane_status[0], "a line taken away leaves the row");
+    // why a mod is not used: its pane has the whole reason, which the narrow list may cut
+    verify(!lib_pane_needs[0], "a reason with nothing wrong");
+    broken = true, mods_generation++;
+    frame();
+    verify(!strcmp(lib_pane_mod, "alpha") && strstr(lib_pane_needs, "it ends too early"), "the picked mod's pane does not say why it is not used");
+    broken = false, late = true, mods_generation++;
+    frame();
+    verify(strstr(lib_pane_needs, "next start"), "nothing says that a mod made ready in this run needs a restart");
+    late = false, mods_generation++;
+    frame();
+    verify(!lib_pane_needs[0], "the reason stays after it is gone");
 
     // the line about game files (the next area, saves): not for a mod of ours that has none
     ModLibRow &alpha = test_view.rows[0];
@@ -382,6 +397,80 @@ int main() {
     step(ImGuiKey_GamepadDpadLeft);
     verify(GImGui->NavId != lib_on_id && GImGui->NavWindow && strstr(GImGui->NavWindow->Name, "library_rows"),
            "Left goes back to the list");
+    // a button that goes away under the controller's cursor: the cursor goes to what is there then, not to nothing
+    auto cursor = [&](ImVec2 low, ImVec2 high) {   // on the button drawn there
+        const ImRect r = GImGui->NavWindow ? ImGui::WindowRectRelToAbs(GImGui->NavWindow, GImGui->NavWindow->NavRectRel[0]) : ImRect();
+        return GImGui->NavCursorVisible && GImGui->NavIdIsAlive && ImRect(low, high).Contains(r.GetCenter());
+    };
+    auto settle = [&] { for (int k = 0; k < 4; k++) frame(); };
+    const ModLibRow before = test_view.rows[0];
+    test_view.rows[0].in_library = test_view.rows[0].update = 1;
+    settle();
+    step(ImGuiKey_GamepadDpadRight);
+    installs = 0;
+    step(ImGuiKey_GamepadFaceDown);
+    verify(installs == 1, "A on Update");
+    test_view.state = MODLIB_WORKING;   // the buttons are gray while it reads the folder
+    settle();
+    test_view.state = MODLIB_IDLE;
+    test_ask.why = MODLIB_ASK_CHANGED;
+    settle();
+    verify(cursor(lib_ask_low[1], lib_ask_high[1]), "the question comes up with the cursor on Cancel");
+    answered = -1;
+    step(ImGuiKey_GamepadFaceDown);
+    verify(answered == 0, "so A at once is Cancel");
+    test_ask.why = MODLIB_ASK_NONE;
+    settle();
+    verify(cursor(lib_install_low, lib_install_high), "after the answer the cursor is on Update");
+    step(ImGuiKey_GamepadFaceDown);
+    test_ask.why = MODLIB_ASK_CHANGED;
+    settle();
+    step(ImGuiKey_GamepadDpadLeft);
+    verify(cursor(lib_ask_low[0], lib_ask_high[0]), "Left goes to Replace");
+    step(ImGuiKey_GamepadDpadRight);
+    verify(cursor(lib_ask_low[1], lib_ask_high[1]), "and Right back to Cancel");
+    step(ImGuiKey_GamepadDpadLeft);
+    step(ImGuiKey_GamepadFaceDown);
+    verify(answered == 1, "A on Replace replaces");
+    test_ask.why = MODLIB_ASK_NONE;
+    test_view.rows[0].update = 0;   // the update is in: its button is gone too
+    settle();
+    verify(GImGui->NavId == lib_on_id && GImGui->NavCursorVisible, "updated, the cursor is on the On box");
+    step(ImGuiKey_GamepadDpadRight);
+    removals = 0;
+    step(ImGuiKey_GamepadFaceDown);
+    settle();
+    verify(!removals, "Remove asks to press again");
+    step(ImGuiKey_GamepadFaceDown);
+    verify(removals == 1, "and A does, with the cursor still on it");
+    test_view.rows[0].installed = 0;
+    settle();
+    verify(cursor(lib_install_low, lib_install_high), "removed, the cursor is on Install");
+    step(ImGuiKey_GamepadFaceDown);
+    test_ask.why = MODLIB_ASK_HAND;   // and with the mouse: no cursor appears
+    settle();
+    click(lib_ask_low[1], lib_ask_high[1]);
+    test_ask.why = MODLIB_ASK_NONE;
+    settle();
+    verify(!GImGui->NavCursorVisible, "a click brings no cursor");
+    test_view.rows[0] = before;
+    frame(true);
+    frame();
+    frame();
+    // the mod is gone from the list, as a removed one the library doesn't have: the row picked in its place has the cursor
+    step(ImGuiKey_GamepadDpadRight);
+    static ModLibView whole;   // too large for the stack
+    whole = test_view;
+    test_view.count--;
+    memmove(&test_view.rows[0], &test_view.rows[1], sizeof test_view.rows[0] * (size_t)test_view.count);
+    test_view.generation++;
+    settle();
+    verify(GImGui->NavIdIsAlive && GImGui->NavCursorVisible && GImGui->NavWindow && strstr(GImGui->NavWindow->Name, "library_rows"),
+           "the mod is gone: the cursor is in the list");
+    test_view = whole;
+    test_view.generation++;
+    frame();
+    for (int k = 0; k < 60 && strcmp(lib_pane_mod, "alpha"); k++) step(ImGuiKey_GamepadDpadUp);
     step(ImGuiKey_GamepadDpadDown);   // the Tweaks entry's row
     step(ImGuiKey_GamepadDpadDown);   // Beta
     switched[0] = 0;

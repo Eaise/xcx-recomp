@@ -2,15 +2,15 @@
 
 `tools/beard_mod.py` builds a loose RomFS mod from your own game files. It rewrites the head models of the seven male creator faces so that every face carries the same list of mustache and beard styles: 4 mustaches and 8 beards. Without it, faces 0 to 2 have no (or only half) facial hair, and faces 3 to 6 have one shape of each.
 
-The mod only adds the styles to the models. Something has to switch them: each style is a component of the head that the game draws only while the component is on, and the numbered ones start on. Builds of the 2.0.0 game control them and give the creator's Mustache and Beard rows one item per style ([character-creator-beards.md](character-creator-beards.md)). On a build without those hooks the game reads its own heads instead of the mod's: the mod stays in the enabled list, its other files are served, and the log says why ([character-creator-beards.md](character-creator-beards.md), "A mod without the hooks").
+The mod only adds the styles to the models. Something has to switch them: each style is a component of the head that the game draws only while the component is on, and the numbered ones start on. Builds of the 2.0.0 game control them and give the creator's Mustache and Beard rows one item per style ([character-creator-beards.md](character-creator-beards.md)) while the mod is on. The mod's `mod.json` asks for that by name (the feature `creator-facial-hair`) and requires it, so a build without the hooks leaves the whole mod out and the log says why ([character-creator-beards.md](character-creator-beards.md), "Turning it on").
 
-The tool never switches the mod on. It writes the mod folder and stops; the mod stays inactive until you add its name to `mods/romfs-enabled.txt` (see "Installing it").
+The tool never switches the mod on. It writes the mod folder and stops; the mod stays inactive until you switch it on (see "Installing it").
 
 The output holds parts of the game's models, so it stays on your machine. Don't commit it or share it.
 
 ## What you need
 
-- The update's RomFS, extracted: the folder with `index.json` and `romfs.bin` that `tools/extract.py` writes (see [building.md](building.md), step 3). Use the update's folder, not the base game's.
+- The update's RomFS, extracted: the folder with `index.json` and `romfs.bin` that `tools/import_game.py` writes (see [building.md](building.md), step 3). Use the update's folder, not the base game's.
 - Python 3.14 or newer. The game's archive is compressed with zstd, which Python 3.14 reads with `compression.zstd`. The tool says so and stops if your Python is older.
 - numpy, in the same Python:
 
@@ -61,7 +61,7 @@ The defaults are the ones the styles were tuned with. `python tools/beard_mod.py
 
 ## Installing it
 
-Put the folder in the `mods` folder beside `xcx.exe`, so that `mods/beards/romfs/chr/fc/` holds the head files, and add the folder's name as a line of `mods/romfs-enabled.txt`. The game reads that list twice a second, so the mod switches on and off while it runs. A model that is already loaded keeps what it has until the game loads it again. The game reads the manifest again when the list changes. See [installer.md](installer.md) for the mod manager and priorities.
+Put the folder in the `mods` folder beside `xcx.exe`, so that `mods/beards/romfs/chr/fc/` holds the head files, and switch it on in the game's Mods tab or add the folder's name as a line of `mods/romfs-enabled.txt`. Keep `mod.json` beside `romfs/`: it turns the rows on. The game reads that list twice a second, so the mod switches on and off while it runs. A model that is already loaded keeps what it has until the game loads it again. The game reads the manifest again when the list changes. Switched off, the game's own facial hair comes back and the picks are kept for the next time. See [installer.md](installer.md) for the mod manager and priorities.
 
 ## The style list
 
@@ -76,6 +76,16 @@ Item n of the Mustache or Beard grid is style n, on every face. A style is the d
 | Beard | 8 | the NPC full beard (`fc181030`) |
 
 On the donor's own head a style is exactly the game's own draw. On every other head it's the donor's shape, laid on that face, so it looks like the donor's beard but not always as clean as the original.
+
+## mod.json
+
+The tool writes `mod.json` beside `romfs/` each time it builds the mod, over any that is there:
+
+```json
+{ "version": "1", "features": ["creator-facial-hair"], "requires": ["creator-facial-hair"] }
+```
+
+The mod's id is its folder's name ([mod-state.md](mod-state.md)). Without the file the game shows no Mustache or Beard rows, and `--check` says so.
 
 ## The manifest
 
@@ -97,7 +107,7 @@ fit fc121001 U2 69 35 53 0 1612 83
 | `upper <n>`, `lower <n>` | The number of mustache styles (0 to 4) and beard styles (0 to 8). A reader limits them to those ranges. |
 | `styles <hash>` | Names the list of donor styles the mod was built with: 16 lowercase hex digits, the first 8 bytes of the SHA-256 of the donor head names joined with newlines (no newline after the last), the mustaches' names first and then the beards', both in the order of the creator's grids. The example's value is the tool's own list (`fc121003`, `fc131001`, `fc131002`, `fc131003`, then `fc121001`, `fc121002`, `fc121003`, `fc131001`, `fc131002`, `fc131003`, `fc181060`, `fc181030`); a mod without styles has the hash of the empty text, `e3b0c44298fc1c14`. Test vector: the names `fc121003`, `fc131001`, `fc121001` give `cdf26da00f3223d9`. The line is optional for a reader, and two mods with the same hash have the same donor at every style number. |
 | `mesh <head> <U or D><n> <offset> <stride> <first> <last> <first vertex> <last vertex> <used vertices>` | One numbered style mesh of one head: the offset of its vertex buffer in the vertex stream, the vertex size in bytes (at most 48), the first and last used vertex number, the bytes of those two vertices in hex, and every used vertex number as ascending runs (`3-17,20`). `--check` compares these lines with the counts. |
-| `fit <head> <U or D><n> <bones> <first> <last> <x> <y> <z>` | The bones one style of one head hangs on, for a player's own size, position and tilt ([character-creator-beards.md](character-creator-beards.md), "The player's own values"): how many skin bones the head model has, the first and last number of the copies its mustaches (U) or beards (D) use, and the point a size and a tilt go about, in millimetres of the head model: the middle of the style's width and height, at its front, so another size leaves the front near the skin. A mod built before this line has none: its styles work as before, the game build says in its log that a player's own values need the mod built again, and `--check` says it too. |
+| `fit <head> <U or D><n> <bones> <first> <last> <x> <y> <z>` | The bones one style of one head hangs on, for a player's own size, position and tilt ([character-creator-beards.md](character-creator-beards.md), "The player's own values"): how many skin bones the head model has, the first and last number of the copies its mustaches (U) or beards (D) use, and the point a size and a tilt go about, in millimetres of the head model: the middle of the style's width and height, at its front, so another size leaves the front near the skin. A mod built before this line has none: with a `mod.json` that names the feature its styles work, the game build says in its log that the mod needs building again, and `--check` says it too. |
 | `# ...` | A comment: one line per style naming its donor head. |
 
 Lines of any other kind are skipped, so a reader that knows only the counts keeps working when lines are added (a reader that knows only the counts skips the `styles` and `fit` lines, which is why the format version stays 1; the game build's reader takes it too, for the saved picks: [character-creator-beards.md](character-creator-beards.md), "The picks file"). `parse_manifest` in `tools/beard_manifest.py` reads the format with these limits, and `--check` uses it. Numbers are plain decimal digits of at most nine; a count may have a minus sign, which a reader limits to 0.

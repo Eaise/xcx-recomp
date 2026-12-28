@@ -22,6 +22,17 @@ With no mode the game starts. The modes (`--seconds S [--shot PNG]`, `--boot`, `
 mods that are on and ask to be all or nothing against the game's files, for mod authors and before a release
 ([mod-all-or-nothing.md](mod-all-or-nothing.md)).
 
+### Checking one mod
+
+```
+xcx.exe --check-mod "mods/my-mod"
+```
+
+For mod authors: lists the mistakes it finds in the mod's `mod.json` and `mod.ini`, with the file, line and column. One mistake can hide
+the next, so fix them and run it again. The folder can be anywhere. `--check-mod` has to be the first argument and the folder the only other one. It reads no game files and
+changes nothing. Exit code 0: no error, though there may be warnings. 1: an error. 2: the folder holds no mod.
+[Test your mod](mods/06-test-your-mod.md#check-the-files) shows the lines.
+
 ### Which value wins
 
 For every setting, first match wins:

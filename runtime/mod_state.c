@@ -731,6 +731,7 @@ static int manifest_read(const char *folder, ModManifest *m, int quiet) {
     snprintf(m->id, sizeof m->id, "%s", folder);
     int folder_long = strlen(folder) >= sizeof m->id, renamed = 0;   // romfs_mods.c allows one byte more
     J j = {(const char *)text, (const char *)text + size, 0, 0};
+    if (size >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) j.p += 3;   // a byte order mark, as Notepad writes
     const char *k, *s; int kn, n, first = 1, long_name = 0, bad_name = 0, cap = 0, nregions = 0;
     if (!jlit(&j, '{')) j.bad = 1;
     while (!j.bad && jmember(&j, &first, &k, &kn)) {

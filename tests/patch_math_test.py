@@ -230,11 +230,12 @@ class PatchMathParserTest(unittest.TestCase):
             '@c:s6,s7=ema_pair(s8,p+0x0) '
             '@c:s0=ema_keep_dt30(s17,s16,s0) '
             '@c:s1=ema_keep(p+0x40,p+0x4c) '
+            '@c:s2=nlerp_gain(s2,s0,p+0x4c) '
             '1e223863'
         )
         m = t.for_module('main', 0x7000000000)
         words = m[0x7000000100][0][1]
-        self.assertEqual(len(words), 6)
+        self.assertEqual(len(words), 7)
         self.assertEqual(patches.emit_call_c(words[0]),
                          f'FP_SETS(2, rt_ema_keep(VSF32(2), rt_patch_load_f32({t.page + 0x4c:#x}ull)));')
         self.assertEqual(patches.emit_call_c(words[1]), 'FP_SETS(3, rt_ema_gain(VSF32(4), VSF32(5)));')
@@ -246,6 +247,8 @@ class PatchMathParserTest(unittest.TestCase):
         self.assertEqual(patches.emit_call_c(words[4]),
                          f'FP_SETS(1, rt_ema_keep(rt_patch_load_f32({t.page + 0x40:#x}ull), '
                          f'rt_patch_load_f32({t.page + 0x4c:#x}ull)));')
+        self.assertEqual(patches.emit_call_c(words[5]),
+                         f'FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), rt_patch_load_f32({t.page + 0x4c:#x}ull)));')
 
     def test_unresolved_page_arg_rejected(self):
         op = patches.parse_call('@c:s2=ema_keep(s2,p+0x4c)')
@@ -301,6 +304,52 @@ class PatchMathParserTest(unittest.TestCase):
         self.assertEqual(patches.emit_call_c(m[0x7000224e28][0][1][1]), f'FP_SETS(1, rt_ema_gain(VSF32(1), {p4c}));')
         self.assertEqual(patches.emit_call_c(m[0x700022ae8c][0][1][0]), f'FP_SETS(2, rt_ema_gain(VSF32(2), {p4c}));')
         self.assertEqual(patches.emit_call_c(m[0x700022af68][0][1][0]), f'FP_SETS(2, rt_ema_gain(VSF32(2), {p4c}));')
+        # #701 Ordinary field camera & event-start fade sites (all 14 sites: original words + full replacements)
+        orig = {off: alts[0][2] for off, alts in t.sites['main'].items()}
+        expected_orig = {
+            0xa817c: 0x4f829021, 0xa841c: 0x1f012061, 0xa8e7c: 0x1e3e1001, 0xa9278: 0x1e203820,
+            0xa9390: 0x1e212800, 0xa9abc: 0x1e2e1001, 0xa9b38: 0x1f020400, 0xa9c44: 0x4f829080,
+            0xa9e88: 0xbd41b260, 0xa9fac: 0xbd41b663, 0xaa000: 0xbd41ba63, 0xaa0b8: 0x1e3e1000,
+            0xab5b0: 0x1e270102, 0xb426c: 0x1e210808,
+        }
+        for off, want_orig in expected_orig.items():
+            self.assertEqual(orig[off], want_orig, f'orig mismatch at {off:#x}')
+        w_a817c = m[0x70000a817c][0][1]
+        self.assertEqual(len(w_a817c), 2)
+        self.assertEqual(patches.emit_call_c(w_a817c[0]), f'FP_SETS(16, rt_ema_gain(VSF32(2), {p4c}));')
+        self.assertEqual(w_a817c[1], 0x4f909021)
+        w_a841c = m[0x70000a841c][0][1]
+        self.assertEqual(len(w_a841c), 3)
+        self.assertEqual(w_a841c[0], 0x1f012061)
+        self.assertEqual(patches.emit_call_c(w_a841c[1]), f'FP_SETS(1, rt_ema_gain(VSF32(1), {p4c}));')
+        self.assertEqual(patches.emit_call_c(w_a841c[2]), f'FP_SETS(2, rt_ema_gain(VSF32(2), {p4c}));')
+        # Whole 30 Hz tick sites read page[+0x90] (adrp x10, <page>; ldr w10, [x10, #0x90] == 0xb940914a)
+        self.assertEqual(m[0x70000a8e7c][0][1], [patches.adrp(0x70000a8e7c, t.page, 10), 0xb940914a, 0x1e230141, 0x1e214021])
+        self.assertEqual(m[0x70000a9abc][0][1], [patches.adrp(0x70000a9abc, t.page, 10), 0xb940914a, 0x1e230141])
+        # Continuous page[+0x4c] zoom & landing countdown sites (including resolved ADRP register)
+        self.assertEqual(m[0x70000a9278][0][1], [patches.adrp(0x70000a9278, t.page, 8), 0xbd404d10, 0x1e300800, 0x1e203820])
+        self.assertEqual(m[0x70000a9390][0][1], [patches.adrp(0x70000a9390, t.page, 8), 0xbd404d10, 0x1e300800, 0x1e212800])
+        self.assertEqual(m[0x70000aa0b8][0][1], [patches.adrp(0x70000aa0b8, t.page, 10), 0xbd404d40, 0x1e214000])
+        # Field follow camera EMAs + nlerp_gain + roll smoother + event-start fade
+        w_a9b38 = m[0x70000a9b38][0][1]
+        self.assertEqual(len(w_a9b38), 2)
+        self.assertEqual(patches.emit_call_c(w_a9b38[0]), f'FP_SETS(16, rt_ema_gain(VSF32(2), {p4c}));')
+        self.assertEqual(w_a9b38[1], 0x1f100400)
+        w_a9c44 = m[0x70000a9c44][0][1]
+        self.assertEqual(len(w_a9c44), 2)
+        self.assertEqual(patches.emit_call_c(w_a9c44[0]), f'FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), {p4c}));')
+        self.assertEqual(w_a9c44[1], 0x4f829080)
+        for off, orig_w, dst in (
+            (0xa9e88, 0xbd41b260, 0),
+            (0xa9fac, 0xbd41b663, 3),
+            (0xaa000, 0xbd41ba63, 3),
+            (0xab5b0, 0x1e270102, 2),
+        ):
+            w = m[0x7000000000 + off][0][1]
+            self.assertEqual(len(w), 2)
+            self.assertEqual(w[0], orig_w)
+            self.assertEqual(patches.emit_call_c(w[1]), f'FP_SETS({dst}, rt_ema_gain(VSF32({dst}), {p4c}));')
+        self.assertEqual(m[0x70000b426c][0][1], [0x5ea0d801, 0x529999c9, 0x72a7b989, 0x1e270128, 0x2ea11c08])
         # Every allow-listed helper in PATCH_HELPERS has at least one caller in patches-upd.txt
         used = {w[1] for alts in m.values() for _, repl in alts for w in repl
                 if isinstance(w, tuple) and w[0] == 'call'}
@@ -318,6 +367,9 @@ class PatchMathParserTest(unittest.TestCase):
             '@c:s0,s1=ema_keep(s3,p+0x4c)',   # wrong output count
             '@c:s0=ema_keep_dt30(s1,s2)',     # wrong arity
             '@c:s0=ema_keep(s0,s1,s2)',       # wrong arity
+            '@c:s2=nlerp_gain(s2,p+0x4c)',         # wrong arity (too few)
+            '@c:s2=nlerp_gain(s2,s0,p+0x4c,s1)',   # wrong arity (too many)
+            '@c:s2,s3=nlerp_gain(s2,s0,p+0x4c)',   # wrong output count
         ]
         for tok in bad:
             with self.subTest(tok=tok):
@@ -332,6 +384,7 @@ class PatchMathParserTest(unittest.TestCase):
             '    FP_SETS(3, rt_ema_gain(VSF32(3), VSF32(4)));\n'
             '    { RtPairF32 _r = rt_ema_pair(VSF32(5), rt_patch_load_f32(0x700010004cull)); FP_SETS(5, _r.a); FP_SETS(6, _r.b); }\n'
             '    FP_SETS(0, rt_ema_keep_dt30(VSF32(17), VSF32(16), VSF32(0)));\n'
+            '    FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), rt_patch_load_f32(0x700010004cull)));\n'
             '    return;\n'
             '}\n'
         )
@@ -479,9 +532,52 @@ class PatchMathRuntimeTest(unittest.TestCase):
             0x1f021000,  # 0x2c8: fmadd s0, s0, s2, s4
             0xd65f03c0,  # 0x2cc: ret
         ]
+        # f_300: Synthetic normalization kernel for a9c44..a9c9c (interpolated blend + frsqrte/frsqrts normalize):
+        #   s0 = |t - u|, v1 = u, s2 = g, v4 = t - u -> v0 = normalize(u + (t - u) * nlerp_gain(g, |t - u|, scale))
+        f300 = [
+            0x4f829080,  # 0x300: fmul v0.4s, v4.4s, v2.s[0]  (patched like a9c44)
+            0x4e21d400,  # 0x304: fadd v0.4s, v0.4s, v1.4s
+            0x6e20dc01,  # 0x308: fmul v1.4s, v0.4s, v0.4s
+            0x2e21d422,  # 0x30c: faddp v2.2s, v1.2s, v1.2s
+            0x6e014021,  # 0x310: ext v1.16b, v1.16b, v1.16b, #8
+            0x0e21d441,  # 0x314: fadd v1.2s, v2.2s, v1.2s
+            0x2ea1d822,  # 0x318: frsqrte v2.2s, v1.2s
+            0x2e21dc43,  # 0x31c: fmul v3.2s, v2.2s, v1.2s
+            0x0ea3fc43,  # 0x320: frsqrts v3.2s, v2.2s, v3.2s
+            0x2e23dc43,  # 0x324: fmul v3.2s, v2.2s, v3.2s
+            0x2e23dc21,  # 0x328: fmul v1.2s, v1.2s, v3.2s
+            0x0ea1fc61,  # 0x32c: frsqrts v1.2s, v3.2s, v1.2s
+            0x2e21dc61,  # 0x330: fmul v1.2s, v3.2s, v1.2s
+            0x4f819000,  # 0x334: fmul v0.4s, v0.4s, v1.s[0]
+            0xd65f03c0,  # 0x338: ret
+        ]
+        # f_340: Camera-bob EMA (a817c..a818c): scratch s16 must preserve v2.s[1] threshold lane
+        f340 = [
+            0x4f829021,  # 0x340: fmul v1.4s, v1.4s, v2.s[0]  (patched like a817c)
+            0x4e21d400,  # 0x344: fadd v0.4s, v0.4s, v1.4s
+            0x5e0c0401,  # 0x348: mov s1, v0.s[1]
+            0x5e0c0440,  # 0x34c: mov s0, v2.s[1]
+            0xd65f03c0,  # 0x350: ret
+        ]
+        # f_380: Look-at XZ/Y EMA (a8400..a8420): @c:ema_gain must preserve live NZCV for fcsel at a8420
+        f380 = [
+            0x7100011f,  # 0x380: cmp w8, #0
+            0x1e2e1000,  # 0x384: fmov s0, #1.0
+            0x1f012442,  # 0x388: fmadd s2, s2, s1, s9
+            0x1f012061,  # 0x38c: fmadd s1, s3, s1, s8        (patched like a841c)
+            0x1e200c42,  # 0x390: fcsel s2, s2, s0, eq
+            0xd65f03c0,  # 0x394: ret
+        ]
+        # f_3c0: Event-start actor/group opacity fade duration (b4268..b4270): exact 0x3dccccce vs 0.0 preservation
+        f3c0 = [
+            0x1e211001,  # 0x3c0: fmov s1, #3.0
+            0x1e210808,  # 0x3c4: fmul s8, s0, s1             (patched like b426c)
+            0xd65f03c0,  # 0x3c8: ret
+        ]
         nso_bytes = make_synth_nso({
             0x100: f100, 0x140: f140, 0x180: f180, 0x1c0: f1c0,
             0x200: f200, 0x240: f240, 0x280: f280, 0x2c0: f2c0,
+            0x300: f300, 0x340: f340, 0x380: f380, 0x3c0: f3c0,
         })
         nso_path = self.work / 'e2e_main'
         nso_path.write_bytes(nso_bytes)
@@ -501,17 +597,23 @@ class PatchMathRuntimeTest(unittest.TestCase):
             'site xcx60 main 240 1f08046a 1f08046a 1e202108 5400000d@13 1e212100 5400000a@13 1e27d010 1e300911 '
             '1e212220 54000000@13 1e214210 1e301870 @c:s16=ema_keep(s16,s17) 1e30382a\n'
             'site xcx60 main 280 1e2139a2 @c:s1,s2=ema_pair(s1,p+0x4c)\n'
-            'site xcx60 main 2c4 1e280824 @c:s3,s2=ema_pair(s8,p+0x4c) 1e230824\n',
+            'site xcx60 main 2c4 1e280824 @c:s3,s2=ema_pair(s8,p+0x4c) 1e230824\n'
+            'site xcx60 main 300 4f829080 @c:s2=nlerp_gain(s2,s0,p+0x4c) 4f829080\n'
+            'site xcx60 main 340 4f829021 @c:s16=ema_gain(s2,p+0x4c) 4f909021\n'
+            'site xcx60 main 38c 1f012061 1f012061 @c:s1=ema_gain(s1,p+0x4c) @c:s2=ema_gain(s2,p+0x4c)\n'
+            'site xcx60 main 3c4 1e210808 5ea0d801 529999c9 72a7b989 1e270128 2ea11c08\n',
             encoding='utf-8',
         )
         mods_info = [('main', base, 0x3000)]
         table = patches.load(ptxt, mods_info)
         mod = Module('main', nso_path, base, 'c')
-        starts = {base + off for off in (0x100, 0x140, 0x180, 0x1c0, 0x200, 0x240, 0x280, 0x2c0)}
+        starts = {base + off for off in (0x100, 0x140, 0x180, 0x1c0, 0x200, 0x240, 0x280, 0x2c0,
+                                         0x300, 0x340, 0x380, 0x3c0)}
         fns = [
             (base + 0x100, base + 0x120), (base + 0x140, base + 0x150), (base + 0x180, base + 0x18c),
             (base + 0x1c0, base + 0x1e4), (base + 0x200, base + 0x210), (base + 0x240, base + 0x260),
-            (base + 0x280, base + 0x290), (base + 0x2c0, base + 0x2d0),
+            (base + 0x280, base + 0x290), (base + 0x2c0, base + 0x2d0), (base + 0x300, base + 0x33c),
+            (base + 0x340, base + 0x354), (base + 0x380, base + 0x398), (base + 0x3c0, base + 0x3cc),
         ]
 
         for vl in (0, 8):
@@ -656,6 +758,155 @@ class PatchMathRuntimeTest(unittest.TestCase):
                     '            RtPairF32 pr = rt_ema_pair(0.75f, sc);\n'
                     '            fails += chk("tilt224ff0 highfps", (uint32_t)u1.v[0], f2u(fmaf(-2.0f, pr.b, 4.0f * pr.a)));\n'
                     '        }\n'
+                    '        // 6. Field follow camera full normalized-lerp + frsqrte/frsqrts sequence (a9c44..a9c9c)\n'
+                    '        Cpu n0 = mk_cpu(), n1 = mk_cpu();\n'
+                    '        float u_x = -0.8660254f, u_y = 0.5f, dx = 1.0f - u_x, dy = -u_y, chord = 1.9318517f;\n'
+                    '        n0.v[0] = n1.v[0] = f2u(chord);\n'
+                    '        n0.v[1] = n1.v[1] = ((u128)f2u(u_y) << 32) | f2u(u_x);\n'
+                    '        n0.v[2] = n1.v[2] = f2u(0.10f);\n'
+                    '        n0.v[4] = n1.v[4] = ((u128)f2u(dy) << 32) | f2u(dx);\n'
+                    '        rt_patch_on[0] = 0; f_7000000300(&n0);\n'
+                    '        rt_patch_on[0] = 1; f_7000000300(&n1);\n'
+                    '        if (fps == 30) {\n'
+                    '            fails += chk("nlerp 30fps x", (uint32_t)n1.v[0], (uint32_t)n0.v[0]);\n'
+                    '            fails += chk("nlerp 30fps y", (uint32_t)(n1.v[0] >> 32), (uint32_t)(n0.v[0] >> 32));\n'
+                    '        } else {\n'
+                    '            float rx = u2f((uint32_t)n1.v[0]), ry = u2f((uint32_t)(n1.v[0] >> 32));\n'
+                    '            float norm = sqrtf(rx * rx + ry * ry);\n'
+                    '            if (!(fabsf(norm - 1.0f) < 1e-5f)) { fprintf(stderr, "FAIL nlerp norm=%g\\n", norm); fails++; }\n'
+                    '        }\n'
+                    '        // 7. Camera-bob EMA (a817c..a818c): scratch s16 preserves v2.s[1] threshold lane\n'
+                    '        Cpu b0 = mk_cpu(), b1 = mk_cpu();\n'
+                    '        b0.v[0] = b1.v[0] = ((u128)f2u(1.0f) << 32) | f2u(2.0f);\n'
+                    '        b0.v[1] = b1.v[1] = ((u128)f2u(4.0f) << 32) | f2u(-2.0f);\n'
+                    '        b0.v[2] = b1.v[2] = ((u128)f2u(0.75f) << 32) | f2u(0.20f);\n'
+                    '        rt_patch_on[0] = 0; f_7000000340(&b0);\n'
+                    '        rt_patch_on[0] = 1; f_7000000340(&b1);\n'
+                    '        fails += chk("a817c v2.s[1] preserved", (uint32_t)b1.v[0], f2u(0.75f));\n'
+                    '        if (fps == 30) {\n'
+                    '            fails += chk("a817c 30fps y", (uint32_t)b1.v[1], (uint32_t)b0.v[1]);\n'
+                    '        } else {\n'
+                    '            fails += chk("a817c highfps y", (uint32_t)b1.v[1], f2u(1.0f + 4.0f * rt_ema_gain(0.20f, sc)));\n'
+                    '        }\n'
+                    '        // 8. Look-at XZ/Y EMA (a8400..a8420): live NZCV preserved across both ema_gain calls\n'
+                    '        for (uint64_t w8v = 0; w8v <= 1; w8v++) {\n'
+                    '            Cpu l0 = mk_cpu(), l1 = mk_cpu();\n'
+                    '            l0.x[8] = l1.x[8] = w8v;\n'
+                    '            l0.v[1] = l1.v[1] = f2u(0.5f); l0.v[2] = l1.v[2] = f2u(0.2f);\n'
+                    '            l0.v[3] = l1.v[3] = f2u(0.4f); l0.v[8] = l1.v[8] = f2u(0.1f); l0.v[9] = l1.v[9] = f2u(0.15f);\n'
+                    '            rt_patch_on[0] = 0; f_7000000380(&l0);\n'
+                    '            rt_patch_on[0] = 1; f_7000000380(&l1);\n'
+                    '            float s1_orig = fmaf(0.4f, 0.5f, 0.1f), s2_orig = fmaf(0.2f, 0.5f, 0.15f);\n'
+                    '            fails += chk("a841c s1", (uint32_t)l1.v[1], f2u(fps == 30 ? s1_orig : rt_ema_gain(s1_orig, sc)));\n'
+                    '            if (w8v == 0) {\n'
+                    '                fails += chk("a841c eq s2", (uint32_t)l1.v[2], f2u(fps == 30 ? s2_orig : rt_ema_gain(s2_orig, sc)));\n'
+                    '            } else {\n'
+                    '                fails += chk("a841c ne s2=1.0", (uint32_t)l1.v[2], f2u(1.0f));\n'
+                    '            }\n'
+                    '        }\n'
+                    '    }\n'
+                    '    // 9. Multi-step 12@30 vs 48@120 convergence through lifted a9c44..a9c9c normalization loop\n'
+                    '    {\n'
+                    '        float rx = -0.8660254f, ry = 0.5f, hx = rx, hy = ry;\n'
+                    '        for (int fr = 0; fr < 12; fr++) {\n'
+                    '            Cpu cr = mk_cpu();\n'
+                    '            float dx = 1.0f - rx, dy = -ry;\n'
+                    '            cr.v[0] = f2u(sqrtf(dx * dx + dy * dy)); cr.v[1] = ((u128)f2u(ry) << 32) | f2u(rx);\n'
+                    '            cr.v[2] = f2u(0.10f); cr.v[4] = ((u128)f2u(dy) << 32) | f2u(dx);\n'
+                    '            rt_patch_on[0] = 0; f_7000000300(&cr);\n'
+                    '            rx = u2f((uint32_t)cr.v[0]); ry = u2f((uint32_t)(cr.v[0] >> 32));\n'
+                    '            g_page_4c = f2u(0.25f);\n'
+                    '            for (int k = 0; k < 4; k++) {\n'
+                    '                Cpu ch = mk_cpu();\n'
+                    '                float hdx = 1.0f - hx, hdy = -hy;\n'
+                    '                ch.v[0] = f2u(sqrtf(hdx * hdx + hdy * hdy)); ch.v[1] = ((u128)f2u(hy) << 32) | f2u(hx);\n'
+                    '                ch.v[2] = f2u(0.10f); ch.v[4] = ((u128)f2u(hdy) << 32) | f2u(hdx);\n'
+                    '                rt_patch_on[0] = 1; f_7000000300(&ch);\n'
+                    '                hx = u2f((uint32_t)ch.v[0]); hy = u2f((uint32_t)(ch.v[0] >> 32));\n'
+                    '            }\n'
+                    '            float err_deg = fabsf(atan2f(hy, hx) - atan2f(ry, rx)) * (180.0f / 3.14159265f);\n'
+                    '            if (!(err_deg < 0.002f)) { fprintf(stderr, "FAIL lifted nlerp 150deg err=%g\\n", err_deg); fails++; }\n'
+                    '        }\n'
+                    '    }\n'
+                    '    // 9b. Multi-second 179.99 deg convergence through synthetic normalization kernel (120 fps & 144 fps)\n'
+                    '    {\n'
+                    '        double eps = 0.01 * (3.14159265358979323846 / 180.0);\n'
+                    '        float x0 = (float)(-cos(eps)), z0 = (float)sin(eps);\n'
+                    '        // 120 fps: 72 frames @ 30 vs 288 @ 120 (2.4 s)\n'
+                    '        float rx = x0, rz = z0, hx = x0, hz = z0;\n'
+                    '        g_page_4c = f2u(0.25f);\n'
+                    '        for (int fr = 0; fr < 72; fr++) {\n'
+                    '            Cpu cr = mk_cpu();\n'
+                    '            float dx = 1.0f - rx, dz = -rz;\n'
+                    '            cr.v[0] = f2u(sqrtf(dx * dx + dz * dz)); cr.v[1] = ((u128)f2u(rz) << 64) | f2u(rx);\n'
+                    '            cr.v[2] = f2u(0.13f); cr.v[4] = ((u128)f2u(dz) << 64) | f2u(dx);\n'
+                    '            rt_patch_on[0] = 0; f_7000000300(&cr);\n'
+                    '            rx = u2f((uint32_t)cr.v[0]); rz = u2f((uint32_t)(cr.v[0] >> 64));\n'
+                    '            for (int k = 0; k < 4; k++) {\n'
+                    '                Cpu ch = mk_cpu();\n'
+                    '                float hdx = 1.0f - hx, hdz = -hz;\n'
+                    '                ch.v[0] = f2u(sqrtf(hdx * hdx + hdz * hdz)); ch.v[1] = ((u128)f2u(hz) << 64) | f2u(hx);\n'
+                    '                ch.v[2] = f2u(0.13f); ch.v[4] = ((u128)f2u(hdz) << 64) | f2u(hdx);\n'
+                    '                rt_patch_on[0] = 1; f_7000000300(&ch);\n'
+                    '                hx = u2f((uint32_t)ch.v[0]); hz = u2f((uint32_t)(ch.v[0] >> 64));\n'
+                    '            }\n'
+                    '            float err_deg = fabsf(atan2f(hz, hx) - atan2f(rz, rx)) * (180.0f / 3.14159265f);\n'
+                    '            if (!(err_deg < 0.05f)) {\n'
+                    '                fprintf(stderr, "FAIL lifted nlerp 179.99deg 120fps fr=%d err=%g\\n", fr, err_deg);\n'
+                    '                fails++;\n'
+                    '            }\n'
+                    '        }\n'
+                    '        // 144 fps: 15 chunks of 5@30 vs 24@144 (2.5 s)\n'
+                    '        rx = x0; rz = z0; hx = x0; hz = z0;\n'
+                    '        g_page_4c = f2u(30.0f / 144.0f);\n'
+                    '        for (int ch_i = 0; ch_i < 15; ch_i++) {\n'
+                    '            for (int r = 0; r < 5; r++) {\n'
+                    '                Cpu cr = mk_cpu();\n'
+                    '                float dx = 1.0f - rx, dz = -rz;\n'
+                    '                cr.v[0] = f2u(sqrtf(dx * dx + dz * dz)); cr.v[1] = ((u128)f2u(rz) << 64) | f2u(rx);\n'
+                    '                cr.v[2] = f2u(0.13f); cr.v[4] = ((u128)f2u(dz) << 64) | f2u(dx);\n'
+                    '                rt_patch_on[0] = 0; f_7000000300(&cr);\n'
+                    '                rx = u2f((uint32_t)cr.v[0]); rz = u2f((uint32_t)(cr.v[0] >> 64));\n'
+                    '            }\n'
+                    '            for (int k = 0; k < 24; k++) {\n'
+                    '                Cpu ch = mk_cpu();\n'
+                    '                float hdx = 1.0f - hx, hdz = -hz;\n'
+                    '                ch.v[0] = f2u(sqrtf(hdx * hdx + hdz * hdz)); ch.v[1] = ((u128)f2u(hz) << 64) | f2u(hx);\n'
+                    '                ch.v[2] = f2u(0.13f); ch.v[4] = ((u128)f2u(hdz) << 64) | f2u(hdx);\n'
+                    '                rt_patch_on[0] = 1; f_7000000300(&ch);\n'
+                    '                hx = u2f((uint32_t)ch.v[0]); hz = u2f((uint32_t)(ch.v[0] >> 64));\n'
+                    '            }\n'
+                    '            float err_deg = fabsf(atan2f(hz, hx) - atan2f(rz, rx)) * (180.0f / 3.14159265f);\n'
+                    '            if (!(err_deg < 0.05f)) {\n'
+                    '                fprintf(stderr, "FAIL lifted nlerp 179.99deg 144fps ch=%d err=%g\\n", ch_i, err_deg);\n'
+                    '                fails++;\n'
+                    '            }\n'
+                    '        }\n'
+                    '    }\n'
+                    '    // 9c. Antipodal finite-hitch non-collapse (g=0.35, d=2.0, scale=24.0 stays normalized on -t)\n'
+                    '    {\n'
+                    '        Cpu ch = mk_cpu();\n'
+                    '        g_page_4c = f2u(24.0f);\n'
+                    '        ch.v[0] = f2u(2.0f); ch.v[1] = f2u(-1.0f); ch.v[2] = f2u(0.35f); ch.v[4] = f2u(2.0f);\n'
+                    '        rt_patch_on[0] = 1; f_7000000300(&ch);\n'
+                    '        float ox = u2f((uint32_t)ch.v[0]), oy = u2f((uint32_t)(ch.v[0] >> 32)), oz = u2f((uint32_t)(ch.v[0] >> 64));\n'
+                    '        if (!(ox < -0.9999f && fabsf(oy) < 1e-6f && fabsf(oz) < 1e-6f)) {\n'
+                    '            fprintf(stderr, "FAIL lifted nlerp antipodal hitch: (%g,%g,%g)\\n", ox, oy, oz);\n'
+                    '            fails++;\n'
+                    '        }\n'
+                    '    }\n'
+                    '    // 10. Event-start fade duration (b426c): 0x3dccccce for non-zero dt, zero preserved verbatim\n'
+                    '    {\n'
+                    '        uint32_t dts[] = {f2u(1.0f / 30.0f), f2u(1.0f / 120.0f), 0x00000000u, 0x80000000u};\n'
+                    '        uint32_t wants[] = {0x3dccccceu, 0x3dccccceu, 0x00000000u, 0x80000000u};\n'
+                    '        for (size_t i = 0; i < 4; i++) {\n'
+                    '            Cpu f0 = mk_cpu(), f1 = mk_cpu();\n'
+                    '            f0.v[0] = f1.v[0] = dts[i];\n'
+                    '            rt_patch_on[0] = 0; f_70000003c0(&f0);\n'
+                    '            rt_patch_on[0] = 1; f_70000003c0(&f1);\n'
+                    '            fails += chk("b426c", (uint32_t)f1.v[8], wants[i]);\n'
+                    '            if (i == 0 || i >= 2) fails += chk("b426c 30/zero orig", (uint32_t)f1.v[8], (uint32_t)f0.v[8]);\n'
+                    '        }\n'
                     '    }\n'
                     '    return fails ? 1 : 0;\n'
                     '}\n'
@@ -686,7 +937,9 @@ class PatchMathRuntimeTest(unittest.TestCase):
             'HEAD(p_keep_reg, 0xcu) VSYNC_IN(2); VSYNC_IN(3); FP_SETS(2, rt_ema_keep(VSF32(2), VSF32(3))); VSYNC_OUT_D(2); }\n'
             'HEAD(p_gain, 0xcu) VSYNC_IN(2); VSYNC_IN(3); FP_SETS(2, rt_ema_gain(VSF32(2), VSF32(3))); VSYNC_OUT_D(2); }\n'
             'HEAD(p_pair, 0xcu) VSYNC_IN(2); VSYNC_IN(3); { RtPairF32 _r = rt_ema_pair(VSF32(2), rt_patch_load_f32(0x700100004cull)); FP_SETS(2, _r.a); FP_SETS(3, _r.b); } VSYNC_OUT_D(2); VSYNC_OUT_D(3); }\n'
-            'HEAD(p_keep_dt30, 0x30001u) VSYNC_IN(0); VSYNC_IN(16); VSYNC_IN(17); FP_SETS(0, rt_ema_keep_dt30(VSF32(17), VSF32(16), VSF32(0))); VSYNC_OUT_D(0); }\n',
+            'HEAD(p_keep_dt30, 0x30001u) VSYNC_IN(0); VSYNC_IN(16); VSYNC_IN(17); FP_SETS(0, rt_ema_keep_dt30(VSF32(17), VSF32(16), VSF32(0))); VSYNC_OUT_D(0); }\n'
+            'HEAD(p_nlerp_page, 0x5u) VSYNC_IN(0); VSYNC_IN(2); FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), rt_patch_load_f32(0x700100004cull))); VSYNC_OUT_D(2); }\n'
+            'HEAD(p_nlerp_reg, 0xdu) VSYNC_IN(0); VSYNC_IN(2); VSYNC_IN(3); FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), VSF32(3))); VSYNC_OUT_D(2); }\n',
             encoding='utf-8',
         )
         obj = self.work / 'probe.o'

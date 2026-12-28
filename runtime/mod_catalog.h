@@ -135,6 +135,8 @@ typedef struct {
     int parts;                    // parts the mod groups (library.ini group), 0 = none
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
+    int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
+    char fyi[CAT_LINE];           // what is so and no fault: it is being made, or ready from the next start; "" when none
     CatDep needs[CAT_NEEDS];      // depends
     int need_count;
     CatDep conflicts[CAT_NEEDS];

@@ -87,6 +87,7 @@ A version 2 page with a key this build doesn't know is refused whole, with the k
 fields[1]: unknown key "colour""), so that an older build never shows a page whose meaning it would get wrong. Keys
 starting with `x-` are free for the author's own notes, anywhere on the page. A refused page shows its reason in red
 in the Mods tab and in the log; the mod itself still loads, and `@setting:` options of it are not given.
+[`--check-mod`](mods/06-test-your-mod.md#check-the-files) finds such a key, with its line, without starting the game.
 
 Version 1 pages (the Lua format since the first Lua mods) stay accepted, in `mod.json` too: they have no descriptions,
 sections, translations, `applies`, `shown_when` or `aliases`, and they ignore keys they don't know.
@@ -293,8 +294,8 @@ settings schema version", and `host.settings.get` finds no field for a `mod.json
 
 ## Limits
 
-Up to 64 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
-Lua mod that runs (16 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
+Up to 1024 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
+Lua mod that runs (64 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
 `text`, 4096 JSON values in all. A `mod.json` is read up to 1 MB and 32 levels deep (a Lua table: 8 levels); a
 `mod.json` without `settings` is never refused for its size or for JSON this reader can't follow.
 
