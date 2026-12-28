@@ -25,7 +25,7 @@ static int have_read;
 static int next_state = ROMFS_NEXT_SAME;   // of the last poll
 static int from_ahead;                     // the overlaps are those of the merge made ahead, not this run's
 
-// An acknowledgement: the pair in Load order (lo below, hi above), the file and table, and both mods' fingerprints.
+// An acknowledgement: the pair by priority (lo below, hi above), the file and table, and both mods' fingerprints.
 typedef struct {
     char lo[CAT_ID], hi[CAT_ID], key[64];
     uint32_t table;
