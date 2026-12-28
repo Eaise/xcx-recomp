@@ -39,6 +39,10 @@ class KillChain(unittest.TestCase):
         self.assertIn('not the file', make_ours.stale('kill-chain', {'kill-chain': {**made['kill-chain'], 'main.wasm': '0'}}))
         self.assertIn('not in', make_ours.stale('kill-chain', {}))
 
+    def test_no_compiler(self):
+        self.assertFalse(make_ours.is_ours('no-such-zig'))
+        self.assertFalse(make_ours.is_ours(sys.executable))
+
     def test_the_same_bytes_again(self):
         if not (ZIG and make_ours.is_ours(ZIG)):
             if os.environ.get('XCX_REQUIRE_ZIG'):

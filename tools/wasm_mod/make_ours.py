@@ -41,7 +41,10 @@ def ours():
 
 def is_ours(zig):
     """Whether zig is the one compiler these files are made with."""
-    return Path(zig).stem == 'zig' and subprocess.run([zig, 'version'], capture_output=True, text=True).stdout.strip() == VERSION
+    try:
+        return subprocess.run([zig, 'version'], capture_output=True, text=True).stdout.strip() == VERSION
+    except OSError:   # not there, or not a program
+        return False
 
 
 def compiled(mod, zig):
@@ -71,7 +74,7 @@ def main():
     ap.add_argument('--check', action='store_true', help='write nothing, compare')
     a = ap.parse_args()
     if not is_ours(a.zig):
-        sys.exit(f'{a.zig} is not Zig {VERSION}: another version gives other bytes')
+        sys.exit(f'{a.zig} was not found or is not Zig {VERSION}: another version gives other bytes')
     made = json.loads(MADE.read_text(encoding='utf-8')) if MADE.is_file() else {}
     wrong = []
     for mod in a.mods or ours():
