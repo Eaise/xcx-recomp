@@ -94,7 +94,7 @@ def build_source_check(out, extra=()):
             '#include <SDL3/SDL_clipboard.h>\nbool SDL_SetClipboardText(const char *t) { (void)t; return false; }\n')
         stub = [f'-I{sdl}', str(sdl / 'sdl_stub.c')]
     exe = out / ('mod_catalog_source_check' + ext)
-    files = ['mod_catalog_source.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
+    files = ['mod_catalog_source.c', 'mod_in_play.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
              'mod_catalog_features.c', 'mod_catalog_deps.c', 'mod_catalog_version.c', 'mod_catalog_paths.c',
              'mod_catalog_dump.c', 'mod_catalog_remote.c', 'mod_catalog_seen.c', 'sha256.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
              f'platform/{plat}.c', 'platform/common.c']
@@ -390,11 +390,16 @@ class ModCatalogCardTest(unittest.TestCase):
         rows = self.rows(self.run_check('en', 'rows'))
         self.assertEqual(rows['lua-camera']['health'], '1:On, but not running: only 64 script mods run at once')
 
-    def test_a_script_mod_waits_for_a_start(self):
-        for extra in ((), ('lua:json-lua:1:',), ('lua:json-lua:2:',)):
-            for manifest in ({}, {'applies': 'area'}):
-                self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}, **manifest}))
-                self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], '3', (extra, manifest))
+    def test_when_a_script_mod_switches(self):
+        """By its files (mod_in_play.c), not by its card: at once, or from the next start with a part that only a start reads."""
+        for more, want in (({}, '0'), ({'applies': 'area'}, '0'), ({'applies': 'restart'}, '0'), ({'regions': []}, '3'), ({'api': 1}, '3')):
+            self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}, **more}))
+            for extra in ((), ('lua:json-lua:2:',)):
+                self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
+        self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}}))
+        self.assertEqual(self.rows(self.run_check('en', 'rows', extra=('lua:json-lua:1:',)))['json-lua']['applies'], '0')   # it runs
+        self.write('json-lua/romfs/a.bin', 'x')
+        self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
 
     def test_settings_in_english(self):
         sets = self.settings_of(self.run_check('en', 'rows'))

@@ -1,5 +1,5 @@
-// The game's own numeral font and icon sheets for our overlays (game_font.h): the Battle spoils panel, and the mod catalog's
-// tutorials. The files are read from the player's game at run time; the port carries none of their content.
+// The game's own numeral font and icon sheets for our overlays (game_font.h): the Battle spoils panel, the mod catalog's tutorials
+// and, the numerals, mods' boxes. The files are read from the player's game at run time; the port carries none of their content.
 //
 // numeric.wifnt ('LAFT'): a header, a hash table from codepoint to glyph, a glyph table of (codepoint u16, left u8,
 // advance u8) and one texture: an R8 signed distance field, Tegra block-linear, with the 40-byte LBIM footer at the
