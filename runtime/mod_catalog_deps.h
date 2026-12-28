@@ -24,12 +24,31 @@ int cat_version_matches(const char *version, const char *range);
 // words (unreadable, more than two conditions, ">1, <2") comes back as written.
 void cat_range_words(const char *range, char *out, size_t cap);
 
+// How the range of a depends or conflicts entry takes this version of its mod: cat_version_matches, and -1 too when the entry's
+// "version" couldn't be kept (range_bad).
+static inline int cat_dep_matches(const CatDep *d, const char *version) {
+    return d->range_bad ? -1 : cat_version_matches(version, d->range);
+}
+// Does a conflicts entry mean this version of its mod? A range or a version that can't be read counts as a conflict: better a
+// needless line than two clashing mods left on in silence.
+static inline int cat_dep_clashes(const CatDep *c, const char *version) {
+    unsigned v[3];
+    return cat_dep_matches(c, version) != 0 || !cat_version_parse(version, v);
+}
+
 // Call after building the rows, and again after anything that changes a row's "on": sets every
 // needs[].state and conflicts[].state (and the entry's name) from the rows, and each row's health and health_why from
 // its dependencies, on top of the health the row came with (kept in own_health / own_why, so calling again is safe).
 // A version or range that can't be read leaves a need unmet and makes a conflict. Reasons are in the menu language. A
 // freshly built row must have dep_applied = 0 (memset does it). At most CAT_MODS_MAX rows, one caller at a time.
 void cat_deps_apply(CatRow *rows, int n);
+
+// The id of the row a depends entry is about: the entry's for a part.
+static inline const char *cat_dep_row_id(const CatDep *d) { return d->entry[0] ? d->entry : d->id; }
+// Before cat_deps_apply: fills entry, part and the rest of a depends entry that names a part of a library entry in parts.
+// s: the part's setting on its entry's row. NULL: the part isn't here; the entry is found by the installers' names for
+// parts, "<entry>.<part>" (an entry in parts that is here, or one the library lists). Leaves an id that is a row's own as it is.
+void cat_dep_find_part(CatDep *d, const CatRow *rows, int n, const CatSetting *s);
 
 #ifdef __cplusplus
 }

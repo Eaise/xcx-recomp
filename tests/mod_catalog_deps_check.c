@@ -316,6 +316,45 @@ static void full_and_long(void) {
     other_language = 0;
 }
 
+// Rows the library only lists (Available), and parts of an entry in parts, which have no row of their own.
+static void listed_and_parts(void) {
+    clear();
+    CatRow *listed = add("to-get", "2.0.0", 0);
+    listed->flags = CAT_F_AVAILABLE;
+    snprintf(listed->name, sizeof listed->name, "To Get");
+    needs(add("wants", "1.0.0", 1), "to-get", "");
+    clashes(add("rival", "1.0.0", 1), "to-get", "");
+    apply();
+    CHECK(row("wants")->needs[0].state == CAT_DEP_MISSING, "listed is not installed");
+    WHY("wants", "Needs To Get: not installed");
+    CHECK(row("rival")->health == CAT_HEALTH_OK, "no conflict with a mod that isn't here");
+
+    clear();
+    CatRow *pack = add("pack", "1.0.0", 1);
+    snprintf(pack->name, sizeof pack->name, "Pack");
+    pack->flags = CAT_F_PARTS;
+    CatSetting on = {.row = 0, .key = "a", .label = "A", .stored = "b:1", .version = "1.5"};
+    CatSetting off = {.row = 0, .key = "b", .label = "B", .stored = "b:0", .version = "1.5"};
+    CatSetting held = off;
+    snprintf(held.held_by, sizeof held.held_by, "a");
+    const struct { const CatSetting *part; const char *range, *why; int state; } t[] = {
+        {&on, "", "", CAT_DEP_MET}, {&off, "", "Needs Pack: B: turned off", CAT_DEP_OFF}, {&held, "", "", CAT_DEP_MET},
+        {&on, ">=2", "Needs Pack: A 2 or later: has 1.5", CAT_DEP_WRONG_VERSION}, {0, "", "Needs Pack: c: not installed", CAT_DEP_MISSING}};
+    for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
+        g_count = 1;
+        memset(&g_rows[1], 0, sizeof g_rows[1]);
+        needs(add("user", "1.0.0", 1), "pack.c", t[i].range);
+        cat_dep_find_part(&row("user")->needs[0], g_rows, g_count, t[i].part);
+        CHECK(!strcmp(cat_dep_row_id(&row("user")->needs[0]), "pack"), "a part's row is its entry's");
+        apply();
+        CHECK(row("user")->needs[0].state == t[i].state, "a part's state");
+        WHY("user", t[i].why);
+    }
+    CatDep own = {.id = "pack"};
+    cat_dep_find_part(&own, g_rows, g_count, 0);
+    CHECK(!own.entry[0] && !strcmp(cat_dep_row_id(&own), "pack"), "a row's own id is no part");
+}
+
 int main(void) {
     versions();
     range_words();
@@ -324,6 +363,7 @@ int main(void) {
     cycle();
     conflicts();
     own_health();
+    listed_and_parts();
     full_and_long();
     if (!failed) printf("ok\n");
     return failed;

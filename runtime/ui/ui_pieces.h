@@ -19,6 +19,10 @@ enum UiBlend { UI_BLEND_ALPHA = 0, UI_BLEND_ADD = 1 };
 
 // Register a picture; its handle (also when already registered), -1 when the table is full. Loaded by ui_pieces_up.
 int ui_pic_png(const char *name);    // <name>.png (or _l, _r, _m), built in or from the pieces folder
+// mods/<mod>/art/<name>.png (or _l, _r, _m), a piece of a feature's own artwork (docs/mod-folders.md); registered as
+// "<mod>/<name>". Like the others: before the overlay is set up, whether the mod is on or not. A picture that is missing or
+// can't be read draws nothing; -1 for a name that isn't [a-z0-9_-].
+int ui_pic_mod(const char *mod, const char *name);
 // The folder that may override the built-in PNG pieces, for trying new ones: XCX_UI_PIECES (environment only), or NULL.
 const char *ui_pieces_dir(void);
 

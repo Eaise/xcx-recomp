@@ -25,3 +25,6 @@ deps/wabt/LICENSE -text
 deps/xz/pristine/** -text
 deps/xz/COPYING -text
 deps/xz/COPYING.0BSD -text
+
+# Example mods, some of them wrong on purpose (a byte order mark, a missing line end): kept as they are.
+tools/data/mod-check/cases/** -text

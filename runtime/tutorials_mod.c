@@ -1,0 +1,204 @@
+// The tutorial a mod's folder declares (tutorials_from_mod in tutorials.h; the format: docs/mod-folders.md, "Tutorial"):
+// mod.json names the tab, the pages' pictures and the texts, which come from text/ (folder_text.c). The rest is
+// tutorials.c's, as for a tutorial written in code.
+#include "folder_json.h"
+#include "folder_text.h"
+#include "host.h"
+#include "platform/platform.h"
+#include "romfs_mods.h"
+#include "tutorials.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MANIFEST_MAX = 256 * 1024, PICTURE_MAX = 1024 * 1024, SHOWN = 512, NAME = 64 };   // SHOWN: bytes of a page's text with its words filled in
+
+typedef struct {
+    char mod[64], id[87];
+    char name[1 + TUTORIAL_PAGES][NAME];        // the title's text, then each page's
+    FolderTextUse use[1 + TUTORIAL_PAGES];
+    FolderTexts texts;
+    Tutorial t;                                 // its title and texts are the names above: `shown` finds them by address
+    char picture[TUTORIAL_PAGES][41];
+    char shown[1 + TUTORIAL_PAGES][SHOWN];      // tutorials.c reads all of them before it copies any
+    int usable, added;
+} ModTutorial;
+static ModTutorial *mods[TUTORIALS_MAX];
+static int nmods;
+
+typedef struct { uint32_t hash; char id[87], tab[16], title[NAME]; struct { char picture[80], text[NAME]; } page[TUTORIAL_PAGES]; int npages, there; } Declared;
+
+static void read_page(FolderJson *j, Declared *d) {
+    char key[NAME], picture[80] = "", text[NAME] = "";
+    if (!folder_json_opens(j, '{')) return;
+    while (folder_json_member(j, key, sizeof key)) {
+        if (!strcmp(key, "picture")) folder_json_string(j, picture, sizeof picture);
+        else if (!strcmp(key, "text")) folder_json_string(j, text, sizeof text);
+        else folder_json_skip(j);
+    }
+    if (d->npages < TUTORIAL_PAGES) {
+        memcpy(d->page[d->npages].picture, picture, sizeof picture);
+        memcpy(d->page[d->npages].text, text, sizeof text);
+    }
+    d->npages++;
+}
+
+// What mod.json says; 0 when it can't be read.
+static int read_manifest(const char *dir, Declared *d) {
+    char path[PLAT_PATH_MAX], key[NAME];
+    uint64_t size = 0;
+    const int w = snprintf(path, sizeof path, "%s/mod.json", dir);
+    const int64_t have = w > 0 && (size_t)w < sizeof path ? plat_file_size(path) : -1;
+    char *s = have > 0 && have <= MANIFEST_MAX ? (char *)plat_file_read(path, &size) : NULL;
+    if (!s) return 0;
+    d->hash = 2166136261u;
+    for (uint64_t i = 0; i < size; i++) d->hash = (d->hash ^ (uint8_t)s[i]) * 16777619u;
+    FolderJson j = folder_json(s, (size_t)size);
+    for (folder_json_open(&j, '{'); folder_json_member(&j, key, sizeof key);) {
+        if (strcmp(key, "tutorial")) folder_json_skip(&j);
+        else if (folder_json_opens(&j, '{'))
+            for (d->there = 1; folder_json_member(&j, key, sizeof key);) {
+                if (!strcmp(key, "id")) folder_json_string(&j, d->id, sizeof d->id);
+                else if (!strcmp(key, "tab")) folder_json_string(&j, d->tab, sizeof d->tab);
+                else if (!strcmp(key, "title")) folder_json_string(&j, d->title, sizeof d->title);
+                else if (strcmp(key, "pages")) folder_json_skip(&j);
+                else if (folder_json_opens(&j, '['))
+                    while (folder_json_item(&j)) read_page(&j, d);
+            }
+    }
+    free(s);
+    return folder_json_end(&j);
+}
+
+static int made_of(const char *s, const char *chars) { return *s && !s[strspn(s, chars)]; }
+
+// A baseline JPEG of 704 x 400, all the game's window shows.
+static int jpeg_ok(const uint8_t *d, size_t n) {
+    if (n < 4 || d[0] != 0xff || d[1] != 0xd8) return 0;
+    for (size_t i = 2; i + 9 <= n && d[i] == 0xff;) {
+        const unsigned m = d[i + 1];
+        if (m == 0xc0) return (d[i + 5] << 8 | d[i + 6]) == 400 && (d[i + 7] << 8 | d[i + 8]) == 704;
+        if (m > 0xc0 && m <= 0xcf && m != 0xc4 && m != 0xc8 && m != 0xcc) return 0;
+        i += 2 + (size_t)(d[i + 2] << 8 | d[i + 3]);
+    }
+    return 0;
+}
+
+// "tutorial/<name>.jpg" and nothing else: a page can't name a file outside its folder.
+static int picture_name_ok(const char *file) {
+    static const char top[] = "tutorial/";
+    char stem[80] = "";
+    const size_t n = strlen(file);
+    if (n > sizeof top - 1 + 4 && !strncmp(file, top, sizeof top - 1) && !strcmp(file + n - 4, ".jpg"))
+        snprintf(stem, sizeof stem, "%.*s", (int)(n - 4 - (sizeof top - 1)), file + sizeof top - 1);
+    return made_of(stem, "abcdefghijklmnopqrstuvwxyz0123456789_-");
+}
+
+// Registers a page's picture under a name of its own; 0 when the page shows none.
+static int add_picture(const char *mod, const char *dir, const char *file, int page, char name[41]) {
+    char path[PLAT_PATH_MAX];
+    const int w = snprintf(path, sizeof path, "%s/%s", dir, file);
+    uint8_t *data = NULL;
+    uint64_t size = 0;
+    if (picture_name_ok(file) && w > 0 && (size_t)w < sizeof path) {
+        const int64_t have = plat_file_size(path);
+        if (have > 0 && have <= PICTURE_MAX) data = plat_file_read(path, &size);
+    }
+    if (!data || !jpeg_ok(data, (size_t)size)) {
+        rt_log("tutorials: %s: \"%s\" is missing or no baseline JPEG of 704 x 400; its page shows no picture", mod, file);
+        free(data);
+        return 0;
+    }
+    uint32_t h = 2166136261u;
+    for (const char *p = mod; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    snprintf(name, 41, "strm_mod_%08x_%d", h, page);
+    tutorials_picture(name, data, (size_t)size);   // keeps the bytes for the run
+    return 1;
+}
+
+// Tutorial.tr: the text of a name of ours in the game's language, its buttons as the game's own tags. Game thread, when the
+// tip tables are made.
+static const char *shown(const char *name) {
+    static const char *const tag[] = {"[ST:icon p1=a ]", "[ST:icon p1=y ]", "[ST:icon p1=pls ]", "[ST:icon p1=mns ]"};   // \001 to \004
+    folder_texts_words();   // the game's tables are loaded by now
+    for (int k = 0; k < nmods; k++)
+        for (int i = 0; i < mods[k]->texts.n; i++) {
+            if (mods[k]->use[i].name != name) continue;
+            char *out = mods[k]->shown[i];
+            size_t n = 0;
+            for (const char *s = folder_text(&mods[k]->texts, i); *s;) {
+                const char *put = *s >= 1 && *s <= 4 ? tag[*s - 1] : s;
+                size_t len = put != s ? strlen(put) : 1;
+                if (put == s)
+                    while ((s[len] & 0xc0) == 0x80) len++;   // a character whole
+                if (n + len >= SHOWN) break;
+                memcpy(out + n, put, len);
+                n += len, s += put == s ? len : 1;
+            }
+            out[n] = 0;
+            return out;
+        }
+    return NULL;
+}
+
+static ModTutorial *load(const char *mod) {
+    static const char *const tabs[] = {"combat", "field", "menu", "system"};   // TUTORIAL_COMBAT ... TUTORIAL_SYSTEM
+    ModTutorial *m = nmods < TUTORIALS_MAX && strlen(mod) < sizeof m->mod ? calloc(1, sizeof *m) : NULL;
+    if (!m) return NULL;
+    snprintf(m->mod, sizeof m->mod, "%s", mod);
+    mods[nmods++] = m;
+    Declared d = {0};
+    char dir[PLAT_PATH_MAX];
+    const char *root = romfs_mods_dir();
+    const int w = root ? snprintf(dir, sizeof dir, "%s/%s", root, mod) : -1;
+    int tab = 0;
+    const char *why = NULL;
+    if (w < 0 || (size_t)w >= sizeof dir || !read_manifest(dir, &d)) why = "its mod.json can't be read";
+    else if (!d.there) why = "its mod.json declares none";
+    else {
+        while (tab < 4 && strcmp(d.tab, tabs[tab])) tab++;
+        why = !made_of(d.id, "abcdefghijklmnopqrstuvwxyz0123456789_.-") ? "no good \"id\"" : tab == 4 ? "no such \"tab\""
+            : !d.title[0] ? "no \"title\"" : !d.npages ? "no \"pages\"" : NULL;
+    }
+    if (why) {
+        rt_log("tutorials: %s: no tutorial: %s", mod, why);
+        return m;
+    }
+    if (d.npages > TUTORIAL_PAGES) {
+        rt_log("tutorials: %s: %d pages, the first %d are shown", mod, d.npages, TUTORIAL_PAGES);
+        d.npages = TUTORIAL_PAGES;
+    }
+    memcpy(m->name[0], d.title, NAME);
+    for (int i = 0; i < d.npages; i++) memcpy(m->name[i + 1], d.page[i].text, NAME);
+    for (int i = 0; i <= d.npages; i++) m->use[i].name = m->name[i][0] ? m->name[i] : NULL;
+    m->texts = (FolderTexts){m->mod, FOLDER_TEXT_GAME, m->use, d.npages + 1, NULL};
+    folder_texts_load(&m->texts);
+    int n = 0;
+    for (int i = 0; i < d.npages; i++) {
+        const char *name = m->use[i + 1].name;
+        if (!name || folder_text(&m->texts, i + 1) == name) {   // the name itself: there is no such text
+            rt_log("tutorials: %s: page %d left out: it has no text", mod, i + 1);
+            continue;
+        }
+        if (add_picture(mod, dir, d.page[i].picture, i + 1, m->picture[n])) m->t.page[n].picture = m->picture[n];
+        m->t.page[n++].text = name;
+    }
+    if (!n) {
+        rt_log("tutorials: %s: no tutorial: no page has a text", mod);
+        return m;
+    }
+    memcpy(m->id, d.id, sizeof m->id);
+    m->t.owner = m->mod, m->t.id = m->id, m->t.title = m->name[0], m->t.category = tab, m->t.npages = n, m->t.tr = shown;
+    m->usable = 1;
+    return m;
+}
+
+int tutorials_from_mod(const char *mod, int add) {
+    ModTutorial *m = NULL;
+    for (int i = 0; mod && i < nmods && !m; i++)
+        if (!strcmp(mods[i]->mod, mod)) m = mods[i];
+    if (!m && mod) m = load(mod);
+    if (!m || !m->usable) return 0;
+    if (add && !m->added) m->added = 1, tutorials_add(&m->t);
+    return 1;
+}

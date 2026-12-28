@@ -58,7 +58,7 @@ static const char *lang = "en-US";
 const char *ov_language(void) { return lang; }
 // The mods folder for left_out_test: the enabled mods and their mod.json, by folder.
 static uint32_t generation;
-static struct { const char *folder, *json; } folder_json[40];
+static struct { const char *folder, *json; } folder_json[ROMFS_MODS_MAX + 8];
 static int nfolders;
 uint32_t romfs_mods_generation(void) { return generation; }
 int romfs_mods_enabled(char (*ids)[65], int cap) {
@@ -241,6 +241,13 @@ static void errors(void) {
         WANT(!load("bad", bad[i].json, err) && strstr(err, bad[i].says), "bad %u: told \"%s\", want \"%s\"", i, err, bad[i].says);
     }
     char err[300], owner[80];
+    {   // a quote cut short ends with a whole character
+        char act[90], json[300], want[100];
+        memset(act, 'x', sizeof act), memcpy(act, "jump ", 5), memcpy(act + 79, "\xc3\xa9y", 4);
+        snprintf(json, sizeof json, "{\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"%s\"]}]}", act);
+        snprintf(want, sizeof want, "%.79s\"", act);
+        WANT(!load("cut", json, err) && strstr(err, want), "a character cut in half: %s", err);
+    }
     memset(owner, 'a', 64), owner[64] = 0;
     WANT(!load(owner, "{}", err) && !strcmp(err, "no owner"), "an owner past 63 bytes: %s", err);
     owner[63] = 0;
@@ -951,7 +958,7 @@ static void many(void) {
         snprintf(owner, sizeof owner, "mod%02d", m);
         const int ok = load(owner, "{\"values\": {\"n\": {}}, \"rules\": [{\"on\": \"save.loaded\", \"do\": [\"add n 1\"]}]}", err);
         if (m < MOD_RULES_MODS) WANT(ok, "%s: %s", owner, err);
-        else WANT(!ok && strstr(err, "more than 32 mods with rules") && nlogics == MOD_RULES_MODS, "past the limit: %s", err);
+        else WANT(!ok && strstr(err, "more than 264 mods with rules") && nlogics == MOD_RULES_MODS, "past the limit: %s", err);
     }
     for (int m = 0; m < MOD_RULES_MODS; m++) {
         char owner[16];
@@ -1221,6 +1228,20 @@ static void left_out_test(void) {
     generation++;
     mod_rules_update();
     WANT(line_of("rule-two") < 0 && line_of("bad-value") >= 0, "left out: a fixed mod's line goes");
+    // the same logic in a mod.json larger than the game reads, and one byte within that
+    const char *fixed = folder_json[1].json;
+    static char large[(1 << 20) + 2];
+    memset(large, ' ', sizeof large - 1), memcpy(large, fixed, strlen(fixed));
+    folder_json[1].json = large, generation++;
+    mod_rules_update();
+    char why[300];
+    WANT(line_of("rule-two") >= 0 && mod_rules_check("rule-two", why, sizeof why, NULL) == -1 && strstr(why, "larger than 1 MB"),
+         "left out: a mod.json past 1 MB: %s", why);
+    large[1 << 20] = 0, generation++;
+    mod_rules_update();
+    WANT(line_of("rule-two") < 0 && mod_rules_check("rule-two", why, sizeof why, NULL) == 1, "a mod.json of 1 MB: %s", why);
+    folder_json[1].json = fixed, generation++;
+    mod_rules_update();
     nfolders = 0;
     generation++;
     mod_rules_update();

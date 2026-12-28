@@ -2,13 +2,22 @@
 
 Some mods come with XCX Recomp itself: optional changes that need code in the port as well as data, so they ship with
 the build that has that code. They are game-file mods like any other: each has a row in the F1 menu's Mods tab and in
-XCX Setup's Mods tab, with its own switch and description. Two things set them apart:
+XCX Setup's Mods tab, with its own switch and description. They come in two ways:
+
+- **As a folder XCX Setup installs** ([mod-folders.md](mod-folders.md)): Bigger Item Stacks and Target Lines. Setup puts
+  back a missing or changed file each time it runs, and the game never writes there. When the folder is gone, the mod is
+  off until Setup has run again.
+- **Inside `xcx.exe`**, which writes the mod's files at every start: the Classic Enemy Index. The rest of this page is
+  about these where it says what the port does at a start.
+
+Two things set all of them apart:
 
 - **They can be turned off, not removed.** Remove is grayed, since a built-in mod can't be downloaded again. Turned
-  off, it changes nothing in the game. A mod is built in because the build ships it, not because of a line in its
-  files: a copy of its folder under another id is an ordinary mod.
-- **Their files are the build's.** At every start the port puts each built-in mod's files in the mods folder as the
-  build has them: a file under its `romfs/` the build doesn't have is deleted, and a missing or changed file is
+  off, it changes nothing in the game. A copy of its folder under another id is an ordinary mod. One inside
+  `xcx.exe` is built in because the build ships it, whatever its files say. One that XCX Setup installs is built in when its id
+  is on the build's list and its `library.ini` says `builtin = 1`: somebody else's mod under that id is an ordinary mod.
+- **Their files are the build's.** At every start the port puts the files of each one inside `xcx.exe` in the mods
+  folder as the build has them: a file under its `romfs/` the build doesn't have is deleted, and a missing or changed file is
   written back. The code a built-in mod switches on expects exactly those rows and patches. To change one, copy its
   folder under another id, drop `builtin`, `default`, `group`, `group_name` and `part` from the copy's `library.ini`,
   and change the copy. A file added to a built-in mod's own folder is gone at the next start.
@@ -30,11 +39,14 @@ link to another place (a test instance sharing another game folder's mods) is le
 `romfs/` is removed, never entered.
 
 The port installs built-in mods before it reads any game-file mod (Lua mods are read earlier; a built-in mod is never
-one). XCX Setup doesn't write them; it only reads `mods/builtin-mods.txt` to know which mods can't be removed.
+one). XCX Setup doesn't write these; it reads `mods/builtin-mods.txt` to know that they can't be removed, and never
+writes that file.
 
 ## Making one
 
-A built-in mod lives in `tools/data/builtin-mods/<id>/`:
+A built-in mod lives in `tools/data/builtin-mods/<id>/`. With a `README.md` there, XCX Setup installs it: the whole
+layout is in [mod-folders.md](mod-folders.md), `tools/check_mod_folders.py` checks it, and its id goes on the list in
+`runtime/builtin_mods.c` (`OUR_MODS`). The parts both kinds have:
 
 | File | Installed as | Holds |
 |---|---|---|
@@ -43,15 +55,15 @@ A built-in mod lives in `tools/data/builtin-mods/<id>/`:
 | `files/...` | `mods/<id>/romfs/...` | tables of only some rows ([bdat-merge.md](bdat-merge.md)), file patches ([file-patches.md](file-patches.md)) |
 
 Only our own data goes in: rows we write and file patches. Never a copy of a game file. The id follows the mod id
-rule (a lowercase letter, then letters, digits and `. _ -`, at most 64, no dot at the end); file names use letters,
+rule (a lowercase letter, then letters, digits and `. _ -`, at most 64, no dot at the end, and no name Windows keeps for a device, such as `aux` or `con.x`); file names use letters,
 digits, `. _ - /` and spaces.
 
 Every built-in mod is all or nothing: a part that half applies after a game update is worse than one that says it
 didn't apply ([mod-all-or-nothing.md](mod-all-or-nothing.md)). `tests/builtin_mods_test.py` checks the key is there.
 Before a release, `xcx.exe --check-mods` on each supported game version shows every built-in still fits.
 
-After adding or changing a file, run `python tools/gen_builtin_mods.py`. It writes `runtime/builtin_mods_files.inc`,
-which embeds every file in xcx.exe; `tests/builtin_mods_test.py` fails while it is out of date.
+After adding or changing a file of a mod inside `xcx.exe`, run `python tools/gen_builtin_mods.py`. It writes `runtime/builtin_mods_files.inc`,
+which embeds those files; `tests/builtin_mods_test.py` fails while it is out of date.
 
 `library.ini`, as the Classic Enemy Index has it:
 
