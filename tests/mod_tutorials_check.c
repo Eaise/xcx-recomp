@@ -158,6 +158,13 @@ int main(int argc, char **argv) {
         showing = 0, play(1000);
         WANT(!held && !groups_now, "closed, session %d to %d: player %d, groups %d", k & 1, k >> 1, held, groups_now);
     }
+    // a fight takes in the reader: let go, and not held again when it is over
+    loads = 30, nseen = 0, opened = 0, session = 1, play(32), mod_tutorials_ask("rules"), play(4000);
+    WANT(opened == 1 && held == 1 && !groups_now, "before the fight: player %d, groups %d", held, groups_now);
+    fights = 1, play(100);
+    WANT(!held && showing, "in a fight: player %d", held);
+    fights = 0, play(500), showing = 0, play(1000);
+    WANT(!held && !groups_now, "after the fight: player %d, groups %d", held, groups_now);
     session = 0, opened = 5;
     // the player wants no tip windows
     loads = 12, nseen = 0, only_listed = 1, play(6000);

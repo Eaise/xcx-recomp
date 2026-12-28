@@ -133,7 +133,12 @@ static int field_is_free(Cpu *c) {
 }
 
 static int up;   // our window is open, or closed for less than RELEASE_MS
-static int groups_held;
+static int groups_held, reader_held;
+static void reader(Cpu *c, int hold) {
+    if (hold == reader_held) return;
+    reader_held = hold;
+    hold_player(c, hold);
+}
 // The groups stand still while a player alone reads. In a session one game runs the enemies of all: held there, the others
 // would find none to fight. So they are let go when a session begins with the window up, and not held again when it ends.
 static void groups(Cpu *c, int hold) {
@@ -146,13 +151,16 @@ static void frame(Cpu *c) {
     const uint64_t now = kern_now_ns() / 1000000;
     if (up) {
         if (session_answers_on()) groups(c, 0);
+        // in a session the enemies are free, so a fight can take in the reader: let go for good, nobody stands held in one
+        if (reader_held && rt_world_loaded() && battle_actor_fights(battle_actor_leader()))
+            reader(c, 0), rt_log("mod tutorials: a fight began: the reader is let go");
         if (rt_world_loaded() && tutorial_showing(c)) {
             since = 0;
             return;
         }
         if (!since) since = now;
         if (rt_world_loaded() && now - since < RELEASE_MS) return;
-        hold_player(c, 0), groups(c, 0);
+        reader(c, 0), groups(c, 0);
         rt_log("mod tutorials: closed");
         up = 0, since = 0;
         return;
@@ -172,7 +180,7 @@ static void frame(Cpu *c) {
     else if (!since) since = now;
     else if (now - since >= CALM_MS) {
         since = 0;
-        if (tutorial_first(c, id)) hold_player(c, 1), groups(c, !session_answers_on()), up = 1;
+        if (tutorial_first(c, id)) reader(c, 1), groups(c, !session_answers_on()), up = 1;
         // neither opened nor listed: the save's marks aren't in for a moment (it is being saved, or after a fast travel), so later
         if (up || tutorial_seen(id)) done(owner);
     }
