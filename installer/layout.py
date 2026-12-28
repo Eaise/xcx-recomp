@@ -102,8 +102,8 @@ class Layout:
 
     def missing(self):
         """Paths the steps need that do not exist."""
-        need = [self.python, self.tools / 'extract.py', self.tools / 'build_game.py', self.recomp / 'gen.py',
-                self.clang,
+        need = [self.python, self.tools / 'extract.py', self.tools / 'game_check.py', self.tools / 'build_game.py',
+                self.recomp / 'gen.py', self.clang,
                 *((self.deps / 'include', self.deps / 'lib') if self.deps else ()), self.runtime, self.runtime_lib, self.ninja,
                 self.hactool, self.xlate, *self.dlls, *(self.expected(v) for v in (BASE, *SUPPORTED))]
         need += [p for p in (self.sysroot, self.fsr3_lib, self.ffx_license) if p]

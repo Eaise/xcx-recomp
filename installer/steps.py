@@ -33,6 +33,7 @@ from .runner import InstallError, Step
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import extract  # noqa: E402
+import game_check  # noqa: E402
 from mod_support import source_files  # noqa: E402
 from extract_exefs import (common_tickets, container_entries, load_keys, nca_ctr_key, nca_inventory)  # noqa: E402
 from package_select import program_nca  # noqa: E402
@@ -323,7 +324,7 @@ def run_tool(ctx, step, script, args, parse=None, cwd=None):
     logs = ctx.temp / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f'{step}-{Path(script).stem}.log'
-    command = [str(ctx.layout.python), '-c', extract.RUN_SCRIPT, str(script), *map(str, args)]
+    command = [str(ctx.layout.python), '-c', game_check.RUN_SCRIPT, str(script), *map(str, args)]
     ctx.reporter.log('run ' + ' '.join(command[3:]))
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
     if STOPPING.is_set():   # no new tool once a stop was asked for (a fallback after a killed one, say)
@@ -691,7 +692,7 @@ class Check(Step):
         versions = {v: expected_of(ctx, v) for v in SUPPORTED}
         if getattr(o, 'extracted', None):   # the update's ExeFS as it is, identified by the same hashes
             try:
-                found = extract.identify_update(o.extracted['exefs'], versions)['version']
+                found = game_check.identify_update(o.extracted['exefs'], versions)['version']
             except ValueError:
                 found = 'unknown'
             if found not in SUPPORTED and o.extracted.get('nup'):
@@ -712,11 +713,11 @@ class Check(Step):
             except ValueError:
                 raise InstallError('check.exefs_failed', input=name, log=str(logs / f'extract_exefs-{name}.log')) \
                     from None
-        problems = extract.exefs_problems(work / 'base' / 'exefs', expected_of(ctx, BASE))
+        problems = game_check.exefs_problems(work / 'base' / 'exefs', expected_of(ctx, BASE))
         if problems:
             raise InstallError('check.base_wrong_version', modules=', '.join(problems))
         try:
-            found = extract.identify_update(work / 'update' / 'exefs', versions)['version']
+            found = game_check.identify_update(work / 'update' / 'exefs', versions)['version']
         except ValueError:
             found = 'unknown'
         if found not in SUPPORTED:
@@ -752,7 +753,7 @@ class Extract(Step):
                 return False
         expected = expected_update(ctx)
         romfs = ctx.dest / 'romfs'
-        if extract.exefs_problems(ctx.dest / 'exefs', expected) or not extract.romfs_verified(romfs, expected):
+        if game_check.exefs_problems(ctx.dest / 'exefs', expected) or not game_check.romfs_verified(romfs, expected):
             return False
         st = (romfs / 'romfs.bin').stat()
         return st.st_size == record.get('romfs_size') and st.st_mtime_ns == record.get('romfs_mtime_ns')
@@ -763,7 +764,7 @@ class Extract(Step):
         digest = file_sha256(image, lambda d, t: rep.progress('check', 'verify_romfs', d, t, 'bytes'))
         report = json.loads((ctx.dest / 'romfs' / 'index.json').read_text())
         if report.get('source_sha256'):   # packed from loose files (installer/extracted.py): its own hash
-            return digest == report['romfs_sha256'] and extract.romfs_matches(report, expected_update(ctx))
+            return digest == report['romfs_sha256'] and game_check.romfs_matches(report, expected_update(ctx))
         return digest == expected_update(ctx)['romfs']['sha256']
 
     def run(self, ctx):
@@ -801,16 +802,16 @@ class Extract(Step):
                                    log=str(ctx.temp / 'logs' / 'extract_exefs-update.log')) from None
         remove(dest / 'exefs')
         shutil.move(staged, dest / 'exefs')
-        problems = extract.exefs_problems(dest / 'exefs', expected)
+        problems = game_check.exefs_problems(dest / 'exefs', expected)
         if problems:
             raise InstallError('extract.exefs_mismatch', version=game_version(ctx), modules=', '.join(problems))
-        if extract.sha256(dest / 'exefs' / 'main.npdm') != expected['exefs_sha256']['main.npdm']:
+        if game_check.sha256(dest / 'exefs' / 'main.npdm') != expected['exefs_sha256']['main.npdm']:
             rep.warning('warn.npdm_differs', version=game_version(ctx))
 
         romfs = dest / 'romfs'
         if self.id in ctx.forced:
             remove(romfs)   # the full hash failed: index.json still claims the extraction's hash
-        if not extract.romfs_verified(romfs, expected):
+        if not game_check.romfs_verified(romfs, expected):
             self.merge(ctx, plain_input(ctx, base), plain_input(ctx, update), keys, romfs, expected)
         report = json.loads((romfs / 'index.json').read_text())
         if report['romfs_size'] != expected['romfs']['size'] or report['romfs_sha256'] != expected['romfs']['sha256']:
@@ -829,19 +830,18 @@ class Extract(Step):
         rep.progress('extract', 'exefs', force=True)
         remove(dest / 'exefs')
         shutil.copytree(found['exefs'], dest / 'exefs')
-        problems = extract.exefs_problems(dest / 'exefs', expected)
+        problems = game_check.exefs_problems(dest / 'exefs', expected)
         if problems:
             raise InstallError('extract.exefs_mismatch', version=game_version(ctx), modules=', '.join(problems))
         romfs = dest / 'romfs'
         if self.id in ctx.forced:
             remove(romfs)
-        if not extract.romfs_verified(romfs, expected):
+        if not game_check.romfs_verified(romfs, expected):
             remove(romfs)
             if 'image' in found:
-                from extract_romfs import index_romfs
-                report = extracted.take_image(found['image'], romfs, index_romfs,
+                report = extracted.take_image(found['image'], romfs, game_check.index_romfs,
                                               lambda d, t: rep.progress('extract', 'index', d, t, 'bytes'))
-                if not extract.romfs_matches(report, expected):
+                if not game_check.romfs_matches(report, expected):
                     remove(romfs)
                     raise InstallError('extract.romfs_mismatch', version=game_version(ctx), size=report['romfs_size'],
                                        sha256=report['romfs_sha256'][:16])

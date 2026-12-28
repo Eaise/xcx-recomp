@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import extract  # noqa: E402
+import game_check  # noqa: E402
 
 
 def sha256(data):
@@ -28,8 +29,8 @@ def write_exefs(exefs, files):
 
 
 def fake_manifests():
-    base_files = {name: f'base-{name}'.encode() for name in (*extract.EXEFS_CODE, 'main.npdm')}
-    upd_files = {name: f'upd-{name}'.encode() for name in (*extract.EXEFS_CODE, 'main.npdm')}
+    base_files = {name: f'base-{name}'.encode() for name in (*game_check.EXEFS_CODE, 'main.npdm')}
+    upd_files = {name: f'upd-{name}'.encode() for name in (*game_check.EXEFS_CODE, 'main.npdm')}
     romfs_bytes = b'synthetic-merged-romfs'
     base_manifest = {
         'version': 0,
@@ -84,11 +85,11 @@ class ExtractTest(unittest.TestCase):
             write_exefs(upd_exefs, upd_files)
             write_exefs(base_exefs, base_files)
             write_exefs(other_exefs, {'main': b'unknown-main'})
-            self.assertEqual(extract.identify_update(upd_exefs, versions)['version'], '2.0.0')
+            self.assertEqual(game_check.identify_update(upd_exefs, versions)['version'], '2.0.0')
             with self.assertRaises(ValueError):
-                extract.identify_update(base_exefs, versions)
+                game_check.identify_update(base_exefs, versions)
             with self.assertRaises(ValueError):
-                extract.identify_update(other_exefs, versions)
+                game_check.identify_update(other_exefs, versions)
 
     def test_main_skips_base_romfs_when_manifest_has_no_romfs(self):
         base_files, upd_files, romfs_bytes, versions = fake_manifests()
@@ -199,8 +200,8 @@ class ExtractTest(unittest.TestCase):
                     redirect_stdout(StringIO()):
                 with self.assertRaises(ValueError):
                     extract.extract_update(base_nsp, bad_nsp, keys, tmp / 'hactool', extracted, logs, versions)
-            self.assertEqual(extract.exefs_problems(upd_dir / 'exefs', versions['2.0.0']), [])
-            self.assertTrue(extract.romfs_verified(upd_dir / 'romfs', versions['2.0.0']))
+            self.assertEqual(game_check.exefs_problems(upd_dir / 'exefs', versions['2.0.0']), [])
+            self.assertTrue(game_check.romfs_verified(upd_dir / 'romfs', versions['2.0.0']))
 
 
 if __name__ == '__main__':

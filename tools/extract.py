@@ -14,7 +14,6 @@ imports the functions instead). Runs under .venv-py314. Key values are read by t
 printed.
 """
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -32,11 +31,11 @@ sys.path.insert(0, str(VENDOR))
 from extract_exefs import (common_tickets, container_entries, load_keys, nca_inventory,  # noqa: E402
                            record_offset, require)
 from package_select import program_nca  # noqa: E402
-from extract_romfs import index_romfs  # noqa: E402
 from extract_update_romfs import copy_range, hactool_prod_keys  # noqa: E402
+from game_check import (exefs_problems, identify_update, index_romfs, romfs_matches, romfs_verified,  # noqa: E402
+                        sha256)
 
 DATA = ROOT / 'tools' / 'data'
-EXEFS_CODE = ('main', 'sdk', 'subsdk0', 'rtld')
 LONG_HEX = re.compile(r'[0-9A-Fa-f]{32,}')
 # hactool prints three RSA signature lines: the NCA's two and the ACID's in the NPDM. They say nothing about the data,
 # and a clang build reads all three as (FAIL) on genuine files: the multiply assembly in the bundled mbedtls (bn_mul.h,
@@ -72,11 +71,6 @@ def say(message):
 def shown(path):
     """path relative to the repository when it is below it (log lines), else as given."""
     return path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-
-
-def sha256(path):
-    with path.open('rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
 UPDATE_DIRS = {'2.0.0': 'upd'}
@@ -123,16 +117,6 @@ def run_logged(command, log, source=None):
     require(code == 0, f'{Path(command[1]).name} failed; see {shown(log)}')
 
 
-def exefs_problems(exefs, expected):
-    """Code modules must match byte for byte. main.npdm differs between dumps that a repacking tool re-signed."""
-    problems = []
-    for name in EXEFS_CODE:
-        path = exefs / name
-        if not path.is_file() or sha256(path) != expected['exefs_sha256'][name]:
-            problems.append(name)
-    return problems
-
-
 def extract_exefs(game, keys, out, logs, *, update):
     exefs = out / 'exefs'
     if exefs.exists():
@@ -143,34 +127,9 @@ def extract_exefs(game, keys, out, logs, *, update):
     return exefs
 
 
-def identify_update(exefs, versions):
-    digest = sha256(exefs / 'main')
-    for expected in versions.values():
-        if expected['version'] and expected['exefs_sha256']['main'] == digest:
-            return expected
-    raise ValueError(f'Update main {digest[:16]}... matches no supported version ({", ".join(versions)})')
-
-
 def report_npdm(exefs, expected):
     if sha256(exefs / 'main.npdm') != expected['exefs_sha256']['main.npdm']:
         say(f'  main.npdm differs from the reference {expected["display_version"]} dump; only the code modules are used')
-
-
-def romfs_verified(romfs, expected):
-    index = romfs / 'index.json'
-    if not index.is_file() or not (romfs / 'romfs.bin').is_file():
-        return False
-    report = json.loads(index.read_text())
-    return romfs_matches(report, expected)
-
-
-def romfs_matches(report, expected):
-    """An index.json report holds the expected RomFS: the cartridge's image itself, or an image the setup packed from
-    loose files that each matched their hash (installer/extracted.py; source_sha256 names the image they came from)."""
-    want = expected['romfs']['sha256']
-    if report.get('source_sha256'):
-        return report['source_sha256'] == want and report.get('status') == 'pass'
-    return report.get('romfs_sha256') == want and report.get('romfs_size') == expected['romfs']['size']
 
 
 def check_romfs(romfs, expected):

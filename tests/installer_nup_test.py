@@ -209,8 +209,8 @@ class NupTest(unittest.TestCase):
         ctx = SimpleNamespace(options=options, dest=self.dir / 'out', reporter=mock.Mock(), layout=None, state={},
                               forced=set())
         with mock.patch.object(steps, 'expected_update'), \
-                mock.patch.object(steps.extract, 'exefs_problems', return_value=[]), \
-                mock.patch.object(steps.extract, 'romfs_verified', return_value=False), \
+                mock.patch.object(steps.game_check, 'exefs_problems', return_value=[]), \
+                mock.patch.object(steps.game_check, 'romfs_verified', return_value=False), \
                 mock.patch.object(steps.extracted, 'table_of', return_value=table), \
                 self.assertRaises(InstallError) as caught:
             steps.Extract().run_extracted(ctx)
