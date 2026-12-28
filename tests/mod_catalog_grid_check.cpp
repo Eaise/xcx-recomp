@@ -458,6 +458,15 @@ static void clashing_mods() {
     clashes[0] = "alpha", clashes[1] = "beta", refuse_id = "beta", refuse_why = MODLIB_WHY_CANT_WRITE;
     go_on();
     check(calls == " +gamma -alpha -gamma +alpha" && rows[1].on && seen("Beta stayed as it was"), "one of them won't go off: all is as it was");
+    // more are on than there is room for: neither can come back, and the note says so
+    start();
+    clashes[0] = "alpha", room = 1;
+    go_on();
+    check(calls == " -alpha" && seen("Alpha is off now and couldn't be turned on again. Gamma stayed as it was"), "one that can't come back is named");
+    start();
+    clashes[0] = "alpha", room = 1, rows[0].health = CAT_HEALTH_BLOCKED;
+    go_on();
+    check(calls.empty() && rows[0].on, "one that could not come back is not turned off to make room");
     // no room even then, and the one it clashes with has parts: those that were on come back, no others
     start();
     clashes[0] = "alpha", room = 2, rows[0].flags |= CAT_F_PARTS, set_count = 2;

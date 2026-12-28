@@ -29,7 +29,7 @@
 //   rows                             every row and setting, a line each
 //   switch:<id>:<0|1>                the library turns the mod on or off (as the Mods tab does); waits for the next set
 //   set:<id>:<0|1>                   cat_set_on: "set <result>", then the rows with it when it was taken
-//   full:<id>, on                    turning the mod on is refused from here on; "on <ids>", what the library has on
+//   full:<id>, stuck:<id>, on        turning the mod on, or off, is refused from here on; "on <ids>", what the library has on
 //   install:<id>                     the library installs a listed mod, off (as the Mods tab does); waits for the set
 //   update:<id>:<version>            the library replaced the mod's folder: its library.ini and version, on / off as it was
 //   show, quit                       the catalog's window opens (cat_showing); the game closes (cat_at_quit)
@@ -219,8 +219,8 @@ static int set_enabled(const char *id, int on) {
     plat_mutex_unlock(&lib_lock);
     return found;
 }
-static char full_at[65];   // full:<id>: no room to turn this one on
-int modlib_set_enabled(const char *id, int on) { return !(on && !strcmp(id, full_at)) && set_enabled(id, on); }
+static char full_at[65], stuck[65];   // full:<id>, stuck:<id>: this one can't be turned on, or off
+int modlib_set_enabled(const char *id, int on) { return strcmp(id, on ? full_at : stuck) && set_enabled(id, on); }
 int romfs_mods_priority(char (*ids)[65], int cap) {
     int n = 0;
     plat_mutex_lock(&lib_lock);
@@ -503,6 +503,8 @@ static int run_one(char *a) {
         settle();
     } else if (!strncmp(a, "full:", 5)) {
         snprintf(full_at, sizeof full_at, "%s", a + 5);
+    } else if (!strncmp(a, "stuck:", 6)) {
+        snprintf(stuck, sizeof stuck, "%s", a + 6);
     } else if (!strcmp(a, "on")) {
         plat_mutex_lock(&lib_lock);
         printf("on");

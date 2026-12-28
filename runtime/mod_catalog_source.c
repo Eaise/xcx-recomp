@@ -947,14 +947,14 @@ static int set_on(const CatRow *row, int on) {
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
         int refused = 0, i = 0;
-        for (; i < n && !(on && refused); i++)
+        for (; i < n && !refused; i++)
             if (!on || goes_on(p, n, i))
                 refused |= !modlib_set_enabled(p[i]->id, on);
-        if (on && refused) {   // all of them or none: those that did go on go off again
+        if (refused) {   // all of them or none: those that did switch go back
             while (i-- > 0)   // the reason stays for modlib_refusal: a switch that goes well leaves it
-                if (goes_on(p, n, i) && !p[i]->enabled) (void)modlib_set_enabled(p[i]->id, 0);
+                if ((!on || goes_on(p, n, i)) && (p[i]->enabled != 0) != on) (void)modlib_set_enabled(p[i]->id, !on);
         }
-        changed();   // also with a part refused: the next set shows the ones that did switch
+        changed();   // also when refused: the next set shows what the lists hold
         return refused ? -1 : 0;
     }
     if (!(row->flags & (CAT_F_LUA | CAT_F_DATA))) return -1;   // nothing in the mods folder to switch
