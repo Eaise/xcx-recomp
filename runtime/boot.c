@@ -28,12 +28,14 @@
 #include "collect_sheets.h"
 #include "gfx.h"
 #include "minimap_tiles.h"
+#include "feats_tutorial.h"
 #include "folder_text.h"
 #include "tutorials.h"
 #include "game_watch.h"
 #include "mod_archive.h"
 #include "mod_events.h"
 #include "mod_rules.h"
+#include "mod_menu.h"
 #include "mod_state.h"
 #include "nvn_api.h"
 #include "test_hooks.h"
@@ -458,8 +460,9 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     rt_battle_results_update();
     rt_battle_spoils_update();
     rt_battle_music_update();
-    rt_field_update();   // the field's HUD, while a mod's toast card waits (runtime/game_field.c)
+    rt_field_update();   // the field's HUD, while a mod's toast or a feat's card waits (runtime/game_field.c)
     game_watch_update();   // fast travels, wipes, zone moves, New LA, while a mod listens (runtime/game_watch.c)
+    rt_feats_update();   // the Feats records and their notices (runtime/feats.c)
     mod_state_update();   // a save the game loaded: its mods' state (runtime/mod_state.c)
     collect_box_update();   // the mods' collectibles in the item box (runtime/collect_box.c)
     folder_texts_poll();   // the mods' texts after a change of language (runtime/folder_text.c)
@@ -557,6 +560,7 @@ void rt_boot(void) {
     }
     voice_lang_init();
     folder_texts_start();   // the language the game's own words are in for this run (runtime/folder_text.c)
+    feats_tutorial_init();   // the Feats' tutorial, before the game lists its tips (runtime/feats_tutorial.c)
     tutorials_init();   // tutorials of our features in the game's tip window (runtime/tutorials.c)
     minimap_tiles_init();   // the minimap's and map screen's grids and tiles for mods' tiles (runtime/minimap_tiles.c)
     romfs_mods_claim_also(collect_sheets_claims);   // the Collectopedia's picture sheets (runtime/collect_sheets.c)
@@ -566,10 +570,14 @@ void rt_boot(void) {
     mod_capabilities_builtin();   // the build's own capabilities (runtime/mod_state.c)
     // game events and actions for Lua mods: the 2.0.0 game, the build with the frame hook (docs/mod-logic.md)
     mod_capability_set("game-events", dev_warp_available());
+    mod_capability_set("chest-events", dev_warp_available());   // chest.dropped and a defeat's "own", newer than the rest
+    mod_capability_set("mod-tutorials", dev_warp_available());   // a mod's "tutorial" and what opens it (mod_tutorials.c)
     // rules in a mod.json's "logic" (runtime/mod_rules.c): they run on the same events
     mod_capability_set("mod-rules", dev_warp_available());
     // the questions the game asks mods ("tables" and "answers" in "logic", host.answer.set)
     mod_rules_capabilities(dev_warp_available());
+    // "menu": a mod's page in the game's menu, in a build with the menu's hooks (docs/mod-screens.md)
+    mod_capability_set("mod-screens", rt_mod_menu_capable());
     // the runtime's feature for every hairstyle in the character creator, in a build with its hooks (docs/character-creator.md)
     mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
     // and the one for Mustache and Beard styles (docs/character-creator-beards.md)

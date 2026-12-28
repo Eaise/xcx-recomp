@@ -1,7 +1,7 @@
-// runtime/mod_rules.c with the real mod_events.c, for tests/mod_rules_test.py: what a bad "logic" is told, every limit,
-// the vocabulary (values, max, keep, else, chance, flags, items, toasts in the game's language), three mods at once, the
+// runtime/mod_rules.c with the real mod_events.c and mod_feats.c, for tests/mod_rules_test.py: what a bad "logic" is told,
+// every limit, the vocabulary (values, max, keep, else, chance, flags, items, toasts in the game's language), three mods at once, the
 // limit of mods with rules, when a logic starts counting, a full action queue, the line a broken mod.json gets in the
-// Mods tab, a mod.json's owner, and the proof: a chain of defeats written as rules gives the same count as a small C
+// Mods tab, a mod.json's owner, feats, and the proof: a chain of defeats written as rules gives the same count as a small C
 // model of it after every event of a long random run of defeats, fast travels, wipes, zone moves, city entries and
 // loads. Answers: tables, sums and the limit, loads, a mod off, updated or broken, two threads, and the example mod's file;
 // the sums a mod writes, against the same worked out in C, and what the game hands over when it asks.
@@ -11,6 +11,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include "../runtime/mod_events.c"
+#include "../runtime/mod_feats.c"
+#include "../runtime/mod_feats_text.c"
 #include "../runtime/mod_rules.c"
 
 static int fails;
@@ -33,6 +35,8 @@ uint64_t kern_now_ns(void) { return now_ns; }
 static uint32_t loads = 1;
 uint32_t mod_state_loads(void) { return loads; }
 uint32_t mod_state_save_loads(void) { return loads; }
+static int tutorials_asked;
+int mod_tutorials_ask(const char *owner) { return tutorials_asked += !strcmp(owner, "reef"), 1; }
 uint32_t mod_state_switches(void) { return 0; }
 static int current = 1;   // 0: a load under way
 int mod_state_current(void) { return current; }
@@ -52,6 +56,7 @@ int dev_warp_available(void) { return 1; }
 uint32_t dev_warp_zone(void) { return 0; }
 int field_hud_away(void) { return 0; }
 int field_notice_up(void) { return 0; }
+int feats_notice(uint64_t *a, uint32_t *t, uint32_t *v) { (void)a, (void)t, (void)v; return -1; }
 void *mem_kernel_alloc(uint64_t size, uint64_t align) { (void)size, (void)align; return NULL; }
 uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) { (void)c, (void)fn, (void)n; return 0; }
 static const char *lang = "en-US";
@@ -136,6 +141,14 @@ int mod_state_value(const char *owner, const char *name, uint32_t *v) {
         if (!strcmp(kept[i].owner, owner) && !strcmp(kept[i].name, name)) return *v = kept[i].v, 1;
     return 0;
 }
+int mod_state_forget(const char *owner) {
+    int n = 0, k = 0;
+    for (int i = 0; i < nkept; i++)
+        if (!strcmp(kept[i].owner, owner)) n++;
+        else kept[k++] = kept[i];
+    nkept = k;
+    return n;
+}
 void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
     value_writes++;
     for (int i = 0; i < nkept; i++)
@@ -182,6 +195,7 @@ static void errors(void) {
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"z\"]}]}", "rule 1 does nothing"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"jump z 1\"]}]}", "\"jump\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"toast hello\"]}]}", "\"hello\" is no text"},
+        {"{\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"tutorial now\"]}]}", "\"tutorial\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"chance 101\"], \"do\": [\"set z 1\"]}]}",
          "chance takes a number from 0 to 100"},
         {"{\"values\": {\"Z\": {}}}", "a name is a lower case letter"},
@@ -209,8 +223,7 @@ static void errors(void) {
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"give 3 1 100\"]}]}", "the item count 100"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"z == 0XFF\"], \"do\": [\"set z 1\"]}]}",
          "can't read it at \"XFF\""},   // hex is lower case
-        {"{\"script\": \"main.lua\"}", "\"script\" is not a part of \"logic\" (values, tables, texts, answers, rules)"},
-        {"{\"feats\": {}}", "\"feats\" is not a part of \"logic\""},
+        {"{\"script\": \"main.lua\"}", "\"script\" is not a part of \"logic\" (values, tables, texts, feats, answers, rules)"},
         {"{\"tables\": []}", "\"tables\" is an object of names"},
         {"{\"tables\": {\"T\": [[0, 1]]}}", "table \"T\": not a name"},
         {"{\"tables\": {\"t\": [[0, 1]], \"t\": [[0, 1]]}}", "table \"t\" twice"},
@@ -370,7 +383,7 @@ static void vocabulary(void) {
         "  {\"on\": \"enemy.defeated\", \"if\": [\"kills >= 3\", \"paid == 0\"],"
         "   \"do\": [\"set paid 1\", \"flag badge 1\", \"give 3 1201 1\", \"toast badge kills\"]},"
         "  {\"on\": \"enemy.defeated\", \"if\": [\"chance 30\"], \"do\": [\"add luck 1\"]},"
-        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\"]}"
+        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\", \"tutorial\"]}"
         " ]}";
     WANT(load("reef", reef, err), "reef did not load: %s", err);
     loads++, mod_events_update();   // a load: values start
@@ -396,6 +409,7 @@ static void vocabulary(void) {
     // flag: reads the mod state; the queued flag has not been set yet (the safe point does it)
     fire(MOD_EV_ZONE_MOVED, 1601, 1501, 0);
     WANT(val("reef", "kills") == 0, "not flag:badge while the flag is still asked for");
+    WANT(tutorials_asked == 1, "the tutorial asked for %d times", tutorials_asked);
     badge_flag = 1;
     mod_state_set_value("reef", "logic/kills", 5);
     loads++, mod_events_update();   // kept values back from the save, unkept ones gone
@@ -574,6 +588,14 @@ static void answers_and_loads(void) {
     current = 1;
     mod_rules_update();
     WANT(mod_answer(BONUS) == 6, "the save in place, no event yet: %u", mod_answer(BONUS));
+    // the save's data forgotten: the rules start over, and the next event doesn't bring the old value back
+    WANT(mod_rules_forget("nobody") == 0 && mod_answer(BONUS) == 6, "another owner's");
+    const uint32_t before = mod_rules_version();
+    WANT(mod_rules_forget("kept") == 1 && mod_answer(BONUS) == 0, "forgotten: %u", mod_answer(BONUS));
+    WANT(mod_rules_version() != before, "a mod's drawing isn't told that the values are gone");
+    uint32_t left;
+    WANT(!mod_state_value("kept", "logic/n", &left), "nothing written back");
+    mod_state_set_value("kept", "logic/n", 6);
     // the mod state reads a mod turned on in play a moment later
     owner_off = "kept", loads++;
     mod_rules_update();
@@ -912,13 +934,16 @@ static void updated_values(void) {
 }
 
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
-static void example(const char *path) {
+static const char *file_text(const char *path) {
     static char text[8192];
     FILE *f = fopen(path, "rb");
     WANT(f, "no %s", path);
-    if (!f) return;
-    text[fread(text, 1, sizeof text - 1, f)] = 0;
-    fclose(f);
+    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
+    if (f) fclose(f);
+    return text;
+}
+static void example(const char *path) {
+    const char *text = file_text(path);
     mods_on(1, (const char *const[]){"kill-chain-rules"}, (const char *const[]){text});
     WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
     WANT(strstr(text, "\"requires\": [\"mod-rules\", \"answer-chest-bonus\"]"), "it names what it needs");
@@ -958,6 +983,41 @@ static void example(const char *path) {
     }
     mods_on(0, NULL, NULL);
     WANT(mod_answer(BONUS) == 0, "off: 0");
+}
+
+// examples/mods/gold-chests/mod.json: the player's own defeats since the last gold chest, told as one drops (argument "gold <file>").
+static void gold_chests(const char *path) {
+    mods_on(1, (const char *const[]){"gold-chests"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    for (uint32_t i = 0; i < 9; i++) mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, 610, 610, i % 3 != 0}, 4);   // three are another player's
+    ModActionStats a, b;
+    mod_actions_stats(&a);
+    fire(MOD_EV_CHEST_DROPPED, 1, 2, 0), fire(MOD_EV_CHEST_DROPPED, 1, 3, 0);
+    mod_actions_stats(&b);
+    WANT(b.queued == a.queued && val("gold-chests", "defeats") == 6, "silver and bronze: %u notices, %u", b.queued - a.queued, val("gold-chests", "defeats"));
+    fire(MOD_EV_CHEST_DROPPED, 1, 1, 0), fire(MOD_EV_CHEST_DROPPED, 1, 1, 0);   // two of one enemy: told once
+    mod_actions_stats(&b);
+    WANT(b.queued - a.queued == 1 && !strcmp(queue[(qtail - 1) % MOD_ACT_QUEUE].text, "A gold chest. Defeats it took: 6") && !val("gold-chests", "defeats"),
+         "gold: %u notices, %s", b.queued - a.queued, queue[(qtail - 1) % MOD_ACT_QUEUE].text);
+    mods_on(0, NULL, NULL);
+}
+
+// examples/mods/same-kind/mod.json: defeats of one family in a row, a partner's left out (argument "row <file>").
+static void same_kind(const char *path) {
+    mods_on(1, (const char *const[]){"same-kind"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    static const struct { uint32_t family, own, row, kept; } s[] = {
+        {610, 1, 1, 610}, {610, 1, 2, 610}, {0, 0, 2, 610}, {610, 1, 3, 610},   // the third is a partner's
+        {600, 1, 1, 600}, {600, 1, 2, 600}, {0, 1, 0, 0}, {0, 1, 0, 0}, {600, 1, 1, 600}};   // one the game counts under no family ends the row
+    for (unsigned i = 0; i < sizeof s / sizeof *s; i++) {
+        mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, s[i].family, s[i].family, s[i].own}, 4);
+        WANT(val("same-kind", "row") == s[i].row && val("same-kind", "family") == s[i].kept, "defeat %u: %u of %u", i, val("same-kind", "row"), val("same-kind", "family"));
+    }
+    fire(MOD_EV_PARTY_WIPED, 0, 0, 0);
+    WANT(!val("same-kind", "row"), "a wipe ends the row");
+    mods_on(0, NULL, NULL);
 }
 
 // ---- 3. several mods at once: each its own values and order, one event heard by all; the limit
@@ -1297,14 +1357,60 @@ static void left_out_test(void) {
     mod_rules_update();
 }
 
+// ---- 4. feats: declared by "feats", counted by feat-add and feat-raise, gone with the logic (feats.c takes them from
+// mod_feats.c; tests/feats_check.c covers that side)
+#define RECORD(id, goals) "{\"id\": \"" id "\", \"name\": \"Tyrant hunter\", \"desc\": {\"en\": \"Defeats.\", \"de\": \"Siege.\"}, \"goals\": " goals "}"
+static void feats_test(void) {
+    static const struct { const char *json, *says; } bad[] = {
+        {"{\"feats\": {\"records\": [" RECORD("kills", "[1, 2, 3, 4]") "]}}", "no \"title\" in English"},
+        {"{\"feats\": {\"title\": \"T\", \"records\": []}}", "1 to 8 feats"},
+        {"{\"feats\": {\"title\": \"T\", \"records\": [" RECORD("kills", "[1, 2, 2, 4]") "]}}", "rising"},
+        {"{\"feats\": {\"title\": \"T\", \"records\": [" RECORD("kills", "[1, 2, 3]") "]}}", "4 whole numbers"},
+        {"{\"feats\": {\"title\": \"T\", \"records\": [" RECORD("Kills", "[1, 2, 3, 4]") "]}}", "lower case"},
+        {"{\"feats\": {\"title\": {\"de\": \"T\"}, \"records\": [" RECORD("kills", "[1, 2, 3, 4]") "]}}", "no \"title\" in English"},
+        {"{\"feats\": {\"title\": \"T\", \"extra\": 1}}", "\"extra\" is not a part"},
+        {"{\"feats\": {\"title\": \"T\", \"compact\": 1, \"records\": [" RECORD("kills", "[1, 2, 3, 4]") "]}}", "true or false"},
+        {"{\"feats\": {\"title\": \"T\", \"compact\": \"true\", \"records\": [" RECORD("kills", "[1, 2, 3, 4]") "]}}", "true or false"},
+        {"{\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"feat-add kills 1\"]}]}", "\"kills\" is no feat of this mod"},
+    };
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++) {
+        char err[300];
+        WANT(!load("bad", bad[i].json, err) && strstr(err, bad[i].says), "bad feats %u: told \"%s\", want \"%s\"", i, err, bad[i].says);
+    }
+    char err[300];
+    static ModFeatSet set;
+    char owner[65];
+    const char *hunter =
+        "{\"values\": {\"best\": {}},"
+        " \"feats\": {\"title\": \"Hunter\", \"compact\": true, \"records\": [" RECORD("kills", "[1, 10, 25, 50]") ", " RECORD("run", "[3, 5, 8, 13]") "]},"
+        " \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"feat-add kills 1\", \"add best 1\", \"feat-raise run best\"]},"
+        "  {\"on\": \"party.wiped\", \"do\": [\"set best 0\"]}]}";
+    WANT(load("hunter", hunter, err), "hunter did not load: %s", err);
+    int source = -1;
+    WANT(mod_feats_get(0, owner, &set, &source) && !strcmp(owner, "hunter") && source == MOD_FEATS_JSON && set.n == 2 && set.compact == 1 &&
+         set.feat[1].goals[3] == 13 && !strcmp(mod_feats_pick(&set.feat[0].desc, "de-CH"), "Siege."), "declared");
+    loads++, mod_events_update();
+    for (int i = 0; i < 3; i++) fire(MOD_EV_ENEMY_DEFEATED, 2000, 610, 610);
+    fire(MOD_EV_PARTY_WIPED, 0, 0, 0);
+    fire(MOD_EV_ENEMY_DEFEATED, 2000, 610, 610);
+    uint32_t add = 0, best = 0;
+    WANT(mod_feats_waiting(), "nothing waiting");
+    WANT(mod_feats_take("hunter", "kills", loads, &add, &best) && add == 4 && !best, "kills: add %u best %u", add, best);
+    WANT(mod_feats_take("hunter", "run", loads, &add, &best) && best == 3 && !add, "run: add %u best %u", add, best);
+    WANT(!mod_feats_take("hunter", "run", loads, &add, &best), "taken twice");
+    drop_logic("hunter");
+    WANT(!mod_feats_get(0, owner, &set, &source) && !mod_feats_report("hunter", "kills", 0, 1), "feats left with the logic off");
+}
+
 int main(int argc, char **argv) {
     verbose = argc > 1 && argv[1][0] == 'v';
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         bench();
         return fails != 0;
     }
-    if (argc > 2 && !strcmp(argv[1], "example")) {
-        example(argv[2]);
+    void (*const file)(const char *) = argc < 3 ? NULL : !strcmp(argv[1], "gold") ? gold_chests : !strcmp(argv[1], "row") ? same_kind : !strcmp(argv[1], "example") ? example : NULL;
+    if (file) {
+        file(argv[2]);
         printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
         return fails != 0;
     }
@@ -1327,7 +1433,7 @@ int main(int argc, char **argv) {
     proof();
     state_calls();
     left_out_test();
-
+    feats_test();
     printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
     return fails != 0;
 }
