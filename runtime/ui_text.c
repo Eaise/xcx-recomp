@@ -1130,6 +1130,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
     [UI_MENU_PLAY_TIME_SESSION] = "This session",
     [UI_MENU_PLAY_TIME_TOTAL] = "All saves",
+    [UI_MENU_PLAY_TIME_SINCE] = "“All saves” counts from the first launch with this feature. Earlier play time is excluded.",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -2163,6 +2164,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu 小时 %02u 分钟",
     [UI_MENU_PLAY_TIME_SESSION] = "本次游戏",
     [UI_MENU_PLAY_TIME_TOTAL] = "所有存档",
+    [UI_MENU_PLAY_TIME_SINCE] = "“所有存档”从首次启动带有此功能的游戏版本时开始计时，不含之前的游戏时间。",
 };
 
 #include "i18n/de.inc"

@@ -736,4 +736,5 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu u %02u min",
     [UI_MENU_PLAY_TIME_SESSION] = "Deze sessie",
     [UI_MENU_PLAY_TIME_TOTAL] = "Alle opgeslagen spellen",
+    [UI_MENU_PLAY_TIME_SINCE] = "Het totaal telt vanaf de eerste keer dat je het spel met deze functie start. Eerdere speeltijd telt niet mee.",
 };

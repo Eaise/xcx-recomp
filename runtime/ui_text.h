@@ -559,6 +559,7 @@ typedef enum {
     // Game tab's Stats window (runtime/playtime.c). HM takes hours (%llu) and minutes (%02u).
     UI_MENU_STATS, UI_MENU_PLAY_TIME, UI_MENU_PLAY_TIME_DESC, UI_MENU_PLAY_TIME_HM,
     UI_MENU_PLAY_TIME_SESSION, UI_MENU_PLAY_TIME_TOTAL,
+    UI_MENU_PLAY_TIME_SINCE,
     UI_TEXT_COUNT
 } UiTextId;
 

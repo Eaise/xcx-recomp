@@ -737,4 +737,5 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
     [UI_MENU_PLAY_TIME_SESSION] = "Sesión actual",
     [UI_MENU_PLAY_TIME_TOTAL] = "Todas las partidas",
+    [UI_MENU_PLAY_TIME_SINCE] = "«Todas las partidas» cuenta desde la primera vez que inicias el juego con esta función. No incluye el tiempo anterior.",
 };

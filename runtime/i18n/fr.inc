@@ -736,4 +736,5 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
     [UI_MENU_PLAY_TIME_SESSION] = "Session en cours",
     [UI_MENU_PLAY_TIME_TOTAL] = "Toutes les sauvegardes",
+    [UI_MENU_PLAY_TIME_SINCE] = "Le total commence au premier lancement du jeu avec cette fonction. Le temps de jeu antérieur est exclu.",
 };

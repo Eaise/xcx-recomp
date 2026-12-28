@@ -736,4 +736,5 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
     [UI_MENU_PLAY_TIME_SESSION] = "Diese Sitzung",
     [UI_MENU_PLAY_TIME_TOTAL] = "Alle Spielstände",
+    [UI_MENU_PLAY_TIME_SINCE] = "„Alle Spielstände“ zählt ab dem ersten Spielstart mit dieser Funktion. Frühere Spielzeit zählt nicht mit.",
 };

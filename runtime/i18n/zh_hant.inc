@@ -783,4 +783,5 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu 小時 %02u 分鐘",
     [UI_MENU_PLAY_TIME_SESSION] = "本次遊戲",
     [UI_MENU_PLAY_TIME_TOTAL] = "所有存檔",
+    [UI_MENU_PLAY_TIME_SINCE] = "「所有存檔」從首次啟動具備此功能的遊戲版本時開始計時，不含之前的遊戲時間。",
 };

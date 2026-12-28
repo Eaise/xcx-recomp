@@ -1147,6 +1147,9 @@ static void stats_window(bool open, uint64_t total, uint64_t session) {
     };
     time_row(UI_MENU_PLAY_TIME_SESSION, session);
     time_row(UI_MENU_PLAY_TIME_TOTAL, total);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 19.0f * ImGui::GetFontSize());
+    ImGui::TextUnformatted(menu_text(UI_MENU_PLAY_TIME_SINCE));
+    ImGui::PopTextWrapPos();
     ImGui::Spacing();
     bool close = ImGui::Button(menu_text(UI_MENU_HINT_BACK), ImVec2(-1, 0));
     if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();

@@ -783,4 +783,5 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_PLAY_TIME_HM] = "%llu시간 %02u분",
     [UI_MENU_PLAY_TIME_SESSION] = "이번 세션",
     [UI_MENU_PLAY_TIME_TOTAL] = "모든 저장 데이터",
+    [UI_MENU_PLAY_TIME_SINCE] = "이 기능이 있는 버전으로 게임을 처음 실행한 시점부터 합산합니다. 이전 플레이 시간은 포함되지 않습니다.",
 };
