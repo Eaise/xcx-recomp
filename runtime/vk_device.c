@@ -22,13 +22,16 @@ static PlatMutex g_lock = PLAT_MUTEX_INIT;
 
 // ---- GPU address map for device faults (TotK Recomp runtime/vk_device.c, @ a08476d1)
 // VK_EXT_device_address_binding_report reports each bind and unbind of an object's GPU virtual range through the
-// debug messenger. The newest AB_N events stay in a ring written without a lock, so a device fault names the object
+// debug messenger. The newest AB_N events stay in a ring, so a device fault names the object
 // behind its address and whether it was unbound before the fault (memory freed while a submission still used it).
 // Off by default; XCX_ADDR_REPORT=1 turns it on for a run that chases a device fault. The driver tracks every bound
 // range while it is on, which slows recording on some drivers, so it stays a diagnostic.
 #define AB_N (1u << 15)
 typedef struct { uint64_t seq, base, size, handle, issued, done; int32_t type; uint32_t unbind; } AbEvent;
-static AbEvent *ab_ring;
+// A callback must never wait on the fault reporter. Skip a busy slot instead of reading or writing
+// a partial event when another thread wraps the ring.
+typedef struct { unsigned char busy; AbEvent event; } AbSlot;
+static AbSlot *ab_ring;
 static uint64_t ab_head;
 static int ab_want;   // the instance has the messenger for it (create_instance)
 
@@ -38,14 +41,20 @@ static void ab_record(const VkDebugUtilsMessengerCallbackDataEXT *d) {
         if (p->sType == VK_STRUCTURE_TYPE_DEVICE_ADDRESS_BINDING_CALLBACK_DATA_EXT) b = (const void *)p;
     if (!b || !ab_ring) return;
     uint64_t i = __atomic_fetch_add(&ab_head, 1, __ATOMIC_RELAXED);
-    AbEvent *e = &ab_ring[i & (AB_N - 1)];
-    __atomic_store_n(&e->seq, 0, __ATOMIC_RELAXED);
+    AbSlot *slot = &ab_ring[i & (AB_N - 1)];
+    if (__atomic_test_and_set(&slot->busy, __ATOMIC_ACQUIRE)) return;
+    AbEvent *e = &slot->event;
+    if (e->seq > i) {
+        __atomic_clear(&slot->busy, __ATOMIC_RELEASE);
+        return;
+    }
     e->base = b->baseAddress, e->size = b->size;
     e->handle = d->objectCount ? d->pObjects[0].objectHandle : 0;
     e->type = d->objectCount ? (int32_t)d->pObjects[0].objectType : 0;
     e->unbind = b->bindingType == VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT;
     e->issued = vk_sync_issued(), e->done = vk_sync_fence_done();
-    __atomic_store_n(&e->seq, i + 1, __ATOMIC_RELEASE);
+    e->seq = i + 1;
+    __atomic_clear(&slot->busy, __ATOMIC_RELEASE);
 }
 
 static const char *ab_type_name(int32_t t, char *buf, size_t n) {
@@ -60,13 +69,17 @@ static const char *ab_type_name(int32_t t, char *buf, size_t n) {
 // The newest events whose range meets the precision-aligned range around a fault address, newest first.
 static void ab_report(uint64_t addr, uint64_t precision) {
     if (!ab_ring) return;
-    uint64_t lo = precision > 1 ? addr & ~(precision - 1) : addr, hi = lo + (precision > 1 ? precision : 1);
+    uint64_t lo = precision > 1 ? addr & ~(precision - 1) : addr, last = lo | (precision > 1 ? precision - 1 : 0);
     uint64_t head = __atomic_load_n(&ab_head, __ATOMIC_ACQUIRE), n = head < AB_N ? head : AB_N;
     int found = 0;
     for (uint64_t k = 1; k <= n && found < 6; k++) {
-        const AbEvent *e = &ab_ring[(head - k) & (AB_N - 1)];
-        if (__atomic_load_n(&e->seq, __ATOMIC_ACQUIRE) != head - k + 1) continue;
-        if (e->base >= hi || e->base + e->size <= lo) continue;
+        AbSlot *slot = &ab_ring[(head - k) & (AB_N - 1)];
+        if (__atomic_test_and_set(&slot->busy, __ATOMIC_ACQUIRE)) continue;
+        AbEvent snapshot = slot->event;
+        __atomic_clear(&slot->busy, __ATOMIC_RELEASE);
+        const AbEvent *e = &snapshot;
+        if (e->seq != head - k + 1 || !e->size || e->base > last) continue;
+        if (e->base < lo && lo - e->base >= e->size) continue;
         found++;
         char tn[32];
         rt_log("vk: fault address %#llx: %s %#llx [%#llx, +%#llx] %s %llu address events before the fault, "
@@ -189,7 +202,7 @@ static int create_instance(void) {
                                        VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT : 0) |
                            (ab_want ? VK_DEBUG_UTILS_MESSAGE_TYPE_DEVICE_ADDRESS_BINDING_BIT_EXT : 0),
             .pfnUserCallback = debug_cb};
-        if (f && f(g_vk.instance, &mi, NULL, &g_vk.messenger) != VK_SUCCESS) ab_want = 0;
+        if (!f || f(g_vk.instance, &mi, NULL, &g_vk.messenger) != VK_SUCCESS) ab_want = 0;
     }
     return 1;
 }
@@ -527,6 +540,10 @@ static void destroy_all(void) {
         if (f) f(g_vk.instance, g_vk.messenger, NULL);
     }
     if (g_vk.instance) vkDestroyInstance(g_vk.instance, NULL);
+    free(ab_ring);
+    ab_ring = NULL;
+    ab_head = 0;
+    ab_want = 0;
     g_errors_total += g_vk.validation_errors;
     memset(&g_vk, 0, sizeof g_vk);
 }
