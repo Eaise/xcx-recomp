@@ -96,7 +96,7 @@ def build_source_check(out, extra=()):
     exe = out / ('mod_catalog_source_check' + ext)
     files = ['mod_catalog_source.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
              'mod_catalog_features.c', 'mod_catalog_deps.c', 'mod_catalog_version.c', 'mod_catalog_paths.c',
-             'mod_catalog_dump.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
+             'mod_catalog_dump.c', 'mod_catalog_remote.c', 'mod_catalog_seen.c', 'sha256.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
              f'platform/{plat}.c', 'platform/common.c']
     subprocess.run([clang(), '-O1', '-std=gnu17', '-Wall', '-Wextra', '-Wno-missing-field-initializers',
                     '-Wno-sign-compare', '-Wno-bitwise-instead-of-logical', '-Werror=implicit-function-declaration', '-DXCX_MOD_PAGES_TESTING',
@@ -465,10 +465,10 @@ class CatalogDumpSwitchTest(unittest.TestCase):
         self.assertRegex(rows, r'(?m)^CFG_KEY\("CATALOG_DUMP"\)')
         self.assertIn('test_key_set("XCX_CATALOG_DUMP")', (ROOT / 'runtime/mod_catalog_dump.c').read_text(encoding='utf-8'))
 
-    def test_nothing_else_turns_the_list_on(self):
+    def test_only_the_dump_turns_the_list_on(self):
         calls = [p.name for p in sorted((ROOT / 'runtime').rglob('*.c*'))
                  if 'cat_source_install();' in p.read_text(encoding='utf-8')]
-        self.assertEqual(calls, ['mod_catalog_dump.c'])
+        self.assertEqual(sorted(calls), ['mod_catalog_dump.c'])
 
 
 if __name__ == '__main__':
