@@ -36,6 +36,7 @@
 //   page:<id>                        the player knows the mod, as the window says of one they switch (cat_row_seen): "page <1 the rows changed>"
 //   saved:<id>                       waits until the record of known mods on the disk has the mod: "saved <0|1>"
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   pageput:<id>:<field>:<n>         mod_data_page_set alone, without pageset's waits for a regular refresh: "pageput <set>"
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -568,6 +569,14 @@ static int run_one(char *a) {
         const int ok = mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1);
         if (!next_set(cat_generation())) return 1;
         printf("pageset %d soon=%d\n", ok, plat_now_ms() - from < 2000);
+    } else if (!strncmp(a, "pageput:", 8)) {
+        char *c = strchr(a + 8, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        const uint64_t gen = cat_generation();
+        printf("pageput %d\n", mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1));
+        if (!next_set(gen)) return 1;
+        settle();
     } else if (!strncmp(a, "idle:", 5)) {
         const uint64_t gen = cat_generation(), ms = strtoull(a + 5, NULL, 10);
         plat_sleep_ms(3500);
