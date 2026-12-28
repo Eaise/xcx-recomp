@@ -13,13 +13,15 @@ int rt_world_loaded(void) { return world; }
 int movie_playing(void) { return 0; }
 static int there;   // the game is loaded
 static uint32_t event;
-static uint8_t *state_at;
+static uint8_t *state_at, screen[SCREEN_MODE + 4];
 const RtLoaded *ldr_module(int i) {
-    static uint8_t game[SCREEN_OBJ + 8];   // only what rt_field_update reads of it: no screen, and the event state
+    static uint8_t game[SCREEN_OBJ + 8];   // only what rt_field_update reads of it: the screen's mode and the event state
     static RtLoaded m;
     (void)i, looked++;
     if (!there) return NULL;
     memcpy(game + EVENT_STATE, &event, 4), m.base = (uint64_t)(uintptr_t)game;
+    const uint64_t so = (uint64_t)(uintptr_t)screen;
+    memcpy(game + SCREEN_OBJ, &so, 8);
     state_at = game + EVENT_STATE;
     return &m;
 }
@@ -43,6 +45,10 @@ static void frame(uint64_t ms, uint16_t state, uint64_t waiting) {
     c.x[0] = (uint64_t)(uintptr_t)w;
     rt_field_notice(&c);
     rt_field_update();
+}
+
+static void held(int frames) {   // 16 ms each
+    for (int i = 0; i < frames; i++) now_ms += 16, rt_field_update();
 }
 
 int main(void) {
@@ -74,13 +80,28 @@ int main(void) {
     boxes = 1, rt_field_update();
     WANT(looked == 1, "a mod draws, and the game's screens are not looked at");
     there = 1, event = EVENT_TALK, rt_field_update();
-    WANT(field_talk() && !field_hud_away(), "a talk: its boxes go, its notices stay");
+    WANT(field_busy() && !field_hud_away(), "a talk: its boxes go, its notices stay");
     memset(state_at, 0, 4), rt_field_update();
-    WANT(!field_talk() && !field_hud_away(), "after the talk");
+    WANT(!field_busy() && !field_hud_away(), "after the talk");
     *state_at = EVENT_CUTSCENE, rt_field_update();
-    WANT(!field_talk() && field_hud_away(), "a scene");
+    WANT(!field_busy() && field_hud_away(), "a scene");
+    *state_at = 0, screen[SCREEN_MODE] = 7, held(25);
+    WANT(!field_busy() && !field_hud_away(), "a defeat's moment");
+    screen[SCREEN_MODE] = 0, rt_field_update(), screen[SCREEN_MODE] = 7, held(25);
+    WANT(!field_busy(), "the next defeat's is counted anew");
+    now_ms += 1000, rt_field_update(), screen[SCREEN_MODE] = 0, rt_field_update();
+    screen[SCREEN_MODE] = 7, rt_field_update(), now_ms += 1000, rt_field_update();
+    WANT(!field_busy(), "a hitch in a defeat's moment");
+    held(20);
+    WANT(field_busy() && !field_hud_away(), "a shop: its boxes go, its notices stay");
+    screen[SCREEN_MODE] = 0, rt_field_update();
+    WANT(!field_busy(), "after the shop");
+    screen[SCREEN_MODE] = SCREEN_MENU, rt_field_update();
+    WANT(!field_busy() && field_hud_away(), "the main menu");
+    screen[SCREEN_MODE] = 7, held(50);
+    WANT(field_busy() && !field_hud_away(), "a shop, from the menu");
     world = boxes = 0, rt_field_update();
-    WANT(!field_talk() && !field_hud_away(), "nobody asks");
+    WANT(!field_busy() && !field_hud_away(), "nobody asks");
 
     Cpu c = {0};
     c.x[1] = 0xabcd00001234ull;   // w1

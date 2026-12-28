@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 int field_hud_away(void);    // the game's map, main menu, a cutscene or a movie is up: what we draw on the field hides too
-int field_talk(void);        // a talk with someone on the field: the game hides the mini-map, its notices stay
+int field_busy(void);        // a talk with someone on the field, or a window that holds the player, as a shop's: the game hides the mini-map, its notices stay
 int field_notice_up(void);   // the game shows a notice of its own at the top left
 int field_spoils_up(void);   // the Battle Spoils window is up, or was a moment ago: the game hides the mini-map for it
 void field_spoils_seen(void);

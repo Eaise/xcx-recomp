@@ -11,23 +11,26 @@
 
 // What hides the field's HUD:
 // - the game's map or main menu: its screen mode, [main+0x1fefb70] + 0xb0, is 4 (0 on
-//   the field). Other values seen: 7 for a moment after each defeat (the battle spoils window's turn, shown or not), 32
-//   once while the save loads; the HUD stays for those.
+//   the field). Other values seen: 7 while a window of the game's holds the player (a shop, the battle spoils
+//   window), and for a moment after each defeat whether that window shows or not; 32 once while the save loads. The
+//   notices stay for those, and a mod's box goes away once 7 has stayed (field_busy).
 // - a cutscene (the game's event state main+0x1fefaf4 is 2 or more, as frame_rate.c reads it) or a movie
 enum { SCREEN_OBJ = 0x1fefb70, SCREEN_MODE = 0xb0, SCREEN_MENU = 4, EVENT_STATE = 0x1fefaf4, EVENT_TALK = 1, EVENT_CUTSCENE = 2 };
-static atomic_int away, talk;
+enum { SCREEN_HELD = 7, HELD_MS = 500, HELD_FRAMES = 10 };   // a 7 that stays this long is a window's, not a defeat's; the frames for a hitch
+static atomic_int away, busy;
 static atomic_uint presents;
 int field_hud_away(void) { return atomic_load(&away); }
-int field_talk(void) { return atomic_load(&talk); }
+int field_busy(void) { return atomic_load(&busy); }
 const char *field_hud_why(uint32_t mode, uint32_t event, int movie) {
     return mode == SCREEN_MENU ? "map or menu" : event >= EVENT_CUTSCENE ? "cutscene" : movie ? "movie" : NULL;
 }
 
 void rt_field_update(void) {
-    static uint64_t base;
+    static uint64_t base, held;   // held: since when the mode is 7, and for how many presents
+    static unsigned held_frames;
     atomic_fetch_add(&presents, 1);
     if (!(mod_toast_pending() || mod_draw_boxes()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
-        atomic_store(&away, 0), atomic_store(&talk, 0);
+        atomic_store(&away, 0), atomic_store(&busy, 0), held = 0;
         return;
     }
     if (!base) {
@@ -38,7 +41,12 @@ void rt_field_update(void) {
     const uint64_t so = LD64(base + SCREEN_OBJ);
     const uint32_t mode = so ? LD32(so + SCREEN_MODE) : 0;
     const uint32_t event = LD32(base + EVENT_STATE);
-    atomic_store(&talk, event == EVENT_TALK);
+    const uint64_t now = kern_now_ns() / 1000000;
+    if (mode != SCREEN_HELD) held = 0;
+    else if (!held) held = now, held_frames = 0;
+    else held_frames++;
+    const int window = held && now - held >= HELD_MS && held_frames >= HELD_FRAMES, was = atomic_exchange(&busy, window ? 2 : event == EVENT_TALK);
+    if (window != (was == 2)) rt_log("field: %s", window ? "a window holds the player (a shop, the battle spoils)" : "the window is closed");
     const char *why = field_hud_why(mode, event, movie_playing());
     if ((why != NULL) == atomic_load(&away)) return;
     atomic_store(&away, why != NULL);
