@@ -243,17 +243,24 @@ class Game(unittest.TestCase):
         B.try_release(self.setup_dir, SYSROOT)
         self.assertFalse(self.key.exists())   # and leaves nothing in the user's folder
         part = self.dir / 'part'
-        self.make_setup(part, __file__)   # a wasm2c that is none
+        self.make_setup(part, self.no_program())
         try:
             with self.assertRaisesRegex(RuntimeError, 'the release makes no library of a mod: '):
                 B.try_release(part, SYSROOT)
         finally:
             self.unlink_setup(part)
 
+    def no_program(self):
+        """A wasm2c cut short. Not a file of text: Windows takes that for a 16-bit program and waits for a click on its message."""
+        at = self.dir / 'no_program'
+        at.write_bytes(Path(self.wasm2c).read_bytes()[:1000])
+        at.chmod(0o755)
+        return at
+
     def test_setups_that_do_not_fit(self):
         self.mod('m', module())
         for name, wasm2c, llvm, want in (('old', None, True, 'needs a newer XCX Setup'), ('part', self.wasm2c, False, 'Get the newest XCX Setup'),
-                                         ('version', Path(self.top.name) / f'other{EXE}', True, 'do not work'), ('broken', __file__, True, 'do not work')):
+                                         ('version', Path(self.top.name) / f'other{EXE}', True, 'do not work'), ('broken', self.no_program(), True, 'do not work')):
             at = self.dir / name
             self.make_setup(at, wasm2c, llvm)
             self.record(at)

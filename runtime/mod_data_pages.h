@@ -5,7 +5,10 @@
 #include "mod_settings.h"
 #include <stddef.h>
 
-#define MOD_DATA_PAGES 64   // mod.json pages this build keeps; a mod past them shows none, and the log says so
+// Mods looked at for a page, on or off, with one or not; a mod past them has none, and the log says so. The pages of
+// every game-file mod that can be on (ROMFS_MODS_MAX) and of the installed ones that are off fit. A page takes about
+// 15 KB, a mod without one under 200 bytes.
+#define MOD_DATA_PAGES 1024
 
 // The page of the mod in mods/<folder>: 1 copied into *out, 0 the mod has none, -1 its page is refused (out->diagnostic
 // says why; out->id is set). For the Mods tab: rereads mod.json when it last looked over a second ago.

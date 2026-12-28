@@ -60,6 +60,9 @@ TESTS = [
     (['tests/installer_shortcuts_test.py', '-v'], LINUX, [r'gio is unavailable'], 'Linux game shortcuts'),
     (['tests/installer_update_test.py', '-v'], BOTH, [],
      'updating from the game (installer/update.py) with fake steps: in place, staged, swap and rollback'),
+    (['tests/installer_mod_folders_test.py', '-v'], BOTH, [], "our mods' folders put into mods/, repaired and replaced"),
+    (['tests/folder_text_test.py', '-v'], BOTH, [], "the texts and the tutorial of a mod's folder"),
+    (['tests/ui_pic_mod_test.py', '-v'], BOTH, [r'no Vulkan headers'], "artwork from a mod's folder"),
     (['tests/game_check_test.py', '-v'], BOTH, [], 'the RomFS table reader and the starter of the tool scripts'),
     (['tests/installer_extracted_test.py', '-v'], BOTH, [], 'installer/extracted.py on synthetic files'),
     (['tests/fence_writeback_test.py', '-v'], BOTH, [], 'Fence writeback policy and render streak'),
@@ -83,7 +86,8 @@ TESTS = [
     (['tests/creator_facial_hair_icons_test.py', '-v'], BOTH, [],
      "tools/creator_facial_hair_icons.py: its plans, cut-out, palette PNGs, margin check and the .bc7 files"),
     (['tests/worktree_test.py', '-v'], BOTH, [], "tools/worktree.py's links and the repository's .gitignore"),
-    (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target lines arcs on a fake game memory'),
+    (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target Lines arcs on a fake game memory'),
+    (['tests/stack_size_test.py', '-v'], BOTH, [], "Bigger Item Stacks: the game's checks and its quantity box, for every item type and count"),
     (['tests/fight_lab_test.py', '-v'], BOTH, [], 'the plan line lab on a fake game memory (needs clang)'),
     (['tests/build_game_rules_test.py', '-v'], BOTH, [], "tools/build_game.py's rules that take many files"),
     (['tests/build_game_jobs_test.py', '-v'], BOTH, [],
@@ -111,6 +115,7 @@ TESTS = [
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
     (['tests/avatar_hair_check.py'], BOTH, [], "the creator's hairstyle hooks and the other gender's fit on a made-up UI object"),
     (['tests/creator_fit_check.py'], BOTH, [], "the player's own hairstyle and facial hair values and their file"),
+    (['tests/creator_modify_check.py'], BOTH, [], "the creator's Modify row and window on a made-up UI object, list and slider"),
     (['tests/avatar_beard_check.py'], BOTH, [], "the creator's Mustache and Beard styles on a made-up UI object, head and picks file"),
     (['tests/player_model_check.py'], BOTH, [], "which field models are the player's, on a made-up region of holder records"),
     (['tests/diff/atomic.py'], BOTH, [], 'exclusive load/store and atomics against Unicorn'),
@@ -180,11 +185,16 @@ TESTS = [
      "tools/collectopedia_pictures.py's BC7 encoder, DDS files and banner grading, on pictures made in the test"),
     (['tests/grass_bend_test.py', '-v'], BOTH, [],
      "the trail bent grass keeps, on paths made in the test, and that the grass shaders read it where it is written"),
+    (['tests/mod_place_test.py', '-v'], BOTH, [r'on Windows only'], "a mod is whole after a close of the game at any step of its install"),
     (['tests/water_test.py', '-v'], BOTH, [r'needs spirv-val'],
      "runtime/water.c: water shaders of the three forms, made in the test, rewritten to mirror the screen"),
     (['tests/mod_events_test.py', '-v'], BOTH, [], "runtime/mod_events.c: mods' events, actions at the safe point, toasts"),
     (['tests/mod_rules_test.py', '-v'], BOTH, [], "runtime/mod_rules.c: a mod.json's rules, their errors, three mods at once, "
      "the Mods tab line, a chain as rules against a C model, what mods answer when the game asks"),
+    (['tests/mod_notes_test.py', '-v'], BOTH, [], "notes for a mod's author: what is wrong in mod.json, mod.ini or the script, "
+     'where, and what the game does; against the readers of the card and the settings page'),
+    (['tests/mod_rules_table_test.py', '-v'], BOTH, [], "the rules of a mod's files: the game's table is current, and the numbers and names are the readers'"),
+    (['tests/mod_check_test.py', '-v'], BOTH, [r'links to files need a privilege on Windows'], "example mods: what the game and Setup do with each, and that the author's notes tell of every loss"),
     (['tests/wasm2c_test.py', '-v'], BOTH, [], "tools/build_wasm2c.py: WABT's files against their pins, and that the built wasm2c needs nothing beside it"),
     (['tests/wasm_mod_build_test.py', '-v'], BOTH, [], "the builder of WebAssembly mods: what it refuses, that a built mod is stopped, its tools' limits"),
     (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
@@ -198,7 +208,7 @@ TESTS = [
     (['tests/game_field_test.py', '-v'], BOTH, [], "runtime/game_field.c: the field's HUD, the game's notice, enemy.defeated"),
     (['tests/deck_keys_test.py', '-v'], BOTH, [],
      "when the Steam Deck Desktop Layout tip is due: a Deck the game was not started on by Steam, once a run"),
-    (['tests/update_check_test.py', '-v'], BOTH, [],
+    (['tests/update_check_test.py', '-v'], BOTH, [r'Windows downloads without curl', r'Windows counts the bytes itself'],
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
     (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
      'damaged archives, a crash, a hang, a caller that is gone'),
@@ -220,6 +230,14 @@ TESTS = [
     (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
      "the authors' page's examples"),
     (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
+    (['tests/side_by_side_test.py', '-v'], BOTH, [], 'the tests of one file several at a time: the same output, skips and exit code'),
+    (['tests/mod_catalog_test.py', '-v'], BOTH, [], "the list of mods: filter, sort and search on its sample rows"),
+    (['tests/mod_catalog_card_test.py', '-v'], BOTH, [], "the list of mods from the mods' folders: the card, settings, names, "
+     "health, search, and XCX_CATALOG_DUMP"),
+    (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
+    (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
+     "as one row, where each mod came from"),
+    (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
 # (test, the OSes it is left out on, why)
@@ -240,7 +258,7 @@ LEFT_OUT = [
      'run by Data table merge tests'),
     ('tests/mod_whole_test.py', BOTH, 'run by Data table merge tests'),
     ('tests/far_zone_test.py', BOTH, 'run by Data table merge tests'),
-    ('tests/mods_archive_test.py, mods_library_test.py, mods_manager_test.py', BOTH, 'run by Mod manager tests'),
+    ('tests/mods_archive_test.py, mods_library_test.py, mods_manager_test.py, mod_library_keep_test.py', BOTH, 'run by Mod manager tests'),
     ('tests/mod_status_test.py', BOTH, 'run by Mod manager tests'),
     ('tests/day_length_test.py, battle_results_test.py, battle_spoils_test.py, battle_music_test.py, '
      'region_book_test.py, collect_regions_test.py, grass_empty_test.py, menu_text_test.py, ini_sections_test.py',
@@ -249,7 +267,7 @@ LEFT_OUT = [
      'run_game_test.py, run_suite_test.py, test_hooks_gate_test.py, whats_new_test.py', BOTH, 'run by Content guard'),
     ('tests/hook_sites_test.py, mod_state_test.py, cheats_state_test.py, cheats_registers_test.py, '
      'region_layout_test.py, region_sets_test.py, region_order_test.py, minimap_tiles_test.py, '
-     'mod_zip_test.py, builtin_mods_test.py', BOTH,
+     'mod_zip_test.py, builtin_mods_test.py, mod_folders_test.py, mod_carry_test.py', BOTH,
      'run by Mod manager tests'),
     ('tests/shader_census_test.py', BOTH, 'run by Shader census tests (it needs lz4)'),
     ('tests/mod_page_test.py', BOTH, 'run by Mod manager tests'),

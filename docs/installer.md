@@ -46,6 +46,8 @@ The install folder (`main.c` `portable_paths()` reads this layout; it stays port
                                  fsr4up-vk-THIRD_PARTY_NOTICES.md
   xcx.ini                       language; the other keys as commented defaults (xcx.ini.example)
   exefs/, romfs/                 extracted from the player's files
+  mods/<id>/                     the mods that come with XCX Recomp, a folder each ([mod-folders.md](mod-folders.md)),
+                                 beside the player's own
   profile/                       saves; xcx.exe takes the profile/ next to it before the path baked in at
                                  build time, so a moved folder keeps its saves (issue #247)
   player2/                       the second player's settings, saves and log, once one was added (split-screen.md)
@@ -118,14 +120,24 @@ The **Mods** tab opens the mod manager for the install folder in the form
 console). It lists the mod library, [jmars125/xcx-recomp-mods](https://github.com/jmars125/xcx-recomp-mods), next to
 what is in `mods/`:
 
-- The library publishes two lists. `index.json` (format 2) holds only what every released manager can install: Lua
-  mods and zips downloaded from their link; the game's F1 Mods tab and Setup 0.1.21 read it. `index-3.json` (format 3)
-  holds every entry, also those below that only this manager installs (downloaded from their page, in parts, or RAR);
-  Setup reads it, and `index.json` when the library has no `index-3.json` yet. The game reads only its authors and mod
-  names from it, for the F1 menu's Credits tab (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of the
-  wrong type, or an id another entry already has, is left out.
-- Lua mods are hosted in the library; each file is checked against the size and SHA-256 in the index. They
-  are on when listed in `mods/enabled.txt` and apply when the game starts.
+- The library publishes three lists. `index.json` (format 2) holds only what every released manager can install: Lua
+  mods and zips downloaded from their link. `index-3.json` (format 3) also holds those downloaded from their page, in
+  parts, or as a RAR. `index-4.json` (format 4) holds every mod, with its catalog page and what it needs from the game;
+  Setup and the game read it (up to 64 MB), and the older ones when the library has none. An entry whose `install` number
+  is newer than they know is listed as needing a newer version, whatever else it holds. The F1 menu's Credits tab takes its
+  authors and mod names from the lists too (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of
+  the wrong type, or an id another entry already has, is left out.
+- Mods hosted in the library come file by file, each checked against the size and SHA-256 in the index: Lua mods, with
+  the `mod.json`, texts and pictures of their page, and mods that are a `mod.json` without a script (settings or rules).
+  Only those file names are accepted (`package_name` in `installer/mods.py`). Lua mods are on when listed in
+  `mods/enabled.txt` and apply when the game starts; the others switch like game-file mods.
+- A mod that needs a capability the game doesn't have ([mod-state.md](mod-state.md)) shows what it needs, and Install is
+  grayed out. Setup knows what the game has once it has started (`mods/capabilities.txt`).
+- An install or update replaces the mod's folder whole and puts the old one back when that fails. A folder is deleted only
+  when it still holds what an install put there (`content` in its `library.ini`, a SHA-256 over the mod's files). One put
+  there by hand, changed since, or of another mod with the same id (an archive you added and a mod of the library's are
+  always two) is asked about first, and kept in `mods/.previous/` after a yes; from a console the yes is `--replace`.
+  Nothing installs over a mod the build ships: an archive named like one gets a free id.
 - Game-file mods are listed by link: the manager downloads the archive from the author's page (GameBanana), checks
   its size and SHA-256, and unpacks its `romfs/` (or `romfs/mod/`) folder into `mods/<id>/romfs/`; `exefs/` is left
   out. **Add archive...** does the same for a zip or RAR the player downloaded. An archive of a script mod (`main.lua`
@@ -142,8 +154,9 @@ what is in `mods/`:
   names its regions, flags, rewards and rows ([mod-state.md](mod-state.md)), its `cheats/` for the Cheats tab (a
   cheat that changes code is built in at the next Setup run, like any cheat file put in `mods/`), its `minimap/`
   tiles for the field minimap and `mapscreen/` tiles for the map screen ([regions.md](regions.md), "The minimap's
-  picture") and its `collectopedia/` pictures for its collectibles
-  ([collectopedia-pictures.md](collectopedia-pictures.md)). The names match in any case and are installed as the game
+  picture"), its `collectopedia/` pictures for its collectibles
+  ([collectopedia-pictures.md](collectopedia-pictures.md)), and the `text/`, `tutorial/` and `art/` of a feature whose
+  code is part of XCX Recomp ([mod-folders.md](mod-folders.md)). The names match in any case and are installed as the game
   spells them. An archive with two `romfs/` folders has no one folder of the mod, so nothing is taken from beside them.
   The game's F1 Mods tab does the same for the zips it installs. Releases up to 0.1.23, Setup and game alike, unpack
   only `romfs/`, so a mod installed with them loses these files; the library's lists do not tell such zips apart. The
@@ -196,8 +209,8 @@ what is in `mods/`:
   same for the liblzma files in `deps/xz/`, and `tools/libarchive_units.py` lists what the game's own archive reader is
   built from (both libraries).
 - An archive with one `mod.json` and no game files (a mod of settings or rules) goes to `mods/<id>/` as it is. Texts and
-  pictures beside it are left out; anything else beside it, or a `mod.json` that names a script or a module that draws, stops the
-  install.
+  pictures beside it are left out. A `mod.json` that names a script or a module that draws stops the install. With anything else beside it the
+  game refuses the zip, and Setup reads it as below, which ends in a guess the player confirms.
 - Any other archive without a `romfs/` folder is read by `installer/mod_layout.py`: with the install's game files at hand
   (`installer/game_paths.py`: the loose files of `romfs/index.json` and the path hashes of `sts.arh`, XXH64 of
   `/<path>` as the runtime looks them up), it tries each folder of the archive as the top of the game's folders and
@@ -211,7 +224,7 @@ what is in `mods/`:
   either manager lists the mods: a folder named after the mod (`Unburger Patch` becomes `unburger-patch`), the Switch SD
   card layout (`atmosphere/contents/0100453019AA8000/romfs`, `contents/<title id>/romfs`, `<title id>/romfs`), a bare
   `romfs/` (those three become `romfs-mod`, `romfs-mod-2` ...) and `romfs/mod/`. It starts off. What sat beside the
-  `romfs` folder from `MOD_ROOT` (`mod.json`, `cheats/`, `minimap/`, `mapscreen/`, `collectopedia/`, in any case) moves
+  `romfs` folder from `MOD_ROOT` (`mod.json`, `cheats/`, `minimap/`, `mapscreen/`, `collectopedia/` and the rest, in any case) moves
   to `mods/<id>/` first, never over a name already there; when that fails, the `romfs` folder stays where it was (a
   folder named after the mod also keeps its name), the line says so, and the next listing tries again. A mod already in
   `mods/<id>/romfs/` is left as it is, and so is a mod with a `mod.json` alone (data or rules, no game files;
@@ -229,8 +242,10 @@ what is in `mods/`:
 - An enabled mod that is all or nothing and doesn't fit the game, is made for another game version, or has a `.wasm` the
   game can't use, shows "On, not applied at the last start" with the game's reason, from `mods/mod-status.txt`:
   [mod-all-or-nothing.md](mod-all-or-nothing.md), [wasm-mods.md](wasm-mods.md).
+- Up to 256 game-file mods can be on at once: the first 256 of `mods/romfs-enabled.txt`. One below them stays on the
+  list and is not loaded; the log, `mods/mod-status.txt` and its row in the Mods tab say so.
 - When two game-file mods have the same file, the one higher in `mods/romfs-enabled.txt` wins; a mod turned on goes
-  to the top, and the F1 Mods tab's **Mod priority** list moves mods up and down. Data tables (`bdat/*.bdat`) are
+  last, and the F1 Mods tab's **Mod priority** list moves mods up and down. Data tables (`bdat/*.bdat`) are
   merged instead, also a single mod's that lacks something of the game's (`runtime/bdat_merge.c`), table by table and
   row by row against the game's own copy, the higher mod winning where two change the same thing; the rules are in [bdat-merge.md](bdat-merge.md). The
   merged file and a report of every change left out or settled by priority go to `<profile>/bdat-merge/`, and the
@@ -259,8 +274,26 @@ that it reads every name as UTF-8 and refuses one that is not (Setup reads a nam
 CP437), refuses a path of 1024 bytes or more than 128 parts, and compares case in ASCII only. Both write
 `mods/<id>/library.ini` (name, author, version, kind; a part also group and group_name), so each sees the other's
 installs and updates. Both also read a mod's own descriptions there (`description`,
-`description.zh-Hans`), and neither removes a mod the build ships, which the game lists in `mods/builtin-mods.txt`
-([builtin-mods.md](builtin-mods.md)). Its list holds 64 mods; past that, the tab says how many are not listed.
+`description.zh-Hans`), and neither removes a mod that comes with XCX Recomp. Setup knows those by the folders it
+carries and the ones its install record names (`steps.mods.folders` in `xcx-install.json`), as long as the folder says
+`builtin = 1`, and by `mods/builtin-mods.txt`, where the game lists the ones still built into it
+([builtin-mods.md](builtin-mods.md)); a copy under another id is an ordinary mod. An archive named like one of ours gets
+a free id (`target-lines-2`). The game's list holds 512 mods; past that, the tab says how many are not listed.
+
+An install or update on the game's tab happens whole or not at all, also when the game ends in the middle:
+
+- The new files are written to `mods/.install-<id>/` and checked there. Then the mod's folder is renamed aside and the
+  new one renamed into its place. When the game ended in between, its next start puts a missing
+  folder back and corrects the lists of the mods that are on (`modlib_put_back`). What was left over is deleted when
+  the library is first read after that, with the Mods tab opened.
+- A file another program is reading, such as a virus scanner, holds up a rename; the install waits up to a second for it.
+- `library.ini` records what an install put there: `content`, a SHA-256 over the mod's files. A folder that still
+  matches is replaced without a question. The tab asks before it replaces one that was put there by hand, was changed
+  since, belongs to another mod with the same id, or has no such record because an older version installed it. After a yes,
+  the old folder is kept in `mods/.previous/`, which nothing deletes.
+- **Remove** turns the mod off, renames its folder and deletes it, also one that was changed by hand; none is kept. When the
+  game ends before the rename, the mod can still be there, turned off, or with only its script on.
+  When a list can't be written or the folder can't be renamed, the mod stays on as it was.
 
 Setup's look is described in "The window's look" above.
 
@@ -281,7 +314,17 @@ Setup's look is described in "The window's look" above.
 4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `mod_menu_adapter.c` (they bake the per-install layout, RomFS
    hashes, patch page and mod menu capabilities) and link
    them with the prebuilt runtime library into `xcx.exe` (`build_game.py --runtime-lib`; about 3 min on 24 cores).
-5. **Prepare** the shaders in the install folder. The translator goes next to `xcx.exe`; then one of the window's
+5. **Mods**: the folders of the mods that come with XCX Recomp go into `mods/` (`installer/mod_folders.py`;
+   [mod-folders.md](mod-folders.md)). The game holds only their code and never puts a folder back. The step runs again
+   whenever a file of one is missing or differs, so running the same Setup repairs a deleted or damaged folder. A
+   folder is replaced whole: the new one is written beside it and renamed in, and files the new version doesn't have go
+   with the old one. The rest of `mods/` is never touched. Another mod under one of our ids (no `builtin = 1` in its
+   `library.ini`), a link of that name included, stays, with a warning; the swap of a staged
+   update leaves it alone too, with only a line on its error output. `mods/` itself may be a link to another disk. A
+   folder that can't be written is a warning too: the game works with an older folder or none, and the next run tries
+   again. Setup turns none of them on or off; the game applies `library.ini`'s `default` the first time it sees one.
+   `xcx-install.json` records a SHA-256 of each folder.
+6. **Prepare** the shaders in the install folder. The translator goes next to `xcx.exe`; then one of the window's
    three choices (`--prepare-shaders now|background|off`):
    - **now** (the default, in the window and on the command line, launchers included): `tools/prepare_shaders.py`
      writes the seed (every shader of the game's data archive and of the add-on content, about 15 s) and
@@ -312,13 +355,13 @@ Setup's look is described in "The window's look" above.
    `xcx.exe`. A relative folder is taken from the folder of `xcx.exe`, in the game too, so a game started from another
    folder uses the same cache. Rebuild while the game runs
    stops at Check with "close the game" (1.); a read-only folder says so instead.
-6. **DLSS** (the window's NVIDIA DLSS row, on by default, or `--dlss`; Windows with an NVIDIA RTX GPU): download
+7. **DLSS** (the window's NVIDIA DLSS row, on by default, or `--dlss`; Windows with an NVIDIA RTX GPU): download
    `nvngx_dlss.dll` from NVIDIA's own DLSS SDK repository (github.com/NVIDIA/DLSS, a pinned tag, NVIDIA RTX SDK
    license) into the install folder and check its size and SHA-256 (`steps.py`, `Dlss`). The release does not ship
    the library; NGX loads it from the folder of xcx.exe for `upscaler = dlss`. A DLSS library already in the folder (a
    newer one the player put there) is kept. Without an RTX GPU the step only logs and does nothing; a failed download
    warns, the game runs without DLSS, and the next run of the setup tries again.
-7. **FidelityFX** (the window's AMD row, on by default, or `--fsr4`; `steps.py`, `Ffx`): the library the game loads
+8. **FidelityFX** (the window's AMD row, on by default, or `--fsr4`; `steps.py`, `Ffx`): the library the game loads
    for `upscaler = fsr4`, and on Windows for `fsr3` too, into the install folder. The step fetches AMD's files as the
    DLSS step fetches NVIDIA's. On Windows (row "AMD FSR 4 and FSR 3") it runs on every GPU: the same DLL holds
    FSR 4, for AMD GPUs, and FSR 3.1, for most. On Linux (row "AMD FSR 4") the library
@@ -351,12 +394,12 @@ Setup's look is described in "The window's look" above.
    them where they are and fetches nothing. An install made by RecompLauncher cannot do this: the launcher always
    passes `--fsr4`, so deleted libraries come back at the next setup run it starts (on Linux only with an
    AMD GPU).
-8. **FSR 3.1** (Linux only; `steps.py`, `Fsr3`): copy the release's `libffx_fsr3_vk.so` (about 1 MB), which the game loads
+9. **FSR 3.1** (Linux only; `steps.py`, `Fsr3`): copy the release's `libffx_fsr3_vk.so` (about 1 MB), which the game loads
    for `upscaler = fsr3`, beside the game and AMD's licence into `licenses/`. No option, no download, on every GPU. As in
-   step 7, a library there that neither this release nor the last run put there is the player's and is kept, with a
+   step 8, a library there that neither this release nor the last run put there is the player's and is kept, with a
    warning, and a failed copy warns and is tried again on the next run. A deleted library comes back. Windows has no
-   such step (step 7's DLLs hold FSR 3.1), and a repository has no library to copy.
-9. **Clean up** the temp folder (generated C and objects, about 1.3 GB). Every run also writes the language into
+   such step (step 8's DLLs hold FSR 3.1), and a repository has no library to copy.
+10. **Clean up** the temp folder (generated C and objects, about 1.3 GB). Every run also writes the language into
    `xcx.ini` and leaves one line each of `lang`, `fps_limit` and `upscaler` there, with the value of the last one: the
    game uses the last line, RecompLauncher edits the first (`installer/ini.py`).
 
@@ -414,6 +457,12 @@ python -m installer --rollback --dest GAME [--wait-pid PID] [--relaunch]
   at the swap. When the staging did not finish, was staged from another build than the one in place, read other game
   files than the install holds now (the extraction's or add-on content's key differs), or sits on another disk, the
   release is installed in place instead, as `--apply-update` does: the game asked for it as it closed.
+- `mods/` is the player's and is never swapped. The folders of the mods that come with XCX Recomp go with the build one
+  by one: a staging run writes the new ones to `DIR/mod-folders/` (its `mods/` is the running game's), the swap copies
+  the ones in place to `update/previous/mods/` before it puts the new ones in, and `manifest.json` notes which there
+  were (`mods`). `--rollback` brings back what was there, the player's edits included, and takes away a folder that build
+  didn't have. They are copied, not renamed, since `mods/` may be a link to another disk. A folder that can't be written
+  then stays as it is; the build works with it, and the next Setup run repairs it.
 - `--rollback`: swaps `update/previous/` back in the same way; the build it replaces becomes `update/previous/`, so a
   second rollback undoes the first. One build back only, and refused when that build was made for other game files
   (`update.previous_stale`), or was not kept by the swap that brought in the build now in place.
@@ -457,7 +506,7 @@ python -m installer --game PATH --lang CODE --dest DIR [--root DIR] [--temp DIR]
   `--update`, `--dlc` and `--keys` of earlier releases are accepted and ignored.
 - For a launcher or a script (RecompLauncher passes them, `recomplauncher.json`): `--lang auto` keeps the language already in `xcx.ini`;
   `--dlss-file PATH` copies a DLSS library, only NVIDIA's release the download takes (`DLSS_SHA256`), instead of
-  downloading one; `--fsr4` runs the FidelityFX step (step 7) as the window's row does, on by default there;
+  downloading one; `--fsr4` runs the FidelityFX step (step 8) as the window's row does, on by default there;
   `--progress-lines` prints `progress 0.4 Text` lines instead of JSON events. Empty values
   (`--base=`, a launcher's input left empty) count as not given.
 - `recomplauncher.json` lists `xcx-install.done` as `prepare.done`, so RecompLauncher takes a folder without it as not
@@ -497,7 +546,7 @@ python -m installer --game PATH --lang CODE --dest DIR [--root DIR] [--temp DIR]
   folder. The game goes to the CLI as `--game`; a folder that is no extracted game (`Form.extracted_game`) and a
   file that is no `.nup` (`Form.nup_game`) are refused in the form.
   `--selftest [--shots DIR]` builds every screen in every style and closes itself. `--mods-index FILE|URL` gives
-  the Mods page another library index (format 2 or 3; an `https://` link or a file), to try entries before they are
+  the Mods page another library index (format 2, 3 or 4; an `https://` link or a file), to try entries before they are
   published; the window says so in the warning color while one is in use.
 - `tests/installer_gui_test.py`: event model, form, catalogs, cancel, the self-closing window and one end-to-end run
   of the CLI in `--verify` mode (needs `build/install-test` and `build/extracted/upd`; see its docstring).
@@ -518,6 +567,7 @@ installer/            the installer: steps, CLI, window, text catalog
 python/               Python 3.14.9 embeddable + numpy, lz4 (+ tkinter for the window)
 recomp/, tools/       the lifter and the build, check and shader scripts the steps run (copied from the repo)
 llvm/                 llvm-mingw, x86_64-only subset (Apache-2.0 with LLVM exception; mingw-w64 parts permissive)
+mods/                 the folders of our mods as the setup installs them, from tools/data/builtin-mods
 runtime/              libxcxrt.a, libxcxrt-v2.a (CPUs without AVX2) and the headers the generated code and
                       modules.c/romfs.c/patches.c include
 bin/                  xcx_xlate.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods),
@@ -553,7 +603,7 @@ Xft against the sniper sysroot so the window can use TrueType fonts. The setup b
 AppRun                starts python/bin/python3 -m installer.gui (no bytecode written into the read-only mount)
 xcx-setup             the tarball's start script: AppRun with the same arguments
 xcx-setup.desktop, xcx-setup.png
-installer/, recomp/, tools/, data/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, VERSION   as on Windows
+installer/, recomp/, tools/, data/, mods/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, VERSION   as on Windows
 third_party/fsr4up-vk/   fsr4up-vk's source, which the FidelityFX step builds (Linux only)
 python/               python-build-standalone 3.14 (with tkinter) + the installer's packages; a .pth puts the folder,
                       tools/ and recomp/ on sys.path

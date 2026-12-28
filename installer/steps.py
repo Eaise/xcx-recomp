@@ -1,4 +1,4 @@
-"""The ten setup steps of docs/installer.md: check, extract, dlc, lift, compile, prepare, dlss, ffx, fsr3, cleanup.
+"""The eleven setup steps of docs/installer.md: check, extract, dlc, lift, compile, mods, prepare, dlss, ffx, fsr3, cleanup.
 
 The extraction step copies the game the player gives (installer/game_files.py) and checks it with tools/game_check.py
 (the package's sibling tools/, which ships with it). Lift and compile run the bundled Python on recomp/gen.py and tools/build_game.py, whose output goes to
@@ -26,7 +26,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import extracted, game_files, ini, nup, whats_new
+from . import extracted, game_files, ini, mod_folders, nup, whats_new
 from .layout import APP_ID, EXE, FFX_LICENSE_FILE, GAME_EXE, SUPPORTED, ffx_windows, version_tag
 from .shaders import (CHOICES, CLEAR_MARK, PREPARED, SEED_FILES, clear_cache, prepared_intact,  # noqa: F401
                       prepared_missing, shader_cache)
@@ -1076,6 +1076,52 @@ class PrepareMeter:
         return done, total, left
 
 
+class ModFolders(Step):
+    """Puts the folders of the mods that come with XCX Recomp into mods/ (installer/mod_folders.py): the game holds only
+    their code. It runs again whenever a file of one is missing or differs, so the same Setup repairs a deleted or damaged
+    folder. Every other mod stays, also one of somebody else's under one of our ids. Whether a new mod starts on is the
+    game's business (library.ini's default). A folder that can't be written only warns: a mod whose folder is missing is
+    off, and one with an older folder still works. In a staging folder (installer/update.py) mods/ is the running game's,
+    through a link, so there the folders wait in mod-folders/ for the swap."""
+    id = 'mods'
+
+    @staticmethod
+    def target(ctx):
+        from .update import STAGE_MARK
+        return ctx.dest / (mod_folders.STAGED if (ctx.dest / STAGE_MARK).is_file() else 'mods')
+
+    @staticmethod
+    def digests(ctx):
+        return {mid: mod_folders.digest(files) for mid, files in mod_folders.sources(ctx.layout.mod_folders).items()}
+
+    def key(self, ctx):
+        return fingerprint('mods-1', *(p for pair in self.digests(ctx).items() for p in pair))
+
+    def current(self, ctx, record):
+        target = self.target(ctx)
+        try:
+            return all(mod_folders.state(files, target, mid) in (mod_folders.CURRENT, mod_folders.FOREIGN)
+                       for mid, files in mod_folders.sources(ctx.layout.mod_folders).items())
+        except OSError:   # unreadable: the run says which
+            return False
+
+    def run(self, ctx):
+        rep, target = ctx.reporter, self.target(ctx)
+        rep.progress('mods', 'install', force=True)
+        failed = {}
+        try:
+            mod_folders.install(ctx.layout.mod_folders, target, rep.log)
+        except mod_folders.FolderError as e:
+            failed = e.failed
+            rep.warning('warn.mod_folders_failed', mods=', '.join(failed), detail=str(e)[:300])
+        have = self.digests(ctx)
+        theirs = [mid for mid, files in mod_folders.sources(ctx.layout.mod_folders).items()
+                  if mid not in failed and mod_folders.state(files, target, mid) == mod_folders.FOREIGN]
+        if theirs:
+            rep.warning('warn.mod_folders_foreign', mods=', '.join(theirs))
+        return {'folders': {mid: h for mid, h in have.items() if mid not in failed and mid not in theirs}}
+
+
 class Prepare(Step):
     """Puts the shader translator beside xcx.exe and writes the shader seed: every shader of the game's data archive in
     its default variant, and the vertex shaders also in SEED_VARIANTS (tools/prepare_shaders.py, census in
@@ -1602,4 +1648,4 @@ class Cleanup(Step):
 
 def all_steps():
     fsr3 = [] if ffx_windows() else [Fsr3()]   # nothing to copy on Windows, so no row for it in the window
-    return [Check(), Extract(), Dlc(), Lift(), Compile(), Prepare(), Dlss(), Ffx(), *fsr3, Cleanup()]
+    return [Check(), Extract(), Dlc(), Lift(), Compile(), ModFolders(), Prepare(), Dlss(), Ffx(), *fsr3, Cleanup()]

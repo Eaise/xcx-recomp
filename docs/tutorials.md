@@ -53,6 +53,21 @@ if (tutorial_first(c, "my_feature_intro")) return 1;   // the window is up; wait
 - **Limits**: 16 tutorials in all. `tutorials_add` leaves out, with a line in the log, a tutorial whose id is empty,
   taken or longer than 86 bytes, that names another tab than the four, or that lacks a title or a page's text.
 
+## From a mod's folder
+
+A feature that ships as a folder under `mods/` ([mod-folders.md](mod-folders.md)) declares its tutorial in `mod.json`,
+with the pictures in `tutorial/` and the texts in `text/`, and compiles none of it in:
+
+```c
+void my_feature_init(void) { tutorials_from_mod("my-feature", my_feature_on()); }   // at boot, before tutorials_init
+// on the game thread, when the feature comes on later: tutorials_from_mod("my-feature", 1);
+```
+
+The first call registers the pictures, which can't come later. The mod's id is the owner of the marks. A page without a
+usable picture (a baseline JPEG of 704 x 400, 1 MB at most) shows the "no image" frame, a page without a text is left
+out, and each is a line in the log. In the texts a `%` is an ordinary character and the buttons become the game's own
+tags (`runtime/tutorials_mod.c`).
+
 ## What the player sees and what is kept
 
 - `tutorial_first` opens a tutorial once per save. With the game's New Tips Screen setting off it opens nothing and

@@ -22,6 +22,8 @@ const char *ov_language(void) { return "en-US"; }
 uint32_t mod_state_loads(void) { return 0; }
 int movie_playing(void) { return 0; }
 int rt_world_loaded(void) { return 0; }
+static uint32_t most = STACK_SIZE_GAME;   // what the bag takes of one item now
+uint32_t stack_size_of(uint32_t type) { return (void)type, most; }
 void rt_log(const char *fmt, ...) { (void)fmt; }
 static uint64_t calls[32];   // the game's functions called, main+offset
 static int n_calls;
@@ -187,6 +189,20 @@ static void box(void) {
     n_list = 0, free(gd);
 }
 
+// Copies sold: only those past a full stack, at the game's 99 and at Bigger Item Stacks' 255.
+static void sold(void) {
+    static const struct { uint32_t most, ty, had, n, sold; } t[] = {
+        {99, 26, 98, 5, 4}, {99, 26, 99, 5, 5}, {99, 26, 94, 5, 0}, {99, 26, 200, 5, 5},   // 200: held since the mod was on
+        {255, 26, 98, 5, 0}, {255, 26, 253, 5, 3}, {255, 26, 250, 5, 0}, {255, 26, 255, 5, 5},
+        {255, 29, 255, 5, 0}, {99, 1, 99, 5, 0}};   // precious items and gear are never sold
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+        most = t[i].most;
+        const uint32_t got = copies_sold(t[i].ty, t[i].had, t[i].n);
+        if (got != t[i].sold) fails++, printf("FAIL sold: %u + %u of type %u at %u: %u, wanted %u\n", t[i].had, t[i].n, t[i].ty, most, got, t[i].sold);
+    }
+    most = STACK_SIZE_GAME;
+}
+
 // Which characters the overlay's font needs from a system font.
 static void characters(void) {
     static uint32_t bits[SPOILS_GLYPH_WORDS];
@@ -244,6 +260,7 @@ int main(void) {
     settings();
     hand_over();
     box();
+    sold();
     characters();
     chained();
     coming();
