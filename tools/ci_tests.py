@@ -132,6 +132,7 @@ TESTS = [
     (['tests/menu/load_menu_check.py'], LINUX, [], "the Load menu hooks on synthetic memory (it maps memory at the "
      "game's addresses: POSIX only)"),
     (['tests/file_cancel_test.py', '-v'], BOTH, [], 'a file holder that may only cancel its own read'),
+    (['tests/catalog_feature_battle_test.py', '-v'], BOTH, [], 'Target Lines and Battle Spoils: greyed on other game builds'),
     (['tests/enemy_index_test.py', '-v'], BOTH, [], 'the Enemy Index fields a number of defeats shows'),
     (['tests/layout_files_test.py', '-v'], BOTH, [], 'a layout file kept loaded while live layout nodes use it'),
     (['tests/online_route_test.py', '-v'], BOTH, [], "the Online routing table and the co-op add-on registration"),

@@ -13,8 +13,8 @@ Mods tab of XCX Setup (`installer/mods.py`, `kind_of`) and for the game (`runtim
 
 This page is the format. `tools/check_mod_folders.py` checks a folder against it.
 
-> **Status.** The Mods tab shows a mod's name, its description and its settings page. The code that reads texts, a tutorial and
-> artwork from a folder is there, and no feature uses it yet. No screen shows the card, the README, the changelog or the
+> **Status.** The Mods tab shows a mod's name, its description and its settings page. Battle Spoils reads its texts and
+> artwork from its folder; no mod has a tutorial yet. No screen shows the card, the README, the changelog or the
 > pictures yet: they are for the Mod Catalog, one window with a page for every mod, which comes later
 > ([its design](https://github.com/jmars125/xcx-recomp/issues/608)). The comments in a README, such as `<!-- side -->`, are
 > marks for that page's layout. A Markdown viewer skips them, and this page explains them once the window is there.

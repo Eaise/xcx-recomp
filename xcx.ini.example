@@ -183,12 +183,13 @@
 # dark_nights = original
 # What a fight's end shows, and when (the Game tab's Battle results). original (default) is the game's own: the Battle
 # Spoils window opens over the EXP gained, or waits until the last Rank Up, Art or Skill notice is gone. streamlined
-# shows the EXP for a second (when loot dropped and battle_spoils is original), then the window, then the notices once
+# shows the EXP for a second (when loot dropped and Battle Spoils is off), then the window, then the notices once
 # it is closed. Takes effect at once. Game version 2.0.0 only.
 # battle_results = original
-# The Battle Spoils window (the Game tab's Battle spoils). original (default): as in the game. streamlined takes
-# everything without showing the window and lists what was taken in a short panel; stackable items over 99 are sold,
-# excluding precious item types 29 and 30, as in the game. Takes effect at once. Game version 2.0.0 only.
+# Battle Spoils is a mod now: turn it on in the Mods tab (F1). A value here is taken over once, at the first start with
+# the mod's folder, and not read again. original (default): as in the game. streamlined takes everything without
+# showing the window and lists what was taken in a short panel; copies past a full stack are sold, as in the
+# game. Takes effect at once. Game version 2.0.0 only.
 # battle_spoils = original
 # Target Lines is a mod now: turn it on in the Mods tab (F1). A value here is taken over once, at the first start with
 # the mod's folder, and not read again: off (default), on_you, enemies or all. In a fight, an arc from each

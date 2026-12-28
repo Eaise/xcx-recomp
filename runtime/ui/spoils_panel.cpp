@@ -1,6 +1,6 @@
 // Battle spoils at Streamlined: what was taken after a fight, in place of the game's window (battle_spoils.c,
-// spoils_list.h). A panel low in the middle in the game's own UI look, its frame painted from our pieces
-// (tools/ui_paint/pieces/spoils_*.toml, built into the exe; ui/ui_pieces.h) and drawn the way the game draws its UI: a
+// spoils_list.h). A panel low in the middle in the game's own UI look, its frame from the pictures in the mod's folder
+// (mods/battle-spoils/art, ui_pic_mod; painted by tools/ui_paint/pieces/spoils_*.toml), drawn the way the game draws its UI: a
 // flat dark body, a stepped line that opens into a readout cell for the counts (cyan label, white value, the game's
 // numerals), one heavy bright slant and a slate foot. Under the title a short reel steps through the loot one line at a
 // time under a cyan plate, every line at one text size, in soft text (a blurred shadow, no hard outline). A rarity bar
@@ -141,26 +141,27 @@ static const char *word(ImFont *f, int w) {
 enum SpoilsPiece {
     SP_LINE_LOW, SP_SIDE, SP_ROW_ON, SP_BACK, SP_COUNTBAND, SP_LINE_HIGH, SP_BAND, SP_ON_DARK, SP_TAB, SP_TICKS, SP_N
 };
-static const struct { const char *name; int blend; } kSpoilsPieces[SP_N] = {
-    {"spoils_line_low", UI_BLEND_ADD}, {"spoils_side", UI_BLEND_ADD}, {"spoils_row_on", UI_BLEND_ADD},
-    {"spoils_back", UI_BLEND_ALPHA}, {"spoils_countband", UI_BLEND_ALPHA}, {"spoils_line_high", UI_BLEND_ADD},
-    {"spoils_band", UI_BLEND_ALPHA}, {"spoils_on_dark", UI_BLEND_ALPHA}, {"spoils_tab", UI_BLEND_ALPHA},
-    {"spoils_ticks", UI_BLEND_ADD},
+static const struct { const char *name; int blend, parts; } kSpoilsPieces[SP_N] = {   // parts: 3 stretch sideways
+    {"spoils_line_low", UI_BLEND_ADD, 3}, {"spoils_side", UI_BLEND_ADD, 1}, {"spoils_row_on", UI_BLEND_ADD, 3},
+    {"spoils_back", UI_BLEND_ALPHA, 3}, {"spoils_countband", UI_BLEND_ALPHA, 3}, {"spoils_line_high", UI_BLEND_ADD, 3},
+    {"spoils_band", UI_BLEND_ALPHA, 3}, {"spoils_on_dark", UI_BLEND_ALPHA, 3}, {"spoils_tab", UI_BLEND_ALPHA, 1},
+    {"spoils_ticks", UI_BLEND_ADD, 1},
 };
 static int g_spoils_pic[SP_N] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 
-// Before ImGui's init (vk_up), whatever Battle spoils is set to: the pieces are registered, so the descriptor pool has
-// room for them; they are uploaded only once it is Streamlined (assets_up).
+// Before ImGui's init (vk_up), whether the mod is on or not: the pieces are registered, so the descriptor pool has room for
+// them; they are read and uploaded only once it is on (assets_up).
 static void spoils_frame_register(void) {
-    for (int i = 0; i < SP_N; i++) g_spoils_pic[i] = ui_pic_png(kSpoilsPieces[i].name);
+    for (int i = 0; i < SP_N; i++) g_spoils_pic[i] = ui_pic_mod("battle-spoils", kSpoilsPieces[i].name);
 }
 
-// 1 when every piece loaded; else the panel has a plain dark body.
+// 1 when every piece loaded, each in as many parts as it is drawn from (the folder can be edited); else the panel has a plain
+// dark body, which every text reads on.
 static int spoils_frame_ready(void) {   // asked each frame: the pieces go and come with the overlay's device
     static bool told;
     for (int i = 0; i < SP_N; i++)
-        if (ui_pic_pieces(g_spoils_pic[i]) == 0) {
-            if (!told) told = true, rt_log("battle spoils: frame pieces missing, a plain body instead");
+        if (ui_pic_pieces(g_spoils_pic[i]) != kSpoilsPieces[i].parts) {
+            if (!told) told = true, rt_log("battle spoils: %s is missing or not as painted, a plain body instead", ui_pic_name(g_spoils_pic[i]));
             return 0;
         }
     return 1;
