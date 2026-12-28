@@ -853,7 +853,8 @@ static void tab_display(float scale) {
     if (coop_couch_half()) opt_disable_next(UI_COUCH_FIXED);
     row_window_size();
     row_output_res();
-    opt_toggle("XCX_UI_FIT", UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC);
+    static const UiTextId fitw[] = {UI_MENU_UI_FIT_FULL, UI_MENU_UI_FIT_21_9, UI_MENU_UI_FIT_16_9};
+    opt_choice("XCX_UI_FIT", UI_MENU_UI_FIT, fitw, 3, UI_MENU_UI_FIT_DESC);
     static const UiTextId present[] = {UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE};
     opt_choice("XCX_VK_PRESENT", UI_MENU_PRESENT, present, 3, UI_MENU_PRESENT_DESC, present_note());
     row_fps_limit();   // under Presentation: VSync and the limit decide the frame rate together
