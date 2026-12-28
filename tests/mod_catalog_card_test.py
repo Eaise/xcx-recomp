@@ -321,6 +321,16 @@ class ModCatalogCardTest(unittest.TestCase):
         for n, making, fyi in ((BUILDING, '1', 'being made ready'), (READY, '0', 'from the next start')):
             r = self.rows(self.run_check('en', 'rows', extra=('unmet:classic-ui:x', f'unmet-is:{n}')))['classic']
             self.assertEqual((r['parts'], r['making'], r['fyi'], r['health']), ('1', making, fyi, '0:'))
+        # one that could not be made: Try again is for that part alone, the parts that are off stay off
+        two = [[*r[:2], '1' if r[0] == 'classic-ui' else '0', '0', *r[4:]] if r[5] == 'classic' else r for r in parts]
+        two.append(['classic-more', 'romfs', '0', '0', '0', 'classic', 'Classic', 'X', '1.0.0', '', ''])
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in two) + '\n', encoding='utf-8', newline='\n')
+        out = self.run_check('en', 'rows', 'on', 'again:classic', 'on', extra=('unmet:classic-ui:x', f'unmet-is:{UNBUILT}'))
+        self.assertEqual(self.rows(out)['classic']['again'], '1')
+        self.assertIn('again 0 0', out.splitlines())
+        was, now = [x.split()[1:] for x in out.splitlines() if x.split(' ')[0] == 'on']
+        self.assertEqual(was, now)
+        self.assertNotIn('classic-more', now)
         (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
         self.write('lua-camera/mod.ini', 'id=lua-camera\napi=2\nlanguage=lua55-basic-v1\nversion=2.0.0\n')   # a package of its own
         r = self.rows(self.run_check('en', 'rows', extra=('lua:lua-camera:1:', 'unmet:lua-camera:x')))['lua-camera']

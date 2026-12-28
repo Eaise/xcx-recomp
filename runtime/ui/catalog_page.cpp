@@ -932,12 +932,14 @@ static Bar bar_of(const CatRow *r) {
         snprintf(b.head, sizeof b.head, "%s", t);
         if (b.cap && on_part()) b.cap = NULL, snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_PN_WHOLE_LINE));   // X is the part's
     }
-    if (!pending && r->on && (r->again || r->making)) {   // what the game makes for it: how far that is, or why it failed and Try again
+    const bool made = r->on && (r->again || r->making);
+    if (!pending && made) {   // what the game makes for it: how far that is, or why it failed and Try again
         snprintf(b.line, sizeof b.line, "%s", r->again ? r->health_why : r->fyi);
         b.cap = NULL, b.line_col = r->again ? kBadText : kSub;
         if (r->again) b.button = BTN_AGAIN;
     }
-    if (!pending && cat_waits_line(r, t, sizeof t)) {   // an update that came, or a setting read at start
+    // an update that came, or a setting read at start; not over Try again, which a restart may not do by itself
+    if (!pending && !(r->on && r->again) && cat_waits_line(r, t, sizeof t)) {
         snprintf(b.line, sizeof b.line, "%s", t);   // through t: without a wait it empties what it is given
         b.cap = NULL, b.line_col = kPendText;
         if (cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;
@@ -958,7 +960,7 @@ static Bar bar_of(const CatRow *r) {
     modlib_status(&st);
     if (!busy && job.why[0]) {
         b.cap = NULL, b.line_col = cat_job_line(&job, b.line, sizeof b.line) ? kit::kCaution : kSub;
-    } else if (!busy && !(r->waits & CAT_WAITS_UPDATE) && !(r->flags & CAT_F_UPDATE) && !strcmp(st.last_id, r->id) && st.last_outcome == MODLIB_DONE_UPDATED &&
+    } else if (!busy && !made && !(r->waits & CAT_WAITS_UPDATE) && !(r->flags & CAT_F_UPDATE) && !strcmp(st.last_id, r->id) && st.last_outcome == MODLIB_DONE_UPDATED &&
                st.last_kind == MODLIB_JOB_UPDATE) {
         if (r->version[0]) snprintf(b.line, sizeof b.line, menu_text(UI_CAT_JOB_UPDATED), r->version);   // off: nothing waits
         else snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_LIBRARY_UPDATED));

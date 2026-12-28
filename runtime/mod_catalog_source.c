@@ -821,6 +821,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         if (p->coop == CAT_COOP_NEVER) g->coop = CAT_COOP_NEVER;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
         if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        g->again |= p->again;
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (p->unsure > g->unsure) g->unsure = p->unsure;
         const CatWithdrawn *w = cat_withdrawn(group, part_key(plib[i]));
@@ -1120,6 +1121,14 @@ static int set_on(const CatRow *row, int on) {
         const ModLibRow *p[CAT_MODS_MAX];
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
+        if (on && row->on && row->again) {   // cat_again: only the parts whose library or files could not be made; the others stay as they are
+            int asked = 0;
+            char why[ROMFS_MOD_WHY];
+            for (int k = 0; k < n; k++)
+                if (p[k]->enabled && romfs_mods_unmet(p[k]->id, why, sizeof why) == ROMFS_MOD_UNBUILT) asked |= modlib_set_enabled(p[k]->id, 1);
+            changed();
+            return asked ? 0 : -1;
+        }
         int refused = 0, i = 0, any = !on;
         for (int k = 0; k < n && !any; k++) any = goes_on(row, p, n, k);
         if (!any) return -1;   // only parts we no longer offer: none goes on (their rows say why)
