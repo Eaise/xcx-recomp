@@ -111,7 +111,8 @@ typedef struct { char owner[64], name[96]; uint32_t value, gen; uint8_t runtime;
 typedef struct { char owner[64]; char *raw; } Raw;                                    // a section kept as it is
 
 // A mod's FrontierNav site: its number, and (in a save's records) its bytes in that save
-typedef struct { char owner[64], name[96]; uint32_t number; uint8_t state[SITE_BYTES]; } Site;
+// (forgot: its data was forgotten, mod_state_forget, while the game held the bytes in state)
+typedef struct { char owner[64], name[96]; uint32_t number; uint8_t state[SITE_BYTES], forgot; } Site;
 
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static int off = -1, ready;
@@ -1266,6 +1267,7 @@ static void clear_state(uint32_t g) {
     nvals = n;
     while (nraws) drop_raw(nraws - 1);
     nsite_recs = 0;
+    for (int i = 0; i < nsites; i++) sites[i].forgot = 0;
     have_player = 0;   // the spot outside mod land stays: it is where the player was this session, not the save's
     player_owner[0] = 0;
 }
@@ -1690,10 +1692,18 @@ static Site *site_of(Site *list, int n, const char *owner, const char *name) {
         if (!strcmp(list[i].owner, owner) && !strcmp(list[i].name, name)) return &list[i];
     return NULL;
 }
+static const uint8_t NOT_FOUND[SITE_BYTES] = {0xfe};   // a site's bytes in a New Game
 static int cmp_site(const void *a, const void *b) {
     const Site *x = a, *y = b;
     int c = strcmp(x->owner, y->owner);
     return c ? c : strcmp(x->name, y->name);
+}
+
+// The bytes site s (of the game's table) is saved with: the game's, or not found while they are still those that were
+// forgotten (what is found after that counts again).
+static void site_now(uint64_t gd, const Site *s, uint8_t out[SITE_BYTES]) {
+    for (uint32_t b = 0; b < SITE_BYTES; b++) out[b] = LD8(gd + GD_FN_SITES + SITE_BYTES * s->number + b);
+    if (s->forgot && !memcmp(out, s->state, SITE_BYTES)) memcpy(out, NOT_FOUND, SITE_BYTES);
 }
 
 // "sites": { "mods": { "<mod id>": { "<name>": [number, its bytes], ... }, ... }, "save_time": ... }: the sites of the
@@ -1706,8 +1716,7 @@ static void write_sites(Out *o, uint64_t gd, uint32_t save_time) {
     for (int i = 0; i < nsites; i++) {
         list = grow(list, &cap, n + 1, sizeof *list);
         list[n] = sites[i];
-        for (uint32_t b = 0; b < SITE_BYTES; b++)
-            list[n].state[b] = LD8(gd + GD_FN_SITES + SITE_BYTES * sites[i].number + b);
+        site_now(gd, &sites[i], list[n].state);
         n++;
     }
     for (int i = 0; i < nsite_recs; i++) {
@@ -3057,7 +3066,7 @@ static int forget_locked(const char *owner, int drop) {
     int n = 0, k = 0;
     for (int i = 0; i < nvals; i++) {
         int mine = !strcmp(vals[i].owner, owner);
-        n += mine;
+        n += mine && strcmp(vals[i].name, "logic/_seed");   // made again at once (runtime/mod_rules.c): nothing to forget
         if (!drop || !mine) vals[k++] = vals[i];
     }
     if (drop) nvals = k;
@@ -3069,10 +3078,22 @@ static int forget_locked(const char *owner, int drop) {
     k = 0;
     for (int i = 0; i < nsite_recs; i++) {
         int mine = !strcmp(site_recs[i].owner, owner);
-        n += mine;
+        // one in the game's table is counted below; one not found is nothing kept
+        n += mine && memcmp(site_recs[i].state, NOT_FOUND, SITE_BYTES) && !site_of(sites, nsites, owner, site_recs[i].name);
         if (!drop || !mine) site_recs[k++] = site_recs[i];
     }
     if (drop) nsite_recs = k;
+    const uint64_t gd = LD64(GAMEDATA_PTR);
+    for (int i = 0; gd && i < nsites; i++) {   // the game holds these: the next save writes them as not found
+        uint8_t now[SITE_BYTES];
+        if (strcmp(sites[i].owner, owner)) continue;
+        site_now(gd, &sites[i], now);
+        if (!memcmp(now, NOT_FOUND, SITE_BYTES)) continue;
+        n++;
+        if (!drop) continue;
+        memcpy(sites[i].state, now, SITE_BYTES);
+        sites[i].forgot = 1;
+    }
     return n;
 }
 

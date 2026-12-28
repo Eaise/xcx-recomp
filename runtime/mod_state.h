@@ -144,10 +144,10 @@ int mod_state_current(void);
 // goes on, with the same values. 0 for a save time that moved at the title or while the in-game Load screen is up.
 int mod_state_same_play(void);
 // The mod catalog's "Forget this save's data" (ui/catalog_settings.cpp): mod_state_has says how many entries the state of
-// the save the game holds keeps for owner (its flags, rewards and values, a section kept while it is off, its
-// site records); mod_state_forget drops them all and returns how many went, so the next save writes the
-// save's mod file without them. What the game holds in its own memory now (a site's state on the map) stays until
-// the save is loaded again. 0 while no save is held (mod_state_current) or with XCX_MOD_STATE=0.
+// the save the game holds keeps for owner, the "id" of a mod's mod.json (its flags, rewards and values, a section kept
+// while it is off, the FrontierNav sites found); mod_state_forget drops them all and returns how many went, so the next
+// save writes the save's mod file without them, its sites as not found. The map shows a site until that save is loaded.
+// A mod with rules goes through mod_rules_forget (runtime/mod_rules.h), which starts them over too. 0 while no save is held (mod_state_current) or with XCX_MOD_STATE=0.
 int mod_state_has(const char *owner);
 int mod_state_forget(const char *owner);
 
