@@ -4,6 +4,7 @@
 #include "mod_catalog_fixture.c"
 #include "../runtime/mod_catalog_category.c"
 #include "../runtime/mod_catalog_query.c"
+#include "../runtime/mod_catalog_deps.c"
 #include "mod_catalog_deps_stub.h"   // menu_text: a category's name, for the search
 
 #include <stdio.h>
@@ -162,6 +163,22 @@ int main(void) {
     n = cat_query(&f, CAT_SORT_DEFAULT, rows, CAT_MODS_MAX);
     CHECK(n == 1 && rows[0] == cat_find("mira-weather"), "the available chip shows them alone");
     av->flags &= ~(unsigned)CAT_F_AVAILABLE;
+
+    // switching: the fixture's stand-in for the real source
+    CatPlan plan;
+    const int photo = cat_find("photo-plus"), weather = cat_find("mira-weather");
+    CHECK(cat_plan_toggle(photo, 1, &plan) == 1 && plan.turn_on_count == 1 && !strcmp(cat_row(plan.turn_on[0])->id, "pose-kit"),
+          "turning on lists the needed mod that is off");
+    CHECK(cat_plan_toggle(weather, 1, &plan) == 1 && plan.blocked[0], "a missing need blocks");
+    const uint64_t gen = cat_generation();
+    CHECK(cat_set_on(photo, 1) == 0 && cat_row(photo)->on && cat_generation() != gen, "a switch changes the row");
+    CatRow *r = (CatRow *)cat_row(photo);   // a mod whose switch waits for the next start
+    r->applies = CAT_APPLIES_RESTART, r->flags = 0, r->waits = 0;
+    CHECK(cat_set_on(photo, 0) == 0 && r->waits == CAT_WAITS_SWITCH, "turned off: waits");
+    CHECK(cat_set_on(photo, 1) == 0 && !r->waits, "turned back: nothing waits");
+    r->flags = CAT_F_PARTS, r->waits = CAT_WAITS_SWITCH;   // in parts, one of them turned off before and waiting
+    CHECK(cat_set_on(photo, 0) == 0 && r->waits == CAT_WAITS_SWITCH, "a mod in parts goes on waiting when the rest is turned off");
+    CHECK(cat_set_on(-1, 1) == -1 && cat_set_on(cat_count(), 1) == -1, "no such row");
 
     if (!failed) printf("ok\n");
     return failed;
