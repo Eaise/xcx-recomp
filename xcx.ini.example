@@ -263,6 +263,9 @@
 # labels them; cross A on a PlayStation pad) or auto (nintendo for a pad with Nintendo labels, xbox for the others). The
 # bind_ lines below apply on top. Changes while the game runs take effect at once.
 # pad_layout = auto
+# Gamepad input while the window has no focus (Linux only; on Windows the window is not SDL's, so SDL never drops
+# gamepad events for focus): auto keeps it except when Steam started the game, 1 keeps it always, 0 pauses it.
+# pad_background = auto
 # Controls tab, Key layout. The default keys and mouse buttons: xcx (made for this game), classic (the keys of 0.2 and
 # earlier) or auto (xcx, or classic when a bind_ line below names a key other than
 # key:default or leaves its keys out; bind_SCREENSHOT does not count).
