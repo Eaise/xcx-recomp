@@ -4,6 +4,7 @@
   "all_or_nothing": true,
   "scope": "save",
   "coop": "local",
+  "saves_need": {"which": "none"},
   "applies": "live",
   "requires": [
     "answer-chest-bonus",
@@ -163,7 +164,8 @@
           "event.own == 1"
         ],
         "do": [
-          "add chain 1"
+          "add chain 1",
+          "feat-raise longest chain"
         ]
       },
       {
@@ -201,7 +203,59 @@
         "do": [
           "set chain 0"
         ]
+      },
+      {
+        "on": "chest.dropped",
+        "if": [
+          "event.rank == 1",
+          "chain >= 35"
+        ],
+        "do": [
+          "feat-add top 1"
+        ]
       }
-    ]
+    ],
+    "feats": {
+      "title": {
+        "en": "Kill Chain",
+        "zh-Hans": "连杀链"
+      },
+      "records": [
+        {
+          "id": "longest",
+          "name": {
+            "en": "Longest kill chain",
+            "zh-Hans": "最长连杀链"
+          },
+          "desc": {
+            "en": "The longest chain of defeats of one enemy family.",
+            "zh-Hans": "连续击败同一族群敌人的最长连杀链。"
+          },
+          "goals": [
+            10,
+            25,
+            50,
+            100
+          ]
+        },
+        {
+          "id": "top",
+          "name": {
+            "en": "Gold at the top of a chain",
+            "zh-Hans": "连杀巅峰的金宝箱"
+          },
+          "desc": {
+            "en": "Gold chests won while the kill chain is at its top level. Needs Kill Chain on.",
+            "zh-Hans": "连杀链处于最高等级时获得的金宝箱。需要开启“连杀链”。"
+          },
+          "goals": [
+            1,
+            10,
+            25,
+            50
+          ]
+        }
+      ]
+    }
   }
 }

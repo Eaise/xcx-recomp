@@ -55,6 +55,11 @@ following another player's ends it only when it takes you to another area.
 While you read the tutorial, only you stand still: the enemies stay in play for the others. If a fight takes you in, you can
 move again at once.
 
+## Its records
+
+Kill Chain adds a section to [Feats](feats.md) with two records: the longest chain, and the gold chests won at the top
+level. They count from when the mod first runs with a save, whether Feats is on or off, and the section shows while both are on.
+
 ## Limits
 
 - The chain is not saved.
@@ -69,6 +74,7 @@ Nothing of Kill Chain is in `xcx.exe`. It is a mod like any other, made of parts
 | Part | What it does |
 |---|---|
 | `"rules"` in `mod.json` ([mod-logic.md](mod-logic.md)) | count the chain and end it, open the tutorial at 5 in a row |
+| `"feats"` there ([mod-logic.md](mod-logic.md#feats)) | the two records |
 | `"answers"` there | the points for the game's own roll of a chest's rank, from the length of the chain. The game adds them to the chance of each rank up to 100, and skips the ranks with no chance |
 | `main.wasm` ([wasm-mods.md](wasm-mods.md)) | draws the counter. It reads the chain from the rules and changes nothing |
 | `"tutorial"` ([tutorials.md](tutorials.md#from-any-mod)) | the four pages, also in System > Gameplay Tips |

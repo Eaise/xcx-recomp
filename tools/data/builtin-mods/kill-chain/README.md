@@ -63,7 +63,7 @@ Your saves keep working.
 |---|---|
 | Your current chain | Every chest and item you won |
 | The counter under the minimap | Its tutorial counts as read |
-| The better chest odds |  |
+| The better chest odds | Your records in Feats, back when it is on again |
 
 ## Questions
 
