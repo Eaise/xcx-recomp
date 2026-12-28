@@ -34,6 +34,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_REFRESH] = "Refresh",
     [UI_MODS_STATUS_NO_SAVE] = "No save loaded",
     [UI_MODS_STATUS_RULES_LEFT_OUT] = "Its rules are off: its mod.json has an error (the log says where)",
+    [UI_MODS_STATUS_NOT_DRAWN] = "Its box is off (the log says why)",
     [UI_MODS_STATUS_RULES_LEFT_OUT_RULE] = "Its rules are off: rule %d in its mod.json has an error (the log says what)",
     [UI_MODS_INSTALL] = "Install",
     [UI_MODS_UPDATE] = "Update",
@@ -95,9 +96,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                            "coming into view); mods that change data tables apply after a restart. A save made with a "
                            "mod can lose missions or items it added when the mod is removed.",
     [UI_MODS_KIND_LUA] = "Script mod. Installing and switching apply at the next start of the game.",
+    [UI_MODS_KIND_LUA_NOW] = "Script mod. Switching it on or off applies at once.",
+    [UI_MODS_KIND_LUA_NEW] = "Script mod. Once it is installed, this line says whether switching it applies at once.",
     [UI_MODS_EMPTY] = "No mods yet. When the library has been read, its mods are listed here to install.",
     [UI_MODS_LUA] = "Script mod settings",
-    [UI_MODS_NO_LUA] = "No script mods running. Script mods turned on in the library start with the next start of the game.",
+    [UI_MODS_NO_LUA] = "No script mods running. Turn one on in the library above.",
     [UI_MENU_TAB_CHEATS] = "Cheats",
     [UI_MENU_TAB_CREDITS] = "Credits",
     [UI_CREDIT_ADDED] = "Added by %s",
@@ -1125,6 +1128,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = "A .wasm script needs \"wasm-mods\" in \"requires\".",
     [UI_CAT_CHECK_WASM_API] = "A .wasm script always has \"api\" 2. Write 2 or leave it out.",
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" can't be what draws: \"draw\" takes a file name of a-z, 0-9, _ and - that ends in .wasm.",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "A mod with \"draw\" needs \"wasm-draw\" in \"requires\".",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's settings page, flags and rules.",
 };
 
@@ -1738,7 +1743,6 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_KIND_LUA] = "Lua 模组。安装和切换在下次启动游戏时生效。",
     [UI_MODS_EMPTY] = "暂无模组。读取模组库后，可安装的模组会列在这里。",
     [UI_MODS_LUA] = "Lua 模组设置",
-    [UI_MODS_NO_LUA] = "没有运行中的 Lua 模组。在模组库中开启的 Lua 模组会在下次启动游戏时生效。",
     [UI_MODS_STATE_PARTS] = "%d/%d 个部分已启用",
     [UI_MODS_SETTINGS] = "设置",
     [UI_MODS_SETTINGS_OFF] = "开启“%s”后才能更改这些设置。其数值会保留。",
@@ -2154,6 +2158,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = ".wasm 脚本需要在 \"requires\" 中写上 \"wasm-mods\"。",
     [UI_CAT_CHECK_WASM_API] = ".wasm 脚本的 \"api\" 始终为 2。请写 2 或删除此项。",
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" 不能用于绘制：\"draw\" 的文件名只能用 a-z、0-9、_ 和 -，并以 .wasm 结尾。",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "带有 \"draw\" 的模组需要在 \"requires\" 中写上 \"wasm-draw\"。",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的设置页、标志和规则都不会生效。",
 };
 

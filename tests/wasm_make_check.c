@@ -2,6 +2,7 @@
 // one case a process and looks at what is left on the disk, once the worker is done (but for "stop"). Everything is beside this program, as
 // beside the game.
 #include "../runtime/wasm_make.c"
+#include "../runtime/mod_in_play.h"
 #include "../runtime/platform/platform.h"
 #include "../runtime/host.h"
 #include "../runtime/romfs_mods.h"
@@ -10,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int reloads, checks, logged;
+static int reloads, checks, ended, logged;
 static const RomfsModsBuilder *asked;
 void rt_log(const char *fmt, ...) {
     char line[4096];
@@ -24,6 +25,7 @@ void rt_log(const char *fmt, ...) {
 }
 void romfs_mods_reload(void) { __atomic_add_fetch(&reloads, 1, __ATOMIC_SEQ_CST); }
 void romfs_mods_check_files(void) { __atomic_add_fetch(&checks, 1, __ATOMIC_SEQ_CST); }
+static void at_end(void) { if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
 void romfs_mods_builder(const RomfsModsBuilder *b) { asked = b; }
 void rt_mods_shutdown(void) {}
 static char romfs[1200];
@@ -59,6 +61,7 @@ static int at_work(void) {
 //   parts:<n>:<mod>  until n parts are done, a minute at most
 //   making:<mod>   how that stands, and which folder this run takes
 //   unmake:<mod>   the mod is removed
+//   in_play:<mod>  whether it can be switched while the game runs
 //   move:<a>:<b>   a file or folder put in another's place (the old one is moved away)
 //   sleep:<ms>     and  stop  the game ends
 //   logged:<n>     until the builder has written n lines, a minute at most
@@ -69,7 +72,7 @@ int main(int argc, char **argv) {
     strcpy(plat_last_sep(mods), "/romfs/");   // with a separator at its end, as a player may write it
     snprintf(romfs, sizeof romfs, "%s", mods);
     strcpy(strstr(mods, "/romfs/"), "/mods");
-    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"));
+    wasm_make_init(strcmp(argc > 1 ? argv[1] : "", "look"), at_end);
     for (int i = 1; i < argc; i++) {
         char *what = argv[i], *name = strchr(what, ':');
         if (name) *name++ = 0;
@@ -104,6 +107,7 @@ int main(int argc, char **argv) {
             while (asked->making(dir, &m) && m.done < atoi(name) && plat_now_ms() < end) plat_sleep_ms(5);
             printf("parts %d\n", m.done);
         }
+        else if (!strcmp(what, "in_play")) printf("%s in play: %d\n", name, mod_in_play(dir));
         else if (!strcmp(what, "sleep")) plat_sleep_ms((uint32_t)atoi(name));
         else if (!strcmp(what, "move")) {
             char *b = strchr(name, ':');
@@ -128,6 +132,6 @@ int main(int argc, char **argv) {
     }
     for (const uint64_t end = plat_now_ms() + 60000; !stopping() && at_work(); plat_sleep_ms(5))
         if (plat_now_ms() > end) return puts("the worker does not end"), 3;
-    printf("reloads %d checks %d slowest %.1f ms\n", reloads, checks, slowest);
+    printf("reloads %d checks %d ended %d slowest %.1f ms\n", reloads, checks, ended, slowest);
     return 0;
 }

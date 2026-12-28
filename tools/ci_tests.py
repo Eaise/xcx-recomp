@@ -204,6 +204,9 @@ TESTS = [
     (['tests/mod_wasm_test.py', '-v'], BOTH, [], "runtime/mod_wasm.c in the mod runtime: the same mod in C and in Lua, broken mods beside good ones, author mode"),
     (['tests/wasm_make_test.py', '-v'], BOTH, [r'XCX_SMALL_DISK', r'an AppImage is a Linux thing'], "runtime/wasm_make.c: the game makes mods' libraries itself, whatever a player's PC does to it"),
     (['tests/mod_make_test.py', '-v'], BOTH, [], "runtime/mod_make.c: the game makes a mod's files from its own: progress, a failure and Try again, off, an older version's, removing"),
+    (['tests/wasm_draw_test.py', '-v'], BOTH, [], "runtime/wasm_draw.c: what a mod may draw, with wild numbers, broken texts and random bytes"),
+    (['tests/mod_box_test.py', '-v'], BOTH, [], "runtime/ui/mod_box.cpp: a mod's box as painted, with Dear ImGui and no window"),
+    (['tests/mod_draw_test.py', '-v'], BOTH, [], "runtime/mod_draw.c: which mods get a box, when each is asked, one that is stopped, where boxes go"),
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
     (['tests/game_watch_test.py', '-v'], BOTH, [], "runtime/game_watch.c: fast travel, wipe, zone move and New LA on a made-up "
      'game memory'),

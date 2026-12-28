@@ -132,7 +132,7 @@ class Game(unittest.TestCase):
         env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH'])
         libs = ['-static', '-lbcrypt', '-lwinmm'] if WIN else ['-lm', '-lpthread', '-ldl']
         heads = ','.join(f'"{h}"' for h in beard_manifest.HEADS)
-        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_setup', 'wasm_lib', 'mod_make')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs],
+        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_setup', 'wasm_lib', 'mod_in_play', 'mod_make')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs],
                 [cls.top / 'python.c', f'-DHEADS={heads}', '-w', *(['-static'] if WIN else []), '-o', cls.python]]
         with ThreadPoolExecutor(2) as pool:
             for r in pool.map(lambda j: subprocess.run([CC, '-O1', *map(str, j)], capture_output=True, text=True, env=env), jobs):

@@ -19,7 +19,8 @@ the most the per-save state takes. Don't end one with a dot.
 **Save files as UTF-8 without a byte order mark.** The game skips one in `mod.json`, but older
 versions leave out such a mod's features, flags, regions and rules. A `mod.ini` that starts with one is refused.
 
-**Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. The exceptions:
+**Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. A script beside one waits for a start of the game when the mod is
+turned on in play ([which keys don't](lua-mods.md)). The exceptions:
 
 - in `"logic"` and a version 2 `"settings"`, an unknown key turns off that part;
 - in an entry of `"variants"`, it leaves out the whole mod;
@@ -36,7 +37,7 @@ The game looks at each folder in `mods`, in this order:
 1. It has a `romfs` folder: a **game-file mod**.
 2. It has a `mod.ini`: a **Lua mod**.
 3. It has a `mod.json` that names a `script`: a **script mod**, in Lua or WebAssembly.
-4. It has a `mod.json` without a `script`: a **game-file mod** that has no files, only rules or settings, or files the game makes (`build`).
+4. It has a `mod.json` without a `script`: a **game-file mod** that has no files, only rules, settings, a drawing or files the game makes (`build`).
 
 A folder with both `romfs` and a `script` is listed as a game-file mod, and its switch turns both on and off.
 
@@ -88,6 +89,7 @@ More: [All or nothing](mod-all-or-nothing.md) and [Mod state](mod-state.md), "Mo
 | `was` | old names of its settings and their options, so that players keep their choices | that entry is left out | [Settings pages](mod-settings.md), "Renaming a setting" |
 | `logic` | `values`, `tables`, `texts`, `answers` and `rules` | one mistake leaves out all of it; the rest of the mod loads | [Mod logic](mod-logic.md) |
 | `script` | the script's file name: lower case letters, digits, `_` and `-`, ending in `.lua` or `.wasm`; a `.wasm` one needs `"wasm-mods"` in `requires` | the mod isn't started; with any other ending it has no script | [Lua mods](lua-mods.md), [WebAssembly mods](wasm-mods.md) |
+| `draw` | the name of a `.wasm` file that draws a box on the field, made as in `script`; needs `"wasm-draw"` in `requires` | with a wrong name or without `"wasm-draw"` nothing is drawn and the rest of the mod loads; with a file that is missing, larger than 1 MiB or refused, the whole mod is left out | [WebAssembly mods](wasm-mods.md), "Drawing" |
 | `api` | `1` or `2`, for a mod with a `script`; `2` without it, and always `2` for a `.wasm` one | the mod isn't started | [Lua mods](lua-mods.md) |
 | `build` | the name of a builder in the game: `"facial-hair"`; needs `"mod-builds"` in `requires` | the mod isn't used | [Files the game makes for a mod](mod-builds.md) |
 | `features` | up to 8 built-in features the mod turns on, each an id of 63 bytes at most | one that is no id has the same effect as a wrong `id`; those past 8 are left out | [Answered flags and options](mod-flag-answers.md) |
@@ -182,7 +184,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `collectopedia/` | pictures for the Collectopedia | yes |
 | `text/`, `tutorial/`, `art/` | words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
 | `card/` | the card's pictures | yes |
-| `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
+| `main.lua`, or the files `script` and `draw` name | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things
 

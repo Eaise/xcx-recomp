@@ -242,7 +242,9 @@ class PlanTest(unittest.TestCase):
                 'hello/romfs/bdat/common.bdat': b'x'}
         wasm = {'hello/mod.json': b'{"version": "1.0.0", "script": "main.wasm"}', 'hello/main.wasm': b'\0asm\1\0\0\0'}
         for files, script in ((ini, 'main.lua'), (card, 'main.lua'), (wasm, 'main.wasm'),
-                              ({**wasm, 'hello/romfs/bdat/common.bdat': b'x'}, 'main.wasm')):
+                              ({**wasm, 'hello/romfs/bdat/common.bdat': b'x'}, 'main.wasm'),
+                              ({**wasm, 'hello/mod.json': b'{"draw": "main.wasm"}'}, 'main.wasm'),   # one that only draws
+                              ({**wasm, 'hello/mod.json': b'{"draw": "main.wasm"' + b' ' * 70000 + b'}'}, 'main.wasm')):
             with tempfile.TemporaryDirectory() as d:
                 path = Path(d) / 'hello.zip'
                 with zipfile.ZipFile(path, 'w') as z:
@@ -490,10 +492,10 @@ class ManualTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_mod_without_game_files(self):
-        # a mod.json with rules or settings alone installs; one that names a script does not, and leaves nothing behind
+        # a mod.json with rules or settings alone installs; one that names a script or a drawing does not, and leaves nothing behind
         path = Path(self.tmp.name) / 'Rules.zip'
         for card, script in ((b'{"rules": []}', False), (b'{"script": "a.lua"}', True),
-                             (b'{"script": "a.wasm"}', True)):
+                             (b'{"script": "a.wasm"}', True), (b'{"draw": "a.wasm"}', True)):
             with zipfile.ZipFile(path, 'w') as z:
                 z.writestr('Rules/mod.json', card)
                 z.writestr('Rules/readme.txt', b'read me')
