@@ -562,7 +562,7 @@ void mod_journal_runs(const char *mods) {
     size_t len = 1;
     free(g_ran);
     if (!(g_ran = malloc(2))) return;
-    strcpy(g_ran, "\n");
+    memcpy(g_ran, "\n", 2);
     for (int i = 0; i < 2; i++) {
         char path[J_PATH];
         uint64_t n = 0;
