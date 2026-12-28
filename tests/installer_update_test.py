@@ -141,7 +141,7 @@ class Bed(unittest.TestCase):
     def layout(self, release):
         return Layout(root=self.base, dev=False, release=release, python=Path('python'), tools=Path('tools'),
                       recomp=Path('recomp'), llvm=Path('llvm'), deps=None, runtime=Path('rt'),
-                      runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'),
+                      runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'),
                       temp=self.base / 'temp')
 
     def cli(self, release, *argv):

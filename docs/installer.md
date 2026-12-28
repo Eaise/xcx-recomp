@@ -509,12 +509,12 @@ The unpacked release; `tools/make_release.py` assembles it and `--zip` packs it:
 ```
 XCX-Setup.exe        starts python/pythonw.exe -m installer.gui (installer/launcher/launcher.c, no console)
 installer/            the installer: steps, CLI, window, text catalog
-python/               Python 3.14.9 embeddable + numpy, lz4, cryptography, cffi, pycparser (+ tkinter for the window)
-recomp/, tools/       the lifter and the build, extraction and shader scripts the steps run (copied from the repo)
+python/               Python 3.14.9 embeddable + numpy, lz4 (+ tkinter for the window)
+recomp/, tools/       the lifter and the build, check and shader scripts the steps run (copied from the repo)
 llvm/                 llvm-mingw, x86_64-only subset (Apache-2.0 with LLVM exception; mingw-w64 parts permissive)
 runtime/              libxcxrt.a, libxcxrt-v2.a (CPUs without AVX2) and the headers the generated code and
                       modules.c/romfs.c/patches.c include
-bin/                  xcx_xlate.exe, hactool.exe, xcx-builder.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods)
+bin/                  xcx_xlate.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods)
 data/                 expected hashes; no shader list (XCX's seed is the census, tools/shader_census.py)
 THIRD_PARTY_NOTICES.md
 xcx.ini.example, VERSION  the default ini; the release string (the repository's VERSION plus the commit)
@@ -555,15 +555,14 @@ llvm/                 LLVM 23 (clang, lld, llvm-ar) and llvm/sysroot: the files 
                       step's C++ build of fsr4up-vk
 runtime/              libxcxrt.a, libxcxrt-v2.a, headers, the install-side sources, xcx.png; deps/ with
                       the Vulkan headers, VMA and a static zstd
-bin/                  xcx_xlate, hactool, xcx-builder, ninja, libSDL3.so.0, xcx-unpack (RAR mods), libffx_fsr3_vk.so (FSR 3.1, built
+bin/                  xcx_xlate, ninja, libSDL3.so.0, xcx-unpack (RAR mods), libffx_fsr3_vk.so (FSR 3.1, built
                       from AMD's open source by tools/fsr3lib/build.py; CI runs tests/fsr3_lib_check.c on it)
 ```
 
-- What we compile is built against the sniper sysroot (glibc 2.31): the game, hostcheck, hactool and the translator
+- What we compile is built against the sniper sysroot (glibc 2.31): the game, hostcheck and the translator
   need no newer glibc. The game links Opus, libvpx, zstd and libstdc++ statically and needs only glibc, the system's
   Vulkan loader and the SDL3 beside it. The setup itself needs glibc 2.34 (Ubuntu 22.04, Debian 12, Fedora 35,
-  SteamOS 3): the official LLVM binaries and the `cryptography` wheel are built against it, and
-  `xcx-builder`, which `tools/build_builder.py` links on the build machine, needs it too. `make_release_linux.py`
+  SteamOS 3): the official LLVM binaries are built against it. `make_release_linux.py`
   checks every ELF file in the folder against that floor (`check_glibc`), and the setup's check step stops with one
   message on an older system.
 - The setup's temp folder is `.setup-temp` inside the install folder (`--temp` changes it): the AppImage is mounted
@@ -596,7 +595,7 @@ Each run builds `XCX-Setup-<version>-windows.zip` on Windows and `XCX-Setup-<ver
 `check_content`, the check-only installer pass and the window's `--selftest` inside `tools/make_release.py` and
 `tools/make_release_linux.py`. Runners have no GPU, so the host check runs on Mesa's CPU Vulkan driver
 (`.github/actions/software-vulkan`). A second runner then unpacks each package and repeats those checks
-(`tools/check_release.py`), and on Linux also starts a fake build with `--play` through `AppRun` and `xcx-setup`. Downloads are kept in `toolchain/release-dl/`, each checked against its pin. A release run restores the PR checks' download cache from `master` (`tools/ci_cache_keys.py`) and saves none; everything in the packages is unpacked and built from those checked downloads in the run. In a local run and in the PR checks, the Linux hactool, `xcx_xlate` and Tcl/Tk builds in `toolchain/release-work/` are reused while their sources, the LLVM and the sysroot are unchanged (each tree's `.built` stamp); delete a tree to build it again.
+(`tools/check_release.py`), and on Linux also starts a fake build with `--play` through `AppRun` and `xcx-setup`. Downloads are kept in `toolchain/release-dl/`, each checked against its pin. A release run restores the PR checks' download cache from `master` (`tools/ci_cache_keys.py`) and saves none; everything in the packages is unpacked and built from those checked downloads in the run. In a local run and in the PR checks, the Linux `xcx_xlate` and Tcl/Tk builds in `toolchain/release-work/` are reused while their sources, the LLVM and the sysroot are unchanged (each tree's `.built` stamp); delete a tree to build it again.
 
 For a test build, push a tag `test-<name>` on the commit to try (`git tag test-issue123 && git push origin
 test-issue123`), or start the Release workflow on a branch from the Actions tab (`gh workflow run release.yml --ref
@@ -644,16 +643,15 @@ For a release (which branch, and what goes into a patch: [releasing.md](releasin
    runs `tools/discord_feed.py`; `python tools/discord_feed.py digest --dry-run` prints the channel's last daily list).
    A release from a tag without that workflow is only in the next daily list there.
 
-Without Actions, the same two scripts build the packages locally; run `tools/build_builder.py` first, on Windows
-also `tools/build_hactool.py` and `tools/build_xlate.py` (the scripts copy their output).
+Without Actions, the same two scripts build the packages locally; on Windows run `tools/build_xlate.py` first (the
+script copies its output).
 
 ## Constraints
 
 - The installer steps contain no Win32 calls: Linux runs the same steps with its own compiler ("Linux release").
 - The window is a front end over the CLI (`python -m installer --game ... --lang ... --dest ...`), which prints one JSON progress event per line. Tests and CI use the CLI.
 - Paths may hold any Unicode characters (a Cyrillic user name puts the temp and install folders under it). Every exe
-  the setup runs or builds reads its arguments and paths as UTF-8 through an `activeCodePage` manifest: hactool
-  (our patch, [building.md](building.md)), xcx.exe (`runtime/xcx.rc`), ninja (upstream). The Python steps write
+  the setup runs or builds reads its arguments and paths as UTF-8 through an `activeCodePage` manifest: xcx.exe (`runtime/xcx.rc`), ninja (upstream). The Python steps write
   their files and logs as UTF-8, and `build_game.py` quotes paths with spaces on its Ninja command lines.
 - A `.nup` whose data fails its hash checks or ends early stops the setup with `check.input_damaged`, which names the file
   and asks to copy it again. A game that is gone midway (an unplugged drive) stops it with `check.input_missing`, and the

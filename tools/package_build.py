@@ -1,9 +1,8 @@
 """Package a built xcx.exe into a folder that runs from anywhere: build/<version>-portable by default.
 
 The folder holds the exe, its DLLs, the shader translator (NativeAOT: no .NET), the RomFS index (and optional
-romfs-patches), the extracted ExeFS (the game code the exe loads), the shared fonts, the prepared shader and pipeline
-files. There is
-no config file: xcx.exe finds the exefs, romfs, profile and shared-fonts folders next to itself. Without --with-romfs
+romfs-patches), the extracted ExeFS (the game code the exe loads), the system's shared fonts if there are any in
+build/extracted/firmware/shared-fonts, the prepared shader and pipeline files. There is no config file: xcx.exe finds the exefs, romfs, profile and shared-fonts folders next to itself. Without --with-romfs
 the 16 GB RomFS image stays out; copy build/extracted/<version>/romfs/romfs.bin to <folder>/romfs/ or set XCX_ROMFS
 (a path, relative ones to the exe's folder).
 
@@ -69,7 +68,7 @@ def main():
     fonts = a.extracted.resolve().parent / 'firmware' / 'shared-fonts'
     exefs = a.extracted.resolve() / 'exefs'
     romfs = a.extracted.resolve() / 'romfs' / 'romfs.bin'
-    need = [exe, a.xlate, exefs, fonts] + [build / d for d in DLLS] + [build / 'romfs-index.bin']
+    need = [exe, a.xlate, exefs] + [build / d for d in DLLS] + [build / 'romfs-index.bin']
     if a.with_romfs:
         need.append(romfs)
     missing = [str(p) for p in need if not p.exists()]
@@ -100,7 +99,10 @@ def main():
     if (build / 'romfs-patches').is_dir():
         n += copy_tree(build / 'romfs-patches', dst_patches)
     n += copy_tree(exefs, out / 'exefs')
-    n += copy_tree(fonts, out / 'shared-fonts')
+    if fonts.is_dir():
+        n += copy_tree(fonts, out / 'shared-fonts')
+    else:
+        print(f'package_build: no {fonts}, skipped: the game stops if it asks for a system font')
     if not a.no_shader_cache and (build / 'shader-cache').is_dir():
         n += copy_tree(build / 'shader-cache', out / 'shader-cache')
     (out / 'profile').mkdir(exist_ok=True)

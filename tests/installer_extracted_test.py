@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'tools'), str(ROOT / 'tools' / 'vendor' / 'macnativegames')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 
 import game_check  # noqa: E402
 from installer import extracted  # noqa: E402

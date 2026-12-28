@@ -93,7 +93,7 @@ class MemberReader:
         self.left_in, self.left_out = member.stored, member.size
         self.decomp = None
         if member.codec == ZSTD and member.size:
-            import compression.zstd as zstd   # Python 3.14; both release packages carry it (installer/nsz.py)
+            import compression.zstd as zstd   # Python 3.14; both release packages carry it
             self.decomp = zstd.ZstdDecompressor()
 
     def __enter__(self):
