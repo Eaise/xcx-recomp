@@ -22,6 +22,7 @@
 // holds it for 30 ms once it is there, "late:<name>" a list of that name can't be written the first three times, "again:<name>" the
 // same after it was written once, with catalog.txt never written, "kept:<name>" a file of that name can't be deleted,
 // "stuck:<start>[,<start>]" no folder whose name starts so can be renamed, "flush-stop:<name>" the player cancels then; "flushes <n>" with a start: how many were tried.
+// XCX_TEST_LISTED=<start>: when "stuck:" first refuses a folder, those whose names start so are gone, as XCX Setup's listing deletes them.
 //
 //   mod_library_scan.exe                      the mods folder is XCX_MOD_DIR
 //   mod_library_scan.exe <id> rom:/<path>
@@ -48,6 +49,7 @@ static int test_unlink(const char *path) { KILL_HERE(); return broken("kept:", p
 static int test_rmdir(const char *path) { KILL_HERE(); return plat_fs_rmdir(path); }
 static void test_mkdir_p(const char *path) { KILL_HERE(); plat_file_mkdir_p(path); }
 static char refused[4400];
+static void listed_by_setup(const char *path);
 // A refused folder is refused for good, so nobody waits for it; a file held for a moment is waited for.
 static void test_sleep_ms(unsigned ms) { if (!refused[0]) plat_sleep_ms(ms); }
 static int test_rename(const char *from, const char *to, int durable) {
@@ -60,6 +62,7 @@ static int test_rename(const char *from, const char *to, int durable) {
     for (const char *at = b && !strncmp(b, "stuck:", 6) ? b + 6 : NULL; at; at = strchr(at, ',') ? strchr(at, ',') + 1 : NULL)
         if (!strncmp(name, at, strcspn(at, ","))) {
             snprintf(refused, sizeof refused, "%s", from);
+            listed_by_setup(from);
             return PLAT_FS_BUSY;
         }
     if (n && n[1] >= '0' && n[1] <= '9' && plat_fs_kind(from) != PLAT_FS_FILE &&
@@ -114,6 +117,20 @@ static int test_flush(const char *path) {
 #define plat_disk_free test_disk_free
 #include "../runtime/mod_library.c"
 #include "../runtime/mod_ids.h"   // MOD_VARIANT_PATH, for the variants stub
+
+static int listed_entry(const char *name, int kind, uint64_t size, void *ctx) {
+    (void)kind; (void)size;
+    char path[4400];
+    if (!strncmp(name, getenv("XCX_TEST_LISTED"), strlen(getenv("XCX_TEST_LISTED")))) join(path, sizeof path, ctx, name), rm_tree(path);
+    return 1;
+}
+static void listed_by_setup(const char *path) {
+    static int done;
+    char dir[4400];
+    snprintf(dir, sizeof dir, "%s", path);
+    *strrchr(dir, '/') = 0;
+    if (getenv("XCX_TEST_LISTED") && !done++) plat_fs_list(dir, listed_entry, dir);
+}
 
 // XCX_TEST_STOP_AT=<words>: the player cancels when the library logs a line with these words, once.
 static void cancel(void) {
