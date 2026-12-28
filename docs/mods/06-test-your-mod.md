@@ -23,7 +23,7 @@ The mod's folder can be anywhere on your computer. This is what comes back:
 
 ```text
 mods/my-mod/mod.json:13:17: warning: card.category: "explore" isn't one of the words this takes. The usual value is used. [unknown-word]
-mods/my-mod/mod.json:37:38: error: logic.rules[0].do[0]: "ad" isn't one of the words this takes: set, add, sub, flag, give, toast. All of the mod's rules are left out. [unknown-word]
+mods/my-mod/mod.json:37:38: error: logic.rules[0].do[0]: "ad" isn't one of the words this takes: set, add, sub, flag, give, toast, tutorial. All of the mod's rules are left out. [unknown-word]
 mods/my-mod: 1 error, 1 warning, 0 info
 ```
 
