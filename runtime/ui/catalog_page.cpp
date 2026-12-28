@@ -1157,6 +1157,9 @@ static void credits_body(const CatRow *r, float scale) {
     }
 }
 
+// The right stick's keys count from past the menu's dead zone (menu.cpp pad_events): the value for a push of the stick.
+static constexpr float stick_at(float push) { return (push - 0.2f) / 0.8f; }
+
 // The right stick's step through the pictures: one per push, then slowly while it is held. Asked once a frame.
 static int stick_step(void) {
     static int held;
@@ -1164,8 +1167,8 @@ static int stick_step(void) {
     const auto v = [](ImGuiKey k) { return ImGui::GetKeyData(k)->AnalogValue; };
     const float x = v(ImGuiKey_GamepadRStickRight) - v(ImGuiKey_GamepadRStickLeft), y = v(ImGuiKey_GamepadRStickDown) - v(ImGuiKey_GamepadRStickUp);
     const double now = ImGui::GetTime();
-    if (held && x * held < 0.35f) held = 0;
-    const int dir = fabsf(x) > 0.5f && fabsf(x) > fabsf(y) ? (x > 0 ? 1 : -1) : 0;
+    if (held && x * held < stick_at(0.35f)) held = 0;
+    const int dir = fabsf(x) > stick_at(0.5f) && fabsf(x) > fabsf(y) ? (x > 0 ? 1 : -1) : 0;
     if (!dir || (dir == held && now < next)) return 0;
     next = now + (dir == held ? 0.45 : 0.7), held = dir;
     return dir;
@@ -1344,7 +1347,7 @@ static void right_pane(int row, const CatRow *r, float scale, kit::CardCover (*c
     const float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue - ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
     const double now = ImGui::GetTime();
     const float side = ImGui::GetKeyData(ImGuiKey_GamepadRStickRight)->AnalogValue - ImGui::GetKeyData(ImGuiKey_GamepadRStickLeft)->AnalogValue;   // more: the pictures' (stick_step)
-    if (fabsf(stick) > 0.4f && fabsf(stick) > fabsf(side) && now >= next_step && !g_rows_prev.empty() && !popup_open()) {
+    if (fabsf(stick) > stick_at(0.4f) && fabsf(stick) > fabsf(side) && now >= next_step && !g_rows_prev.empty() && !popup_open()) {
         const float from = pane_to >= 0 ? pane_to : sy, most = H * PANE_STEP;
         float to = -1;
         if (stick > 0) {
@@ -1358,7 +1361,7 @@ static void right_pane(int row, const CatRow *r, float scale, kit::CardCover (*c
         }
         if (to >= 0) pane_to = fminf(to, ImGui::GetScrollMaxY());
         next_step = now + (next_step > now - 0.2 ? 0.12 : 0.3);
-    } else if (fabsf(stick) <= 0.4f) next_step = 0;
+    } else if (fabsf(stick) <= stick_at(0.4f)) next_step = 0;
     if (pane_to >= 0) {   // ease there, a pixel a frame at least
         const float left = pane_to - sy, by = left * fminf(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
         if (fabsf(left) <= 1.0f) ImGui::SetScrollY(pane_to), pane_to = -1;
