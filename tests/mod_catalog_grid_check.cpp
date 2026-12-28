@@ -786,6 +786,13 @@ static void a_refusal_says_why() {
     refusal = MODLIB_WHY_CANT_WRITE;   // left by a switch nobody asked about, a profile's say
     press(X);
     check(seen("the mod refused the change"), "never another switch's reason");
+    // an entry whose only part is no longer offered: that part's reason
+    start();
+    snprintf(rows[2].id, sizeof rows[2].id, "fhav6x-tweaks"), rows[2].flags |= CAT_F_PARTS;
+    sets[0] = CatSetting{}, sets[0].row = 2, set_count = 1, snprintf(sets[0].key, sizeof sets[0].key, "all");
+    refuse_id = rows[2].id, refuse_why = 0;
+    go("fhav6x-tweaks"), press(X);
+    check(seen("Gamma stayed as it was: Puts back older game data") && !seen("refused the change"), "the part's reason");
     // one of the mods the plan lists is the one refused
     start();
     needs_too = "alpha", refuse_id = "alpha", refuse_why = MODLIB_WHY_CANT_WRITE;

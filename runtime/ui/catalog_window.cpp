@@ -37,6 +37,7 @@ extern "C" {
 #include "mod_catalog_job.h"      // cat_row_site
 #include "mod_catalog_source.h"   // cat_source_install, cat_showing, cat_missing_ours
 #include "mod_catalog_remote.h"   // CAT_FETCH_PREFIX
+#include "mod_catalog_withdrawn.h"
 #include "mod_library.h"
 #include "mod_menu.h"
 #include "platform/platform.h"
@@ -350,10 +351,10 @@ static void ask_get(const CatRow *r) {
 }
 
 // A switch that was refused: which mod, and why when the library knows (why: modlib_refusal). in_order: it was Load order's,
-// so the window says it there, also with a mod's page open on the Catalog tab.
-static void refused_note(const char *name, int why, const char *left_off = "", bool in_order = false) {
+// so the window says it there, also with a mod's page open on the Catalog tab. unknown: the words when the library doesn't know.
+static void refused_note(const char *name, int why, const char *left_off = "", bool in_order = false, UiTextId unknown = UI_CAT_REFUSED_WHY) {
     char reason[300], t[sizeof g_note];
-    if (why == MODLIB_WHY_NONE) snprintf(reason, sizeof reason, "%s", menu_text(UI_CAT_REFUSED_WHY));
+    if (why == MODLIB_WHY_NONE) snprintf(reason, sizeof reason, "%s", menu_text(unknown));
     else cat_why_text(why, CAT_JOB_NONE, "", reason, sizeof reason);
     snprintf(t, sizeof t, menu_text(UI_CAT_REFUSED), name, reason);
     rt_log("catalog: %s: refused, reason %d%s%s", name, why, left_off[0] ? "; still off: " : "", left_off);
@@ -365,6 +366,18 @@ static void refused_note(const char *name, int why, const char *left_off = "", b
     const char *all = left_off[0] ? off : t;
     if (catalog_page_shown() && !in_order) catalog_page_note(all);   // in the page's bar
     else note(all);
+}
+
+// An entry with only parts the catalog no longer offers has none to turn on: the reason of the first of them.
+static UiTextId refused_why(int row) {
+    const CatWithdrawn *first = nullptr;
+    for (int s = 0; (cat_row(row)->flags & CAT_F_PARTS) && s < cat_setting_count(); s++) {
+        if (cat_setting(s)->row != row) continue;
+        const CatWithdrawn *gone = cat_withdrawn(cat_row(row)->id, cat_setting(s)->key);
+        if (!gone) return UI_CAT_REFUSED_WHY;
+        if (!first) first = gone;
+    }
+    return first ? first->why : UI_CAT_REFUSED_WHY;
 }
 
 // The mods the plan turns off, and the parts of theirs that were on, to turn the same ones on again.
@@ -446,7 +459,7 @@ static void apply(int row, int on, const CatPlan &plan) {
     if (refused >= 0) {
         char name[CAT_NAME * 2];
         cat_plan_name(refused, part, name, sizeof name);
-        refused_note(name, why, left >= 0 ? cat_row(left)->name : "");
+        refused_note(name, why, left >= 0 ? cat_row(left)->name : "", false, refused_why(refused));
     }
 }
 
