@@ -485,6 +485,7 @@ static void test_default_port(void) {
     wait_now = 7;
     CHECK(kept.create(passcode, sizeof passcode) == 2 && !strcmp(told, "F7:Port 24872 is in use or blocked. "),
           "an open room asks for 24872: %s", told);
+    CHECK(coop_addon_next_port() == 24872, "and the Port row shows it");
     plat_udp_close(held_port);
     CHECK(until(create_default) && g.port == 24872, "and takes it when it is free: %u", g.port);
     new_run("1", "0", NULL);
@@ -493,11 +494,28 @@ static void test_default_port(void) {
     wait_now = 9;
     CHECK(kept.create(passcode, sizeof passcode) == 2 && until(addon_active) && g.port != 24872,
           "coop_port 0 is any free port for an open room too: %u", g.port);
+    CHECK(!coop_addon_next_port(), "which the Port row shows as any");
     new_run("1", NULL, NULL);
     coop_addon_init();
     wait_now = 10;
     CHECK(kept.create(passcode, sizeof passcode) == 2 && until(addon_active) && g.port != 24872,
           "a room on this computer takes any free port: %u", g.port);
+    CHECK(!coop_addon_next_port(), "which the Port row shows as any");
+}
+
+// What the Port row shows (0: "Any") for coop_port and Open to other computers.
+static void test_next_port(void) {
+    const struct { const char *port, *network; unsigned next; } rows[] = {
+        {NULL, NULL, 0},      {NULL, "0", 0},        {"", NULL, 0},          {NULL, "1", 24872},
+        {"", "1", 24872},     {"0", "1", 0},         {"24999", NULL, 24999}, {"24999", "1", 24999},
+        {"port", NULL, 0},    {"port", "1", 24872}};
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        new_run("1", rows[i].port, NULL);
+        set_network = rows[i].network;
+        CHECK(coop_addon_next_port() == rows[i].next, "coop_port %s, coop_network %s: %u",
+              rows[i].port ? rows[i].port : "unset", rows[i].network ? rows[i].network : "unset",
+              coop_addon_next_port());
+    }
 }
 
 // What the menu takes from the player for coop_port and coop_address.
@@ -1626,6 +1644,7 @@ int main(int argc, char **argv) {
     test_create_card();
     test_create_port();
     test_default_port();
+    test_next_port();
     test_typed();
     test_join_card();
     test_join_fails();

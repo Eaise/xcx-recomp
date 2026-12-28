@@ -92,14 +92,13 @@ static void entry_take(void) {
 
 bool coop_rows_waiting(void) { return entry.phase.load(std::memory_order_acquire) == ENTRY_OPEN; }
 
-// The port as the row shows it: the player's own, "Any" for 0, else the default of a room open to other computers.
+// The port as the row shows it: the one the next room would take, "Any" for any free one.
 static const char *port_value(void) {
     static char port[8];
-    const char *set = cfg_get("XCX_COOP_PORT");
-    if (set && *set && coop_addon_port_typed(set, port) && *port)
-        return strcmp(port, "0") ? port : menu_text(UI_MENU_COOP_PORT_ANY);
-    const CfgMeta *m = cfg_meta("XCX_COOP_PORT");
-    return m ? m->def : "";
+    const unsigned next = coop_addon_next_port();
+    if (!next) return menu_text(UI_MENU_COOP_PORT_ANY);
+    snprintf(port, sizeof port, "%u", next);
+    return port;
 }
 
 // Under the row whose last typed text was not taken, for a few seconds.
@@ -119,9 +118,9 @@ void coop_rows_draw(UiTextId off) {
     bad_note(ROW_PORT);
     if (grayed) opt_disable_next(off);
     const char *address = cfg_get("XCX_COOP_ADDRESS");
+    opt_hint_next(UI_MENU_COOP_ADDRESS_WHEN);
     if (opt_button("XCX_COOP_ADDRESS", UI_MENU_COOP_ADDRESS, UI_MENU_COOP_ADDRESS_DESC,
                    menu_text(address && *address ? UI_MENU_COOP_ADDRESS_SET : UI_MENU_COOP_ADDRESS_NONE)))
         entry_open(ROW_ADDRESS);
     bad_note(ROW_ADDRESS);
-    opt_text_raw(menu_text(UI_MENU_COOP_ADDRESS_WHEN));
 }

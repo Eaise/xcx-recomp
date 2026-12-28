@@ -60,6 +60,8 @@ bool opt_choice(const char *key, UiTextId label, const UiTextId *names, int n, U
 // unset. cur: the index in effect, -1 to find cfg_value(key) in values (no match: the value shown as it is).
 bool opt_choice_list(const char *key, UiTextId label, const char *const *values, const char *const *names, int n,
                      UiTextId desc, int cur = -1, const char *note = nullptr);
+// A short line under the next row's label, in the row itself; a grayed row shows its note there instead.
+void opt_hint_next(UiTextId hint);
 // A row that runs an action: true on A or a click. id: unique on the page and not a setting ("##copy_info"); value:
 // shown on the right ("" none).
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");

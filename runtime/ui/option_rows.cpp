@@ -43,6 +43,7 @@ static bool g_disable_next;              // opt_disable_next: the next row is gr
 static UiTextId g_disable_note;
 static bool g_row_current;               // opt_row_current
 static bool g_indent_next;               // opt_indent_next: the next row is a sub-row
+static const char *g_hint_next;           // opt_hint_next: the line under the next row's label
 static bool g_mark_next, g_mark_flip;    // opt_mark_next: the next row takes a mark; X / right-click asked to flip it
 static const char *g_mark_note;          // opt_mark_next: shown under the next row's value (NULL none)
 // The rows of this frame's page: how many, which one has the controller / keyboard cursor (-1 none) and its id, and the
@@ -134,6 +135,8 @@ void opt_disable_next(UiTextId note) {
 bool opt_row_current(void) { return g_row_current; }
 
 void opt_indent_next(void) { g_indent_next = true; }
+
+void opt_hint_next(UiTextId hint) { g_hint_next = menu_text(hint); }
 
 void opt_mark_next(const char *note) {
     g_mark_next = true;
@@ -347,6 +350,8 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     const CfgMeta *m = cfg_meta(key);
     const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
     g_disable_next = false;
+    const char *hint = g_hint_next;
+    g_hint_next = NULL;
     bool off = disabled || cfg_from_env(key) != 0;
     ImGui::PushID(key);
     float indent = g_indent_next ? 30 * g_scale : 0;   // a sub-row: inset, joined to the row above by a connector
@@ -490,7 +495,7 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     const char *note = disabled        ? disabled
                      : off             ? menu_text(UI_MENU_SET_BY_ENV)
                      : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
-                                     : NULL;
+                                     : hint;
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? IM_COL32(200, 150, 90, 255) : kDim, note);
     ImGui::PopID();
     return off ? 0 : step;

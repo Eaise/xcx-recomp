@@ -478,6 +478,13 @@ int coop_addon_port_typed(const char *typed, char out[8]) {
     return 1;
 }
 
+unsigned coop_addon_next_port(void) {   // as room_new, without its log lines: the menu asks on every frame
+    const char *set = cfg_get("XCX_COOP_PORT"), *network = cfg_get("XCX_COOP_NETWORK");
+    const unsigned port = set ? port_of(set) : 0;
+    if (port || (set && !strcmp(set, "0"))) return port;
+    return network && !strcmp(network, "1") ? DEFAULT_PORT : 0;
+}
+
 int coop_addon_address_typed(const char *typed, char *out, size_t cap) {
     size_t at = 0, entries = 0;
     if (cap) out[0] = 0;

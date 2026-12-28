@@ -170,4 +170,24 @@ bool button(const char *label, ImVec2 size, float scale) {
     return clicked;
 }
 
+// ---- where a line of CJK text may break
+
+static bool is_cjk(unsigned c) {
+    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) ||
+           (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x2FA1F);
+}
+// No line starts with these (closing punctuation, full width and Western), and none ends with an opening bracket.
+static bool no_line_start(unsigned c) {
+    static const unsigned k[] = {0x3001, 0x3002, 0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0xFF01, 0xFF1F, 0xFF09, 0x300D, 0x300F,
+                                 0x3011, 0x3009, 0x300B, 0x201D, 0x2019, 0x30FC, ',', '.', ':', ';', '!', '?', ')'};
+    for (unsigned x : k)
+        if (c == x) return true;
+    return false;
+}
+static bool no_line_end(unsigned c) { return c == 0xFF08 || c == 0x300C || c == 0x300E || c == 0x3010 || c == 0x3008 || c == 0x300A || c == 0x201C || c == '('; }
+
+bool cjk_break(unsigned prev, unsigned c) {
+    return c != ' ' && prev != ' ' && (is_cjk(c) || is_cjk(prev)) && !no_line_start(c) && !no_line_end(prev);
+}
+
 }   // namespace look
