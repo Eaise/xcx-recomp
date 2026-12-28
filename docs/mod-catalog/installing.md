@@ -69,8 +69,8 @@ On a Steam Deck in Game Mode the folder can't be opened: switch to Desktop Mode 
 **Updates** above the grid lists every mod with a newer version, and what is new in it. X updates the mod under the cursor, and
 **Update all** takes all of them. A mod's own page has **Update** too.
 
-- **A mod that is running** gets its new version at the next start of the game. Until then the version from before runs, and
-  the **Versions** tab of its page has **Stay on** with that version, if you don't want the new one.
+- **A mod that was on when the game started** gets its new version at the next start. Until then the version from before
+  runs, and the **Versions** tab of its page has **Stay on** with that version, if you don't want the new one.
 - **A mod from another site** says that a newer version is on its own page, and **Open page** takes you there.
 - **Your settings stay.**
 
