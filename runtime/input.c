@@ -913,7 +913,7 @@ int input_pad_sticks(int16_t raw[4], int32_t shaped[4]) {
     return ok;
 }
 
-int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
+int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *ry) {
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
     plat_mutex_lock(&lock);
@@ -924,6 +924,7 @@ int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
     *buttons = b;
     *lx = sl[0];
     *ly = sl[1];
+    if (ry) *ry = sr[1];
     return ok;
 }
 
