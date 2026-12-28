@@ -146,7 +146,7 @@ TESTS = [
     (['tests/plan_cond_test.py', '-v'], BOTH, [], "the test plan's conditions on made-up game values (needs clang)"),
     (['tests/clipboard_text_test.py', '-v'], BOTH, [], "the menu's clipboard text: cut at the size and after a whole character, kept until the next call"),
     (['tests/pad_choice_test.py', '-v'], BOTH, [], "which controller each of two games on one computer uses"),
-    (['tests/start_copy_test.py', '-v'], BOTH, [], "the environment a restarted game gets"),
+    (['tests/start_copy_test.py', '-v'], BOTH, [], "the environment a restarted game gets, and on Linux the same process again"),
     (['tests/coop_wire_test.py', '-v'], BOTH, [], "the co-op datagram's header, and splitting and joining messages"),
     (['tests/coop_hub_test.py', '-v'], BOTH, [], "the co-op hub: a room's members and the forwarding between them"),
     (['tests/coop_transport_test.py', '-v'], BOTH, [],
@@ -233,6 +233,7 @@ TESTS = [
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
+    (['tests/mod_catalog_restart_test.py', '-v'], BOTH, [], "the mod catalog's restart bar: when it shows, and its texts"),
     (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 

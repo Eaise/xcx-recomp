@@ -297,6 +297,13 @@ typedef enum {
     UI_CAT_COPY_UNKNOWN,        // installed before installs kept a record of the files
     UI_CAT_COPY_KEPT,           // where the old folder goes
     UI_CAT_COPY_REPLACE,        // the choice beside UI_MODS_RESTART_NO (Cancel)
+    // The restart bar (ui/catalog_restart.cpp)
+    UI_CAT_RESTART_BAR_ONE, UI_CAT_RESTART_BAR,   // "%d changes apply at the next start"
+    UI_CAT_RESTART_MORE,        // after the names: ", and %d more"
+    UI_CAT_RESTART_ASK, UI_CAT_RESTART_ASK_WHY,   // the question with a save loaded
+    UI_CAT_RESTART_AFTER_SAVE, UI_CAT_RESTART_WITHOUT,   // its choices (and Cancel)
+    UI_CAT_RESTART_WAITING, UI_CAT_RESTART_DONT,   // the bar while it waits for a save, and its button
+    UI_CAT_RESTART_STARTING,    // the bar once it started
     // Why a mod of the library can't be installed here: beside a grayed Install
     UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
     UI_CAT_LIBRARY_NEWER,

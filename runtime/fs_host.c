@@ -112,6 +112,7 @@ static char *join(const char *dir, const char *name) {
 // (XCX writes a slot's files back to back and then commits; between the files nothing is open for a moment).
 static volatile int32_t save_writers, save_dirty;
 static volatile int32_t commit_pending;   // the save commit thread runs (section "save transactions")
+static volatile int32_t save_commits;     // saves committed since start (fs_save_commits)
 static volatile int64_t save_changed_ns;
 static void save_wait_commit(void);
 // A save call that held its caller (the game) for 10 ms or more is logged, the first 60 of them: a freeze on saving
@@ -126,6 +127,7 @@ static void save_touched(void) {
     plat_xchg64(&save_changed_ns, (int64_t)plat_now_ns());
     plat_xchg32(&save_dirty, 1);
 }
+int32_t fs_save_commits(void) { return plat_cas32(&save_commits, 0, 0); }
 int fs_save_busy(void) {
     if (plat_cas32(&save_writers, 0, 0) > 0 || plat_cas32(&commit_pending, 0, 0)) return 1;
     return plat_cas32(&save_dirty, 0, 0) &&
@@ -594,6 +596,7 @@ static uint32_t save_commit_locked(int nfiles, int linked, uint64_t bytes, uint6
     rotate_backup();
     rt_log("fs commit save: %d files, %d changed (%.1f MiB written), %d unchanged linked, in %.0f ms", nfiles,
            nfiles - linked, bytes / 1048576.0, linked, (plat_now_ns() - t0) / 1e6);
+    plat_inc32(&save_commits);
     state_log_note("save");   // the game state as saved, in the log (state_log.c)
     if (TEST_HOOKS_ON()) save_meta_committed();   // XCX_SAVE_META: the object as the game just saved it
     return 0;
@@ -1881,7 +1884,8 @@ static void probe_storage(void) {
     CHECK(fs_save_busy(), "a save file open for writing does not count as a save in progress");
     CALL(S_CLOSE_FILE, h);
     CHECK(fs_save_busy(), "closed but uncommitted save data does not count as a save in progress");
-    CHECK(tx_commit() == 0 && !fs_save_busy(), "Commit");
+    const int32_t commits = fs_save_commits();
+    CHECK(tx_commit() == 0 && !fs_save_busy() && fs_save_commits() == commits + 1, "Commit");
     CHECK(RES(S_COMMIT, U("nomount")) == FS_R_PATH_NOT_FOUND, "Commit of an unknown mount");
 
     // paths

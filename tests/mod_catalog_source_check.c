@@ -29,6 +29,7 @@
 //   rows                             every row and setting, a line each
 //   switch:<id>:<0|1>                the library turns the mod on or off (as the Mods tab does); waits for the next set
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   update:<id>:<version>            the library replaced the mod's folder: its library.ini and version, on / off as it was
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -335,9 +336,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|fyi=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->fyi);
+               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->fyi);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
         const CatSetting *c = cat_setting(i);
@@ -473,6 +474,21 @@ static int run_one(char *a) {
         *c = 0;
         const uint64_t gen = cat_generation();
         if (!set_enabled(a + 7, atoi(c + 1)) || !next_set(gen)) return 1;
+        settle();
+    } else if (!strncmp(a, "update:", 7)) {
+        char *c = strchr(a + 7, ':'), path[1200], text[80];
+        if (!c) return 2;
+        *c = 0;
+        snprintf(path, sizeof path, "%s/%s/library.ini", mods, a + 7);
+        const int len = snprintf(text, sizeof text, "version=%s\n", c + 1);
+        if (!plat_file_write(path, text, (size_t)len)) return 1;
+        const uint64_t gen = cat_generation();
+        plat_mutex_lock(&lib_lock);
+        for (int i = 0; i < lib.count; i++)
+            if (!strcmp(lib.rows[i].id, a + 7)) snprintf(lib.rows[i].have_version, sizeof lib.rows[i].have_version, "%s", c + 1);
+        lib.generation++;
+        plat_mutex_unlock(&lib_lock);
+        if (!next_set(gen)) return 1;
         settle();
     } else if (!strncmp(a, "pageset:", 8)) {
         char *c = strchr(a + 8, ':'), *d = c ? strchr(c + 1, ':') : NULL;
