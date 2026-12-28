@@ -19,7 +19,8 @@ the most the per-save state takes. Don't end one with a dot.
 **Save files as UTF-8 without a byte order mark.** The game skips one in `mod.json`, but older
 versions leave out such a mod's features, flags, regions and rules. A `mod.ini` that starts with one is refused.
 
-**Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. The exceptions:
+**Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. A script beside one waits for a start of the game when the mod is
+turned on in play ([which keys don't](lua-mods.md)). The exceptions:
 
 - in `"logic"` and a version 2 `"settings"`, an unknown key turns off that part;
 - in an entry of `"variants"`, it leaves out the whole mod;

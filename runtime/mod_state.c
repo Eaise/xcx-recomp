@@ -2474,12 +2474,11 @@ void mod_state_update(void) {
         // the hand-out's reads and write outside the lock the game's flag calls wait on; not when only the numbers
         // moved: that hand-out is done (the serial moves after it)
         if (g != list_gen) mod_ids_refresh();
-        list_gen = g;
     }
     plat_mutex_lock(&lock);
     init_once();
     uint64_t gd = LD64(GAMEDATA_PTR);
-    if (list) follow_enabled_list(list);
+    if (list) follow_enabled_list(list), __atomic_store_n(&list_gen, g, __ATOMIC_RELEASE);
     if (loading && (loading_world != romfs_mods_world_loads() || (!romfs_mods_at_title() && now_ms > loading_until)))
         loading = 0;
     if (sample && active() && !loading && !romfs_mods_at_title()) {
@@ -3066,6 +3065,8 @@ static void answer_of(const char *owner, const char *name, char answer[MOD_ID_AN
 
 // A flag a mod's mod.json declares, by its owner and name there (runtime/mod_events.c, a mod's flag action): its type
 // (the game's flag type, its bits) or 0 when the owner is off or declares no such flag.
+int mod_state_read(uint32_t generation) { return !enabled() || __atomic_load_n(&list_gen, __ATOMIC_ACQUIRE) == generation; }
+
 int mod_state_owner_on(const char *owner) {
     if (!owner || !enabled()) return 0;
     plat_mutex_lock(&lock);

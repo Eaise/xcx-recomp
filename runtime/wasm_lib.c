@@ -9,7 +9,7 @@
 #include <string.h>
 
 enum { LIB_MAX = 16 << 20 };   // as the builder's (wasm_build.c)
-#define NOT_YET "the game had not made it ready for this PC yet when it started: its row in the Mods tab says how that went"
+#define NOT_YET "the game has not made it ready for this PC yet: its row in the Mods tab says how that goes"
 
 static int is_hex64(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++)

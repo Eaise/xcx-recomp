@@ -131,6 +131,27 @@ class ModWasm(unittest.TestCase):
         print('\n' + '\n'.join(x for x in out.splitlines() if x.startswith(('did', 'time'))))
         self.assertEqual(re.findall('calls-c log settings: (.*)', out), ['power is 2'])   # once, when the page's value changed
 
+    def test_on_and_off_in_play(self):
+        self.three()
+        out = self.run_mods(1000, SWITCHES='60')
+        self.assertNotIn(' error ', out)
+        self.assertNotIn('switches: some', out)
+        self.assertNotIn('switches: heard', out)
+        self.assertRegex(out, 'switches: all on 60 times, all off 60 times')
+
+    def test_a_library_made_after_the_start(self):
+        self.three()
+        sha = hashlib.sha256(self.wasm['calls'].read_bytes()).hexdigest()
+        note = str(next((self.root / 'mods-built').glob(sha + '-*.json')))
+        out = self.run_mods(0, LATE=note)
+        self.assertEqual(re.findall('^late: (.*)', out, re.M), ['calls-c held back', 'being made: 1 wait', 'made: 0 wait'])
+        self.assertNotIn(' error ', out)
+        self.assertEqual(set(self.did), {'calls-c', 'calls-l', 'tally-c'})
+        out = self.run_mods(0, LATE=note, LATE_FAILS='1')
+        self.assertIn("late: can't be made: 0 wait", out)
+        self.assertRegex(out, 'calls-c.*the reason')
+        self.assertEqual(set(self.did), {'calls-l', 'tally-c'})
+
     def test_what_a_script_shows(self):
         self.add('show', 'show')
         self.add('show-stops', 'show-stops')
@@ -270,7 +291,7 @@ class ModWasm(unittest.TestCase):
         self.add('refused', 'bad4')   # left out as a data mod: hears nothing
         out = self.run_mods(2000)
         for text in ('no-requires: a .wasm script needs "requires"', 'word-only: a .wasm script needs "requires"', 'old-api: a .wasm script is api 2', "twin-b error load: its script is the same file as twin-a's",
-                     'unbuilt error load: the game had not made it ready for this PC yet', 'calls-c ready'):
+                     'unbuilt error load: the game has not made it ready for this PC yet', 'calls-c ready'):
             self.assertIn(text, out)
         self.assertNotIn('refused', self.did)
         self.assertNotIn('refused error', out)   # it would divide by zero at the fifth
@@ -284,7 +305,7 @@ class ModWasm(unittest.TestCase):
         was = note.read_text()
         self.addCleanup(note.write_text, was)
         self.add('bad0', 'bad0')
-        for change, why in (({'sha256': '0' * 64}, 'not the one that was built'), ({'builder': '0' * 64}, 'had not made it ready'),
+        for change, why in (({'sha256': '0' * 64}, 'not the one that was built'), ({'builder': '0' * 64}, 'has not made it ready'),
                             ({'library': '../' + 'a' * 61 + Path(note.stem).suffix}, 'note of its build is damaged')):
             with self.subTest(change=change):
                 note.write_text(was)
@@ -297,7 +318,7 @@ class ModWasm(unittest.TestCase):
                            ('another key', signed(note, b'k' * 32)), ('of another module', other.read_text()), ('more behind it', was + ' '), ('empty', '')):
             with self.subTest(name):
                 note.write_text(text)
-                self.assertRegex(self.run_mods(100), 'bad0 error load: .*had not made it ready')
+                self.assertRegex(self.run_mods(100), 'bad0 error load: .*has not made it ready')
                 self.assertNotIn('bad0', self.did)
         note.write_text(was)
         self.assertNotIn('bad0 error load', self.run_mods(100))   # and as it was, it loads

@@ -694,7 +694,8 @@ static int write_list(const char *file, const char *id, int on) {
         return 0;
     }
     plat_file_mkdir_p(root());
-    const int ok = plat_file_write_atomic(path, text, len);
+    int ok = plat_file_write_atomic(path, text, len);
+    for (int i = 0; i < 20 && !ok; i++) plat_sleep_ms(5), ok = plat_file_write_atomic(path, text, len);   // the mods' thread may be reading it
     free(text);
     return ok;
 }
@@ -2036,6 +2037,10 @@ static int load_index(void) {
     return n >= 0;
 }
 
+static void (*on_switch)(void);   // modlib_on_switch; set before the first change
+void modlib_on_switch(void (*fn)(void)) { on_switch = fn; }
+static void changed(void) { if (on_switch) on_switch(); }
+
 // A script mod, by its folder: catalog.txt names those.
 static int scripts_only(const char *dir) {
     char path[4300];
@@ -2365,7 +2370,8 @@ static int set_place(const Entry *e, Placed *at) {
         } else if (rename_folder(at[i].old, dir, 0) != PLAT_FS_OK)
             rt_log("mod library: the copy of %s comes back at the next start", set.id[i]);
     }
-    if (set.stays) romfs_mods_reload();
+    romfs_mods_reload();   // also when every folder is back: the mods may have been read while one was away or new
+    changed();
     return 0;
 }
 
@@ -2416,6 +2422,7 @@ static void install_set(void) {
     if (!set_place(e, at)) return set_end(MODLIB_SET_FAILED);
     for (int i = 0; i < set.n; i++) set_placed(i, &e[i], &at[i]);
     romfs_mods_reload();   // an updated mod that is on: its new files
+    changed();
     const int last = set.n - 1;   // the mod that was asked for
     installed_message(set.id[last], 0, at[last].had ? "Updated %s.%s" : "Installed %s. Turn it on below.%s", e[last].row.name, NULL,
                       at[last].had ? MODLIB_DONE_UPDATED : MODLIB_DONE_INSTALLED, MODLIB_WHY_NONE);
@@ -2478,6 +2485,8 @@ static int leftover_id(const Leftover *e, char id[160]) {
 static void put_back(const char *path, const char *dir, const char *id, int wait) {
     if ((wait ? rename_folder(path, dir, 1) : plat_fs_rename(path, dir, 1)) == PLAT_FS_OK)
         rt_log("mod library: %s is back: its update was interrupted", id);
+    else return;
+    if (wait) romfs_mods_reload(), changed();   // the game runs already, and has read the mods without it
 }
 
 static int gone_since(const Leftovers *l, const char *id, uint64_t ms) {
@@ -2638,6 +2647,7 @@ static void remove_job(const char *id) {
     const int why = off ? MODLIB_WHY_NONE : write_why(0);
     if (off) {
         romfs_mods_reload();
+        changed();
         // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
         snprintf(old, sizeof old, "%s/.gone-%s-%llu", root(), id, (unsigned long long)stamp());
         moved = rename_folder(dir, old, 0);
@@ -2653,6 +2663,7 @@ static void remove_job(const char *id) {
     }
     if (stays) {
         romfs_mods_reload();
+        changed();
         set_message(1, off ? "%s could not be removed: the game may still be reading it. Turn it off, restart the game "
                              "and remove it then.%s"
                            : "%s could not be removed: a list of mods could not be written (the log says why).%s", id, NULL);
@@ -2969,6 +2980,7 @@ void modlib_reread_enabled(void) {
     mark_over_limit_locked();
     publish_locked();
     plat_mutex_unlock(&lock);
+    changed();
 }
 
 static _Thread_local int refusal;   // modlib_refusal's: the library's own thread switches mods too
@@ -3038,5 +3050,6 @@ static int set_enabled_now(const char *id, int on) {
     mark_over_limit_locked();
     publish_locked();
     plat_mutex_unlock(&lock);
+    changed();
     return ok;
 }

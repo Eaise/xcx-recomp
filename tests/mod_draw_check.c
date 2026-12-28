@@ -127,8 +127,8 @@ int main(int argc, char **argv) {
     // refused, each with its reason and nothing loaded
     static const struct { const char *mod, *why; } bad[] = {
         {"plain", ""}, {"no-requires", "it needs \"requires\""}, {"bad-name", "is the name of a .wasm file"}, {"gone", "is not there"},
-        {"not-built", "had not made it ready"}, {"other-library", "not the one that was built"}, {"bad-note", "damaged"}, {"far-note", "damaged"},
-        {"older-builder", "had not made it ready"},
+        {"not-built", "has not made it ready"}, {"other-library", "not the one that was built"}, {"bad-note", "damaged"}, {"far-note", "damaged"},
+        {"older-builder", "has not made it ready"},
         {"old", "another version of the game"}};
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
         on[0] = bad[i].mod, gen++, said[0] = 0;

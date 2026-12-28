@@ -30,7 +30,8 @@ WIN = os.name == 'nt'
 EXE, LIB = ('.exe', '.dll') if WIN else ('', '.so')
 OTHER = module(more_handlers=[('on_started', b'')])
 ODD = 'a b \u0436\u0438 \u96ea'
-READY = (3, 'it is ready and is used from the next start of the game')   # made in this run
+READY = (0, '')   # made in this run, or before it
+NEXT = (3, 'it is ready and is used from the next start of the game')   # made in this run, for a mod with a part that only a start reads
 FAKE = r'''
 #include <stdio.h>
 #include <string.h>
@@ -63,7 +64,7 @@ class Game(unittest.TestCase):
         env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH'])
         cls.wasm2c = os.environ.get('XCX_WASM2C') or build_wasm2c.build(Path(CC).with_name('clang++' + EXE), top / f'wasm2c{EXE}')
         libs = ['-static', '-lbcrypt', '-lwinmm'] if WIN else ['-lm', '-lpthread', '-ldl']
-        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_setup', 'wasm_lib')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs]]
+        jobs = [[*B.SOURCES[1:], *(R / f'{n}.c' for n in ('wasm_setup', 'wasm_lib', 'mod_in_play')), ROOT / 'tests' / 'wasm_make_check.c', '-std=gnu17', '-w', '-DXCX_NO_TEST_HOOKS', '-I', R, '-o', cls.exe, *libs]]
         for name, flags in (('slow', ('-DSLEEP=60', '-DBAD_VERSION=0')), ('other', ('-DSLEEP=0', '-DBAD_VERSION=1'))):
             (top / f'{name}.c').write_text(FAKE)
             jobs.append([top / f'{name}.c', *flags, '-w', *(['-static'] if WIN else []), '-o', top / f'{name}{EXE}'])
@@ -128,7 +129,7 @@ class Game(unittest.TestCase):
         p = self.start(*what)
         said = p.communicate(timeout=170)[0].decode('utf-8', 'replace').replace('\r', '')   # past the 90 s of done: and the 60 s for the worker (wasm_make_check.c)
         self.assertEqual(p.returncode, 0, said)
-        return {m[1]: (int(m[2]), m[3]) for m in re.finditer(r'^(\S+) (\d) (.*)$', said, re.M)}, said
+        return {m[1]: (int(m[2]), m[3]) for m in re.finditer(r'^(?!reloads)(\S+) (\d) (.*)$', said, re.M)}, said
 
     def whole(self, n):
         """n notes, each with its library, and nothing else."""
@@ -148,13 +149,28 @@ class Game(unittest.TestCase):
         got, said = self.run_game('ask:one', 'ask:two', 'done:one', 'done:two')
         self.assertEqual((got['one'], got['two']), (READY, READY), said)
         self.assertEqual(said.count('made ready in'), 2)
-        self.assertIn('reloads 2 checks 2', said)
+        self.assertIn('reloads 2 checks 2 ended 2', said)
+        self.assertNotIn('ended before', said)
         self.whole(2)
         was = sorted((p.name, p.stat().st_mtime_ns) for p in self.built.iterdir())
         got, said = self.run_game('ask:one', 'ask:two', 'sleep:500')
         self.assertEqual((got['one'][0], got['two'][0]), (0, 0), said)
         self.assertNotIn('log:', said)
         self.assertEqual(sorted((p.name, p.stat().st_mtime_ns) for p in self.built.iterdir()), was)
+
+    def test_when_a_late_library_lets_the_mod_in(self):
+        data = module()
+        whole = {'id': 'x', 'script': 'main.wasm', 'requires': ['wasm-mods'], 'logic': {'rules': []}, 'flags': {}}
+        self.mod('now', data, whole)
+        self.mod('key', data, whole | {'tables': {}})      # a key that only a start reads, or one of a later version
+        (self.mod('files', data, whole) / 'romfs').mkdir()
+        (self.mod('ini', data, whole) / 'mod.ini').write_text('')
+        self.mod('old', data, whole | {'api': 1})
+        names = ('now', 'key', 'files', 'ini', 'old')
+        got, said = self.run_game(*[f'ask:{n}' for n in names], *[f'done:{n}' for n in names])
+        self.assertEqual(got, {'now': READY, **dict.fromkeys(names[1:], NEXT)}, said)
+        got, said = self.run_game(*[f'ask:{n}' for n in names])
+        self.assertEqual(got, dict.fromkeys(names, READY), said)
 
     def test_a_mod_without_one_is_not_held(self):
         (self.game / 'mods' / 'plain').mkdir()
@@ -210,7 +226,7 @@ class Game(unittest.TestCase):
         both = [self.start(*words), self.start(*words)]
         for p in both:
             said = p.communicate(timeout=170)[0].decode()
-            self.assertEqual(re.findall(r'^m\d ([023])', said, re.M)[-3:], ['3'] * 3, said)
+            self.assertEqual(re.findall(r'^m\d ([023])', said, re.M)[-3:], ['0'] * 3, said)
             self.assertNotIn('ready.', said)
         self.whole(3)
 
@@ -346,6 +362,17 @@ class Game(unittest.TestCase):
         self.mod('m', module(), {'draw': 'main.wasm', 'requires': ['wasm-mods']})   # only one that draws, made already
         got, said = self.run_game('ask:m')
         self.assertEqual(got['m'], (0, ''), said)
+
+    def test_what_can_be_switched_in_play(self):
+        yes = [{}, {'card': {'tagline': 'x', 'romfs': 1}, 'applies': 'restart', 'depends': ['other'], 'conflicts': [{'id': 'b', 'version': '1.x'}]},
+               {'was': {'settings': {'a': ['b']}}, 'settings': {'title': 'x'}, 'logic': {}, 'api': 2}]
+        no = [{'api': 1}, {'features': ['x']}, {'rows': {}}, {'a-later-key': 1}]
+        for i, more in enumerate(yes + no):
+            self.mod(f'm{i}', module(), {'script': 'main.wasm', 'requires': ['wasm-mods'], **more})
+        _, out = self.run_game(*(f'in_play:m{i}' for i in range(len(yes + no))))
+        for i, more in enumerate(yes + no):
+            with self.subTest(more=more):
+                self.assertIn(f'm{i} in play: {int(i < len(yes))}', out)
 
     def test_a_run_that_only_looks(self):
         self.mod('m', module())
@@ -484,7 +511,7 @@ class Game(unittest.TestCase):
         os.utime(note, (1e9, 1e9))
         self.mod('n', OTHER)
         got, said = self.run_game('ask:m', 'ask:n', 'done:n', 'sleep:4000')   # the worker cleans up after its last mod
-        self.assertEqual((got['m'][0], got['n'][0]), (0, 3), said)
+        self.assertEqual((got['m'][0], got['n'][0]), (0, 0), said)
         self.assertTrue(note.is_file() and (self.built / lib).is_file())   # the oldest, but on
         self.assertEqual({p.name for p in self.built.glob(f'*{LIB}')}, {json.loads(p.read_text())['library'] for p in self.built.glob('*.json')})
         self.assertEqual(len(list(self.built.glob(f'*-{"0" * 16}{LIB}.json'))), 100)

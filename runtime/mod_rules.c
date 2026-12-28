@@ -1131,7 +1131,7 @@ void mod_rules_script_drop(const char *owner) {
     plat_mutex_unlock(&rlock);
 }
 
-// Under rlock, when the enabled mods change: a script runs on until the game restarts, but once its mod is switched off its
+// Under rlock, when the enabled mods change: a script may run on until the game restarts (mod_in_play.c), but once its mod is switched off its
 // answer is left out, as its events and actions are (mod_game_let_in), and counts again when the mod is back on. A script
 // without game files (never in the list) answers on.
 static void scripted_mods_changed(void) {
@@ -1367,6 +1367,11 @@ static void left_out_lines(void) {
     }
 }
 
+static uint32_t read_at = ~0u, read_switches = ~0u;   // romfs_mods_generation() and mod_state_switches() the rules in place are of
+int mod_rules_read(uint32_t generation) {
+    return __atomic_load_n(&read_at, __ATOMIC_ACQUIRE) == generation && __atomic_load_n(&read_switches, __ATOMIC_ACQUIRE) == mod_state_switches();
+}
+
 void mod_rules_update(void) {
     static uint32_t gen_seen = ~0u, switches_seen = ~0u, loads_seen = ~0u;
     const uint32_t gen = romfs_mods_generation(), sw = mod_state_switches(), loads = mod_state_loads();
@@ -1448,5 +1453,6 @@ void mod_rules_update(void) {
         publish();
         plat_mutex_unlock(&rlock);
     }
+    __atomic_store_n(&read_at, gen, __ATOMIC_RELEASE), __atomic_store_n(&read_switches, sw, __ATOMIC_RELEASE);
 }
 
