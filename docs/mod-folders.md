@@ -14,7 +14,7 @@ Mods tab of XCX Setup (`installer/mods.py`, `kind_of`) and for the game (`runtim
 This page is the format. `tools/check_mod_folders.py` checks a folder against it.
 
 > **Status.** The mod's page in the [Mod Catalog](mod-catalog.md) shows the card, its pictures, the README, the changelog, `credits`
-> and, for a mod of ours, the tutorial. Battle Spoils reads its texts and artwork from its folder. A mod's
+> and, for a mod of ours, the tutorial. Battle Spoils reads its texts and artwork from its folder, [Feats](feats.md) its texts and tutorial. A mod's
 > [page in the game's menu](mod-screens.md) uses the folder's texts, and its [tutorial](tutorials.md#from-any-mod) in play its texts
 > and pictures. The comments in a README, such as `<!-- side -->`, are marks for [the page's layout](mod-page.md), and a Markdown
 > viewer skips them.

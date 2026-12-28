@@ -218,6 +218,7 @@ TESTS = [
     (['tests/chest_roll_test.py', '-v'], BOTH, [], "runtime/chest_roll.c: a chest's rank roll, the game's own with no mod's answer"),
     (['tests/game_watch_test.py', '-v'], BOTH, [], "runtime/game_watch.c: fast travel, wipe, zone move and New LA on a made-up "
      'game memory'),
+    (['tests/feats_test.py', '-v'], BOTH, [], "Feats: its table, what counts, and the file it keeps"),
     (['tests/game_field_test.py', '-v'], BOTH, [], "runtime/game_field.c: the field's HUD, the game's notice, enemy.defeated"),
     (['tests/deck_keys_test.py', '-v'], BOTH, [],
      "when the Steam Deck Desktop Layout tip is due: a Deck the game was not started on by Steam, once a run"),

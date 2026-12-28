@@ -1,7 +1,10 @@
 // runtime/folder_text.c, folder_json.c and tutorials_mod.c for tests/folder_text_test.py, on real files and with the text
 // tables of the game made up at the address the game keeps them.
-//   folder_text_check rest <empty dir>   everything, on files written there
-// ui_text.c and the platform files are linked. Prints "ok" last and exits 0.
+//   folder_text_check ours <mods dir> <Switch language code> <id>   one of our folders: prints what its tutorial says, before
+//                                                                  and after the game's words can be read, and its texts in
+//                                                                  three menu languages, for the test to compare
+//   folder_text_check rest <empty dir>                              everything else, on files written there
+// The features' text lists, ui_text.c and the platform files are linked. Prints "ok" last and exits 0.
 #include <stdarg.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -12,6 +15,7 @@
 #include "../runtime/folder_json.c"
 #include "../runtime/folder_text.c"
 #include "../runtime/tutorials_mod.c"
+#include "feats.h"
 #define Set ModSet   // one file with folder_text.c
 #define sets mod_sets
 #define lock mod_lock
@@ -116,6 +120,43 @@ static void game_words_at(const TableWord *w, int n) {
 }
 static void game_tables(const char *nla, const char *travel) {
     game_words_at((TableWord[]){{0x4801B5D9, 205, nla}, {0xA72ADBD0, 254, travel}}, 2);
+}
+
+// ---- our folders: printed as <what>\x1f<text>\x1e, for the test, which reads the same files itself
+static FolderTexts *const ours_texts[] = {&feats_texts, &feats_row_text};
+static void say(const char *what, const char *k, const char *text) { printf("%s%s\x1f%s\x1e", what, k, text ? text : "(none)"); }
+
+static void ours(const char *id) {
+    WANT(tutorials_from_mod(id, 0) == 1 && !nadded && npics > 0, "%s", logged);
+    const int pics = npics;
+    WANT(tutorials_from_mod(id, 1) == 1 && tutorials_from_mod(id, 1) == 1 && nadded == 1 && npics == pics);
+    if (!added) return;
+    WANT(!strcmp(added->owner, id) && added->npages == pics);
+    say("tutorial", "", added->id);
+    for (int with_tables = 0; with_tables < 2; with_tables++) {   // before the game has loaded its text, and after
+        // markup and an outer space, as the game's rows have them
+        static const TableWord words[] = {{0x4801B5D9, 205, "Word of NLA"}, {0xA72ADBD0, 254, "[ST:space ]Word of travel "}, {0xA72ADBD0, 147, "Word of awards"}};
+        if (with_tables) game_words_at(words, 3);
+        for (int i = 0; i <= added->npages; i++) {
+            char k[8];
+            snprintf(k, sizeof k, " %d", i);
+            say(with_tables ? "words" : "english", k, added->tr(i ? added->page[i - 1].text : added->title));
+        }
+    }
+    static const char *const menus[] = {"en", "zh-Hans", "de"};
+    for (size_t t = 0; t < sizeof ours_texts / sizeof *ours_texts; t++)
+        for (int k = 0; k < 3 && !strcmp(ours_texts[t]->mod, id); k++) {
+            menu = menus[k], cfg_v++;
+            WANT(!folder_texts_load(ours_texts[t]), "%s", logged);
+            folder_texts_poll();
+            for (int i = 0; i < ours_texts[t]->n; i++) {
+                char name[80];
+                const int row = ours_texts[t]->language == FOLDER_TEXT_GAME;
+                snprintf(name, sizeof name, " %s %s", row ? "game" : menu, ours_texts[t]->use[i].name);
+                say("text", name, folder_text(ours_texts[t], i));
+            }
+        }
+    WANT(!strstr(logged, "left out") && !strstr(logged, "not used") && !strstr(logged, "can't"), "%s", logged);
 }
 
 // ---- made-up folders
@@ -414,10 +455,11 @@ static void by_their_names(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3 || strcmp(argv[1], "rest")) return 2;
+    if (argc < 3 || (strcmp(argv[1], "rest") && argc < 5)) return 2;
     root = argv[2];
     map_game();
-    words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), views(), by_their_names(), two_readers();
+    if (!strcmp(argv[1], "ours")) game_code = argv[3], ours(argv[4]);
+    else words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), views(), by_their_names(), two_readers();
     puts(fails ? "FAIL" : "ok");
     return fails != 0;
 }

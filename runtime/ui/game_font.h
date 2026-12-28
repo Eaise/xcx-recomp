@@ -1,4 +1,4 @@
-// The game's own numeral font and icon sheets for our overlays (the Battle spoils panel, the mod catalog's tutorials, and the numerals in
+// The game's own numeral font and icon sheets for our overlays (the Battle spoils panel, Feats, the mod catalog's tutorials, and the numerals in
 // mods' boxes), read from the player's game files at start (ui/font/numeric.wifnt, ui/image/font_icon.wilay,
 // ui/image/icon_item.wilay); nothing of them ships with the port. The file
 // formats are described at the top of game_font.cpp.
@@ -14,6 +14,13 @@ ImFont *game_font_add(ImFontAtlas *fa, float px, const void *roboto_ttf, int rob
 // After fa->Build(): draws the glyphs into the atlas's alpha pixels (from the game's distance field). Frees what
 // game_font_add kept. Safe to call when game_font_add returned NULL.
 void game_font_bake(ImFontAtlas *fa);
+// For numbers drawn large (the Feats screen's records, 3 times the font's size): the digits, comma, period and minus are
+// in the font a second time, drawn at GAME_FONT_LARGE times its size and measured as the plain ones are. Writes s to out
+// with those characters in place of the plain ones where font has them; the rest, and any other font, stay as they are.
+static const float GAME_FONT_LARGE = 3.2f;
+const char *game_font_large(ImFont *font, const char *s, char *out, size_t n);
+// How far in from the pen the ink of s's first character starts, as a share of the size (0 for other characters and fonts).
+float game_font_lead(ImFont *font, const char *s);
 
 // ---- the game's icon sheets (BC7 textures of cells), each its own Vulkan image
 enum { GAME_SHEET_BUTTONS, GAME_SHEET_ITEMS, GAME_SHEETS };   // ui/image/font_icon.wilay (8 x 6 of 46 x 50 px),

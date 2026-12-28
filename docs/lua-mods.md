@@ -237,6 +237,34 @@ co-op may leave it out of what the two games compare. `"never"`: the mod isn't f
 it runs its game makes and joins no room ([mod-catalog-cards.md](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-catalog-cards.md#a-mod-that-isnt-for-co-op)). A `mod.ini` package says the same with
 `coop=shared`, `coop=local` or `coop=never`. Any other value rejects the package.
 
+### Feats
+
+An `api=2` package can put records of its own on the Feats screen (`docs/mod-logic.md`, "Feats", which also says how
+they are kept and what happens when the mod is removed). `host.feats.register` declares them, once, in `init`:
+
+```lua
+host.feats.register {
+  title = 'Wanderer',
+  records = {
+    { id = 'warps', name = 'Fast travels', desc = { en = 'Times you took the quick way.', de = 'Schnellreisen.' },
+      goals = { 10, 50, 200, 500 } },
+  },
+}
+```
+
+- `host.feats.add(id, n)` adds to a record; `host.feats.raise(id, value)` keeps the higher of the two, for a best.
+  Both return `false` when the package declares no such feat (and for a data mod that is left out).
+- `compact = true` beside `title` gives the section one-line cards.
+- A text is a string (English) or a table of languages with `en` among them. A mistake in the registration, an unknown
+  key included, fails the package as any other error in `init` does.
+- A count reported while no save is loaded, or still waiting when another save loads, is dropped. Reset a running
+  count on `game.save.loaded`.
+- A package whose `mod.json` declares `"feats"` in its `"logic"` uses that declaration; the script's `add` and `raise`
+  count toward the same ids.
+
+[examples/mods/feats-example](../examples/mods/feats-example) is a whole mod with three: enemies defeated, fast travels and the longest
+run without the party falling.
+
 ## Language profile
 
 The game statically embeds Lua 5.5.1 with the recorded upstream fixes in `deps/lua/`. Compared with the tiny standalone PoC, this profile adds a reviewed subset of standard facilities:

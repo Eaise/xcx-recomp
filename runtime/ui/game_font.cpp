@@ -1,4 +1,4 @@
-// The game's own numeral font and icon sheets for our overlays (game_font.h): the Battle spoils panel, the mod catalog's tutorials
+// The game's own numeral font and icon sheets for our overlays (game_font.h): the Battle spoils panel, Feats, the mod catalog's tutorials
 // and, the numerals, mods' boxes. The files are read from the player's game at run time; the port carries none of their content.
 //
 // numeric.wifnt ('LAFT'): a header, a hash table from codepoint to glyph, a glyph table of (codepoint u16, left u8,
@@ -52,7 +52,12 @@ static const float EDGE = 110.0f, TRACK = -4.5f, DIGIT_H = 0.64f;
 // Roboto's ascent as a share of its ImGui size (hhea 1900 / (1900 + 500)): where the baseline sits in a line.
 static const float ASCENT = 0.7917f;
 
-struct Pending { int rect; float cx, cy; float s; };
+// The large copies (game_font_large) sit at this codepoint + the character's own, in the private use area.
+enum { LARGE_AT = 0xE100 };
+static const char LARGE_SET[] = "0123456789,.-";
+static float large_lead[128];   // per character: where its ink starts, as a share of the size
+
+struct Pending { int rect; float cx, cy; float s; ImWchar large; };
 static struct {
     uint8_t *field;        // the distance field, linear, w x h
     uint32_t w, h, cols;
@@ -106,7 +111,7 @@ ImFont *game_font_add(ImFontAtlas *fa, float px, const void *roboto_ttf, int rob
         nvn_tex_layout(&td, &L);
         if (L.size > tsize) break;
         F.field = (uint8_t *)malloc((size_t)w * h);
-        F.g = (Pending *)calloc(count, sizeof *F.g);
+        F.g = (Pending *)calloc(count + sizeof LARGE_SET, sizeof *F.g);   // the large copies too
         if (!F.field || !F.g || nvn_deswizzle(&td, 0, 0, d + tex, F.field, w)) break;
         F.w = w, F.h = h;
         F.cols = (uint32_t)sqrt((double)count);
@@ -150,6 +155,13 @@ ImFont *game_font_add(ImFontAtlas *fa, float px, const void *roboto_ttf, int rob
                                 : fa->AddCustomRectFontGlyph(font, cp, gw, gh, (adv + TRACK) * s,
                                                              ImVec2(-left * s - 1, ASCENT * px - base * s - 1));
             if (cp != 0x20) F.n++;
+            if (cp && cp < 0x80 && strchr(LARGE_SET, cp) && F.n < (int)(count + sizeof LARGE_SET)) {   // pen and offset in the font's size; the bake brings the corners to it
+                const float k = GAME_FONT_LARGE, ls = s * k;
+                Pending &b = F.g[F.n++];
+                b.cx = p.cx, b.cy = p.cy, b.s = ls, b.large = (ImWchar)(LARGE_AT + cp);
+                b.rect = fa->AddCustomRectFontGlyph(font, b.large, (int)ceilf(F.cw * ls) + 2, (int)ceilf(F.ch * ls) + 2,
+                                                    (adv + TRACK) * s, ImVec2(-left * s - 1 / k, ASCENT * px - base * s - 1 / k));
+            }
         }
         F.font = font;
         font_add_ms = ms_since(font_t0);
@@ -175,6 +187,11 @@ void game_font_bake(ImFontAtlas *fa) {
         const Pending &p = F.g[k];
         const ImFontAtlasCustomRect *r = fa->GetCustomRectByIndex(p.rect);
         if (!r || !r->IsPacked()) continue;
+        if (p.large) {
+            ImFontGlyph *g = F.font->FindGlyphNoFallback(p.large);
+            if (g) g->X1 = g->X0 + r->Width / GAME_FONT_LARGE, g->Y1 = g->Y0 + r->Height / GAME_FONT_LARGE;
+        }
+        int ink = r->Width;
         const float x1 = p.cx + F.cw, y1 = p.cy + F.ch;
         for (int y = 0; y < r->Height; y++)
             for (int x = 0; x < r->Width; x++) {
@@ -190,11 +207,33 @@ void game_font_bake(ImFontAtlas *fa) {
                     a = a < 0 ? 0 : a > 1 ? 1 : a;
                 }
                 px[(size_t)(r->Y + y) * tw + r->X + x] = (unsigned char)(a * 255 + 0.5f);
+                if (a > 0.5f && x < ink) ink = x;
             }
+        if (p.large && F.font->FindGlyphNoFallback(p.large))
+            large_lead[p.large - LARGE_AT] = (F.font->FindGlyphNoFallback(p.large)->X0 + ink / GAME_FONT_LARGE) / F.font->FontSize;
     }
     rt_log("game font: %d glyphs drawn into the atlas in %.1f ms (the atlas build and this: %.1f ms after the read)",
            glyphs, ms_since(t0), ms_since(font_t0) - font_add_ms);
     font_free();
+}
+
+const char *game_font_large(ImFont *font, const char *s, char *out, size_t n) {
+    size_t o = 0;
+    for (; *s && o + 4 <= n; s++) {
+        const unsigned cp = LARGE_AT + (unsigned char)*s;
+        if ((unsigned char)*s < 0x80 && strchr(LARGE_SET, *s) && font->FindGlyphNoFallback((ImWchar)cp)) {
+            out[o++] = (char)(0xE0 | cp >> 12), out[o++] = (char)(0x80 | (cp >> 6 & 0x3F)), out[o++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            out[o++] = *s;
+        }
+    }
+    if (n) out[o] = 0;
+    return out;
+}
+
+float game_font_lead(ImFont *font, const char *s) {
+    const unsigned char c = (unsigned char)*s;
+    return c < 0x80 && font->FindGlyphNoFallback((ImWchar)(LARGE_AT + c)) ? large_lead[c] : 0;
 }
 
 // ---- the icon sheet
