@@ -411,6 +411,10 @@ static void f1_game_says_where_they_went() {
     check(g_shown && page_row < 0, "a page from the cards: B goes back to the cards");
     press(B);
     check(!g_shown && moved_focus == "##mv_gamma" && !g_back_to_pad, "B on the cards: F1 > Game");
+    // F1 goes out of sight right after (What's New alone): the notice doesn't ask for the cursor when F1 is back later
+    game_page = false, frames(10);
+    game_page = true, moved_focus.clear(), frames(2);
+    check(moved_focus.empty(), "F1 > Game drawn again later: the cursor is left alone");
     game_page = false;
 }
 

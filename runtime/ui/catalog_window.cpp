@@ -55,7 +55,7 @@ static int g_ctl_word;                 // the footer's A word while the cursor i
 static bool g_no_match;                // it shows no card and no setting hit (its footer drops X On / Off)
 static int g_back_to_pad;              // frames left for the banner to take the cursor back (window closed)
 static char g_moved[CAT_ID + 8];       // the notice of F1 > Game that opened a page (catalog_moved_rows), which takes the cursor back
-static int g_moved_frames;             // tried for these frames: the F1 window coming back starts with its own focus
+static int g_moved_until;              // tried up to this frame: the F1 window coming back starts with its own focus
 static bool g_search_entry;            // the menu's text entry is up for the search (a pad)
 static bool g_search_focus;            // the search box takes the keyboard next frame
 static bool g_typing_last;             // a text field had the keyboard at the end of the last frame
@@ -868,7 +868,7 @@ void catalog_window_more_by(const char *author) {
 void catalog_window_hide(void) {
     if (g_shown) rt_log("catalog: window closed with the menu");
     g_shown = false;
-    g_back_to_pad = 0, g_moved_frames = 0;
+    g_back_to_pad = 0, g_moved_until = 0;
     g_page_depth = 0, g_page_last[0] = 0;
     catalog_page_close();
 }
@@ -937,7 +937,7 @@ bool catalog_window_draw(float scale) {
         catalog_page_close();
         g_page_last[0] = 0;
         g_shown = false;
-        g_moved_frames = 8;
+        g_moved_until = ImGui::GetFrameCount() + 8;
         rt_log("catalog: window closed from a page, back to F1 > Game");
     } else if (back && catalog_page_shown()) {
         g_focus = catalog_page_row();   // the grid's cursor on that mod's card
@@ -945,7 +945,9 @@ bool catalog_window_draw(float scale) {
         g_page_last[0] = 0;
     } else if (back) {
         g_shown = false;
-        (g_from == CATALOG_FROM_GAME ? g_moved_frames : g_back_to_pad) = 8;   // tried each frame until it holds: the F1 window coming back starts with its own focus
+        // tried each frame until it holds: the F1 window coming back starts with its own focus
+        if (g_from == CATALOG_FROM_GAME) g_moved_until = ImGui::GetFrameCount() + 8;
+        else g_back_to_pad = 8;
         rt_log("catalog: window closed");
     }
     if (g_shown) keep_keys();   // after the page, which gives its keys back when it closes
@@ -957,7 +959,7 @@ bool catalog_window_draw(float scale) {
 void catalog_moved_rows(const char *const *ids, int n) {
     cat_source_install();
     cat_refresh();
-    if (g_moved_frames && g_moved_frames--) opt_focus_key(g_moved);
+    if (ImGui::GetFrameCount() <= g_moved_until) opt_focus_key(g_moved);   // by the frame, as F1 may be out of sight meanwhile (What's New alone)
     for (int i = 0; i < n; i++) {
         // the mods aren't read yet (the first look in a run): the notice's room, so the rows under it don't move when it comes
         if (!cat_generation()) ImGui::Dummy(ImVec2(1, floorf(ImGui::GetFontSize() * 1.6f)));
