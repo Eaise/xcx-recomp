@@ -438,7 +438,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (!strcmp(lib->kind, "lua") || lua) r->flags |= CAT_F_LUA;
     if (!strcmp(lib->kind, "romfs")) r->flags |= CAT_F_DATA | (lib->no_files ? CAT_F_NO_FILES : 0);
     if (lib->builtin) r->flags |= CAT_F_BUILTIN, r->maker = CAT_MAKER_OURS, r->source = CAT_SRC_BUILTIN;
-    else r->flags |= CAT_F_REMOVABLE;
+    else {
+        r->flags |= CAT_F_REMOVABLE;
+        r->flags &= ~(unsigned)CAT_F_TUTORIAL;   // a word of our own folders (docs/mod-folders.md): nothing would show it
+        r->perf[0] = r->perf_deck[0] = 0;        // only we measure the frame cost: another mod's claim is ignored
+    }
     const int ours = lib->builtin && builtin_mods_moved(lib->id);   // not somebody else's mod in a folder of that name
     lib_origin(r, lib, 0);
     if (lib->in_library && lib->update && !lib->manual) {
@@ -686,11 +690,13 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
     snprintf(g->homepage, sizeof g->homepage, "%s", parts[0].homepage);
     g->maker = CAT_MAKER_COMMUNITY;
     g->flags = CAT_F_PARTS | CAT_F_REMOVABLE | CAT_F_SETTINGS;
+    g->saves_safe = 1;   // when every part says so
     g->applies = CAT_APPLIES_LIVE;
     for (int i = 0; i < n; i++) {
         const CatRow *p = &parts[i];
         g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
         g->on |= p->on;
+        g->saves_safe &= p->saves_safe;
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;
         if (cat_row_in(p, CAT_CATEGORY_CHEATS)) g->cats |= 1u << CAT_CATEGORY_CHEATS;

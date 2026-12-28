@@ -231,6 +231,17 @@ class ModCatalogCardTest(unittest.TestCase):
         self.assertEqual(w['settings'], '3')
         self.assertEqual(w['maker'], '0')
 
+    def test_what_only_our_mods_can_say(self):
+        """The tutorial and the measured frame cost are read from our own folders alone; Save safe from anybody's."""
+        said = {'card': {'perf': 'Small', 'perf_deck': 'Smaller', 'text': {'fr': {'perf': 'Faible'}}},
+                'tutorial': {'id': 'x', 'pages': []}, 'saves_need': {'which': 'none'}}
+        for mod in ('classic', 'old-weather'):
+            self.write(f'{mod}/mod.json', json.dumps(said))
+        out = self.run_check('en', 'facts')
+        self.assertIn('facts classic|Small|Smaller|TS\n', out)
+        self.assertIn('facts old-weather|||S\n', out)
+        self.assertIn('facts classic|Faible|Smaller|TS\n', self.run_check('fr', 'facts'))
+
     def test_name_from_mod_json_first(self):
         # mod.json's "name", then library.ini's, then the id
         self.write('pose-kit/mod.json', '{"name": "Pose Kit Deluxe"}')
