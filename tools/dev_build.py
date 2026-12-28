@@ -6,7 +6,7 @@
 
 Two kinds of input:
 
-  checkout   (default) the ExeFS and RomFS of build/extracted/upd (tools/extract_xcx.py), the lift into generated/upd
+  checkout   (default) the ExeFS and RomFS of build/extracted/upd (tools/import_game.py), the lift into generated/upd
              and the build into build/upd: docs/building.md step 5 for 2.0.0, gen.py and build_game.py, in one command.
   --game     a game folder the installer made (exefs/, romfs/, mods/, profile/), lifted and compiled as the installer's
              Lift and Compile steps do (installer/steps.py): the built-in cheats and the mods' cheat files become patch
@@ -477,7 +477,7 @@ def main():
         game = None
         src = ROOT / 'build' / 'extracted' / VERSION / 'exefs'
         if not (src / 'main').is_file():
-            sys.exit(f'{src}: no ExeFS; extract the game first (tools/extract_xcx.py) or pass --game')
+            sys.exit(f'{src}: no ExeFS; extract the game first (tools/import_game.py) or pass --game')
         work, gen, build = ROOT / 'build' / 'dev' / VERSION, ROOT / 'generated' / VERSION, ROOT / 'build' / VERSION
         paths = []
     logs = work / 'logs'

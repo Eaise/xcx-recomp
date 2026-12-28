@@ -41,7 +41,7 @@ static float lib_box_height,lib_box_max;
 static ImGuiID lib_on_id;   // the picked mod's On box
 static char lib_ask[400],lib_ask_title[200];static ImVec2 lib_ask_low[2],lib_ask_high[2],lib_install_low,lib_install_high;static char lib_unmet[300];   // the question before a folder is replaced: its line, its two buttons
 static char lib_pane_mod[65];static int lib_wrapped;   // the mod the pane shows; rows whose title takes two lines
-static char lib_status[16][MOD_STATUS_TEXT],lib_status_row[16][65],lib_pane_status[MOD_STATUS_TEXT],lib_pane_kind[600],lua_page_status[MOD_STATUS_TEXT];static int lib_status_count;   // status lines drawn (mod_status.h): rows, pane, Lua page
+static char lib_status[16][MOD_STATUS_TEXT],lib_status_row[16][65],lib_pane_status[MOD_STATUS_TEXT],lib_pane_kind[600],lib_pane_needs[ROMFS_MOD_WHY+400],lua_page_status[MOD_STATUS_TEXT];static int lib_status_count;   // status lines drawn (mod_status.h): rows, pane, Lua page
 static char data_page_note[257];   // the note under a data mod's page
 static float lib_focus_line_bottom,lib_box_bottom;   // the focused row's line under its name; the list box's view
 // the Mod priority section as drawn (tests/mods_priority_check.cpp): each line and how it looks (P a priority row,
@@ -95,6 +95,7 @@ static int nlist,nlist_last,list_focused_frame=-9;
 // move from the On box would end on a list row in the next column, which lies nearer than the settings rows below.
 static ImGuiID pane_rows[64],pane_rows_last[64],want_pane;static float pane_top[64],pane_bottom[64],pane_top_last[64],pane_bottom_last[64];
 static int npane,npane_last,pane_any_frame=-9;static ImGuiID pane_focused;
+static bool pane_kept;   // the focused pane item was drawn this frame
 static bool nav_pressed(bool right) {
     return right?ImGui::IsKeyPressed(ImGuiKey_RightArrow,false)||ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight,false)||
                  ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight,false)
@@ -145,7 +146,19 @@ static void pane_item(bool lr=true) {
     if(npane<64){pane_rows[npane]=id;pane_top[npane]=ImGui::GetItemRectMin().y;pane_bottom[npane++]=ImGui::GetItemRectMax().y;}
     if(detail_focus){focus_here();detail_focus=false;}
     if(want_pane==id){focus_here();want_pane=0;}
-    if(ImGui::IsItemFocused()){pane_focused=id;pane_any_frame=ImGui::GetFrameCount();if(lr)pane_focused_frame=pane_any_frame;}
+    pane_kept|=pane_focused==id;
+    if(ImGui::IsItemFocused()){pane_kept=true;pane_focused=id;pane_any_frame=ImGui::GetFrameCount();if(lr)pane_focused_frame=pane_any_frame;}
+}
+// At the end of mod id's pane: a button that goes away under the cursor (Update, when the question takes its place;
+// Replace, once answered) would leave a controller with no cursor at all. The next frame puts it on the pane's first
+// item then, or on the picked row when the pane has none or shows another mod (the removed one left the list). Not
+// after a click: no cursor shows then.
+static void pane_end(const char *id) {
+    static char had[65];   // the mod whose pane had the cursor
+    if(pane_any_frame==ImGui::GetFrameCount())snprintf(had,sizeof had,"%s",id);
+    else if(!pane_kept&&pane_focused&&GImGui->NavId==pane_focused&&GImGui->NavCursorVisible)
+        (npane&&!strcmp(had,id)?detail_focus:list_focus)=true;
+    pane_kept=false;
 }
 static void focus_last() { focus_here();list_focus=false; }   // back in the list, on the picked row
 // After each of the list's rows (a mod's, or an entry's): kept in the drawn order, focused when Up or Down asked for
@@ -190,15 +203,16 @@ static bool row_title(const char *label,bool selected) {
 // switched, a mod updated or turned on) and once a second.
 // *red: a mod that is all or nothing, or made for other game versions (runtime/mod_whole.c): the player's switch is
 // on and the mod does nothing, which a game update can bring about with no change of theirs, so it stands out.
-static const char *needs_of(const char *id,bool *red) {
+// made: only what a mod with a .wasm waits for or failed at, for the row of a mod that is a script alone.
+static const char *needs_of(const char *id,bool *red,bool made=false) {
     enum{ROWS=2*ROMFS_MODS_MAX};
-    static char ids[ROWS][65],line[ROWS][ROMFS_MOD_WHY+400];static bool reds[ROWS];static int n;static double next;static uint32_t gen;
+    static char ids[ROWS][65],line[ROWS][ROMFS_MOD_WHY+400];static bool reds[ROWS],builds[ROWS];static int n;static double next;static uint32_t gen;
     double now=ImGui::GetTime();uint32_t g=romfs_mods_generation();
     if(now>=next||g!=gen||n>=ROWS){n=0;next=now+1.0;gen=g;}   // full: read again (more mods than rows shown at once)
-    for(int i=0;i<n;++i)if(!strcmp(ids[i],id)){*red=reds[i];return line[i][0]?line[i]:nullptr;}
+    for(int i=0;i<n;++i)if(!strcmp(ids[i],id)){*red=reds[i];return line[i][0]&&(!made||builds[i])?line[i]:nullptr;}
     char why[ROMFS_MOD_WHY];int unmet=romfs_mods_unmet(id,why,sizeof why);
     snprintf(ids[n],sizeof ids[n],"%s",id);
-    reds[n]=romfs_mods_not_applied(unmet);*red=reds[n];
+    builds[n]=unmet==ROMFS_MOD_BUILDING||unmet==ROMFS_MOD_UNBUILT||unmet==ROMFS_MOD_READY;reds[n]=romfs_mods_not_applied(unmet);*red=reds[n];
     if(unmet==2)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_NEEDS_BAD));
     else if(unmet==ROMFS_MOD_UNFIT)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NOT_APPLIED),why);
     else if(unmet==ROMFS_MOD_VARIANTS)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_VARIANTS_BAD),why);
@@ -206,9 +220,12 @@ static const char *needs_of(const char *id,bool *red) {
     else if(unmet==ROMFS_MOD_VERSION&&why[0])snprintf(line[n],sizeof line[n],menu_text(UI_MODS_WRONG_VERSION),why,mod_whole_game_version());
     else if(unmet==ROMFS_MOD_VERSION)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_VERSIONS_BAD));
     else if(unmet==ROMFS_MOD_NUMBERED)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NUMBERED),why);
+    else if(unmet==ROMFS_MOD_BUILDING)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_BUILDING));
+    else if(unmet==ROMFS_MOD_READY)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_READY));
+    else if(unmet==ROMFS_MOD_UNBUILT)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_UNBUILT),why);
     else if(unmet)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NEEDS),why);
     else line[n][0]=0;
-    return line[n++][0]?line[n-1]:nullptr;
+    ++n;return line[n-1][0]&&(!made||builds[n-1])?line[n-1]:nullptr;
 }
 
 static void library_row(const ModLibRow &r,int i,int &index,char *picked,size_t cap,bool focus,const char *label) {
@@ -227,7 +244,7 @@ static void library_row(const ModLibRow &r,int i,int &index,char *picked,size_t 
 #endif
     UiTextId state=!r.installed?UI_MODS_STATE_AVAILABLE:r.update&&r.in_library?UI_MODS_STATE_UPDATE:r.enabled?UI_MODS_STATE_ON:UI_MODS_STATE_OFF;
     bool red=false;
-    const char *needs=r.installed&&r.enabled&&!strcmp(r.kind,"romfs")?needs_of(r.id,&red):nullptr;
+    const char *needs=r.installed&&r.enabled?needs_of(r.id,&red,strcmp(r.kind,"romfs")!=0):nullptr;
     if(needs){   // on, but left out: the reason, and an update pending under it (it may drop the requirement)
         ImGui::PushTextWrapPos(0);   // the column is narrow
         if(red)ImGui::TextColored(ImVec4(1.0f,0.55f,0.5f,1),"%s",needs);else ImGui::TextDisabled("%s",needs);
@@ -623,6 +640,7 @@ static void replace_question(const ModLibAsk &q,bool update) {
 #ifdef XCX_MOD_UI_TESTING
     snprintf(lib_ask,sizeof lib_ask,"%s",line);
 #endif
+    const bool arrive=detail_focus;detail_focus=false;   // the cursor comes to Cancel, the answer that changes nothing
     if(ImGui::Button(menu_text(UI_CAT_COPY_REPLACE)))modlib_answer(1);
 #ifdef XCX_MOD_UI_TESTING
     lib_ask_low[0]=ImGui::GetItemRectMin();lib_ask_high[0]=ImGui::GetItemRectMax();
@@ -633,7 +651,8 @@ static void replace_question(const ModLibAsk &q,bool update) {
 #ifdef XCX_MOD_UI_TESTING
     lib_ask_low[1]=ImGui::GetItemRectMin();lib_ask_high[1]=ImGui::GetItemRectMax();
 #endif
-    pane_item();
+    detail_focus=arrive;
+    pane_item(false);   // Left from it goes to Replace
 }
 
 static bool lib_focusable;   // the library drew something the tab's first focus can take: a row, or Refresh enabled
@@ -736,6 +755,17 @@ static bool library(float scale,bool focus_first) {
         snprintf(lib_pane_mod,sizeof lib_pane_mod,"%s",r.id);
 #endif
         ImGui::TextUnformatted(r.name[0]?r.name:r.id);
+        if(r.installed&&r.enabled){   // why it is not used, whole: the row in the list may have room for the start of it alone
+            bool red=false;const char *needs=needs_of(r.id,&red,strcmp(r.kind,"romfs")!=0);
+            if(needs){
+                ImGui::PushTextWrapPos(0);
+                if(red)ImGui::TextColored(ImVec4(1.0f,0.55f,0.5f,1),"%s",needs);else ImGui::TextDisabled("%s",needs);
+                ImGui::PopTextWrapPos();
+            }
+#ifdef XCX_MOD_UI_TESTING
+            snprintf(lib_pane_needs,sizeof lib_pane_needs,"%s",needs?needs:"");
+#endif
+        }
         {   // the row's status line again, at the top of its pane, under its name (mod_status.h)
             char status[MOD_STATUS_TEXT];
             if(r.installed&&r.enabled&&mod_status_line(r.id,status,sizeof status)){
@@ -808,7 +838,9 @@ static bool library(float scale,bool focus_first) {
             ImGui::SameLine(0,24*scale);
             bool sure=!strcmp(confirm_remove,r.id);
             ImGui::BeginDisabled(r.builtin!=0);   // shipped with the build: turned off, never removed
-            if(ImGui::Button(menu_text(sure?UI_MODS_REMOVE_CONFIRM:UI_MODS_REMOVE))){
+            char remove[120];   // one id for both texts, so the cursor stays on it
+            snprintf(remove,sizeof remove,"%s###remove",menu_text(sure?UI_MODS_REMOVE_CONFIRM:UI_MODS_REMOVE));
+            if(ImGui::Button(remove)){
                 if(sure){modlib_remove(r.id);confirm_remove[0]=0;}else snprintf(confirm_remove,sizeof confirm_remove,"%s",r.id);
             }
             ImGui::EndDisabled();
@@ -818,6 +850,7 @@ static bool library(float scale,bool focus_first) {
         ImGui::EndDisabled();
         if(r.installed)data_page(r);   // a Lua mod may carry a mod.json page too (its register is then refused)
         detail_focus=false;   // nothing to focus (busy, or no button): dropped
+        pane_end(r.id);
         if(strcmp(confirm_remove,r.id))confirm_remove[0]=0;   // another mod picked: the second press starts over
         ImGui::PopID();ImGui::EndTable();
     }
@@ -859,7 +892,7 @@ static void lua_page_set(const ModView &page,const ModField &f,int value,PageCha
 void mods_page(float scale,float bottom,bool focus_first) {
     if(TEST_HOOKS_ON())nav_trace("start",focus_first);
 #ifdef XCX_MOD_UI_TESTING
-    lib_ask[0]=lib_unmet[0]=0;mods_widget_count=0;mods_retry_visible=false;mods_button_count=0;prio_count=0;memset(prio_off_shown,0,sizeof prio_off_shown);lib_row_count=0;lib_group_count=0;lib_wrapped=0;lib_status_count=0;lib_pane_status[0]=0;lib_pane_kind[0]=0;lua_page_status[0]=0;
+    lib_ask[0]=lib_unmet[0]=0;mods_widget_count=0;mods_retry_visible=false;mods_button_count=0;prio_count=0;memset(prio_off_shown,0,sizeof prio_off_shown);lib_row_count=0;lib_group_count=0;lib_wrapped=0;lib_status_count=0;lib_pane_status[0]=0;lib_pane_kind[0]=0;lib_pane_needs[0]=0;lua_page_status[0]=0;
 #endif
     mod_ui_interaction(1);
     static ModSnapshot snapshot;mod_ui_snapshot_since(&snapshot);lua_snapshot=&snapshot;

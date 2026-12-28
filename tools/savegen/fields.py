@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classes  # noqa: E402
 from didyoumean import fail, is_number, number, unknown  # noqa: E402
-from gameconst import CHAR_NAME_BASE, CHAR_SIZE  # noqa: E402
+from gameconst import CHAR_NAME_BASE, CHAR_SIZE, FLAG_COLS, JOINED_FLAGS, JOINING_MISSIONS  # noqa: E402
 
 CLASS, RANK, CLASS_EXP = 0x2F0, 0x2F4, 0x2F6
 AFF_POINTS, AFF_LEVEL, ROSTER_STATE = 0x7B0, 0x7B2, 0x7F4
@@ -45,7 +45,8 @@ KEYS = {'funds': 'an amount, up to 99999999', 'miranium': 'an amount, up to 9999
         'affinity': 'hearts per member, 0 to 5: Elma=3,Lin=2.5',
         'party': 'up to three members after Cross, or solo',
         'class': "cross=<1-16>, cross_rank=<n>, and members' class ranks, Lin=20",
-        'links': 'comma list of Affinity Chart link rows, or all'}
+        'links': 'Affinity Chart links besides those of the missions: a comma list of rows, or all; off: only the ones '
+                 'the story scenes set'}
 
 
 def entry(k):
@@ -85,6 +86,14 @@ def as_cli(key, v):
     return str(v)
 
 
+def cross_class(v):
+    """The class the `class` option gives Cross (1 when it only has a rank), or None."""
+    given = {who.lower(): x for who, x in pairs(v or '')}
+    if 'cross' in given:
+        return number('class cross', given['cross'], 1, CROSS_CLASS_COUNT)
+    return 1 if 'cross_rank' in given else None
+
+
 def class_rows(tables):
     rows = {r['_id']: r for r in tables.rows('CHR_ClassInfo', [*PROMOTIONS, 'MaxLevel'])}
     return {k: r for k, r in rows.items() if 1 <= k <= CROSS_CLASS_COUNT}
@@ -104,6 +113,39 @@ def class_path(rows, target):
     if path[0] != 1:
         fail('class %d is not reached from Drifter by promotions' % target)
     return path
+
+
+def has_joined(st, pc):
+    """Whether a member has joined by this state: recruited in it, their joining mission finished, or kept by the story
+    value (Lin; Lao, whose flag stays after he leaves)."""
+    return pc in st.roster or JOINING_MISSIONS.get(pc) in st.done or any(
+        ty == 1 and isinstance(sub, dict) and sub['S_FLG_MIN'] <= st.story
+        for ty, sub in st.g.parts(st.g.members[pc]['in_cond']))
+
+
+def leave_out(st, had):
+    """Take back what the story's scenes set for members who have not joined in this state (`--members` leaves them
+    out): the recruit flag, and the joined flags of their scene. `had`: the flags the state had before the scenes."""
+    out = {pc for pc in st.g.members if not has_joined(st, pc)}
+    flags = {sub[FLAG_COLS[1]] for pc in out for ty, sub in st.g.parts(st.g.members[pc]['in_cond'])
+             if ty == 4 and isinstance(sub, dict) and sub[FLAG_COLS[0]] == 1}
+    flags.update(f for pcs, joined in JOINED_FLAGS.items() if out.intersection(pcs) for f in joined)
+    for f in flags:
+        if (1, f) not in had:
+            st.flags.pop((1, f), None)
+
+
+def joined_flags(st, names):
+    """The flags that free the item box's places for members who joined. The three who share a scene get theirs
+    together, unless the state has them already."""
+    joined = {pc for pc in st.g.members if has_joined(st, pc)}
+    for pcs, flags in JOINED_FLAGS.items():
+        if joined.issuperset(pcs):
+            st.flags.update(((1, f), 1) for f in flags)
+        elif joined.intersection(pcs) and not all(st.flags.get((1, f)) for f in flags):
+            st.notes.append('%s: the item box still holds places back for them, as they join in one scene with %s' % (
+                ', '.join(names[pc] for pc in pcs if pc in joined),
+                ', '.join(names[pc] for pc in pcs if pc not in joined)))
 
 
 def apply(st, opts, names, tables):
@@ -216,12 +258,13 @@ def apply(st, opts, names, tables):
             st.notes.append('Cross class %d rank %d (path %s)' % (
                 cross, rank, '>'.join(map(str, path))))
     v = opts.get('links')
-    if v not in (None, ''):
+    if v not in (None, '') and str(v).strip().lower() != 'off':
         ids = []
         if str(v).strip().lower() == 'all':
             ids = sorted(r['_id'] for r in tables.rows('npc_relatelist'))
         else:
-            ids = [number('Affinity Chart link', x, 1, 65535) for x in str(v).split(',') if x.strip()]
+            ids = [number('links takes rows, all or off; Affinity Chart link', x, 1, 65535)
+                   for x in str(v).split(',') if x.strip()]
         # what the game's own setter (evt_status.set RELATE <row> 1) writes: the 4-bit flag at the row's flagname
         flag = {r['_id']: r['flagname'] for r in tables.rows('npc_relatelist', ['flagname'])}
         for i in ids:

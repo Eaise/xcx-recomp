@@ -10,8 +10,8 @@ event, and carries out the actions mods ask for at one safe point a frame. A mod
   asks for the same actions. For what rules can't say (a loop over a list, state richer than numbers).
 
 Either way a mod can also answer a question the game asks ([Answers](#answers)): how much better the chests of
-defeated enemies should be right now, for example. The game reads an answer the mod gave ahead of time, so it waits here
-no more than anywhere else.
+defeated enemies should be right now, for example. The game reads an answer the mod gave ahead of time, or works out a
+short sum of the mod's as it asks; it never waits for a script.
 
 What a mod may rely on, and what it may not, is in [lua-mods.md](lua-mods.md), "What a mod may rely on".
 
@@ -126,8 +126,8 @@ in order. A rule has no loop and runs no other rule, so an event costs at most i
   older build fails the rules and says which event or action it lacks.
 
 Limits (this build's): 64 rules, 8 conditions and 8 actions a rule, 32 values, 8 tables of 32 rows, 16 texts of up to 95 bytes in up to 10 languages, 16
-flags of up to 95 bytes, 128 answers of scripts; 264 mods with rules, so every game-file mod that can be on
-(256 at once) may carry some. On a game build without the event hooks
+flags of up to 95 bytes, 128 answers of scripts, sums of 24 parts with 8 brackets inside each other; 264 mods with rules, so every
+game-file mod that can be on (256 at once) may carry some. On a game build without the event hooks
 the rules load but no event fires.
 
 The rules are the mod's by its `mod.json` `"id"`, as the mod state counts it: their kept values and flags are that
@@ -149,18 +149,18 @@ event, only when it changed.
 
 ## Answers
 
-Some things the game decides at one moment, with no time to ask a mod: it asks for a number and goes on. A mod gives
-its number ahead of time, and the answers of all mods are added up.
+Some things the game decides at one moment, with no time to run a mod's script: it asks for a number and goes on. A mod gives
+its number ahead of time, or as a short [sum](#sums) over what the game knows only as it asks, and the answers of all mods are added up.
 
-| Question | The number | Limit |
-|---|---|---|
-| `chest-bonus` | percentage points added to the chance of each rank a defeated enemy's chest can have | 30, all mods together |
+| Question | The number | Limit | What a sum can read |
+|---|---|---|---|
+| `chest-bonus` | percentage points added to the chance of each rank a defeated enemy's chest can have | 30, all mods together | `ask.box`: the row of the enemy's chest table (`DRP_BoxTable`); `ask.bonus`: the points this enemy's own buffs and debuffs add to the roll (the Drop Sensor debuff, 2 to 12), 0 for most |
 
 `chest-bonus` is asked each time the game rolls the rank of a chest a defeated enemy leaves (an enemy can leave several).
 The game rolls as it always does, with the points on top of the bonus the roll already has: a rank the enemy can't drop
 stays at 0, and no chance goes past 100. A chest that is already on the ground keeps its rank.
 
-A mod answers in its rules, with one of its values as it is or through a table:
+A mod answers in its rules, with one of its values (or a sum) as it is or through a table:
 
 ```json
 "logic": {
@@ -193,7 +193,41 @@ A mod answers in its rules, with one of its values as it is or through a table:
   A script's answer stands until the script changes it.
 - **In co-op** a mod's answer changes only the rolls of the game it runs in.
 
-`examples/mods/kill-chain-rules/mod.json` is the mod above with notices: Kill Chain in its simplest form, with no counter on
+### Sums
+
+`"from"` takes a short sum in place of a value's name:
+
+```json
+"requires": ["mod-rules", "ask-chest-bonus"],
+"logic": {
+  "values":  {"kind": {}, "chain": {"max": 999}},
+  "answers": {"chest-bonus": {"from": "min(chain, max(30 - ask.bonus, 0))"}},
+  "rules": [
+    {"on": "enemy.defeated", "if": ["chain > 0", "kind == event.kind"], "do": ["add chain 1"],
+     "else": ["set kind event.kind", "set chain 1"]}
+  ]
+}
+```
+
+Here each defeat of the same kind in a row adds a point, up to 30 points together with the enemy's own bonus. What the party's
+skills add is not in `ask.bonus`: the game adds it later, inside the roll.
+
+- **It reads** numbers, the mod's values, and `ask.<input>`: what the game knows only as it asks (the table above). To use a flag or
+  an event's field, set a value from it in a rule.
+- **It has** `+ - * /`, `== != < <= > >=` (1 when true, 0 when not), `min(a, b)`, `max(a, b)` and brackets. `(ask.box == 7) * 10`
+  is 10 for one chest table and 0 for every other. A name can hold a `-`, so put a space on both sides of a `-` that takes away.
+  A value of the mod named `min`, `max` or `ask.box` is read as that value.
+- **Whole numbers**: `/` drops the rest, and dividing by 0 gives 0. A sum may go below 0 on the way (write `0 - 5`, not `-5`); below 0 at the end counts as 0.
+  Past the end of 64 bits on the way it stays at that end, and the result is at most 4294967295.
+- **At most 24** numbers, names and signs, and 8 brackets inside each other.
+- **It changes nothing and keeps nothing.** Once the mod is off, the next roll is made without it.
+- **`ask-chest-bonus`** in `"requires"` is the capability for all of this, a sum without an `ask.` too; it covers
+  `answer-chest-bonus`. A build without it leaves the mod out. With `answer-chest-bonus` alone, a build that knows answers but
+  no sums loads the mod without its rules and logs the sum as no value of the mod.
+
+A script's answer stays one number given ahead (`host.answer.set`).
+
+`examples/mods/kill-chain-rules/mod.json` is the chain through a table above, with notices: Kill Chain in its simplest form, with no counter on
 the screen. Copy its folder into `mods/` and turn on `kill-chain-rules` in the Mods tab. A mod of rules alone needs no `romfs` folder.
 
 ## What it costs
@@ -218,7 +252,7 @@ Per `enemy.defeated`, on the thread that fired it:
 | a chain of defeats as rules (the 2 rules above, without the answer) | 20 ns | 60 ns |
 | one mod of 64 rules, each with 8 conditions and 8 actions | 2.1 us | 5.7 us |
 | 16 such mods | 34 us | 85-92 us |
-| the most a build takes: 32 such mods | 84-90 us | 190-206 us |
+| 32 such mods | 84-90 us | 190-206 us |
 
 | an action queued | 65 ns | 125 ns |
 | 8 actions queued and one frame's drain | 0.6 us | 1.2 us |
@@ -230,7 +264,9 @@ The costliest frame is a give: each item added is a call of the game's own add, 
 0.13-0.23 ms on a desktop in the game (0.5 ms for the first give after a start).
 
 A question costs the game one read of a number (about 1 ns), a few times per defeated enemy. While a mod's rules answer, each
-event also adds the answers up, and each frame checks whether a save was loaded.
+event also adds the answers up, and each frame checks whether a save was loaded. Once an answer reads an
+`ask.`, every mod's answer to that question is worked out as the game asks, on the game's thread: about 45 ns on a desktop for one
+mod with a sum of 9 parts (`bench`, outside the game), and in the game two short locks of the mod state more.
 
 A Lua handler runs on the mod thread, never the game's: a typical one (a count, a table lookup, an action) takes
 3.2 us per event on the Deck, with the mod's memory at 33 KiB of its 1 MiB. In the game a desktop's handler ran
@@ -239,7 +275,7 @@ not promises: a handler may hear an event later (during a load, or with many mod
 
 ### How many Lua mods
 
-64 Lua mods run at once ([lua-mods.md](lua-mods.md)); the first 64 in `enabled.txt` start and the Mods tab and XCX
+64 script mods run at once ([lua-mods.md](lua-mods.md)); the first 64 in `enabled.txt` start and the Mods tab and XCX
 Setup refuse a 65th. Measured on the Steam Deck LCD (mod thread alone, the game not running; 3 runs each):
 
 | Mods hearing a defeat | Start-up, light mods | Start-up, 160 KiB mods | Lua memory | Per event, light handlers | Per event, every mod near its floor |
