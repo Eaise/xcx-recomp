@@ -1,9 +1,11 @@
 // A mod's page (runtime/ui/catalog_page.cpp) and the footer (catalog_kit.cpp) drawn headless by ImGui on made-up rows, for
-// tests/mod_catalog_page_test.py: the pictures, the switch, Compatibility, the notes for a mod's author,
+// tests/mod_catalog_page_test.py: the pictures, the switch, Install, Update and Remove, Compatibility, the notes for a mod's author,
 // the tutorial, the Settings tab, and hints that need more room than there is. What is on screen is read from the texts ImGui draws (the test builds imgui_draw.cpp with a call of
 // ui_spy in ImDrawList::AddText). Prints "ok <n>" or a "FAIL <check>" per failure.
 #include "../runtime/ui/catalog_page.cpp"
+#include "../runtime/ui/catalog_readme.cpp"
 #include "../runtime/ui/catalog_settings.cpp"
+#include "../runtime/ui/catalog_parts.cpp"
 extern "C" {
 #include "mod_catalog_attention.h"
 }
@@ -58,6 +60,9 @@ static uint64_t gen = 1;
 static ModNotes notes;
 static std::string lang = "en";
 static std::map<std::string, int64_t> pictures;   // the mod's folder: a picture's path and its size
+static std::string readme, changelog, changelog_zh;
+static int opened;           // how often a document was opened
+static int64_t file_time;    // their date
 extern "C" {
 uint64_t cat_generation(void) { return gen; }
 int cat_count(void) { return row_count; }
@@ -116,8 +121,21 @@ int rt_mods_ui_intent(const ModIntent *) { return ++lua_intents; }
 static std::string card;   // the mod's mod.json, for its credits
 static int card_reads, sheets_asked;
 static int64_t card_time;
-int plat_file_stat(const char *, int64_t *size, int64_t *mtime_ns) { return *size = (int64_t)card.size(), *mtime_ns = card_time, 1; }
-int cat_source_file(int, const char *name, char *out, size_t cap) { return !strcmp(name, "mod.json") && card.size() ? snprintf(out, cap, "%s", name), 1 : 0; }
+static std::string *document(const char *name) {
+    std::string *d = !strcmp(name, "README.md") ? &readme : !strcmp(name, "CHANGELOG.md") ? &changelog : !strcmp(name, "CHANGELOG.zh-Hans.md") ? &changelog_zh : NULL;
+    return d && d->size() ? d : NULL;
+}
+int plat_file_stat(const char *p, int64_t *size, int64_t *mtime_ns) {
+    const std::string *d = document(p);
+    return *size = (int64_t)(d ? *d : card).size(), *mtime_ns = d ? file_time : card_time, 1;
+}
+int cat_source_file(int, const char *name, char *out, size_t cap) { return (!strcmp(name, "mod.json") && card.size()) || document(name) || pictures.count(name) ? snprintf(out, cap, "%s", name), 1 : 0; }
+int plat_exe_path(char *, size_t) { return 0; }
+void plat_file_close(PlatFile *) {}
+int plat_file_id(PlatFile *f, PlatFileId *id) { return id->size = ((std::string *)f)->size(), 1; }
+PlatFile *plat_file_open(const char *p) { return opened++, (PlatFile *)document(p); }
+int64_t plat_file_pread(PlatFile *f, void *buf, uint32_t n, uint64_t off) { return (int64_t)((std::string *)f)->copy((char *)buf, n, off); }
+int plat_file_write_atomic(const char *, const void *, size_t) { return 1; }
 const char *cfg_value(const char *) { return lang.c_str(); }
 unsigned cfg_version(void) {   // a new one with each language, so the menu reads it again
     static std::string was;
@@ -163,6 +181,43 @@ bool spoils_panel_icons(void) { return sheets_asked++, true; }
 int game_icons_count(int) { return 0; }   // no picture of a button: its name on a cap, which the check reads
 int game_icon_draw(ImDrawList *, int, int, ImVec2, ImVec2, ImU32) { return 0; }
 int game_glyph_draw(ImDrawList *, int, ImVec2, ImVec2, ImU32) { return 0; }
+// ---- the library
+static CatJob job;                      // what the library does with rows[0], or how the last one ended
+static std::string job_says, busy_with, update_says, waits_says, offline, removed, updated, leaves, url, clip;
+static bool busy;
+static int library = CAT_LIBRARY_OK, urls, clip_works = 1, restarts_asked, coming;
+extern "C" {
+int cat_row_job(int row, CatJob *j) {
+    memset(j, 0, sizeof *j), j->progress = -1;
+    if (!row) *j = job;
+    else if (coming == row) j->state = CAT_JOB_INSTALLING;
+    return j->state;
+}
+int cat_job_line(const CatJob *j, char *out, size_t cap) { return snprintf(out, cap, "%s", job_says.c_str()), j->state == CAT_JOB_FAILED; }
+void cat_job_remove(const CatRow *r) { removed = r->id; }
+int cat_job_remove_part(int, const char *part) { return removed = std::string("part ") + part, 1; }
+void cat_job_update(const CatRow *r) { updated = r->id; }
+int cat_library_state(void) { return library; }
+int cat_library_busy(char *name, size_t cap) { return name ? snprintf(name, cap, "%s", busy_with.c_str()) : 0, busy; }
+void cat_library_offline_text(char *out, size_t cap) { snprintf(out, cap, "%s", offline.c_str()); }
+void cat_missing_need(const CatDep *, char *, size_t, char *out, size_t cap) { snprintf(out, cap, "open its page to install it."); }
+int cat_update_line(const CatRow *, char *out, size_t cap) { return snprintf(out, cap, "%s", update_says.c_str()); }
+int cat_waits_line(const CatRow *, char *out, size_t cap) { return snprintf(out, cap, "%s", waits_says.c_str()); }
+int cat_restart_state(void) { return CAT_RESTART_IDLE; }
+static bool no_restart;   // the row waits, but for no start of the game: no Restart now in the bar
+int cat_row_waits_for_start(const CatRow *r) { return r->waits && !no_restart; }
+void cat_row_site(const CatRow *r, char *out, size_t cap) {   // the host, as the real one says it for a site of no name
+    const char *h = strstr(r->homepage, "://");
+    snprintf(out, cap, "%.*s", h ? (int)strcspn(h + 3, "/") : 0, h ? h + 3 : "");
+}
+static ModLibStatus lib;
+void modlib_status(ModLibStatus *s) { *s = lib; }
+int plat_open_url(const char *u) { return urls++, url = u, 1; }
+int plat_clipboard_set(const char *t) { return clip_works ? clip = t, 1 : 0; }
+}
+void catalog_window_leaves(const char *id, const char *) { leaves = id; }
+void catalog_restart_request(void) { restarts_asked++; }
+
 static int more_bys;
 void catalog_window_more_by(const char *) { more_bys++; }
 
@@ -191,6 +246,9 @@ static bool row_drawn(const char *id, const char *label, const char *desc) {
 }
 int opt_number_text(const char *id, const char *label, const char *desc, int, int, int cur) { return row_drawn(id, label, desc) ? cur + 1 : cur; }
 bool opt_row_text(const char *id, const char *label, const char *desc, bool) { return row_drawn(id, label, desc); }
+bool opt_button_text(const char *id, const char *label, const char *desc, const char *) { return row_drawn(id, label, desc); }
+static std::string part_set;   // "<key> <on>"
+void catalog_window_set_part(int, const char *key, int on) { part_set = std::string(key) + (on ? " 1" : " 0"); }
 int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur) {
     ImGui::TextUnformatted(names[cur]);
     return row_drawn(id, label, desc) ? (cur + 1) % n : -1;
@@ -261,7 +319,7 @@ static CatRow *start(const char *id, unsigned flags) {
     snprintf(r->id, sizeof r->id, "%s", id), snprintf(r->name, sizeof r->name, "The Mod");
     r->flags = flags, r->source = CAT_SRC_IMPORTED, r->on = 1, r->hue = -1;
     memset(&notes, 0, sizeof notes);
-    pictures.clear(), asked.clear(), card.clear(), status.clear();
+    pictures.clear(), asked.clear(), card.clear(), status.clear(), readme.clear(), changelog.clear(), changelog_zh.clear();
     has_data_page = kept_entries = 0, ui_texts.clear(), row_desc.clear(), row_why.clear(), press_row.clear();
     memset(&data_page, 0, sizeof data_page), memset(&lua_now, 0, sizeof lua_now);
     return r;
@@ -320,13 +378,17 @@ static void pictures_past_a_limit() {
     CatRow *r = start("over", CAT_F_DATA);
     snprintf(r->cover, sizeof r->cover, "cover.jpg"), r->shot_count = 2;
     snprintf(r->shots[0], sizeof r->shots[0], "one.jpg"), snprintf(r->shots[1], sizeof r->shots[1], "two.jpg");
-    pictures = {{"cover.jpg", 300 * KB + 1}, {"one.jpg", 500 * KB}, {"two.jpg", 612 * KB}};
+    readme = "# Over\n\n![a](big.jpg)\n\n![b](fits.jpg)\n\n![c](one.jpg)\n", changelog = "# 1.0\n\n![d](log.jpg)\n";
+    pictures = {{"cover.jpg", 300 * KB + 1}, {"one.jpg", 500 * KB}, {"two.jpg", 612 * KB}, {"big.jpg", 1229 * KB}, {"fits.jpg", 500 * KB},
+                {"log.jpg", 501 * KB}};
     open();
     check(says("For the mod's author: cover.jpg: cover is 301 KB, over the 300 KB limit: skipped"), "the cover's line");
     check(says("For the mod's author: two.jpg: picture is 612 KB, over the 500 KB limit: skipped"), "a gallery picture's line");
-    check(times("For the mod's author") == 2, "and none for the one that fits");
-    check(!asked.count("cover.jpg") && !asked.count("two.jpg"), "neither of them is asked for");
-    check(asked.count("one.jpg"), "the one at the limit is");
+    check(says("For the mod's author: big.jpg: picture is 1.3 MB, over the 500 KB limit: skipped"), "a README picture's line");
+    check(says("For the mod's author: log.jpg: picture is 501 KB, over the 500 KB limit: skipped"), "a changelog picture's line");
+    check(times("For the mod's author") == 4, "and none for the ones that fit");
+    check(!asked.count("cover.jpg") && !asked.count("two.jpg") && !asked.count("big.jpg"), "none of them is asked for");
+    check(asked.count("one.jpg") && asked.count("fits.jpg"), "the ones at the limit are");
     r->source = CAT_SRC_LIBRARY, gen++;
     frames(3);
     check(!seen("For the mod's author"), "a library mod's page says nothing of it");
@@ -343,6 +405,18 @@ static void pictures_past_a_limit() {
     pictures["c.jpg"] = 96 * KB + 1, asked.clear();
     open();
     check(says("g7.jpg: past the mod's 4 MB of pictures: skipped") && !asked.count("g7.jpg"), "a byte more: the last one is left out");
+
+    r = start("total-readme", CAT_F_DATA);
+    r->shot_count = 8;
+    for (int i = 0; i < 8; i++) {
+        snprintf(r->shots[i], sizeof r->shots[i], "g%d.jpg", i);
+        pictures[r->shots[i]] = i == 7 ? 96 * KB : 500 * KB;   // 3596 KB
+    }
+    readme = "# Total\n\n![a](g0.jpg)\n\n![b](last.jpg)\n\n![b](last.jpg)\n\n![c](past.jpg)\n\n![d](g1.jpg)\n";
+    pictures["last.jpg"] = 500 * KB, pictures["past.jpg"] = 1;   // 4 MB, then a byte more
+    open();
+    check(times("For the mod's author") == 1 && says("past.jpg: past the mod's 4 MB of pictures: skipped"), "each file counts once, up to 4 MB");
+    check(asked.count("last.jpg") && asked.count("g1.jpg") && !asked.count("past.jpg"), "only the one past it is left out");
     start("quiet", CAT_F_DATA);
 }
 
@@ -513,7 +587,7 @@ static void the_switch_has_its_line() {
     r->flags = CAT_F_AVAILABLE, r->health = CAT_HEALTH_OK, r->health_why[0] = 0, gen++;
     frames(3);
     press(ImGuiKey_GamepadFaceUp);
-    check(seen("Not installed") && toggles == 2, "one that isn't here has no switch");
+    check(seen("Not installed") && toggles == 3, "one that isn't here has no switch: X asks to install it");
 }
 
 static void a_refusal_is_a_line() {
@@ -563,7 +637,7 @@ static void a_need_leads_to_its_page() {
     snprintf(r->needs[1].id, sizeof r->needs[1].id, "gone"), r->needs[1].state = CAT_DEP_MISSING;
     rows[1] = *r, snprintf(rows[1].id, sizeof rows[1].id, "core"), rows[1].need_count = 0, row_count = 2;
     open();
-    check(says("Needs gone") && seen("Not installed"), "one that is missing");
+    check(says("Needs gone") && says("open its page to install it"), "one that is missing: how to get it");
     press(RIGHT), press(DOWN), press(A);
     check(g_row == 1, "A on a line: that mod's page");
     open(), press(RIGHT), press(DOWN), frames(2);
@@ -633,20 +707,217 @@ static void a_long_state_takes_two_rows() {
         lang = l;
         for (int on = 0; on < 2; on++) {
             CatRow *r = start("waits", CAT_F_DATA | CAT_F_REMOVABLE | CAT_F_PENDING);
-            r->on = on, r->applies = CAT_APPLIES_RESTART;
+            r->on = on, r->applies = CAT_APPLIES_RESTART, r->waits = CAT_WAITS_SWITCH;
             const char *state = menu_text(on ? UI_CAT_P_ON_NEXT_START : UI_CAT_P_OFF_NEXT_START);
             width = 1280;
             open();
             check(seen(state), "with room, one row");
-            for (int w : {900, 480, 400}) {
-                width = w;
+            for (int w : {1100, 1000, 900, 640, 560}) {
+                width = w, no_restart = w < 900;   // Restart now takes its part of the row too
                 frames(3);
                 check(says(state), "narrower, the whole state still shows");
                 check(y_of(menu_text(UI_CAT_P_UNDO)) + 12 < y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)), "what X does stays inside the bar");
             }
         }
     }
-    lang = "en", width = 1280;
+    lang = "en", width = 1280, no_restart = false;
+}
+
+static float find_x(const char *t) {
+    for (const Drawn &d : drawn) if (d.text.find(t) != std::string::npos) return d.x;
+    return -1;
+}
+
+// Remove on a mod that others need: the question names them, and grows for it.
+static void a_need_on_its_way() {
+    CatRow *r = start("the-mod", CAT_F_DATA);
+    rows[1] = *r, rows[1].flags |= CAT_F_AVAILABLE;
+    snprintf(rows[1].id, sizeof rows[1].id, "core"), snprintf(rows[1].name, sizeof rows[1].name, "Core");
+    row_count = 2;
+    r->need_count = 1;
+    snprintf(r->needs[0].id, sizeof r->needs[0].id, "core"), snprintf(r->needs[0].name, sizeof r->needs[0].name, "Core");
+    r->needs[0].state = CAT_DEP_MISSING;
+    open();
+    check(seen("open its page to install it"), "a need that is not here: how to get it");
+    coming = 1;
+    frames(2);
+    check(seen("being installed") && !seen("open its page"), "the library brings it: nothing to do");
+    coming = 0;
+}
+
+static void remove_names_who_needs_it() {
+    const auto ask = [](int needs, const char *name) {
+        CatRow *r = start("needed", CAT_F_DATA | CAT_F_REMOVABLE);
+        for (int i = 1; i <= 5; i++) {
+            rows[i] = *r, rows[i].on = i < 3;
+            snprintf(rows[i].id, sizeof rows[i].id, "r%d", i), snprintf(rows[i].name, sizeof rows[i].name, name, i);
+            if (i <= needs) rows[i].need_count = 1, snprintf(rows[i].needs[0].id, sizeof rows[i].needs[0].id, "needed");
+        }
+        row_count = 6;
+        open();
+        hold(ImGuiKey_GamepadFaceLeft, 45);
+    };
+    ask(0, "Mod %d");
+    check(seen("Remove The Mod?") && !seen("stops working") && !seen("stop working") && seen("only you can bring it back"), "needed by none: as before");
+    const float tabs = y_of(menu_text(UI_CAT_P_TAB_OVERVIEW));
+    ask(1, "Mod %d");
+    check(seen("Mod 1 needs it and stops working until it is back."), "one mod by name");
+    ask(5, "Mod %d");
+    check(seen("Mod 1, Mod 2, Mod 3 (off) and 2 more need it and stop working until it is back."), "three by name, one that is off marked");
+    check(seen("only you can bring it back"), "where it comes back from still shows");
+    check(y_of("Remove The Mod?") < y_of("need it and stop") && y_of("need it and stop") < y_of("only you can"), "one under the other");
+    check(y_of("only you can") + 16 < y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)), "inside the bar");
+    check(seen("card goes with its files"), "and that its card goes too");
+    rows[0].source = CAT_SRC_NEXUS, frames(2);
+    check(seen("card goes with its files"), "a copy from elsewhere the library doesn't list: the same");
+    rows[0].flags |= CAT_F_LISTED;
+    frames(2);
+    check(seen("settings are kept for a reinstall") && !seen("only you can"), "a mod of the library can come back from there");
+    width = 900;
+    ask(5, "A Mod With A Name That Goes On And On And On Until It Is Very Long Indeed, Number %d");
+    float end = 0;
+    for (const Drawn &d : drawn)
+        if (d.text.find("only you can") != std::string::npos) end = d.y;
+    check(end && end + 16 < y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)) && y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)) > tabs + 8,
+          "long names wrap, and the bar grows for them");
+    check(seen("(off)"), "a long name keeps its mark");
+    width = 1280;
+}
+
+// Y among the cards is Search: on a page a short press removes nothing, a held one asks.
+static void remove_is_held() {
+    start("held", CAT_F_DATA | CAT_F_REMOVABLE);
+    open();
+    const char *ask = "Remove The Mod?";
+    check(times("Hold to remove") == 2, "the button and the hint say it is held");
+    press(ImGuiKey_GamepadFaceLeft);
+    hold(ImGuiKey_GamepadFaceLeft, 25);
+    hold(ImGuiKey_GamepadFaceLeft, 25);
+    check(!seen(ask), "short presses do nothing, and don't add up");
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, true);
+    bool list = false;
+    for (int i = 0; i < 30; i++) frame(), list |= GImGui->NavWindowingTarget != NULL;
+    check(!seen(ask), "not yet");
+    for (int i = 0; i < 30; i++) frame(), list |= GImGui->NavWindowingTarget != NULL;
+    check(seen(ask) && g_remove_sel == 0, "held: it asks, the cursor on Cancel");
+    check(!list, "and Dear ImGui's own window list stays shut");
+    frames(60);
+    check(seen(ask), "holding on answers nothing");
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+    frames(3);
+    press(A);
+    check(!seen(ask), "A: Cancel");
+    // held over into the next mod's page
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, true);
+    frames(10);
+    open();
+    frames(60);
+    check(!seen(ask), "a hold begun on another page doesn't count");
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+    frames(3);
+    press(ImGuiKey_Delete);
+    check(seen(ask), "Del asks at once");
+    removed = leaves = "";
+    press(RIGHT), press(A);
+    check(removed == "held" && leaves == "held", "Remove: the library takes it away, and the window waits for its card to go");
+    removed = leaves = "", rows[0].flags |= CAT_F_LISTED;
+    open(), press(ImGuiKey_Delete), press(RIGHT), press(A);
+    check(removed == "held" && leaves.empty(), "one the library lists keeps its card");
+    rows[0].flags &= ~(unsigned)CAT_F_REMOVABLE, removed = "", gen++;
+    open(), press(ImGuiKey_Delete);
+    check(!seen(ask) && !seen("Hold to remove"), "a mod that can't be removed: neither the button nor the key");
+}
+
+// A bar with too little room keeps the mod's state whole: Remove's button drops "Hold", the footer still says it.
+static void a_narrow_bar_shortens_remove() {
+    start("narrow", CAT_F_DATA | CAT_F_REMOVABLE);
+    width = 420;
+    open();
+    check(times("Hold to remove") == 1 && seen("Remove"), "the short word on the button, the long one in the footer");
+    width = 1280;
+    frames(2);
+    check(times("Hold to remove") == 2, "with room both say it");
+}
+
+// A mod from another site: Open page, Copy link, and what to do with the download.
+static void a_mod_from_another_site() {
+    CatRow *r = start("manual", CAT_F_AVAILABLE | CAT_F_MANUAL);
+    r->source = CAT_SRC_NEXUS, r->on = 0;
+    snprintf(r->homepage, sizeof r->homepage, "https://www.nexusmods.com/xcx/mods/7");
+    open();
+    check(times("Open page") == 2 && times("Copy link") == 2, "both buttons and their hints");
+    check(y_of("not by the catalog") < y_of("nexusmods.com/xcx/mods/7") && y_of("nexusmods.com/xcx/mods/7") < y_of("Come back here after") &&
+              y_of("Come back here after") + 16 < y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)), "the address, then what to do, inside the bar");
+    check(find_x("https://www.nexusmods") == find_x("Come back here after") && find_x("Come back here after") == find_x("Get it from"), "both under the row, from the bar's edge");
+    press(ImGuiKey_GamepadFaceUp);
+    check(clip == r->homepage && !urls && seen("Link copied.") && seen("nexusmods.com/xcx/mods/7"), "X copies the address, which stays");
+    press(A);
+    check(urls == 1 && seen("Opened in your browser") && !seen("Link copied.") && seen("Come back here after"), "A opens the page");
+    clip_works = 0;
+    press(ImGuiKey_GamepadFaceUp);
+    check(seen("couldn't be copied"), "no clipboard: said");
+    clip_works = 1;
+    r->homepage[0] = 0;
+    open();
+    check(!seen("Copy link") && !seen("Open page"), "no address: neither");
+}
+
+// Install, and what stands in its way.
+static void an_install_from_the_page() {
+    CatRow *r = start("get", CAT_F_AVAILABLE);
+    r->on = 0, r->size = 5 * 1048576;
+    toggles = 0, open();
+    check(times("Install") == 2 && seen("5.0 MB") && seen("from the mod library"), "the button and its hint, the size, where it is from");
+    r->size = 900, frames(2);
+    check(seen("0.1 MB"), "a few hundred bytes are not 0.0 MB");
+    r->size = 5 * 1048576;
+    press(A);
+    check(toggles == 1, "A asks the window for it");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles == 2, "X too");
+    busy = true, busy_with = "Other Mod", frames(2);
+    press(A);
+    check(toggles == 2 && seen("Other Mod"), "the library works on another mod: greyed, and why");
+    busy = false, busy_with = "";
+    job.state = CAT_JOB_INSTALLING, job.progress = 0.4f, frames(2);
+    check(seen("40%") && !seen("Remove") && times("Install") == times("Installing"), "while it comes: how far it is, and no button");
+    press(A);
+    check(toggles == 2, "and A does nothing");
+    job.progress = -1, frames(2);
+    check(seen("Installing") && !seen("%"), "no size known: no number");
+    memset(&job, 0, sizeof job), job.progress = -1, job.state = CAT_JOB_FAILED, snprintf(job.why, sizeof job.why, "x"), job_says = "That didn't work: no room.";
+    frames(2);
+    check(seen("That didn't work: no room.") && seen("Install"), "a failure stays to be read, with the button");
+    memset(&job, 0, sizeof job), job.progress = -1, offline = "The library can't be reached.";
+    frames(2);
+    check(seen("can't be reached"), "out of reach: said before the press");
+    snprintf(r->unmet, sizeof r->unmet, "game.photon"), toggles = 0, frames(2);
+    press(A);
+    check(!toggles && seen("game.photon"), "this game lacks something it needs: greyed, and what");
+    offline = "", r->unmet[0] = 0;
+}
+
+static void an_update_from_the_page() {
+    CatRow *r = start("up", CAT_F_DATA | CAT_F_REMOVABLE | CAT_F_UPDATE);
+    update_says = "Version 2.0 is in the library. You have 1.0.", updated = "";
+    open();
+    check(times("Update") == 2 && seen(update_says.c_str()), "both versions, the button and its hint");
+    busy = true, busy_with = "Other Mod", frames(2), press(A);
+    check(updated.empty() && seen("Other Mod") && !seen("Hold to remove"), "not while the library works on another");
+    busy = false, busy_with = "", frames(2), press(A);
+    check(updated == "up", "A starts it");
+    job.state = CAT_JOB_UPDATING, job.progress = 0.25f, frames(2);
+    check(seen("25%") && !seen("Hold to remove"), "how far it is; no Remove meanwhile");
+    memset(&job, 0, sizeof job), job.progress = -1, update_says = "";
+    r->flags &= ~(unsigned)CAT_F_UPDATE, r->waits = CAT_WAITS_UPDATE, waits_says = "Version 2.0 starts with the next start.", restarts_asked = 0, gen++;
+    frames(3);
+    check(seen(waits_says.c_str()) && seen("Restart now"), "it waits for the next start, with the button for it");
+    press(A);
+    check(restarts_asked == 1, "which asks as the restart bar does");
+    waits_says = "", r->waits = 0;
+    r->flags |= CAT_F_UPDATE_PAGE, snprintf(r->homepage, sizeof r->homepage, "https://example.org/m"), urls = 0, gen++;
+    frames(3), press(A);
+    check(urls == 1 && url == "https://example.org/m" && !seen("Open its page"), "a newer version on its page only: the button opens it");
 }
 
 // Performance only where the card has a measurement.
@@ -669,11 +940,11 @@ static void the_version_that_is_here() {
     open();
     g_tab = TAB_CHANGELOG, frames(3);
     check(seen("Versions") && seen("Active"), "on: in use");
-    r->flags |= CAT_F_PENDING, gen++, frames(3);
+    r->flags |= CAT_F_PENDING, r->waits = CAT_WAITS_SWITCH, gen++, frames(3);
     check(!seen("Active") && seen("Installed"), "turned on just now: not before the next start");
     r->on = 0, gen++, frames(3);
     check(seen("Active"), "turned off just now: until the next start");
-    r->flags &= ~(unsigned)CAT_F_PENDING, gen++, frames(3);
+    r->flags &= ~(unsigned)CAT_F_PENDING, r->waits = 0, gen++, frames(3);
     check(!seen("Active") && seen("Installed"), "off");
     r->applies = CAT_APPLIES_LOAD, r->on = 1, r->flags |= CAT_F_PENDING, gen++, frames(3);
     check(!seen("Active") && seen("Installed"), "turned on, from the next load: not yet");
@@ -681,6 +952,234 @@ static void the_version_that_is_here() {
     check(seen("Active"), "turned off, from the next load: until then");
     r->version[0] = 0, gen++, frames(3);
     check(times("The Mod") >= 2 && !seen("v2.1"), "it names no version: its name");
+}
+
+// The changelog: a version's lines are indented under its heading, the version that is here is marked, and a change is news until it is read.
+static void a_changelog_by_version() {
+    CatRow *r = start("log", CAT_F_DATA | CAT_F_BUILTIN);
+    snprintf(r->version, sizeof r->version, "1");
+    changelog = "## 1\n\n- The first\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    changelog = "## 1.1\n\nNewer\n\n### Fixed\n\n- a thing\n\n## 1.0.0\n\n- Initial release\n", gen++;
+    snprintf(r->version, sizeof r->version, "1.0.0");
+    g_tab = TAB_OVERVIEW;
+    frames(3);
+    check(catalog_readme_dot(), "it changed: news");
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("v1.1") && seen("v1.0.0") && seen("Initial release"), "each version's heading reads the same way");
+    check(!catalog_readme_dot(), "read: no news");
+    check(g_docs.installed_head == 4 && times("Active") == 1 && !seen("On this PC"), "the installed one is marked");
+    r->applies = CAT_APPLIES_RESTART;
+    const auto pill = [&](int on, unsigned pending, const char *says, const char *what) {
+        r->on = on, r->flags = (r->flags & ~(unsigned)CAT_F_PENDING) | pending, r->waits = pending ? CAT_WAITS_SWITCH : 0, gen++;
+        frames(3);
+        check(times(says) == 1 && times("Active") + times("Installed") == 1, what);
+    };
+    pill(0, 0, "Installed", "off: not called active");
+    pill(1, CAT_F_PENDING, "Installed", "on from the next start: not yet");
+    pill(0, CAT_F_PENDING, "Active", "off from the next start: still in use");
+    pill(1, 0, "Active", "and as before");
+    float head = -1, line = -1, small = -1, item = -1;
+    for (const Piece &p : g_lay_changelog.pieces) {
+        const std::string t(g_changelog.text + p.at, p.len);
+        if (t == "v1.1") head = p.x;
+        if (t == "Newer") line = p.x;
+        if (t == "Fixed") small = p.x;
+        if (t.find("Initial") == 0) item = p.x;
+    }
+    check(head == 0 && line > head && small == line && item > line, "its lines stand under it, indented");
+    snprintf(r->version, sizeof r->version, "2"), changelog += "\n", gen++;
+    g_tab = TAB_OVERVIEW;
+    frames(3);
+    check(catalog_readme_dot(), "a later version is news");
+}
+
+// The menu language's own changelog reads as the English one does: versions, the installed mark, the indent.
+static void a_changelog_in_the_menu_language() {
+    lang = "zh-Hans";
+    CatRow *r = start("translated", CAT_F_DATA | CAT_F_BUILTIN);
+    snprintf(r->version, sizeof r->version, "1.0.0");
+    changelog = "## 1.0.0\n\n- Initial release\n", changelog_zh = "## 1.1\n\n- Later\n\n## 1.0.0\n\n- Translated\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("v1.0.0") && seen("Translated") && !seen("Initial release"), "the menu language's file");
+    check(g_docs.installed_head == 2 && seen(menu_text(UI_CAT_P_ACTIVE_PILL)), "its installed version is marked");
+    float head = -1, item = -1;
+    for (const Piece &p : g_lay_changelog.pieces) {
+        const std::string t(g_changelog.text + p.at, p.len);
+        if (t == "v1.0.0") head = p.x;
+        if (t == "Translated") item = p.x;
+    }
+    check(head == 0 && item > px(22, 1) * 0.5f, "its lines are indented");
+    lang = "en";
+}
+
+// What was read is the mod's changelog, not one language of it: another menu language is no news, a change is, in each.
+static void a_language_change_is_no_news() {
+    start("speaks", CAT_F_DATA);
+    changelog = "## 1.0.0\n\n- Initial release\n", changelog_zh = "## 1.0.0\n\n- Translated\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("Initial release") && !catalog_readme_dot(), "read in English");
+    g_tab = TAB_OVERVIEW, lang = "zh-Hans", gen++;
+    frames(3);
+    check(!catalog_readme_dot(), "nothing new in another language");
+    changelog = "## 1.1\n\n- Later\n\n## 1.0.0\n\n- Initial release\n", gen++;
+    frames(3);
+    check(catalog_readme_dot(), "a new version is news in that language too");
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("Translated") && !catalog_readme_dot(), "read there");
+    g_tab = TAB_OVERVIEW, lang = "en", gen++;
+    frames(3);
+    check(!catalog_readme_dot(), "and so read in English");
+    changelog.clear(), changelog_zh = "## 1\n\n- One\n", lang = "zh-Hans", gen++;
+    frames(3);
+    check(catalog_readme_dot(), "only a translated file: that one counts");
+    lang = "en";
+}
+
+// The Versions tab with a changelog that doesn't name the version that is here, or none.
+static void versions_without_a_named_one() {
+    CatRow *r = start("unnamed", CAT_F_DATA);
+    snprintf(r->version, sizeof r->version, "1.4");
+    changelog = "# Changes\n\nNo version is named here.\n";
+    open();
+    g_tab = TAB_CHANGELOG, frames(3);
+    check(seen("v1.4") && seen("Active") && seen("No version is named here."), "the version that is here stands over the changelog");
+    changelog.clear(), gen++, frames(3);
+    check(seen("v1.4") && seen("This mod has no changelog."), "none: said");
+    r->flags |= CAT_F_AVAILABLE, changelog = "## 1.4\n\n- x\n", gen++, frames(3);
+    check(seen("Its changelog comes with it once it is installed.") && times("Active") == 0, "a mod that isn't here has no folder to read");
+}
+
+// The files are read again when one of them changed, also by hand while the page is open, and not each time the rows are built.
+static void files_read_when_they_change() {
+    start("edited", CAT_F_DATA);
+    readme = "# One\n\nFirst.\n";
+    open();
+    const int before = opened;
+    for (int i = 0; i < 5; i++) gen++, frames(3);
+    check(opened == before && seen("First."), "the rows built again, the files as they were: nothing is read");
+    readme = "# One\n\nSecond, by hand.\n", gen++, frames(3);
+    check(seen("Second,") && !seen("First."), "an edit shows with the next rows");
+    readme[7] = 'T', file_time++, gen++, frames(3);
+    check(seen("Tecond,"), "one of the same length too");
+    const int read = opened;
+    changelog = "## 1\n\n- x\n", gen++, frames(3);
+    check(opened > read, "a changelog that came");
+    readme.clear(), gen++, frames(3);
+    check(!seen("Tecond,"), "a README that went");
+}
+
+// UP / DOWN go from section to section of a long README, and the footer says so.
+static void sections_of_a_readme() {
+    start("long-readme", CAT_F_DATA);
+    for (int i = 0; i < 6; i++) readme += "## Part " + std::to_string(i) + "\n\nline\n\nline\n\nline\n\nline\n\nline\n\nline\n\nline\n\n";
+    height = 600;
+    open();
+    check(seen("Sections"), "the hint");
+    float at[4] = {body_y()};
+    for (int i = 1; i < 4; i++) press(DOWN), frames(60), at[i] = body_y();
+    check(at[1] > at[0] && at[2] > at[1] && at[3] > at[2], "DOWN: the next ones");
+    check(fabsf((at[3] - at[2]) - (at[2] - at[1])) <= 2, "a section each");
+    press(UP), frames(60);
+    check(fabsf(body_y() - at[2]) <= 1, "UP: back to the one before");
+    check(g_scroll_to < 0, "it arrived");
+    const Drawn *part = find_text("line");
+    ImGui::GetIO().AddMousePosEvent(part->x + 5, part->y + 5), frames(2);
+    ImGui::GetIO().AddMouseWheelEvent(0, -1), frames(60);
+    check(body_y() > at[2] + 20, "the wheel scrolls on from there");
+    ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX), frames(2);
+    for (int i = 0; i < 8 && g_at == AT_BODY; i++) press(UP), frames(60);
+    check(g_at == AT_TABS, "from the top to the tabs");
+    readme = "# Short\n\nline\n", gen++, open();
+    check(!seen("Sections"), "a short one has nothing to jump to");
+    height = 2000;
+}
+
+// The Overview's works-with cards open the partner's page; the right pane no longer lists them, nor where the mod is kept.
+static void works_with_cards() {
+    CatRow *r = start("the-mod", CAT_F_DATA);
+    readme = "# The Mod\n\nText.\n\n## Works with\n\n<!-- works-with: core -->\nIt does more with it.\n\n<!-- works-with: lamp -->\nAnd with this.\n";
+    for (int i = 1; i < 3; i++) {
+        rows[i] = *r;
+        snprintf(rows[i].id, sizeof rows[i].id, "%s", i == 1 ? "core" : "lamp"), snprintf(rows[i].name, sizeof rows[i].name, "%s", i == 1 ? "Core" : "Lamp");
+    }
+    row_count = 3;
+    open();
+    check(times("Core") == 2 && !seen("Works with Core") && !seen("Kept in"), "once (its bold name is two draws), in the Overview");
+    check(g_stops.size() == 2, "two cards to stop at");
+    press(DOWN), press(A);
+    check(g_row == 1, "the pad: the first one's page");
+    open(), press(ImGuiKey_DownArrow), press(ImGuiKey_DownArrow), press(ImGuiKey_Enter);
+    check(g_row == 2, "the keyboard: the second's");
+    open();
+    for (const Drawn &d : drawn)
+        if (d.text == "Core") ImGui::GetIO().AddMousePosEvent(d.x + 5, d.y + 5);
+    frames(2), ImGui::GetIO().AddMouseButtonEvent(0, true), frames(2), ImGui::GetIO().AddMouseButtonEvent(0, false), frames(3);
+    check(g_row == 1, "the mouse");
+    ImGui::GetIO().AddMousePosEvent(-1000, -1000), frames(2);
+    row_count = 1, gen++, open();
+    check(g_stops.empty(), "a mod the catalog doesn't have is no link");
+}
+
+// The changelog's works-with card opens its own mod, not the one the README has at the same block; the wheel and Page Down let go of a card.
+static void works_with_in_the_changelog() {
+    CatRow *r = start("the-mod", CAT_F_DATA);
+    std::string rest;
+    for (int i = 0; i < 80; i++) rest += "\n\nline";
+    readme = "## Works with\n\n<!-- works-with: core -->\nMore.\n" + rest, changelog = "## 1.0.0\n\n<!-- works-with: lamp -->\nMore.\n";
+    for (int i = 1; i < 3; i++) {
+        rows[i] = *r;
+        snprintf(rows[i].id, sizeof rows[i].id, "%s", i == 1 ? "core" : "lamp"), snprintf(rows[i].name, sizeof rows[i].name, "%s", i == 1 ? "Core" : "Lamp");
+    }
+    row_count = 3;
+    open();
+    press(DOWN);
+    check(g_stop >= 0, "the card");
+    press(ImGuiKey_PageDown), frames(30);
+    check(g_stop == STOP_NONE, "Page Down leaves it");
+    press(A);
+    check(g_row == 0, "A opens nothing that is out of sight");
+    open(), tab_to(r, TAB_CHANGELOG), frames(4);
+    check(g_stops.size() == 1, "the changelog's card is a stop");
+    press(DOWN), press(DOWN), press(A);
+    check(g_row == 2, "A: the changelog's mod");
+}
+
+// A table wider than the page: a short column keeps its words whole beside a long one, every cell inside its own column.
+static void wide_tables() {
+    start("tables", CAT_F_DATA);
+    std::string words, word(60000, 'w');
+    for (int i = 0; i < 80; i++) words += "words ";
+    readme = "| Choice | What it does |\n|---|---|\n| Opacity | " + words + "|\n\n| Other | Table |\n|---|---|\n| a | b |\n";
+    open();
+    check(seen("Choice") && seen("Opacity") && seen("What it does"), "whole words");
+    const Drawn *a = find_text("Choice"), *b = find_text("Opacity"), *c = find_text("What it does"), *o = find_text("Other"), *t = find_text("Table");
+    check(a && b && c && a->x == b->x && c->x > a->x + 60, "in columns");
+    check(o && t && c && t->x > c->x + 60, "the next table has columns of its own");
+    for (const char *label : {"Transparency", "Transparencies", "Arc transparency", "Extraordinary label", "WWWWWWWWWWWW", "iiiiiiiiiiiiiiiiiiiiiiii"})
+        for (const std::string &other : {std::string("Short"), words}) {   // a table with room, and one without
+            readme = "| Setting | What it does |\n|---|---|\n| " + std::string(label) + " | " + other + "|\n", gen++, open();
+            check(seen(label), label);
+        }
+    readme = "| a | b |\n|---|---|\n| " + word + " | \xc3\xa9 |\n", gen++, open();
+    check(!seen("Active") && seen("\xc3\xa9"), "a word as long as a file: broken, and nothing else shows");
+}
+
+// A README cut at its limit whose only section is the turn-off one is drawn in two parts: the line about the rest is the last one's.
+static void a_long_readme_in_two_parts() {
+    start("long", CAT_F_DATA);
+    readme = "Text.\n\n## Turning it off\n\n<!-- turn-off -->\nIt stops.\n";
+    while (readme.size() < 300000) readme += "\nline line line line line line line line line line line line line\n";
+    open();
+    check(seen("Text.") && !seen("The rest of this file"), "not in the middle of the page");
 }
 
 // A button of the window stands over the page: only UP past the tabs and the action bar goes there, and a key that is the page's
@@ -748,14 +1247,62 @@ static void the_cursor_goes_everywhere() {
         press(down);
         check(g_at == AT_BODY, "DOWN: into it");
         press(up), press(up);
-        check(g_at == AT_BAR, "the action bar");
+        check(g_at == AT_BAR && g_bar_at == BAR_SWITCH, "the bar's first piece");
         press(a);
         check(toggles == 1, "its switch");
+        press(right);
+        check(g_bar_at == BAR_REMOVE, "then Remove");
+        press(a);
+        check(seen("Remove The Mod?"), "which asks");
+        press(keys ? ImGuiKey_Escape : ImGuiKey_GamepadFaceRight);
         press(down);
         check(g_at == AT_TABS, "DOWN: the tabs");
         press(ImGuiKey_GamepadR2);
         check(g_at == AT_TABS, "the triggers change them there too");
     }
+}
+
+// A mod that isn't ours and has a page: its button beside the byline, by the pad, the keys and the mouse; never twice, never on ours.
+static void its_page_opens() {
+    for (int keys = 0; keys < 2; keys++) {
+        const ImGuiKey up = keys ? ImGuiKey_UpArrow : UP, down = keys ? ImGuiKey_DownArrow : DOWN, a = keys ? ImGuiKey_Enter : A;
+        CatRow *r = start("far", CAT_F_DATA | CAT_F_REMOVABLE);
+        snprintf(r->homepage, sizeof r->homepage, "https://gamebanana.com/mods/7");
+        open(), urls = toggles = 0;
+        check(times("Open its GameBanana page") == 1 && in_view("Open its GameBanana page") && !seen("Open page"), "named after its site");
+        press(up), press(up);
+        check(g_at == AT_BAR && g_bar_at == BAR_SWITCH, "the bar first");
+        press(up);
+        check(g_bar_at == BAR_PAGE && seen("Open page"), "UP: the button over it, and its hint");
+        press(a);
+        check(urls == 1 && url == "https://gamebanana.com/mods/7" && !toggles && seen("Opened in your browser") && seen("https://gamebanana.com/mods/7"), "A opens it and says so");
+        press(down);
+        check(g_at == AT_BAR && g_bar_at == BAR_SWITCH, "DOWN: the bar");
+        press(down);
+        check(g_at == AT_TABS, "then the tabs");
+    }
+    CatRow *r = start("far", CAT_F_DATA | CAT_F_REMOVABLE);
+    snprintf(r->homepage, sizeof r->homepage, "https://www.nexusmods.com/xcx/mods/7"), bar_shown = true;
+    open(), urls = presses = 0;
+    check(seen("Open its Nexus Mods page"), "www. or not");
+    press(UP), press(UP), press(UP), press(UP), press(A);
+    check(presses == 1 && !urls, "UP goes on to what is over the page");
+    press(DOWN), press(A);
+    check(urls == 1 && presses == 1, "DOWN comes back to it");
+    bar_shown = false;
+    snprintf(r->homepage, sizeof r->homepage, "https://gamebanana.com.example.org/m"), gen++, open();
+    check(seen("Open its page") && !seen("GameBanana"), "a site it doesn't know has no name");
+    ImGui::GetIO().AddMousePosEvent(find_x("Open its page") + 4, y_of("Open its page") + 4);
+    frames(2), ImGui::GetIO().AddMouseButtonEvent(0, true), frames(2), ImGui::GetIO().AddMouseButtonEvent(0, false), frames(3);
+    ImGui::GetIO().AddMousePosEvent(-1000, -1000), frames(2);
+    check(urls == 2, "a click");
+    r->homepage[0] = 0, gen++, open();
+    check(!seen("Open its"), "no page: no button");
+    r = start("our", CAT_F_BUILTIN), snprintf(r->homepage, sizeof r->homepage, "https://github.com/x"), open();
+    check(!seen("Open its"), "nor on ours");
+    r = start("hand", CAT_F_AVAILABLE | CAT_F_MANUAL), r->on = 0, snprintf(r->homepage, sizeof r->homepage, "https://gamebanana.com/mods/7"), open();
+    check(!seen("Open its") && seen("Open page"), "nor where the bar has it");
+    urls = 0;
 }
 
 // The Settings tab: the mod's rows, why they are greyed, and the cursor's way in and out.
@@ -842,6 +1389,110 @@ static void a_lua_mods_settings() {
     check(!row_why["mod:loud"].empty(), "off: greyed");
     b = find_text("Go now"), click(b ? b->x + 5 : 0, b ? b->y + 5 : 0);
     check(lua_intents == 1, "and its button does nothing");
+}
+
+// A mod in parts: X on a part's row switches that part, anywhere else the whole mod, and every word says which.
+static void part_here(const char *key, const char *label) {
+    CatSetting &s = parts[part_count++];
+    s = CatSetting{};
+    snprintf(s.key, sizeof s.key, "%s", key), snprintf(s.label, sizeof s.label, "%s", label), snprintf(s.desc, sizeof s.desc, "One part of it.");
+    snprintf(s.stored, sizeof s.stored, "b:1");
+    rows[0].setting_count = part_count, gen++;
+}
+static CatRow *in_two_parts() {
+    CatRow *r = start("kit", CAT_F_DATA | CAT_F_PARTS | CAT_F_REMOVABLE);
+    part_count = 0, part_set.clear(), removed = "", toggles = 0;
+    part_here("probe", "Probe"), part_here("loot", "Loot");
+    open();
+    return r;
+}
+static void take(const char *id) { press_row = id, frames(3); }
+static void x_is_the_parts() {
+    CatRow *r = in_two_parts();
+    check(seen("Parts") && !seen("Settings (2)") && !seen("settings on this page"), "the tab is Parts, and they are no settings");
+    check(seen("Whole mod on/off") && seen("Whole mod: On") && !seen("Part on/off"), "away from the parts: the whole mod");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles == 1 && part_set.empty(), "X there");
+    press(ImGuiKey_GamepadR2);
+    check(g_tab == TAB_SETTINGS && !strcmp(g_part.key, "probe") && seen("Part on/off") && !seen("Whole mod on/off") && seen("Whole mod: On"), "on a part's row");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles == 1 && part_set == "probe 0", "X switches that part");
+    press(DOWN), press(ImGuiKey_Space);
+    check(toggles == 1 && part_set == "loot 0", "Space the next one");
+    press(UP), part_set.clear();
+    check(g_at == AT_BODY && !strcmp(g_part.key, "probe"), "back on the first row");
+    press(UP);
+    check(g_at == AT_TABS && seen("Whole mod on/off"), "UP from it: the tabs");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles == 2 && part_set.empty(), "where X is the whole mod's again");
+    press(DOWN);
+    check(g_at == AT_BODY && !strcmp(g_part.key, "probe"), "DOWN: the first row");
+    take("part:loot");
+    check(part_set == "loot 0", "a press of the row itself");
+    snprintf(parts[1].stored, sizeof parts[1].stored, "b:0"), snprintf(parts[1].held_by, sizeof parts[1].held_by, "probe"), part_set.clear(), gen++, redraw();
+    check(row_why["part:loot"] == "Already in Probe, which is on." && row_why["part:probe"].empty(), "a part the other one holds: greyed, and by which");
+    press(DOWN), press(ImGuiKey_GamepadFaceUp);
+    check(!strcmp(g_part.key, "loot") && part_set.empty() && toggles == 2 && !seen("Part on/off"), "X does nothing there");
+    check(seen("turns on every part"), "what the whole mod's switch does");
+    r->on = 0, gen++, redraw();
+    check(seen("Whole mod: Off") && seen("This switch is for every part at once"), "off: the bar's line doesn't give X to the whole mod");
+    r->on = 1, parts[0].whole = 1, gen++, redraw();
+    check(seen("turns on Probe") && !seen("turns on every part"), "one that holds the others goes on alone");
+    rows[0].scope = CAT_SCOPE_SAVE, gen++, redraw();
+    check(seen(menu_text(UI_CAT_PAGE_FORGET)) && seen("Remove a part"), "the buttons of the Settings tab stay under the parts");
+    start("plain", CAT_F_DATA), part_count = 0;
+    open();
+    check(!seen("Whole mod") && !seen("Parts"), "a mod without parts says it as ever");
+}
+static void one_part_is_removed() {
+    CatRow *r = in_two_parts();
+    press(ImGuiKey_GamepadR2);
+    take("rm:probe");
+    check(seen("Remove Probe?") && !seen("Remove The Mod?") && says("the other parts stay as they are"), "it asks about the part alone");
+    press(DOWN), press(UP), press(A);
+    check(removed.empty() && !seen("Remove Probe?") && part_set.empty(), "it starts on Cancel, and the rows have no part of the press");
+    take("rm:probe"), press(ImGuiKey_GamepadFaceRight);
+    check(removed.empty() && !seen("Remove Probe?") && g_row >= 0, "B cancels too, on the page");
+    row_count = 2, rows[1] = *r, rows[1].flags = CAT_F_DATA, rows[1].setting_count = 0, rows[1].need_count = 1;
+    snprintf(rows[1].id, sizeof rows[1].id, "lamp"), snprintf(rows[1].name, sizeof rows[1].name, "Lamp");
+    CatDep &d = rows[1].needs[0];
+    snprintf(d.id, sizeof d.id, "kit.probe"), snprintf(d.entry, sizeof d.entry, "kit"), snprintf(d.part, sizeof d.part, "probe"), gen++;
+    take("rm:probe"), frames(3);
+    check(seen("Lamp needs it"), "who needs that part");
+    press(RIGHT), press(A);
+    check(removed == "part probe", "yes: that part");
+    removed = "", take("rm:loot"), frames(3);
+    check(seen("Remove Loot?") && !seen("Lamp needs it"), "nobody needs the other one");
+    row_count = 1, part_count = rows[0].setting_count = 1, gen++, focus_first = 0, frames(3);
+    check(!seen("Remove Loot?") && focus_first == 1, "the part went meanwhile: so does the question, and the cursor has a row");
+    redraw();
+    check(row_desc["rm:probe"].find("the whole mod") != std::string::npos, "the last part's row says what goes");
+    take("rm:probe");
+    check(seen("Remove The Mod?"), "the last part is the mod: its question");
+    press(RIGHT), press(A);
+    check(removed == "kit", "and its removal");
+    part_here("loot", "Loot"), take("rm:loot"), press(ImGuiKey_GamepadFaceRight), hold(ImGuiKey_GamepadFaceLeft, 45);
+    check(seen("Remove The Mod?"), "Y is the whole mod's after a part's question");
+    press(ImGuiKey_GamepadFaceRight);
+    busy = true, busy_with = "Fog Lamps", redraw();
+    check(row_why["rm:loot"].find("busy with Fog Lamps") != std::string::npos, "the library works: greyed, with the reason");
+    busy = false, busy_with = "", part_count = 0;
+}
+// Remove asked for from the Settings tab: its keys are the question's, not the rows' behind it.
+static void remove_over_the_settings() {
+    start("held", CAT_F_DATA | CAT_F_REMOVABLE);
+    snprintf(data_page.id, sizeof data_page.id, "held");
+    a_field(MOD_BOOL, "glow", "Glow", 1), a_field(MOD_BOOL, "hum", "Hum", 1);
+    open(), press(ImGuiKey_GamepadR2);
+    const ImGuiID on = GImGui->NavId;
+    hold(Y, 45);
+    check(seen("Remove The Mod?") && catalog_page_holds_keys(), "asked, and LB / RB don't leave it");
+    press(DOWN), press(RIGHT), press(LEFT);
+    check(seen("Remove The Mod?") && GImGui->NavId == on, "the cursor behind it stays where it was");
+    press(A);
+    check(!seen("Remove The Mod?") && g_tab == TAB_SETTINGS && g_at == AT_BODY && !catalog_page_holds_keys(), "Cancel: back among the settings");
+    press(DOWN);
+    check(GImGui->NavId != on, "where the D-pad is theirs again");
 }
 
 // "Forget this save's data": only where there is some, and only after the question, which starts on No.
@@ -1131,13 +1782,34 @@ int main(void) {
     the_status_line();
     the_pane_scrolls_gradually();
     a_long_state_takes_two_rows();
+    a_need_on_its_way();
+    remove_names_who_needs_it();
+    remove_is_held();
+    a_narrow_bar_shortens_remove();
+    a_mod_from_another_site();
+    an_install_from_the_page();
+    an_update_from_the_page();
     performance_only_when_measured();
     the_version_that_is_here();
+    a_changelog_by_version();
+    a_changelog_in_the_menu_language();
+    a_language_change_is_no_news();
+    versions_without_a_named_one();
+    files_read_when_they_change();
+    sections_of_a_readme();
+    works_with_cards();
+    works_with_in_the_changelog();
+    wide_tables();
+    a_long_readme_in_two_parts();
     a_button_over_the_page();
     a_box_over_the_page();
     the_cursor_goes_everywhere();
+    its_page_opens();
     the_settings_tab();
     a_lua_mods_settings();
+    x_is_the_parts();
+    one_part_is_removed();
+    remove_over_the_settings();
     forgetting_asks_first();
     a_clash_is_accepted();
     cheats_count_as_casual();

@@ -66,6 +66,8 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
 // A row that runs an action: true on A or a click. id: unique on the page and not a setting ("##copy_info"); value:
 // shown on the right ("" none).
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");
+// The same with the caller's own label and description, shown as they are.
+bool opt_button_text(const char *id, const char *label, const char *desc, const char *value);
 // A notice where a row used to be: name, then quietly where it went, with no plate until the cursor or the mouse is on it. True on
 // A, Enter or a click, which goes there. The texts are the caller's own.
 bool opt_moved(const char *id, const char *name, const char *where, const char *desc);

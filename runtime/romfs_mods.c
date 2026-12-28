@@ -58,7 +58,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bdat_merge.h"
-#include "cfg.h"
 #include "fs.h"
 #include "host.h"
 #include "map_overlay.h"
@@ -79,7 +78,6 @@ _Static_assert(MOD_CAP <= BDAT_MODS_MAX, "a file is merged from every enabled mo
 #define SIG_CAP (MOD_CAP * 76)  // table_inputs: per mod "<id>#<8 hex>,"; 19 KB, so on the heap
 #define LINE_CAP 512           // lines of romfs-enabled.txt the menu's switches keep
 #define LINE_LEN 1024          // and the longest one, comments included (longer: the list isn't rewritten)
-#define AUTO_MS 1500           // with bdat_merge_auto, how long a changed list stays put before it is merged ahead
 #define NEXT_MS 700            // romfs_mods_next: how long a change stays put before its merge starts (quick ones are one)
 
 // key: lowercase game path without a leading '/'. host: the top mod's copy. For a data table or a JSON table that
@@ -129,6 +127,7 @@ static char root[4096];
 static int root_state;                     // 0 not looked up, 1 found, -1 none
 static char list_seen[LIST_CAP + 1];
 static int64_t list_len_seen = -2;         // -2: never read
+static uint32_t asked, answered;           // the rebuilds asked for (ask_rebuild), and the last one the map holds
 static uint64_t next_check_ms;
 static int claim_logs;
 static int in_world = -1;                  // romfs_game_in_world: -1 not known yet, 0 at the title, 1 in the world
@@ -594,9 +593,8 @@ static void rebuild(const char *list) {
 }
 
 // Reads romfs-enabled.txt again when CHECK_MS passed, and rebuilds when it changed. One thread checks at a time;
-// the others go on with the current map. look (the Mods tab's refresh): also look at the mod files, before the
-// automatic merge below decides, so a file that changed since the last look restarts its wait first instead of being
-// merged half written when the looks were more than AUTO_MS apart.
+// the others go on with the current map. look (the Mods tab's refresh): also look at the mod files.
+// Nothing is merged here: the game's own reads come this way, in play too (romfs_mods_next does it, for the catalog).
 static void check(int look) {
     uint64_t now = plat_now_ms();
     int timed = now >= __atomic_load_n(&next_check_ms, __ATOMIC_RELAXED);
@@ -619,6 +617,7 @@ static void check(int look) {
     looked_here = 0;
     if (due) __atomic_store_n(&next_check_ms, now + CHECK_MS, __ATOMIC_RELAXED);
     if (due && mods_root()) {
+        const uint32_t ask = __atomic_load_n(&asked, __ATOMIC_ACQUIRE);   // before the list is read
         char path[4200];
         static char buf[LIST_CAP + 2];   // under check_lock
         snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
@@ -632,7 +631,7 @@ static void check(int look) {
         buf[len > 0 ? len : 0] = 0;
         int cut = len > LIST_CAP;
         if (cut) len = (int64_t)list_whole_lines(buf, (size_t)len);
-        if (again || len != list_len_seen || (len > 0 && memcmp(buf, list_seen, (size_t)len))) {
+        if (again || ask != __atomic_load_n(&answered, __ATOMIC_RELAXED) || len != list_len_seen || (len > 0 && memcmp(buf, list_seen, (size_t)len))) {
             if (cut) rt_log("romfs mods: romfs-enabled.txt is longer than %d bytes; the lines past them are not read", LIST_CAP);
             memcpy(list_seen, buf, (size_t)(len > 0 ? len : 0) + 1);
             list_len_seen = len;
@@ -640,21 +639,18 @@ static void check(int look) {
             __atomic_store_n(&changed_at, now, __ATOMIC_RELAXED);
             refresh_sigs();   // the files of the list as it is now (a list change is rare: this is no timer)
         }
+        __atomic_store_n(&answered, ask, __ATOMIC_RELEASE);
     }
     if (look && !looked_here) refresh_sigs();
-    // bdat_merge_auto: once the mods have stayed put a moment (a few Up/Down clicks are one change, a file being copied
-    // is still changing), the data tables are merged ahead whenever the game read them otherwise than they'd be made
-    // now (another list, or a mod's files updated) and no merge for this list is made or running. stale_now and
-    // ahead_state compare what was last looked at (refresh_sigs): no file is touched here. The time is taken again:
-    // a look above stores a newer changed_at than now, and now - changed_at would wrap around to a long wait passed.
-    if (plat_now_ms() - __atomic_load_n(&changed_at, __ATOMIC_RELAXED) >= AUTO_MS &&
-        !__atomic_load_n(&ahead_busy, __ATOMIC_ACQUIRE) &&
-        cfg_bool("XCX_BDAT_MERGE_AUTO") && stale_now() && ahead_state() == 0 && romfs_mods_premerge())
-        rt_log("romfs mods: the mods changed; merging their data tables ahead for the next start");
     plat_mutex_unlock(&check_lock);
 }
 
 static void maybe_reload(void) { check(0); }
+// Rebuilt from the list at the next check even when its bytes are the same.
+static void ask_rebuild(void) {
+    __atomic_add_fetch(&asked, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+}
 
 // romfs-enabled.txt's n bytes, NUL-terminated: past LIST_CAP, cut after the last whole line within it. The length kept.
 static size_t list_whole_lines(char *text, size_t n) {
@@ -867,7 +863,7 @@ static int set_sig(const char *key, const char *sig, uint64_t ns) {
 
 // Looks at every mod file of every data table the game read, once for all of them: the paths copied under the map's
 // lock, the files looked at after it is released, so a slow disk never holds up the game's lookups. A change from
-// what was seen last restarts bdat_merge_auto's wait, so a file still being written isn't merged half done.
+// what was seen last restarts romfs_mods_next's wait, so a file still being written isn't merged half done.
 static void refresh_sigs(void) {
     plat_mutex_lock_shared(&lock);
     int n = nstarted;
@@ -1537,10 +1533,12 @@ uint32_t romfs_mods_generation(void) { return __atomic_load_n(&generation, __ATO
 
 void romfs_mods_reload(void) {
     __atomic_add_fetch(&generation, 1, __ATOMIC_RELAXED);
-    plat_mutex_lock(&check_lock);
-    list_len_seen = -2;   // rebuilt from the list at the next check even when its bytes are the same
-    plat_mutex_unlock(&check_lock);
-    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    ask_rebuild();
+}
+
+int romfs_mods_settled(void) {
+    if (__atomic_load_n(&asked, __ATOMIC_ACQUIRE) != __atomic_load_n(&answered, __ATOMIC_ACQUIRE)) romfs_mods_check_files();
+    return __atomic_load_n(&asked, __ATOMIC_ACQUIRE) == __atomic_load_n(&answered, __ATOMIC_ACQUIRE);
 }
 
 // ---- the list file as lines, for the menu's switches
@@ -1612,6 +1610,7 @@ static int write_lines(char (*lines)[LINE_LEN], int n) {
     plat_file_mkdir_p(root);
     snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
     int ok = plat_file_write_atomic(path, text, len);
+    for (int i = 0; i < 20 && !ok; i++) plat_sleep_ms(5), ok = plat_file_write_atomic(path, text, len);   // a thread may be reading it, as in mod_library.c
     free(text);
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);   // the next file lookup reads the new list
     return ok;
@@ -1686,7 +1685,9 @@ int romfs_mods_set(const char *id, int on) {
     int ok = write_lines(lines, n);
     free(lines);
     if (ok) {   // read it now: a feature that follows its mod live must not wait until the game opens a file
-        romfs_mods_reload();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
+        ask_rebuild();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
+        plat_mutex_lock(&check_lock);   // another thread's look, which may have read the list before: over first
+        plat_mutex_unlock(&check_lock);
         maybe_reload();
     }
     rt_log("romfs mods: %s turned %s from the menu%s", id, on ? "on" : "off", ok ? "" : " (the list could not be written)");
@@ -1728,6 +1729,23 @@ int romfs_mod_changed(const char *id) {
 }
 
 int romfs_game_in_world(void) { return __atomic_load_n(&in_world, __ATOMIC_RELAXED) != 0; }   // unknown counts as in
+
+int romfs_mods_start_rank(const char *id) {
+    int at = -1, n = 0;
+    const size_t len = strlen(id);
+    plat_mutex_lock_shared(&lock);
+    for (const char *p = start_list; p && *p && at < 0;) {
+        const size_t line = strcspn(p, "\r\n");
+        size_t w = line;   // as read_enabled takes a line
+        while (w && p[w - 1] == ' ') w--;
+        if (w == len && !strncmp(p, id, len)) at = n;
+        n += *p != '#' && valid_id(p, w);
+        p += line;
+        p += strspn(p, "\r\n");
+    }
+    plat_mutex_unlock_shared(&lock);
+    return at;
+}
 
 int romfs_mods_list_changed(void) {
     maybe_reload();
@@ -2006,13 +2024,6 @@ int romfs_mods_premerge_state(void) {
     return ahead_state();
 }
 
-int romfs_mods_auto_merge(void) { return cfg_bool("XCX_BDAT_MERGE_AUTO"); }
-
-void romfs_mods_set_auto_merge(int on) {
-    cfg_set("XCX_BDAT_MERGE_AUTO", on ? "1" : "0");
-    cfg_save();
-}
-
 int romfs_mods_next(void) {
     maybe_reload();
     next_look();
@@ -2062,27 +2073,38 @@ int romfs_mods_priority(char (*ids)[65], int cap) {
     return read_enabled(ids, cap, 0);
 }
 
-int romfs_mods_move(const char *id, int up) {
+int romfs_mods_move_to(const char *id, int place) {
     if (!mods_root() || !id) return 0;
-    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines), tmp[LINE_LEN];
-    int n = lines ? read_lines(lines, LINE_CAP) : -1, i = 0;
+    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines);
+    int n = lines ? read_lines(lines, LINE_CAP) : -1, slot[LINE_CAP], nslots = 0, from = -1;
     if (n < 0) {
         free(lines);
         return 0;
     }
-    while (i < n && strcmp(lines[i], id)) i++;
-    int j = i;   // the next mod that is on above or below; comment lines (and turned-off places) stay where they are
-    do j += up ? -1 : 1; while (j >= 0 && j < n && !is_mod_line(lines[j]));
-    if (i == n || j < 0 || j >= n) {   // not listed any more, or already at that end: nothing written
+    for (int i = 0; i < n; i++) {   // the lines that count: of a mod listed twice the first
+        int first = is_mod_line(lines[i]);
+        for (int j = 0; j < nslots && first; j++) first = strcmp(lines[slot[j]], lines[i]) != 0;
+        if (first && !strcmp(lines[i], id)) from = nslots;
+        if (first) slot[nslots++] = i;
+    }
+    if (place >= nslots) place = nslots - 1;
+    if (place < 0) place = 0;
+    if (from < 0 || from == place) {   // not listed any more, or there already: nothing written
         free(lines);
         return -1;
     }
-    memcpy(tmp, lines[i], sizeof tmp);
-    memcpy(lines[i], lines[j], sizeof tmp);
-    memcpy(lines[j], tmp, sizeof tmp);
-    int ok = write_lines(lines, n);
+    for (int k = from; k != place; k += place > from ? 1 : -1)
+        memcpy(lines[slot[k]], lines[slot[k + (place > from ? 1 : -1)]], LINE_LEN);
+    snprintf(lines[slot[place]], LINE_LEN, "%s", id);
+    int keep = 0;   // another line of it, now above the one that is meant, would count instead: it goes
+    for (int i = 0; i < n; i++) {
+        if (i != slot[place] && !strcmp(lines[i], id)) continue;
+        if (keep != i) memcpy(lines[keep], lines[i], LINE_LEN);
+        keep++;
+    }
+    int ok = write_lines(lines, keep);
     free(lines);
-    rt_log("romfs mods: %s moved %s in the priority list from the menu%s", id, up ? "up" : "down",
+    rt_log("romfs mods: %s moved from place %d to %d in the priority list from the menu%s", id, from + 1, place + 1,
            ok ? "" : " (the list could not be written)");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
     return ok;

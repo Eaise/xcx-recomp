@@ -780,6 +780,16 @@ class Game(Both, unittest.TestCase):
         self.assertEqual(sorted(line[7:] for line in out if line.startswith('listed ')),   # newer on its page, update and manual
                          ['alone 1 00', 'not-here 0 01', 'pack.x 1 00', 'pack.z 0 00', 'same 0 00'], out)
 
+    def test_an_entry_in_parts_goes_whole(self):
+        for id_, group in ('pack.x', 'pack'), ('pack.z', 'pack'), ('pack.other', ''), ('alone', 'packs'):
+            put(self.root / id_, {'library.ini': f'id = {id_}\nkind = romfs\nname = {id_}\nversion = 1.0\ngroup = {group}\n'.encode(),
+                                  f'romfs/{id_}.txt': b'x'})
+        put(self.root, {'romfs-enabled.txt': b'pack.z\nalone\npack.x\n'})
+        self.library(hosted('shelf', '1.0'))
+        self.run_game('start-group pack')
+        self.assertEqual([(self.root / id_).is_dir() for id_ in ('pack.x', 'pack.z', 'pack.other', 'alone')], [False, False, True, True])
+        self.assertEqual((self.root / 'romfs-enabled.txt').read_text().split(), ['alone'])
+
     def test_the_kind_of_job(self):
         # MODLIB_JOB_*: 0 none, 1 install, 2 update, 3 remove. A step's (running, last) while its file downloads, and after it
         def kinds(steps):
@@ -791,7 +801,7 @@ class Game(Both, unittest.TestCase):
         self.assertEqual(kinds('start shelf'), ([('2', '0')], ['02']))   # the same version again
         self.library(hosted('shelf', '1.1'))
         self.assertEqual(kinds('start shelf;start-remove shelf;start shelf'), ([('1', '0'), ('2', '0')], ['02', '03', '01']))
-        self.assertEqual(kinds('start-remove desk'), ([], ['03']))   # not there
+        self.assertEqual(kinds('start-remove desk;start-group shelf'), ([], ['03', '03']))   # not there; a group
         # a file that is not the listed one: failed, still an update
         entry, files = hosted('shelf', '1.2')
         self.library((entry, {k: b'x' * len(v) for k, v in files.items()}))

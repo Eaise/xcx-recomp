@@ -46,6 +46,8 @@ static CatRow rows[24];
 static CatSetting sets[2];
 static int row_count, set_count, set_on_calls, installs_asked, seen_calls, missing_ours;
 static uint64_t gen = 1;
+static int installs;                  // asked for (cat_set_on of a mod that is not here), and the last one
+static std::string last_install;
 static std::string refuse_id;          // turning this mod is refused, for the library's reason (none known: 0), read once
 static int refuse_why, refusal;
 static const char *clashes[2];         // turning anything on turns these off, asked first
@@ -97,6 +99,7 @@ int cat_set_on(int row, int on) {
         if (refuse_why) refusal = refuse_why;
         return -1;
     }
+    if (rows[row].flags & CAT_F_AVAILABLE) return installs++, last_install = rows[row].id, 0;   // it installs, off
     int ons = 0;
     for (int i = 0; i < row_count; i++) ons += rows[i].on;
     if (on && room && ons >= room) return refusal = MODLIB_WHY_LUA_LIMIT, -1;
@@ -107,14 +110,57 @@ int cat_set_on(int row, int on) {
     return 0;
 }
 int cat_set_on_part(int s, int on) {
+    if (refuse_id == sets[s].key) return refusal = refuse_why, -1;
     calls += (on ? " +" : " -") + std::string(sets[s].key);
     snprintf(sets[s].stored, sizeof sets[s].stored, "b:%d", on);
     return rows[sets[s].row].on = on, gen++, 0;
 }
+// ---- the library, made up
+static CatJob job;            // what it does, or how the last one ended, for the mod job_id
+static std::string job_id, busy_with, opened, clip;
+static int retries, open_works = 1, clip_works = 1, library = CAT_LIBRARY_OK;
+static bool busy;
+int cat_row_job(int row, CatJob *j) {
+    memset(j, 0, sizeof *j), j->progress = -1;
+    if (row >= 0 && job_id == rows[row].id) *j = job;
+    return j->state;
+}
+void cat_row_site(const CatRow *r, char *out, size_t cap) {
+    const char *h = strstr(r->homepage, "://");
+    if (r->source == CAT_SRC_NEXUS) snprintf(out, cap, "Nexus Mods");
+    else snprintf(out, cap, "%.*s", h ? (int)strcspn(h + 3, "/") : 0, h ? h + 3 : "");
+}
+int cat_library_state(void) { return library; }
+int cat_library_busy(char *name, size_t cap) { return name ? snprintf(name, cap, "%s", busy_with.c_str()) : 0, busy; }
+void cat_library_retry(void) { retries++, library = CAT_LIBRARY_READING; }
+void cat_why_text(int why, int, const char *, char *out, size_t cap) { snprintf(out, cap, why == MODLIB_WHY_CANT_WRITE ? "The mods folder could not be written to." : why == MODLIB_WHY_LUA_LIMIT ? "Only 64 script mods can be on at once." : "why %d", why); }
+int plat_open_url(const char *u) { return opened = u, open_works; }
+int plat_clipboard_set(const char *t) { return clip_works ? clip = t, 1 : 0; }
+int cat_mod_name(const char *id, char *out, size_t cap) {
+    const int i = cat_find(id);
+    snprintf(out, cap, "%s", i >= 0 ? rows[i].name : "");
+    return i >= 0;
+}
+int modlib_set_enabled(const char *id, int on) { return !cat_set_on(cat_find(id), on); }
+static std::vector<ModLibNote> notes;   // on the mods folder (ui/catalog_folder.cpp is the real one)
+static uint64_t notes_generation = 1;
+static int left_out;
+int cat_left_out(void) { return left_out; }
+int modlib_notes(ModLibNote *out, int *n, uint64_t *generation) {
+    if (*generation == notes_generation) return 0;
+    *generation = notes_generation, *n = 0;
+    for (const ModLibNote &e : notes) out[(*n)++] = e;
+    return 1;
+}
+const char *romfs_mods_dir(void) { return "mods"; }
+void plat_file_mkdir_p(const char *) {}
+int plat_open_folder(const char *) { return 1; }
+void modlib_refresh(void) {}
 int cat_plan_switch(const CatPlan *p, int i, int on) { return cat_set_on(p->turn_on[i], on); }
 void cat_plan_name(int row, int, char *out, size_t cap) { snprintf(out, cap, "%s", cat_row(row) ? cat_row(row)->name : ""); }
 void cat_row_seen(int row) { seen_calls++; if (row >= 0) rows[row].flags &= ~(unsigned)CAT_F_NEW, gen++; }
 int cat_missing_ours(void) { return missing_ours; }
+int cat_row_waits_for_start(const CatRow *r) { return r->waits != 0; }
 const char *cfg_value(const char *) { return "en"; }
 const char *ov_language(void) { return "en-US"; }
 const char *plat_ui_language(void) { return "en"; }
@@ -141,6 +187,19 @@ void catalog_page_draw(float, bool, float, void (*toggle)(int), kit::CardCover (
 }
 int catalog_page_hints(kit::Hint *, int) { return 0; }
 bool catalog_page_holds_keys(void) { return false; }
+
+static bool bar_waits;   // the restart bar has something to say
+bool catalog_restart_bar(float, bool) {
+    if (bar_waits) ImGui::TextUnformatted("[restart bar]");
+    return bar_waits;
+}
+
+void opt_section(const char *) {}
+static ModsOrderState order_state;   // Load order's rows are ui/mods_page.cpp's (tests/mods_priority_check.cpp)
+static int let_go;
+bool mods_load_order(float, void (*)(const char *), bool (*)(const char *)) { return ImGui::TextUnformatted("[load order]"), true; }
+ModsOrderState mods_load_order_state(void) { return order_state; }
+void mods_load_order_let_go(void) { let_go++; }
 
 #include "menu_pad_last_stub.h"
 
@@ -221,11 +280,14 @@ static void start() {
     row_count = set_count = set_on_calls = seen_calls = missing_ours = 0, pad_page = false;
     page_row = -1, page_note.clear();
     refuse_id.clear(), refuse_why = refusal = room = 0, needs_too = clashes[0] = clashes[1] = NULL, calls.clear();
+    memset(&job, 0, sizeof job), job_id.clear(), last_install.clear(), opened.clear(), clip.clear(), busy_with.clear();
+    installs = retries = 0, open_works = clip_works = 1, library = CAT_LIBRARY_OK, busy = false, order_state = ModsOrderState{}, let_go = 0;
     add("alpha", "Alpha", 1, CAT_F_DATA);
     add("beta", "Beta", 1, CAT_F_DATA);
     add("gamma", "Gamma", 0, CAT_F_DATA);
     add("avail-a", "Avail A", 0, CAT_F_AVAILABLE);
-    gen++;
+    add("avail-b", "Avail B", 0, CAT_F_AVAILABLE);
+    gen++, g_note[0] = 0;
     g_sort = CAT_SORT_DEFAULT;
     catalog_window_show();
     ImGui::SetNavCursorVisible(true);
@@ -233,13 +295,261 @@ static void start() {
     press(ImGuiKey_GamepadL3);   // the pad was used last
 }
 static void go(const char *id) { g_focus = cat_find(id); frames(5); }
+static void only(const char *id) { snprintf(g_filter.query, sizeof g_filter.query, "%s", rows[cat_find(id)].name); go(id); }
 
-// Only what is installed has a card and counts.
-static void installed_mods_only() {
+// The mods of the library have cards too: X installs one, and the card and the hint say how it goes.
+static void the_library_has_cards() {
     start();
-    check(seen("Alpha") && seen("Gamma") && !seen("Avail A") && seen("3 of 3"), "a card for each installed mod, none for one of the library");
-    g_filter.author[0] = 0, snprintf(g_filter.query, sizeof g_filter.query, "Avail"), frames(3);
-    check(!seen("Avail A") && seen("0 of 3"), "nor when it is searched for");
+    check(seen("Alpha") && seen("Avail A") && seen("5 of 5"), "installed or not, each has a card");
+    click("Available");
+    check(g_filter.chips == CAT_CHIP_AVAILABLE && seen("Avail A") && !seen("Alpha") && seen("2 of 5"), "Available: only those");
+    click("Off");
+    check(g_filter.chips == CAT_CHIP_OFF && !seen("Avail A") && seen("Gamma"), "Off lets go of it: a mod that isn't here is not off");
+    click("All");
+    press(ImGuiKey_GamepadL3), ImGui::SetNavCursorVisible(true);   // back on the pad
+    go("avail-a");
+    const int before = times("Install");
+    check(before >= 2, "Install on the card and in the hints");
+    press(X);
+    check(installs == 1 && last_install == "avail-a" && !rows[3].on, "X installs it, off");
+    job_id = "avail-a", job.state = CAT_JOB_INSTALLING, job.progress = 0.42f, busy = true, busy_with = "Avail A";
+    frames(3);
+    check(times("Installing... 42%") >= 2, "how far it is, on the card and in the hints");
+    go("avail-b"), press(X);
+    check(installs == 1 && seen("busy with Avail A"), "one at a time: the note says what it is at");
+    go("avail-a"), press(X);
+    check(installs == 1, "nor the same one twice");
+    job.progress = -1, busy_with = "", frames(3);
+    check(times("Installing...") >= 2 && !seen("%"), "no size known: no number");
+    go("avail-b"), press(X);
+    check(installs == 1 && seen("list is being read"), "the library reads its list: said");
+    // it failed: the reason on the card, X asks again
+    busy = false, job.state = CAT_JOB_FAILED, snprintf(job.why, sizeof job.why, "No connection."), gen++;
+    go("avail-a");
+    check(seen("No connection.") && seen("Retry"), "why, and Retry");
+    press(X);
+    check(installs == 2, "X asks for it again");
+    job.state = CAT_JOB_LEFT, snprintf(job.why, sizeof job.why, "Left as it was."), frames(3);
+    kit::CardState s;
+    card_state(cat_row(3), &s);
+    check(s.line_col != kit::kCaution && !seen("Retry"), "what the player answered is no failure");
+    memset(&job, 0, sizeof job), job_id.clear(), rows[3].flags = CAT_F_DATA | CAT_F_NEW, gen++;
+    frames(3);
+    check(!rows[3].on && seen("NEW"), "installed: off, and new");
+    refuse_id = "avail-b", refuse_why = MODLIB_WHY_CANT_WRITE, go("avail-b"), press(X);
+    check(seen("Avail B stayed as it was: The mods folder"), "a refusal has its reason");
+    // a mod whose files are being replaced isn't switched meanwhile
+    const int calls = set_on_calls;
+    job_id = "alpha", job.state = CAT_JOB_UPDATING, job.progress = -1;
+    go("alpha"), press(X);
+    check(set_on_calls == calls && seen("Updating..."), "an update runs: X waits");
+}
+
+static void the_library_out_of_reach() {
+    start();
+    row_count = 3, gen++, library = CAT_LIBRARY_OFFLINE;
+    frames(3);
+    const char *off = menu_text(UI_CAT_GRID_OFFLINE), *newer = menu_text(UI_CAT_GRID_TOO_NEW);
+    check(times(off) == 1 && seen("Retry") && seen("Alpha"), "said over the cards, with Retry");
+    go("alpha"), press(UP), press(A);
+    check(retries == 1, "one step up from the cards, A asks again");
+    check(seen("Retry") && seen("Reading the mod library"), "the line stays while it reads, and says so");
+    library = CAT_LIBRARY_OFFLINE, frames(3), press(A);
+    check(retries == 2, "the cursor stayed on Retry");
+    library = CAT_LIBRARY_OK, frames(6);
+    check(!seen(off) && !seen("Retry") && g_cursor_card >= 0, "reached: gone, and the cursor on the cards");
+    library = CAT_LIBRARY_OFFLINE, g_filter.chips = CAT_CHIP_AVAILABLE, frames(4);
+    check(!seen("No mods match") && times(off) == 1 && seen("Retry"), "Available 0 says why, once");
+    start();
+    library = CAT_LIBRARY_READING, frames(3);
+    check(!seen(off), "the first read is no fault");
+    library = CAT_LIBRARY_TOO_NEW, frames(3);
+    check(times(newer) == 1 && !seen("Retry"), "a list too new for this build: no Retry, it can't help");
+}
+
+// A removed mod whose card goes too (its page says so to the window): a line in the grid.
+static void a_mod_that_went_away() {
+    start();
+    catalog_window_leaves("gamma", "Gamma"), frames(3);
+    check(!g_note[0], "still here: nothing yet");
+    row_count = 2, gen++, frames(3);
+    check(seen("Gamma") && g_note_plain, "gone: the note names it, as no fault");
+    start();
+    catalog_window_leaves("gamma", "Gamma"), job_id = "gamma", job.state = CAT_JOB_FAILED, frames(3);
+    job_id.clear(), row_count = 2, gen++, frames(3);
+    check(!g_note[0], "it could not be removed: its page said so, and a later removal by hand is not told as this one");
+}
+
+// F1 > Mods: how many are on, the ones that are, and what needs attention.
+static void the_launch_pad() {
+    start();
+    catalog_window_hide();
+    pad_page = true, frames(4);
+    check(seen("Alpha") && seen("Beta") && !seen("Gamma") && !seen("Avail A"), "On now: the mods that are on");
+    rows[1].health = CAT_HEALTH_BLOCKED, snprintf(rows[1].health_why, sizeof rows[1].health_why, "Needs core"), rows[3].health = CAT_HEALTH_BLOCKED, gen++;
+    frames(3);
+    check(seen("Needs core"), "the attention line names the mod and why");
+    click("Beta");
+    check(g_shown, "a row opens the catalog");
+    press(B);
+    check(!g_shown, "on the mod's page, whose B comes back to F1 > Mods");
+    for (int i = 0; i < 14; i++) {
+        char id[16], name[24];
+        snprintf(id, sizeof id, "more%d", i), snprintf(name, sizeof name, "More %02d", i);
+        add(id, name, 1, CAT_F_DATA);
+    }
+    gen++, frames(4);
+    check(seen("Beta") && !seen("More 13") && seen("16"), "more than twelve: those with something wrong first, then a row for all of them");
+    pad_page = false;
+}
+
+static void other_sites() {
+    start();
+    CatRow *m = add("manual", "Manual", 0, CAT_F_AVAILABLE | CAT_F_MANUAL);
+    m->source = CAT_SRC_NEXUS;
+    snprintf(m->homepage, sizeof m->homepage, "https://www.nexusmods.com/xcx/mods/7");
+    m = add("hub", "Hubbed", 0, CAT_F_AVAILABLE | CAT_F_MANUAL);
+    snprintf(m->homepage, sizeof m->homepage, "https://www.github.com/someone/mod?x=1");
+    add("nowhere", "Nowhere", 0, CAT_F_AVAILABLE | CAT_F_MANUAL);
+    gen++;
+    only("manual");
+    check(times("Get it from Nexus Mods") == 2, "the card and the hint say where to get it");
+    check(!words("Install"), "no Install on it");
+    press(X);
+    check(seen("downloaded from its own page, not by the catalog") && seen("nexusmods.com/xcx/mods/7") && seen("Open page"), "X: the box with the address");
+    open_works = 0;
+    press(A);
+    check(opened == "https://www.nexusmods.com/xcx/mods/7", "Open page opens its page");
+    check(seen("couldn't be opened") && seen("nexusmods.com/xcx/mods/7"), "no browser: said, the address stays");
+    check(seen("Come back here after"), "what to do with the download");
+    press(ImGuiKey_GamepadDpadDown);
+    clip_works = 0;
+    press(A);
+    check(clip.empty() && seen("couldn't be copied") && !seen("couldn't be opened"), "no clipboard: said");
+    clip_works = 1;
+    press(A);
+    check(clip == "https://www.nexusmods.com/xcx/mods/7" && seen("Link copied.") && seen("Open page"), "Copy link copies the address, the box stays");
+    open_works = 1;
+    press(UP);
+    press(A);
+    check(!seen("Open page"), "opened: the box is gone");
+    check(set_on_calls == 0 && !installs && !seen("refused"), "the mod isn't asked to turn on");
+    only("hub");
+    check(times("Get it from www.github.com") == 2, "another site by its host");
+    only("nowhere");
+    press(X);
+    check(seen("Get it from its own page") && !seen("Open page"), "no address: no button");
+    press(B);
+    check(g_shown && !seen("not by the catalog"), "B shuts the box only");
+    start();   // a mod this game can't take says so on its card and at X, not that it refused
+    snprintf(rows[3].unmet, sizeof rows[3].unmet, "install"), gen++;
+    only("avail-a");
+    check(seen("needs a newer XCX Recomp"), "what it needs is on the card");
+    press(X);
+    check(!seen("refused the change") && times("needs a newer XCX Recomp") >= 2, "and X says it");
+}
+
+// Load order's cursor and a held mod (ui/mods_page.cpp): the hints follow, and while one is held B and LB / RB are the page's.
+static void load_order_hints() {
+    start();
+    g_tab = TAB_LOAD_ORDER;
+    pad_page = true;
+    order_state = ModsOrderState{};
+    press(UP);
+    check(!seen("Pick up") && !seen("Turn off") && seen("Back"), "elsewhere on the tab: no hint for a row");
+    order_state.row = order_state.move = order_state.off = true;
+    frames(2);
+    check(seen("Pick up") && seen("To the top / bottom") && seen("Turn off") && !seen("Notes") && seen("Tabs") && seen("Back"), "on a row");
+    order_state.has_note = true;
+    frames(2);
+    check(seen("Notes"), "with a note beside it");
+    order_state.move = false;
+    frames(2);
+    check(!seen("Pick up") && !seen("To the top") && seen("Turn off"), "the only mod: it can't be moved");
+    order_state = ModsOrderState{};
+    order_state.held = true;
+    frames(2);
+    check(seen("Carry") && seen("Top / bottom") && seen("Put down") && seen("Put back") && !seen("Tabs") && !seen("Turn off"), "held");
+    press(ImGuiKey_GamepadR1);
+    press(ImGuiKey_GamepadL1);
+    press(ImGuiKey_GamepadL1);
+    check(g_tab == TAB_LOAD_ORDER, "LB / RB do nothing while a mod is held");
+    // B: the page lets go of it on that press, and the window stays
+    ImGui::GetIO().AddKeyEvent(B, true);
+    order_state.held = true;
+    frames(1);
+    order_state.held = false;
+    ImGui::GetIO().AddKeyEvent(B, false);
+    frames(2);
+    check(g_shown, "B put it back: the window is still open");
+    order_state.held = order_state.dragged = true;
+    frames(2);
+    check(seen("Put back") && !seen("Carry") && !seen("Put down"), "dragged: only what works then");
+    order_state = ModsOrderState{};
+    let_go = 0;
+    press(B);
+    check(!g_shown && let_go == 1, "the next B closes the window, which lets go of a mod");
+    start();
+    let_go = 0;
+    catalog_window_hide();
+    check(let_go == 1, "so does F1");
+    // one part of a mod, from its page
+    start();
+    sets[0] = CatSetting{}, sets[0].row = 0, set_count = 1, snprintf(sets[0].key, sizeof sets[0].key, "loot"), snprintf(sets[0].label, sizeof sets[0].label, "Loot"), snprintf(sets[0].stored, sizeof sets[0].stored, "b:1");
+    calls.clear(), catalog_window_set_part(0, "loot", 0);
+    check(calls == " -loot", "the part alone");
+    catalog_window_set_part(0, "gone", 0), catalog_window_set_part(1, "loot", 0);
+    check(calls == " -loot", "one that isn't there: nothing");
+    refuse_id = "loot", refuse_why = MODLIB_WHY_CANT_WRITE, catalog_window_set_part(0, "loot", 1), frames(3);
+    check(seen("Loot stayed as it was: The mods folder could not be written to."), "refused: the part by name");
+    // Turn off with no save at stake goes straight ahead, and a refusal has its reason
+    start();
+    g_tab = TAB_LOAD_ORDER;
+    refuse_id = "beta", refuse_why = MODLIB_WHY_CANT_WRITE;
+    check(load_order_off("beta"), "the catalog's mod is the window's to turn off");
+    frames(3);
+    check(seen("Beta stayed as it was: The mods folder could not be written to."), "refused: the reason, on that tab");
+    refuse_id.clear();
+    check(!load_order_off("not-listed"), "a mod the catalog doesn't list is the page's");
+}
+
+static void add_note(int kind, const char *name, const char *more) {
+    ModLibNote n = {};
+    n.error = kind != MODLIB_NOTE_MOVED, n.kind = kind;
+    snprintf(n.name, sizeof n.name, "%s", name), snprintf(n.more, sizeof n.more, "%s", more);
+    notes.push_back(n), notes_generation++;
+}
+
+// What was put in mods/ by hand and isn't read, and mods past the most the list holds: a line over the cards, and a box.
+static void what_the_mods_folder_says() {
+    start();
+    check(!seen("mods folder"), "nothing to say: no line");
+    add_note(MODLIB_NOTE_ARCHIVE, "Fog Lamps.zip", "");
+    add_note(MODLIB_NOTE_NO_MOD, "Holiday pictures", "");
+    add_note(MODLIB_NOTE_OTHER_GAME, "Red Cap", "0100000000010000");
+    add_note(MODLIB_NOTE_MOVED, "My Mod", "my-mod");
+    left_out = 8;
+    frames(3);
+    check(seen("Notes about your mods folder: 5") && seen("Alpha"), "the line, over the cards");
+    for (int i = 0; i < 6 && g_ctl_word != UI_CAT_HINT_OPEN; i++) press(UP);
+    check(g_ctl_word == UI_CAT_HINT_OPEN, "the pad reaches it");
+    press(X);
+    check(!seen("Holiday pictures") && !set_on_calls, "X is not its key");
+    press(A);
+    check(seen("Fog Lamps.zip is not a mod yet") && seen("\"Holiday pictures\" is not read: it has no romfs folder") &&
+              seen("another game (title ID 0100000000010000)") && seen("\"My Mod\" is now the mod my-mod") &&
+              seen("lists at most 512 mods. Not listed: 8"), "A: all of them");
+    press(B);
+    check(g_shown && !seen("Fog Lamps.zip"), "B shuts the box alone");
+    press(A), press(A);
+    check(g_shown && !seen("Fog Lamps.zip"), "and so does OK");
+    for (int i = 0; i < 6; i++) add_note(MODLIB_NOTE_TWO_ROMFS, "Twice", "");
+    press(A);
+    check(seen("on F1 > Mods: 4"), "more than fit: where the rest is");
+    press(B);
+    notes.clear(), notes_generation++, left_out = 0;
+    frames(3);
+    check(!seen("mods folder") && g_cursor_card >= 0, "all sorted out: the line goes, and the cursor to the cards");
 }
 
 static void x_switches_and_a_opens() {
@@ -262,6 +572,11 @@ static void x_switches_and_a_opens() {
     check(page_note.find("Gamma stayed as it was") != std::string::npos && rows[2].on, "a refusal is told on the page");
     refuse_id.clear(), press(X);
     check(page_note.empty() && !rows[2].on, "and gone once the switch works");
+    job_id = rows[2].id, job.state = CAT_JOB_UPDATING, busy = true, busy_with = "Gamma";
+    const std::string over_grid = g_note;
+    press(X);
+    check(page_note.find("Gamma") != std::string::npos && g_note == over_grid && !rows[2].on, "its files are being replaced: told on the page");
+    job_id.clear(), busy_with.clear(), busy = false, job.state = CAT_JOB_NONE;
 }
 
 // LB / RB on a page go through the order the grid had when it opened, whatever changes under it.
@@ -298,7 +613,7 @@ static void a_page_keeps_its_neighbors() {
     int out = -1;
     for (int i = 0; i < row_count && out < 0; i++) if (!rows[i].on) out = i;
     g_focus = order[on - 1];
-    open_page(g_focus, true);
+    open_page(g_focus, BACK_GRID, true);
     frames(2);
     page_row = out;
     frames(2);
@@ -365,13 +680,13 @@ static void a_page_opened_from_elsewhere() {
     start(), catalog_window_hide();
     check(catalog_window_lists_mod("beta") && !catalog_window_lists_mod("nowhere") && !catalog_window_lists_mod(NULL), "only a mod the catalog has");
     catalog_window_open_mod("beta"), frames(4);
-    check(g_shown && page_row == 1 && !seen(" of 3"), "its page, without the strip");
+    check(g_shown && page_row == 1 && !seen(" of 5"), "its page, without the strip");
     press(ImGuiKey_GamepadR1);
     check(page_row == 1, "RB leads nowhere");
     press(B);
     check(page_row < 0 && !g_shown, "B: the window closes, What's New is under it");
     start(), go("beta"), press(A), frames(2);
-    check(seen(" of 3") && seen("LB"), "from the cards it has them");
+    check(seen(" of 5") && seen("LB"), "from the cards it has them");
     // What's New's page, then the cards by its author: from there on B goes back to the cards
     start();
     catalog_window_open_mod("beta"), frames(4);
@@ -526,6 +841,13 @@ static void a_refusal_says_why() {
     refusal = MODLIB_WHY_CANT_WRITE;   // left by a switch nobody asked about, a profile's say
     press(X);
     check(seen("the mod refused the change"), "never another switch's reason");
+    // an entry whose only part is no longer offered: that part's reason
+    start();
+    snprintf(rows[2].id, sizeof rows[2].id, "fhav6x-tweaks"), rows[2].flags |= CAT_F_PARTS;
+    sets[0] = CatSetting{}, sets[0].row = 2, set_count = 1, snprintf(sets[0].key, sizeof sets[0].key, "all");
+    refuse_id = rows[2].id, refuse_why = 0;
+    go("fhav6x-tweaks"), press(X);
+    check(seen("Gamma stayed as it was: Puts back older game data") && !seen("refused the change"), "the part's reason");
     // one of the mods the plan lists is the one refused
     start();
     needs_too = "alpha", refuse_id = "alpha", refuse_why = MODLIB_WHY_CANT_WRITE;
@@ -541,7 +863,7 @@ static void off_is_a_filter() {
     click("Off");
     frames(3);
     check(g_filter.chips == CAT_CHIP_OFF && seen("Gamma") && !seen("Alpha") && !seen("Beta") && !seen("Avail A"), "Off: the installed mods that are not on, none that isn't here");
-    check(kChips[2].chip == CAT_CHIP_OFF && chip_count(2) == 1 && chip_count(1) == 2 && chip_count(0) == 3, "the counts");
+    check(kChips[2].chip == CAT_CHIP_OFF && cat_chip_count(CAT_CHIP_OFF) == 1 && cat_chip_count(CAT_CHIP_ON) == 2, "the counts");
     click("On");
     frames(3);
     check(g_filter.chips == CAT_CHIP_ON && seen("Alpha") && !seen("Gamma"), "On lets go of Off: no empty list");
@@ -728,6 +1050,33 @@ static void our_missing_folder_is_said() {
     check(seen(std::string(menu_text(UI_CAT_OURS_MISSING)).substr(0, 20).c_str()), "the build's own mods are not there");
 }
 
+// NEW or UPDATED, and Update available beside it: what fits on the cover, in every width a card may have.
+static void the_tags_on_a_cover() {
+    start();
+    rows[0].flags |= CAT_F_NEW, rows[1].flags |= CAT_F_UPDATED | CAT_F_UPDATE, rows[2].flags |= CAT_F_UPDATE_PAGE;
+    snprintf(rows[1].update_version, sizeof rows[1].update_version, "3.10");
+    gen++, frames(3);
+    check(times("NEW") == 1 && seen("UPDATED"), "one tag each");
+    check(seen("Update available"), "also for a version that is only on the mod's own page");
+    int whole = 0, plain = 0, alone = 0;
+    for (float w = 60; w < 420; w += 4) {
+        drawn.clear();
+        ImGui::NewFrame();
+        ImGui::Begin("card");
+        kit::card_draw(ImGui::GetWindowDrawList(), &rows[1], ImVec2(0, 0), w, 1.0f, false, false);
+        ImGui::End();
+        ImGui::Render();
+        const Drawn *tag = find_text("Update available"), *mark = find_text("UPDATED");
+        check(tag != NULL, "an update always shows");
+        if (tag && mark) check(tag->x > mark->x, "UPDATED first");
+        if (!mark) alone++;
+        else if (seen("Update available: 3.10")) whole++;
+        else plain++;
+    }
+    check(whole && plain && alone, "both with the version, then without it, then the update alone");
+    frames(2);
+}
+
 static void a_cards_words() {
     start();
     CatRow &r = rows[0];
@@ -740,6 +1089,16 @@ static void a_cards_words() {
     snprintf(r.author, sizeof r.author, "An author with a very long name, longer than any card is wide on any screen");
     gen++, frames(3);
     check(times("Quality of life") == cat + 1, "the first category stays with a long author");
+}
+
+static void what_waits_for_a_restart() {
+    start();
+    check(!seen("Next start") && !seen("[restart bar]"), "nothing waits");
+    rows[0].waits = CAT_WAITS_SETTING, bar_waits = true;
+    gen++, frames(3);
+    check(times("Next start") == 1, "a setting that waits shows Next start on a row that applies live");
+    check(times("[restart bar]") == 1, "the restart bar over the cards");
+    bar_waits = false;
 }
 
 static void x_presses_nothing_else() {
@@ -782,7 +1141,13 @@ int main(void) {
     menu_nav_setup();
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     io.Fonts->Build();
-    installed_mods_only();
+    the_library_has_cards();
+    the_library_out_of_reach();
+    a_mod_that_went_away();
+    the_launch_pad();
+    other_sites();
+    load_order_hints();
+    what_the_mods_folder_says();
     x_switches_and_a_opens();
     a_page_keeps_its_neighbors();
     a_closed_page_gives_the_cursor_back();
@@ -805,7 +1170,9 @@ int main(void) {
     clashing_mods();
     all_or_nothing();
     our_missing_folder_is_said();
+    the_tags_on_a_cover();
     a_cards_words();
+    what_waits_for_a_restart();
     x_presses_nothing_else();
     the_keyboard_finds_the_search();
     ImGui::DestroyContext();

@@ -94,7 +94,7 @@ def build_source_check(out, extra=()):
             '#include <SDL3/SDL_clipboard.h>\nbool SDL_SetClipboardText(const char *t) { (void)t; return false; }\n')
         stub = [f'-I{sdl}', str(sdl / 'sdl_stub.c')]
     exe = out / ('mod_catalog_source_check' + ext)
-    files = ['mod_catalog_source.c', 'mod_catalog_attention.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
+    files = ['mod_catalog_source.c', 'mod_in_play.c', 'mod_catalog_attention.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
              'mod_catalog_features.c', 'mod_catalog_deps.c', 'mod_catalog_version.c', 'mod_catalog_paths.c',
              'mod_catalog_dump.c', 'mod_catalog_remote.c', 'mod_catalog_seen.c', 'sha256.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
              f'platform/{plat}.c', 'platform/common.c']
@@ -413,11 +413,11 @@ class ModCatalogCardTest(unittest.TestCase):
         out = self.run_check('en', 'rows', 'clashes:classic', 'clashes:weather-core', extra=(self.DIFF,))
         rows = self.rows(out)
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Load order).')
         won = 'lap:weather-core:classic:bdat/common.bdat:5E6F7A8B::3:2:33:22'
         rows = self.rows(self.run_check('en', 'rows', extra=(won,)))
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently; this mod wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently; this mod wins (above it in Load order).')
         self.assertIn('clash weather-core|table 5E6F7A8B of common|0|0|2|Weather Core', out)
         self.assertIn('clash classic|table 5E6F7A8B of common|1|0|2|Weather Core', out)
         # two tables: a count
@@ -450,7 +450,7 @@ class ModCatalogCardTest(unittest.TestCase):
         out = self.run_check('en', 'next:1', 'next:2', 'rows', 'clashes:classic', 'ack:classic:0:1', extra=(self.DIFF, 'ahead'))
         rows = self.rows(out)
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Load order).')
         self.assertEqual(rows['classic']['unsure'], '0')
         self.assertIn('clash weather-core|table 5E6F7A8B of common|0|0|2|Weather Core', out)
         # let it win: the same after the restart, when it is this run's merge that says so
@@ -501,10 +501,10 @@ class ModCatalogCardTest(unittest.TestCase):
         table = 'lap:classic:weather-core:bdat/common.bdat:83590117::3:2:22:33'
         rows = self.rows(self.run_check('en', 'rows', extra=(table,)))
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets squad mission rewards differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets squad mission rewards differently and wins (above it in Load order).')
         out = self.run_check('en', 'rows', 'clashes:classic', extra=(table + ':D47E2946',))
         self.assertEqual(self.rows(out)['classic']['health'],
-                         '1:Weather Core sets credits from squad missions differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets credits from squad missions differently and wins (above it in Load order).')
         self.assertIn('clash weather-core|credits from squad missions|0|0|2|Weather Core', out)
         # a column we don't name: the table's words; the JSON stem's name gives way to ours
         out = self.run_check('en', 'clashes:classic', extra=(table.replace('83590117:', '83590117:SCL_SquadRewardList')
@@ -538,7 +538,7 @@ class ModCatalogCardTest(unittest.TestCase):
         lap = 'lap:tw.more:weather-core:bdat/common.bdat:5E6F7A8B::3:2:22:33'
         out = self.run_check('en', 'rows', 'clashes:tw', extra=(inner, lap))
         self.assertEqual(self.rows(out)['tw']['health'], '1:More tweaks: Weather Core sets table 5E6F7A8B of common '
-                                                         'differently and wins (above it in Mod priority).')
+                                                         'differently and wins (above it in Load order).')
         self.assertEqual(out.count('clash '), 1)
 
     def test_lua_health(self):
@@ -548,11 +548,16 @@ class ModCatalogCardTest(unittest.TestCase):
         rows = self.rows(self.run_check('en', 'rows'))
         self.assertEqual(rows['lua-camera']['health'], '1:On, but not running: only 64 script mods run at once')
 
-    def test_a_script_mod_waits_for_a_start(self):
-        for extra in ((), ('lua:json-lua:1:',), ('lua:json-lua:2:',)):
-            for manifest in ({}, {'applies': 'area'}):
-                self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}, **manifest}))
-                self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], '3', (extra, manifest))
+    def test_when_a_script_mod_switches(self):
+        """By its files (mod_in_play.c), not by its card: at once, or from the next start with a part that only a start reads."""
+        for more, want in (({}, '0'), ({'applies': 'area'}, '0'), ({'applies': 'restart'}, '0'), ({'regions': []}, '3'), ({'api': 1}, '3')):
+            self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}, **more}))
+            for extra in ((), ('lua:json-lua:2:',)):
+                self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
+        self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}}))
+        self.assertEqual(self.rows(self.run_check('en', 'rows', extra=('lua:json-lua:1:',)))['json-lua']['applies'], '0')   # it runs
+        self.write('json-lua/romfs/a.bin', 'x')
+        self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
 
     def test_settings_in_english(self):
         sets = self.settings_of(self.run_check('en', 'rows'))

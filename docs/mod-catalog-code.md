@@ -23,7 +23,7 @@ what our code can run on (CAT_FEATURE) ────────┘      (its own
 
 **A switch goes the other way.** `cat_plan_toggle` first lists what else changes, for the box that asks. Then `cat_set_on`
 changes the menu's own copy at once, so the switch moves without a wait, and passes the change to the source. The source writes
-the list or refuses. The next set confirms or reverts what the player saw.
+the list, asks for an install, or refuses. The next set confirms or reverts what the player saw.
 
 **Closed, it costs nothing to speak of.** The source rebuilds only while somebody takes rows: three seconds after the last
 `cat_refresh` its thread sleeps until somebody asks again. The rows live in memory for the whole run.
@@ -38,6 +38,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_source.c` | builds the rows, carries out switches |
 | `mod_catalog_seen.c` | which mods the player knows, and at which version: for NEW and UPDATED |
 | `mod_catalog_card.c` | reads a `mod.json` for the catalog: card, scope, co-op, dependencies, credits |
+| `mod_catalog_docs.c` | README and CHANGELOG, as a safe subset of Markdown |
 | `mod_catalog_category.c` | the categories: which ids there are |
 | `mod_catalog_query.c` | filter, sort, search |
 | `mod_catalog_deps.c`, `mod_catalog_version.c` | what needs what, version ranges, the plan behind the box that asks |
@@ -46,16 +47,24 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_language.c` | the line for a mod whose text is of one language only |
 | `mod_catalog_text.c` | text, names and JSON for the catalog's files |
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
+| `mod_catalog_job.c` | installs, updates and removals: what the library does with a row, its texts, and the reasons it gives |
+| `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
+| `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_catalog_dump.c` | the list in the log, for tests |
 
 | In `runtime/ui/` | Draws |
 |---|---|
 | `catalog_window.cpp` | the window, the filters, the grid, the box that asks, and the banner on F1 > Mods |
 | `catalog_page.cpp`, `catalog_page_parts.h` | a mod's page, and what the files that draw it share |
+| `catalog_readme.cpp` | the README on the Overview tab and the changelog on Versions |
 | `catalog_settings.cpp` | the Settings tab of a mod's page |
+| `catalog_parts.cpp` | the Parts tab, in its place on a mod that comes in parts |
 | `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
+| `catalog_replace.cpp` | the question before a folder that may be the only copy is replaced |
+| `mods_page.cpp`, `catalog_folder.cpp` | F1 > Mods with its mods folder, the notes about that folder (there and in a box of the catalog), and the Load order tab |
+| `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |
 | `catalog_kit.cpp` | the shared pieces: cards, chips, lists, boxes, the pattern of a card without a cover |
 
 The build compiles every file in the two folders, so a new one needs no list there. Tests name the files they compile,
@@ -73,7 +82,19 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 - **Write player state with `plat_file_write_atomic`**, so a crash leaves the old file or the new one.
 - **Pictures come from strangers.** `mod_catalog_media.c` checks a file's kind, size and dimensions before the decoder
   (`third_party/stb`) sees it.
+- **So do READMEs.** `mod_catalog_docs.c` makes blocks of text out of them, with a limit on everything it counts. Nothing in one is
+  opened, fetched or run, and its pictures go through the same check.
 - **Model code stays plain C**, buildable without the game. That is what lets the tests run in seconds.
+
+## One job at a time
+
+`mod_library.c` has one worker, and the catalog asks it for one thing at a time. `cat_set_on` on a mod that isn't here, `cat_job_update`
+and `cat_job_remove` hand it over; `cat_row_job` gives what it does with a row, or how the last one ended. While
+`cat_library_busy` says yes, the window and the page don't start another: they name the mod it is at.
+
+`modlib_ask` holds the worker until the player answers whether a folder may be replaced. The question has its box in the menu's
+own frame (`catalog_replace_draw` in `ui/menu.cpp`), so it shows wherever the player is by then. A menu that is closed under it
+asks again when it opens.
 
 ## Where state is kept
 
@@ -82,7 +103,10 @@ Beside `xcx.exe`:
 | What | Path |
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
+| The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
+
+A folder of the player's that an install replaced goes to `mods/.previous/<id>/`, and nothing of ours deletes it.
 
 Which mods are on is in the `mods` folder's `enabled.txt` (script mods) and `romfs-enabled.txt` (game-file mods, in load order).
 The sort order lasts until the game closes. The filters and the search start afresh each time the catalog opens.
@@ -128,6 +152,13 @@ compiles and shows the wrong words. `Default` goes by a mod's own state, never b
 The `TAB_…` list before `PAGE_TABS` in `ui/catalog_page_parts.h`, `page_tabs`, and the buttons in `page_keys` and the footer. Put what
 the tab knows in a plain C file, where a test can reach it.
 
+### A block for a mod's README
+
+1. `mod_catalog_docs.h` and `.c`: the marker, and a check that falls back to plain text when the Markdown under it has the wrong
+   shape.
+2. `ui/catalog_readme.cpp`: a `lay_…` function, called from `lay_doc`.
+3. [mod-page.md](mod-page.md). The block has to read well on GitHub too, where its marker is a hidden comment.
+
 ## Checking a change
 
 The tests need Python and clang, and no game:
@@ -145,6 +176,8 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_test.py` | filter, sort, search |
 | `mod_card_test.py`, `mod_catalog_card_test.py` | the card reader, or how a row is built |
 | `mod_catalog_avail_test.py` | the library's mods in the list |
+| `mod_catalog_job_test.py`, `mod_library_keep_test.py` | installs, updates and removals; that no folder of the player's is lost |
+| `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
 | `mod_catalog_seen_test.py` | NEW and UPDATED |
 | `mod_catalog_media_test.py` | pictures |
@@ -152,6 +185,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_grid_test.py` | what the window says and does with buttons, without a screen |
 | `mod_catalog_page_test.py` | what a mod's page says and does with buttons, and the tutorial |
 | `mod_page_card_test.py` | what the page reads of a `mod.json`, and its picture budget |
+| `mod_catalog_restart_test.py`, `catalog_restart_bar_test.py` | the restart, and its bar |
 | `menu_keys_test.py` | keys on their way into the F1 menu, and typing |
 | `menu_text_test.py` | any text |
 

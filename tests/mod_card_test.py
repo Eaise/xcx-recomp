@@ -343,9 +343,11 @@ class ModCardTest(unittest.TestCase):
                         continue
                     text = {**card, **card.get('text', {}).get(lang, {})}
                     self.assertEqual((row['tagline'], row['points'], row['author']), (text['tagline'], ';'.join(text['points']), card['author']))
-                    self.assertEqual((row['tags'].split(','), row['cover'], int(row['hue'])), (card['tags'], card['cover'], card['hue']))
-                    shots = [s if isinstance(s, dict) else {'file': s, 'caption': ''} for s in card['gallery']]
-                    self.assertEqual(row['shots'].split(','), [s['file'] + ':' + s.get('text', {}).get(lang, s['caption']) for s in shots])
+                    self.assertEqual((row['tags'].split(','), row['cover']), (card['tags'], card['cover']))
+                    if 'hue' in card:   # without one the game picks a color from the id
+                        self.assertEqual(int(row['hue']), card['hue'])
+                    shots = [{'file': g} if isinstance(g, str) else g for g in card['gallery']]
+                    self.assertEqual(row['shots'], ','.join(f"{g['file']}:{g.get('text', {}).get(lang, g.get('caption', ''))}" for g in shots))
                     cats = card['category'] if isinstance(card['category'], list) else [card['category']]
                     self.assertEqual((row['cat'], set(row['cats'].split(','))), (cats[0], set(cats)))
 

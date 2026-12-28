@@ -278,14 +278,18 @@ typedef enum {
     // The Mods tab's game-file mods (runtime/ui/mods_page.cpp)
     UI_MODS_STATUS_NO_SAVE,   // a status line's text at the title (runtime/mod_status.h)
     UI_MODS_STATUS_RULES_LEFT_OUT,        // a mod.json's "logic" has an error (runtime/mod_rules.c, left_out_lines)
+    UI_MODS_STATUS_NOT_DRAWN,             // its drawing is off or was stopped (mod_draw.c)
+    UI_MODS_STATUS_NO_ROW,                // its mod.json asks for a row in the game's menu that it can't have (mod_screen.c)
+    UI_MODS_STATUS_PAGE_STOPPED,          // its page was stopped (mod_screen.c)
+    UI_MODS_PAGE_STOPPED,                 // the same as a notice, with the mod's id
     UI_MODS_STATUS_RULES_LEFT_OUT_RULE,   // the same, in its rule %d
-    UI_MODS_LIBRARY, UI_MODS_LOADING, UI_MODS_DOWNLOADING, UI_MODS_WORKING, UI_MODS_REFRESH, UI_MODS_INSTALL,
-    UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_REMOVE_CONFIRM, UI_MODS_BUILTIN, UI_MODS_ON, UI_MODS_STATE_AVAILABLE, UI_MODS_STATE_ON, UI_MODS_STATE_LUA_LIMIT,
-    UI_MODS_STATE_OFF, UI_MODS_STATE_UPDATE, UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
+    UI_MODS_LOADING, UI_MODS_INSTALL,
+    UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
+    UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
     UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
-    UI_MODS_NOTICE_MOVED, UI_MODS_BY,
-    UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA,
-    UI_MODS_EMPTY, UI_MODS_LUA, UI_MODS_NO_LUA, UI_MODS_STATE_PARTS, UI_MODS_HIDDEN,
+    UI_MODS_NOTICE_MOVED,
+    UI_MODS_KIND_ROMFS,
+    UI_MODS_STATE_PARTS,
     // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
     // ui/mods_page.cpp). %s: the names, in the order of the English text
     UI_CAT_COPY_TITLE,          // the heading: the library's mod and its version
@@ -296,11 +300,18 @@ typedef enum {
     UI_CAT_COPY_UNKNOWN,        // installed before installs kept a record of the files
     UI_CAT_COPY_KEPT,           // where the old folder goes
     UI_CAT_COPY_REPLACE,        // the choice beside UI_MODS_RESTART_NO (Cancel)
+    // The restart bar (ui/catalog_restart.cpp)
+    UI_CAT_RESTART_BAR_ONE, UI_CAT_RESTART_BAR,   // "%d changes apply at the next start"
+    UI_CAT_RESTART_MORE,        // after the names: ", and %d more"
+    UI_CAT_RESTART_ASK, UI_CAT_RESTART_ASK_WHY,   // the question with a save loaded
+    UI_CAT_RESTART_AFTER_SAVE, UI_CAT_RESTART_WITHOUT,   // its choices (and Cancel)
+    UI_CAT_RESTART_WAITING, UI_CAT_RESTART_DONT,   // the bar while it waits for a save, and its button
+    UI_CAT_RESTART_STARTING,    // the bar once it started
     // Why a mod of the library can't be installed here: beside a grayed Install
     UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
     UI_CAT_LIBRARY_NEWER,
     // A mod's settings page (docs/mod-settings.md)
-    UI_MODS_SETTINGS, UI_MODS_SETTINGS_OFF, UI_MODS_SETTINGS_NEXT_START, UI_MODS_SETTINGS_CHANGED, UI_MODS_SETTINGS_REFUSED,
+    UI_MODS_SETTINGS_NEXT_START, UI_MODS_SETTINGS_CHANGED, UI_MODS_SETTINGS_REFUSED,
     // a page's note about its stored settings (runtime/mod_settings.h, MOD_NOTE_*)
     UI_MODS_SETTINGS_SAVED,
     UI_MODS_SETTINGS_SAVED_COPY,   // saved, and the file as it was kept beside it (%s: its name)
@@ -324,11 +335,11 @@ typedef enum {
     UI_CHEATS_RELOAD, UI_CHEATS_RELOAD_DESC, UI_CHEATS_OTHER_BUILDS, UI_CHEATS_WHERE, UI_CHEATS_BUILD,
     UI_CHEATS_PATCHED, UI_CHEATS_NOT_BUILT, UI_CHEATS_UNSUPPORTED, UI_CHEATS_NOTE_SETUP, UI_CHEATS_BUTTONS,
     // The Mods tab's priority list of game-file mods (runtime/ui/mods_page.cpp)
-    UI_MODS_PRIORITY, UI_MODS_PRIORITY_NOTE, UI_MODS_IDS, UI_MODS_UP, UI_MODS_DOWN, UI_MODS_MERGES, UI_MODS_MERGES_STALE, UI_MODS_TURN_OFF,
-    UI_MODS_MERGE_NOW, UI_MODS_MERGE_NOW_DESC, UI_MODS_MERGING, UI_MODS_MERGES_NEXT, UI_MODS_MERGES_NEXT_NONE,
-    UI_MODS_MERGES_START, UI_MODS_MERGE_AUTO, UI_MODS_MERGE_AUTO_DESC,
-    UI_MODS_PRIORITY_OF, UI_MODS_DETAILS_HINT, UI_MODS_DETAILS_NONE, UI_MODS_UNDO, UI_MODS_UNDO_DESC, UI_MODS_RESTART,
-    UI_MODS_RESTART_CONFIRM, UI_MODS_RESTART_YES, UI_MODS_RESTART_NO, UI_MODS_RESTART_FAILED, UI_MODS_LIST_WRITE_FAILED, UI_MODS_AUTHOR_MODE,
+    UI_MODS_TURN_OFF,
+    UI_MODS_MERGING,
+    UI_MODS_MERGES_START,
+    UI_MODS_UNDO, UI_MODS_UNDO_DESC, UI_MODS_RESTART,
+    UI_MODS_RESTART_CONFIRM, UI_MODS_RESTART_NO, UI_MODS_RESTART_FAILED, UI_MODS_LIST_WRITE_FAILED, UI_MODS_AUTHOR_MODE,
     UI_MODS_CHANGED_UPDATED, UI_MODS_CHANGED_ON,
     UI_CHEATS_LIST, UI_CHEATS_LIST_DESC, UI_CHEATS_LIST_BUILTIN, UI_CHEATS_LIST_FILES,
     UI_CHEATS_CHEST_NOTE,
@@ -439,9 +450,66 @@ typedef enum {
     UI_CAT_LIBRARY_SRC_IMPORTED,
     UI_CAT_LIBRARY_LIBRARY,       // cat_source_name of a mod from the library's own list
     UI_CAT_LIBRARY_PART_DESC,     // a part of an entry folded into one row (%s: the entry's name)
+    UI_CAT_LIBRARY_TWEAKS_NAME,   // Fhav6X's Tweaks: the folded card
+    UI_CAT_LIBRARY_TWEAKS_TAG,
+    UI_CAT_LIBRARY_TWEAKS_P1,
+    UI_CAT_LIBRARY_TWEAKS_P2,
+    UI_CAT_LIBRARY_TWEAKS_P3,
+    UI_CAT_BUNDLE_OLD_DATA,    // a part we no longer offer (mod_catalog_withdrawn.h), off: why its switch is greyed
+    UI_CAT_BUNDLE_OLD_DATA_ON, // the same part still on: the attention reason (turning it off is allowed)
+    UI_CAT_BUNDLE_TALK_SPOTS,    // another such part (the Tweaks' Earlier missions), off
+    UI_CAT_BUNDLE_TALK_SPOTS_ON, // the same, still on
+    UI_CAT_BUNDLE_PART_ALL,         // Fhav6X's Tweaks part "all" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_PROBE,       // Fhav6X's Tweaks part "probe" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_TREASURE,    // Fhav6X's Tweaks part "treasure-sensor" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_TIMEATTACK,  // Fhav6X's Tweaks part "timeattack" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_APPENDAGES,  // Fhav6X's Tweaks part "appendages" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_MULTIGUNS,   // Fhav6X's Tweaks part "multiguns" in the menu language (mod_catalog_part_names.h); no English: the library's name
+    UI_CAT_BUNDLE_PART_MISSIONS,    // Fhav6X's Tweaks part "missions" in the menu language (mod_catalog_part_names.h); no English: the library's name
     UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
     UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
     UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
+    UI_CAT_LIBRARY_FAILED,   // a job that failed (%s: the library's reason, English)
+    UI_CAT_LIBRARY_OFFLINE,   // the library could not be read
+    UI_CAT_JOB_UPDATE,            // the page's bar, an update to be had: %s its version, the installed one
+    UI_CAT_JOB_UPDATE_ONLY,       // the same when the installed copy names no version
+    UI_CAT_JOB_WAITS_UPDATE,      // updated while it runs: %s the version that came
+    UI_CAT_JOB_WAITS_UPDATE_PLAIN,
+    UI_CAT_JOB_WAITS_SETTING,     // a setting read at start was changed
+    UI_CAT_JOB_UPDATED,           // updated while it is off: %s the version that came
+    UI_CAT_JOB_UPDATING,          // before the first bytes of an update
+    UI_CAT_JOB_REMOVING,
+    UI_CAT_JOB_NEED_PLAIN,        // a need that is not installed, after its name
+    UI_CAT_JOB_NEED_LIBRARY,      // the library has it
+    UI_CAT_JOB_NEED_SITE,         // %s: the site
+    UI_CAT_JOB_NEED_UNMET,
+    UI_CAT_JOB_NEED_VERSION,      // %s: the library's version, outside the range asked for
+    UI_CAT_JOB_NEED_NOWHERE,
+    UI_CAT_JOB_NEED_OFFLINE,
+    UI_CAT_JOB_NEED_TOO_NEW,      // the library's list is of a later format
+    UI_CAT_JOB_GET_FROM,          // a mod from another site: %s the site
+    UI_CAT_JOB_GET_PAGE,          // the same without a known site
+    UI_CAT_JOB_OTHER_SITE,
+    UI_CAT_JOB_OPEN_PAGE,         // the button
+    UI_CAT_JOB_OPENED,            // after it, over the address
+    UI_CAT_JOB_NOT_OPENED,
+    UI_CAT_JOB_WHY_OFFLINE,       // why an install, update or removal failed (mod_catalog_job.h CatWhy)
+    UI_CAT_JOB_WHY_CHECKSUM,
+    UI_CAT_JOB_WHY_SPACE,
+    UI_CAT_JOB_WHY_IN_USE,
+    UI_CAT_JOB_WHY_NEEDS_GAME,
+    UI_CAT_JOB_WHY_NOT_LISTED,
+    UI_CAT_JOB_WHY_KEPT_YOURS,
+    UI_CAT_JOB_WHY_SAME_ID,
+    UI_CAT_JOB_WHY_BAD_FILE,
+    UI_CAT_JOB_WHY_LIST_TOO_NEW,  // the library's list, not a mod
+    UI_CAT_JOB_CANT_INSTALL,      // a failure with no reason of its own; the library's message follows (IN_ENGLISH)
+    UI_CAT_JOB_CANT_UPDATE,
+    UI_CAT_JOB_CANT_REMOVE,
+    UI_CAT_JOB_IN_ENGLISH,        // %s: the library's message, English
+    UI_CAT_JOB_NEEDS_IT_ONE,      // the Remove question: %s the one mod that needs it
+    UI_CAT_JOB_NEEDS_IT,          // %s: more than one, "A, B (off) and 2 more"
+    UI_CAT_JOB_NEEDS_OFF,         // after a name there: the mod is off
     // The Mod Catalog's window (runtime/ui/catalog_window.cpp, catalog_kit.cpp): menu text
     UI_CAT_TITLE,
     UI_CAT_NEW,               // the tag of a mod that came since the first visit and was not looked at
@@ -472,7 +540,122 @@ typedef enum {
     UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
     UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
     UI_CAT_LEFT_OFF,          // %s: a mod a refused change turned off and could not turn on again; UI_CAT_REFUSED follows
+    UI_CAT_GRID_UPDATE, UI_CAT_GRID_UPDATE_TO,   // the tag on a card with an update; with its version (%s)
+    UI_CAT_GRID_UPDATING, UI_CAT_GRID_REMOVING,   // a card's tag while the library works on it, no size known
+    UI_CAT_GRID_BUSY,           // the note when the library works on another mod (%s: its name)
+    UI_CAT_GRID_BUSY_READING,   // ... and when it reads its list
+    UI_CAT_GRID_GET_FROM,       // a mod from another site: "Get it from %s" (Nexus Mods, GameBanana, github.com)
+    UI_CAT_GRID_GET_ELSEWHERE,  // ... when the library gives no address
+    UI_CAT_GRID_OTHER_SITE,     // ... the sentence in its box
+    UI_CAT_GRID_OPEN_FAILED,    // ... when no browser could be started
+    UI_CAT_GRID_OPEN_PAGE,      // ... its button
+    UI_CAT_GET_COPIED,
+    UI_CAT_GET_COPY_FAILED,
+    UI_CAT_GET_THEN,            // ... what to do with the file once it is downloaded
+    UI_CAT_GET_COPY,   // a mod from another site: the button, and how it went
+    UI_CAT_GRID_CHIP_UPDATES,   // the filter chip of the mods with an update
+    UI_CAT_CHIP_AVAILABLE,   // the chip of mods in the library that are not installed
+    UI_CAT_GRID_READING,        // ... while its list is read
+    UI_CAT_GRID_OFFLINE,        // the line over the cards while the library can't be reached
+    UI_CAT_GRID_TOO_NEW,        // ... when its list has a later format than this build reads (no Retry)
+    UI_CAT_GRID_RETRY,          // the button beside it, and the footer's X on a card whose install failed
+    UI_CAT_INSTALL,   // an Available card's badge and the footer's X word on it
+    UI_CAT_P_INSTALLING,   // mod page layout: the action bar while it downloads (%d: percent)
+    UI_CAT_P_INSTALLING_WAIT,   // mod page layout: the action bar while it installs, no size known
+    UI_CAT_P_UPDATING,   // mod page layout: the action bar while an update downloads (%d: percent)
+    UI_CAT_P_REMOVED_HAND,   // over the cards once it is gone (%s: its name)
+    UI_CAT_FILE_PAGE_NEWER,   // the page's bar
+    UI_CAT_HEALTH_OK,
+    UI_CAT_HOLD_REMOVE,         // Remove's button and hint on a pad: Y is held
+    UI_CAT_JOB_HINT_RESTART,      // the footer's word for Restart now: short, so Back still fits at 1280x800
+    UI_CAT_LIBRARY_HINT_INSTALL,   // the footer's X on an Available page
+    UI_CAT_LIBRARY_UPDATED,   // after an update
+    UI_CAT_PN_ITS_PAGE,       // mod page, beside the byline: opens the page of a mod that is not ours in the browser
+    UI_CAT_PN_SITE_PAGE,      // ... on a site known by name (%s: GameBanana, Nexus Mods, GitHub)
+    UI_CAT_P_FROM,   // mod page layout: the action bar: where it installs from (%s: Nexus Mods, GameBanana)
+    UI_CAT_P_FROM_LIBRARY,   // mod page layout: the action bar: it installs from the mod library itself
+    UI_CAT_P_NEEDS_FIRST,   // mod page layout: the action bar: a mod it needs that is not installed (%s)
+    UI_CAT_P_REMOVE_ASK,   // mod page layout: the action bar's remove question (%s: the mod)
+    UI_CAT_P_REMOVE_HAND,   // mod page layout: under the remove question: a mod added by hand
+    UI_CAT_P_REMOVE_LIB,   // mod page layout: under the remove question: a library mod
+    UI_CAT_P_SIZE,   // mod page layout: the action bar: the download's size (%.1f)
+    UI_CAT_QUEUE_COMING,   // after a need's name: the queue brings it
+    UI_CAT_TAB_CATALOG,
+    UI_CAT_TAB_LOAD_ORDER,
+    UI_CAT_LOAD_ORDER_NONE,
+    UI_CAT_HINT_TABS,
+    UI_CAT_PAD_ATTENTION,
+    UI_CAT_PAD_ATTENTION_ONE,
+    UI_CAT_PAD_ON,
+    UI_CAT_PAD_NONE_ON,
+    UI_CAT_PAD_ALL_ON,
+    UI_CAT_PAGE_ALWAYS_ON,
     UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
+    UI_CAT_FNOTE_ARCHIVE,         // %s: a file's name
+    UI_CAT_FNOTE_HEAD,            // the box's head
+    UI_CAT_FNOTE_LEFT_OUT,        // %d: the most mods the catalog lists, %d: those it doesn't
+    UI_CAT_FNOTE_LINE,            // over the cards, %d: how many of these lines the box has
+    UI_CAT_FNOTE_MORE,            // %d: lines the box has no room for
+    UI_CAT_FNOTE_MOVED,           // %s: the mod's id
+    UI_CAT_FNOTE_NAME,            // %s: a folder's name, here and below
+    UI_CAT_FNOTE_NOT_MOVED,       // %s: "error 5"
+    UI_CAT_FNOTE_NO_MOD,
+    UI_CAT_FNOTE_OTHER_GAME,      // %s: its title ID
+    UI_CAT_FNOTE_SCRIPTS_LIMIT,   // %s: the most, %s: mods
+    UI_CAT_FNOTE_TWO_ROMFS,
+    UI_CAT_FOLDER_FAILED,      // under the path and UI_CAT_FOLDER_OPEN
+    UI_CAT_FOLDER_GAME_MODE,   // the same place, on a Steam Deck in Game Mode
+    UI_CAT_FOLDER_HINT,        // under UI_CAT_FOLDER_LOOK, until it is pressed
+    UI_CAT_FOLDER_LOOK,
+    UI_CAT_FOLDER_LOOKED,
+    UI_CAT_FOLDER_LOOKING,
+    UI_CAT_FOLDER_OPEN,
+    UI_CAT_LIBRARY_FOLDER_HEAD,   // F1 > Mods: lines about folders put in mods/ by hand, and the library's last message
+    UI_CAT_ORDER_ALIKE,   // mod, file, same, of, mods
+    UI_CAT_ORDER_BOTTOM,   // the same
+    UI_CAT_ORDER_CELLS,   // mod, file, cells
+    UI_CAT_ORDER_COPY,   // file, mod
+    UI_CAT_ORDER_FAIL_GAME,   // file, reason
+    UI_CAT_ORDER_FAIL_MOD,   // file, mod, the merge's English reason
+    UI_CAT_ORDER_FILE_DATA,   // what a merged file holds
+    UI_CAT_ORDER_FILE_MAP,
+    UI_CAT_ORDER_FILE_PLACED,
+    UI_CAT_ORDER_FILE_TEXT,
+    UI_CAT_ORDER_HEAD,   // which mod wins
+    UI_CAT_ORDER_IDS,   // the numbers
+    UI_CAT_ORDER_LEFT,   // mod, file, the merge's English words
+    UI_CAT_ORDER_MERGED,   // file, mods; the counts follow, ", " between
+    UI_CAT_ORDER_MERGED_ONE,   // file
+    UI_CAT_ORDER_MERGES,   // over the lines
+    UI_CAT_ORDER_MORE,   // file, lines
+    UI_CAT_ORDER_MORE_HEAD,   // %d lines
+    UI_CAT_ORDER_NEXT,   // merged ahead
+    UI_CAT_ORDER_NEXT_NONE,   // nothing to merge
+    UI_CAT_ORDER_NONE,
+    UI_CAT_ORDER_NOTE,   // the same
+    UI_CAT_ORDER_NOTHING,   // mod, file, mods
+    UI_CAT_ORDER_NO_CLASH,
+    UI_CAT_ORDER_ONE,   // file, mod
+    UI_CAT_ORDER_OWN_HINT,   // a row's note
+    UI_CAT_ORDER_OWN_NONE,
+    UI_CAT_ORDER_REPORT,   // first in it
+    UI_CAT_ORDER_STALE,   // the list changed
+    UI_CAT_ORDER_TAG_ALIKE,   // same, of
+    UI_CAT_ORDER_TAG_CELLS,
+    UI_CAT_ORDER_TAG_LEFT,
+    UI_CAT_ORDER_TAG_NOTES,
+    UI_CAT_ORDER_TAG_NOTHING,   // a row's note
+    UI_CAT_ORDER_TOP,   // the buttons on the row under the mouse
+    UI_CAT_ORDER_WHOLE,   // file, mod
+    UI_CAT_ORDER_WINS,   // over the rows
+    UI_CAT_ORDER_WON,
+    UI_CAT_ORDER_CARRY,   // a mod is held
+    UI_CAT_ORDER_ENDS,   // the same, LT / RT
+    UI_CAT_ORDER_PUT_DOWN,   // the same, A
+    UI_CAT_ORDER_PUT_BACK,   // the same, B
+    UI_CAT_ORDER_PICK_UP,   // Load order's hints: a row
+    UI_CAT_ORDER_TO_ENDS,   // the same, LT / RT
+    UI_CAT_ORDER_NOTES,   // the same, on to its note; and on the note
     UI_CAT_PAD_OPEN,          // the banner on F1 > Mods
     UI_CAT_PAD_COUNTS, UI_CAT_PAD_COUNTS_ONE,   // %d, %d: the mods here, those on (ui_plural.h)
     // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
@@ -554,6 +737,9 @@ typedef enum {
     UI_CAT_CHECK_WASM_REQUIRES,
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DRAW_NAME,             // %s: as written
+    UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
     UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,
@@ -662,7 +848,15 @@ typedef enum {
     UI_CAT_P_PIC_OF_CAP,   // mod page layout: the gallery: which picture and its caption
     UI_CAT_P_VIDEO,   // mod page layout: the badge on the video's thumbnail
     UI_CAT_P_VIDEO_LINE,   // mod page layout: the gallery: the video link (%s)
+    UI_CAT_P_DOC_CUT,   // mod page layout: Overview / Changelog: the file is longer than the page shows
+    UI_CAT_P_CALLOUT_TIP,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_NOTE,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_WARNING,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_WHY_KICKER,   // mod page layout: Overview: the small label over the signer of a README's "why" card (drawn upper case)
     UI_CAT_P_WORKS_MISSING,    // mod page layout: Overview: a works-with partner that is not installed (its state chip)
+    UI_CAT_P_WORKS_OPTIONAL,   // mod page layout: Overview: the line under a works-with partner: never needed
+    UI_CAT_P_NO_CHANGELOG,   // mod page layout: Versions: a mod with no CHANGELOG.md
+    UI_CAT_P_CHANGELOG_AVAIL,   // mod page layout: Versions: a mod not installed yet
     UI_CAT_P_ACTIVE_PILL,   // mod page layout: Versions: the pill on the version that is used
     UI_CAT_P_MADE_BY,   // mod page layout: Credits: the authors
     UI_CAT_P_NO_AUTHOR,   // mod page layout: Credits: a mod that names nobody at all
@@ -677,11 +871,22 @@ typedef enum {
     UI_CAT_P_HINT_FULL,   // mod page layout: footer: a gallery picture full screen
     UI_CAT_P_HINT_OPEN,   // mod page layout: footer: open a linked mod's page
     UI_CAT_P_HINT_CLOSE,   // mod page layout: footer: close the full-screen picture
+    UI_CAT_P_HINT_SECTIONS,   // mod page layout: footer: jump between a README's sections
     UI_CAT_P_AUTHOR_MODS,     // mod page: the byline's count of the author's mods in the catalog (%d; many)
     UI_CAT_P_AUTHOR_MODS_ONE, // ... the one form
     UI_CAT_P_HINT_MORE_BY,    // mod page: footer: the grid with only this author's mods (%s the author)
     UI_CAT_PN_WHOLE,          // mod page of a mod in parts: the bar's state (%s: On, Off, ...), as its switch is every part's
     UI_CAT_PN_HINT_WHOLE,     // ... footer: X away from a part's row
+    UI_CAT_PN_WHOLE_LINE,     // ... under it, while X is the part's the cursor is on
+    UI_CAT_PN_HINT_PART,      // ... footer: X on a part's row
+    UI_CAT_FILE_PARTS,   // heading of an entry's parts
+    UI_CAT_LIBRARY_PART_IN_ALL,   // a part greyed because a part holding it is on (%s: that part)
+    UI_CAT_LIBRARY_EVERY_PART,   // what On turns on when no part holds the others
+    UI_CAT_LIBRARY_GROUP_MOD_DESC,   // above a folded page's parts (%s: what On turns on)
+    UI_CAT_PARTS_REMOVE,   // heading
+    UI_CAT_PARTS_REMOVE_DESC,
+    UI_CAT_PARTS_REMOVE_LAST,
+    UI_CAT_PARTS_KEEPS,   // in the question
     UI_CAT_MEDIA_AUTHOR,  // the mod page, a hand-installed mod: a picture past a limit (%s: the file, %s: why, English)
     UI_CAT_MEDIA_HINT_PICTURES,   // the mod page's footer: its pictures
     UI_CAT_COOP_PAGE,    // the mod page: no co-op declaration (still treated as needing both players)
