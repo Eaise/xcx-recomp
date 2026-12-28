@@ -2,8 +2,8 @@
 // What a mod written in C and compiled to WebAssembly may ask the game for. EXPERIMENTAL: names and meanings can still change.
 //
 // The module exports a function for each thing it wants to hear, all void f(void): init, on_started, on_settings_changed,
-// on_enemy_defeated, on_save_loaded, on_zone_entered, on_fast_traveled, on_party_wiped, on_zone_moved, on_city_entered. The game
-// calls them a moment after the event, as it does a Lua script's (docs/lua-mods.md).
+// on_enemy_defeated, on_save_loaded, on_zone_entered, on_fast_traveled, on_party_wiped, on_zone_moved, on_city_entered,
+// on_chest_dropped. The game calls them a moment after the event, as it does a Lua script's (docs/lua-mods.md).
 //
 // A module that draws exports uint32_t draw(uint32_t ms), called every frame while its box is up: 1 to stay up, 0 when there is nothing to
 // show; the game then asks again when a value or setting of the mod changes, its script shows something else or a save loads. A call whose
@@ -69,8 +69,8 @@ MOD_IMPORT(bar) void bar(float x, float y, float w, float h, float share, uint32
 MOD_IMPORT(state) uint32_t state(void *to, uint32_t len);
 // script: hands draw at most 256 bytes, which state gives it; more stops the script
 MOD_IMPORT(show) void show(const void *from, uint32_t len);
-// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before
-enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6 };
+// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat the game doesn't count for this player in co-op (another player's, or nobody's), and on a game without the capability chest-events: name it in requires
+enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6, EVENT_RANK = 7, EVENT_OWN = 8 };
 // box's anchor: under the mini-map, below the boxes of other mods
 enum { UNDER_MINIMAP = 0 };
 // panel's style

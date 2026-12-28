@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { WASM_MOD_ABI = 3, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
+enum { WASM_MOD_ABI = 4, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
 
 // Why a call did not return on its own. Below 100: wasm2c's own traps (out of bounds, deep recursion, division...).
 enum { WASM_MOD_OK = 0, WASM_MOD_OUT_OF_STEPS = 100, WASM_MOD_BAD_POINTER, WASM_MOD_NO_STACK, WASM_MOD_NOT_LIVE,
@@ -53,7 +53,7 @@ typedef struct WasmModAsk {
 typedef int (*WasmModAnswer)(void *mod, const WasmModAsk *ask, uint32_t *out);   // 0: the mod is stopped (WASM_MOD_REFUSED)
 
 // An event's fields by number, as mod_calls.json names them for authors (EVENT_ROW); one the event does not have reads 0.
-enum { WASM_FIELD_SEQ, WASM_FIELD_TIME, WASM_FIELD_ROW, WASM_FIELD_FAMILY, WASM_FIELD_KIND, WASM_FIELD_ZONE, WASM_FIELD_FROM, WASM_FIELDS };
+enum { WASM_FIELD_SEQ, WASM_FIELD_TIME, WASM_FIELD_ROW, WASM_FIELD_FAMILY, WASM_FIELD_KIND, WASM_FIELD_ZONE, WASM_FIELD_FROM, WASM_FIELD_RANK, WASM_FIELD_OWN, WASM_FIELDS };
 
 // steps: how many the call may take (docs/wasm-mods.md says what one is).
 typedef struct {

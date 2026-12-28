@@ -41,7 +41,7 @@ A script's functions have no arguments and no result, and it has at least one:
 | `init` | once when the mod starts, and again when it starts anew |
 | `on_started` | once, when every mod has started; not when this one starts anew later, so set up in `init` |
 | `on_settings_changed` | when a setting of the mod's page ([mod-settings.md](mod-settings.md)) has another value |
-| `on_enemy_defeated`, `on_save_loaded`, `on_zone_entered`, `on_fast_traveled`, `on_party_wiped`, `on_zone_moved`, `on_city_entered` | for that [game event](mod-logic.md#events) |
+| `on_enemy_defeated`, `on_save_loaded`, `on_zone_entered`, `on_fast_traveled`, `on_party_wiped`, `on_zone_moved`, `on_city_entered`, `on_chest_dropped` | for that [game event](mod-logic.md#events); a mod with `on_chest_dropped` names `chest-events` in `"requires"` |
 
 They run on the mod thread, never on the game's. `event_get` reads the event's fields. Actions, flags, values and settings are those of Lua's
 api 2 with the same checks and limits ([lua-mods.md](lua-mods.md)). What differs:

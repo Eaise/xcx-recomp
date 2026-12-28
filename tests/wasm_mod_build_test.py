@@ -504,7 +504,7 @@ class Build(unittest.TestCase):
             out[0] = answer
             return says
         self.host = ANSWER(host)   # kept: the library has only its address
-        self.assertEqual((api.abi, api.size), (3, ctypes.sizeof(Api)))
+        self.assertEqual((api.abi, api.size), (4, ctypes.sizeof(Api)))
         api.host(self.host, 77)
         return api
 
@@ -530,9 +530,9 @@ class Build(unittest.TestCase):
 
     def test_an_events_fields(self):
         field = lambda n: give(b'\x41' + bytes([n]) + b'\x10\1')
-        api = self.load(module(field(0) + field(6) + field(7) + field(0x7f), imports=GIVES + [imp('event_get', GET)]))
+        api = self.load(module(field(0) + field(8) + field(9) + field(0x7f), imports=GIVES + [imp('event_get', GET)]))
         api.start(1000)
-        self.assertEqual([api.call(0, (U * 7)(*range(10, 17)), 10000), self.given()], [OK, [10, 16, 0, 0]])
+        self.assertEqual([api.call(0, (U * 9)(*range(10, 19)), 10000), self.given()], [OK, [10, 18, 0, 0]])
         self.assertEqual([api.call(0, None, 10000), self.given()], [OK, [0] * 4])   # no event: nothing of the last one
 
     def test_what_it_asks_for(self):

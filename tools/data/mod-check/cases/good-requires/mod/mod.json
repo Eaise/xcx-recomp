@@ -5,6 +5,7 @@
   "requires": [
     "answer-chest-bonus",
     "ask-chest-bonus",
+    "chest-events",
     "creator-facial-hair",
     "creator-hairstyles",
     "flag-answers",

@@ -17,7 +17,7 @@ What a mod may rely on, and what it may not, is in [lua-mods.md](lua-mods.md), "
 
 Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c` (rules and answers), `runtime/chest_roll.c`
 (the chest rank roll, which asks for an answer), `runtime/game_watch.c`
-(fast travel, party wipe, zone moves, coming into New LA and a defeat's family, noticed while a mod listens),
+(fast travel, party wipe, zone moves and coming into New LA, noticed while a mod listens, and a defeat's family),
 `runtime/game_field.c` (the defeat report and the field's HUD state), `runtime/mod_game.c` (the Lua side). Tests:
 `tests/mod_events_test.py`,
 `tests/mod_rules_test.py`, `tests/chest_roll_test.py`, `tests/game_watch_test.py`, `tests/game_field_test.py`, `tests/mods/test_game.py`.
@@ -26,7 +26,8 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
 
 | Event | Fields |
 |---|---|
-| `enemy.defeated` | `row` (the enemy's row), `family`, `kind` (the family, or a number of its own for an enemy without one) |
+| `enemy.defeated` | `row` (the enemy's row), `family`, `kind` (the family, or a number of its own for an enemy without one), `own` (0 when the game doesn't count it for this player) |
+| `chest.dropped` | `row` (the enemy that left it), `rank` (1 gold, 2 silver, 3 bronze) |
 | `save.loaded` | |
 | `zone.entered` | `zone`, `from` (0 for the first zone after a load) |
 | `zone.moved` | `zone`, `from` (a move to another area by any route) |
@@ -37,6 +38,15 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
 - `enemy.defeated` comes from the game's own defeat report, the one its squad tasks hear, so every defeat counts the
   same way whoever landed the blow. `family` is the enemy's family as the game counts it for its statistics (0 for an
   enemy it counts under none); `kind` is `family` when there is one, so a mod can tell a run of the same kind of enemy.
+  `own` is 1 for a defeat of this player's party. It is 0 only in a co-op session, when the game doesn't count the defeat in
+  this player's statistics: another player made it, or nobody did (a fall). The `family` of such a defeat is 0. A streak that
+  a partner shouldn't break asks `event.own == 1`.
+- `chest.dropped` fires for each chest a defeated enemy leaves, as the game rolls its rank: after that enemy's
+  `enemy.defeated`, before the chest is opened. An enemy can leave several, or none.
+  In co-op it can come for another player's defeat too, after an `enemy.defeated` whose `own` is 0.
+- `chest.dropped` and `own` came after the rest: a mod that uses either names the capability `chest-events` in
+  `"requires"`, so an older build leaves the mod out and says why. A script can also ask `host.has('game.chest.dropped')`
+  and `host.has('enemy.defeated.own')`.
 - `save.loaded` fires once the world is up with that save (a New Game counts as a load; switching mods in the Mods tab
   does not). Whatever a mod keeps for one save is reset here. A mod turned on while a save is up hears its first one at
   the next load.
@@ -46,7 +56,7 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
 - `city.entered` fires when the party comes into New LA from the field, on foot, by Skell or flying; moving between
   its districts or out of it is no entry.
 
-The game watch notices the last four only while a mod listens for one of them. The events need the game's 2.0.0 update,
+The game watch notices `fast.traveled`, `party.wiped`, `zone.moved` and `city.entered` only while a mod listens for one of them. The events need the game's 2.0.0 update,
 where the hooks they come from were checked; on another build none fire. That build registers the capability
 `game-events` (`docs/mod-state.md`, "Mods that need a capability"): a mod whose data needs its script names it, so on
 another build it is not applied at all rather than half. A mod whose data needs its rules names `mod-rules` the same
@@ -230,6 +240,7 @@ A script's answer stays one number given ahead (`host.answer.set`).
 
 `examples/mods/kill-chain-rules/mod.json` is the chain through a table above, with notices: Kill Chain in its simplest form, with no counter on
 the screen. Copy its folder into `mods/` and turn on `kill-chain-rules` in the Mods tab. A mod of rules alone needs no `romfs` folder.
+`examples/mods/gold-chests/mod.json` counts the player's own defeats since the last gold chest and says so when the next one drops.
 
 ## What it costs
 
