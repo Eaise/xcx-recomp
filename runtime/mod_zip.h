@@ -15,7 +15,8 @@
 #define MOD_ZIP_LIMIT ((uint64_t)16 << 30)   // bytes a mod may unpack to
 
 // What the game reads from a mod's own folder, mods/<id>/, beside romfs/: a file, or a folder (ending in '/') with
-// everything below it. Matched in any case, installed in this spelling. installer/mod_layout.py MOD_ROOT is the same
+// everything below it. A '*' stands for a language code (mod_root_lang). Matched in any case, installed in this
+// spelling. installer/mod_layout.py MOD_ROOT is the same
 // list (tests/mods_manager_test.py compares them). mod_zip_unpack_romfs takes these from beside a zip's romfs folder,
 // and runtime/mod_library.c (lift_root_files) from beside a hand-unpacked mod's.
 static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tables (mod_state.c, mod_manifest_read)
@@ -25,6 +26,8 @@ static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tabl
                                        "collectopedia/",   // collectible pictures, region banners (collect_sheets.c)
                                        "variants/",    // file sets its settings page picks (romfs_mods.c, mod_state.c)
                                        "card/",       // its card's pictures (mod_catalog_card.c)
+                                       // its page, also per language (mod_catalog_docs.h), and the page's pictures
+                                       "README.md", "README.*.md", "CHANGELOG.md", "CHANGELOG.*.md", "pictures/",
                                        // docs/mod-folders.md: a feature's texts (folder_text.c), tutorial pictures
                                        // (tutorials_mod.c) and artwork
                                        "text/", "tutorial/", "art/"};
