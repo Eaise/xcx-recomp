@@ -5716,11 +5716,13 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         ImGui::GetStyle() = g_base_scaled;
     }
     spoils_panel_draw((int)t->width, (int)t->height, open);
-    if (!catalog) mod_boxes_draw(t);   // behind the catalog a box would show through it
+    mod_boxes_draw(t);
     feats_notice_draw(t);
     mod_screen_draw(t);
     mod_toast_draw(t);
     feats_screen_draw(t);   // over the HUD pieces above: the screen hides the game
+    // the catalog's window lets a little through, and the pieces above are over the black it laid under itself: black once more
+    if (catalog) ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)t->width, (float)t->height), IM_COL32(0, 0, 0, 255));
     key_note_draw(t, frame);
     perf_draw(t, scale);
     prep_draw(scale, prep_pct);
