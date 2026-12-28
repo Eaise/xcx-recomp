@@ -879,6 +879,38 @@ static void updated_in_place(void) {
     WANT(!swapped.wrong, "%u of %u answers neither the old nor the new one", swapped.wrong, swapped.asks);
 }
 
+// A mod's next version finds the kept values of the one before in the save: a new one starts at 0, a dropped one stays there,
+// a lower "max" caps what is read and not what is kept, and the version before finds all of it again.
+static void updated_values(void) {
+#define COUNTS "\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"add kills 1\"]}]}"
+    static const char V1[] = "{\"values\": {\"kills\": {\"keep\": \"save\"}, \"old\": {\"keep\": \"save\"}}, " COUNTS;
+    static const char V2[] = "{\"values\": {\"new\": {\"keep\": \"save\"}, \"kills\": {\"keep\": \"save\", \"max\": 20}}, " COUNTS;
+    static const char V3[] = "{\"values\": {\"kills\": {}}, " COUNTS;   // counted, no longer kept
+    char err[300];
+    uint32_t v = 0;
+    mod_state_set_value("ledger", "logic/kills", 50), mod_state_set_value("ledger", "logic/old", 7);
+    WANT(load("ledger", V1, err), "%s", err);
+    loads++, mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 51 && val("ledger", "old") == 7, "the first version: %u, %u", val("ledger", "kills"), val("ledger", "old"));
+    WANT(load("ledger", V2, err), "%s", err);   // in the middle of play: no load in between
+    mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 20 && val("ledger", "new") == 0, "the next one: %u, %u", val("ledger", "kills"), val("ledger", "new"));
+    WANT(mod_state_value("ledger", "logic/kills", &v) && v == 51, "a lower max leaves the kept value: %u", v);
+    WANT(mod_state_value("ledger", "logic/old", &v) && v == 7, "a dropped value stays: %u", v);
+    WANT(!mod_state_value("ledger", "logic/new", &v), "a new value is not kept before it changes");
+    WANT(load("ledger", V3, err), "%s", err);
+    loads++, mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 1 && mod_state_value("ledger", "logic/kills", &v) && v == 51, "no longer kept: the save's stays: %u", v);
+    WANT(load("ledger", V1, err), "%s", err);   // back to the first version
+    loads++, mod_events_update();
+    WANT(val("ledger", "kills") == 51 && val("ledger", "old") == 7, "back: %u, %u", val("ledger", "kills"), val("ledger", "old"));
+    drop_logic("ledger");
+#undef COUNTS
+}
+
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
 static const char *file_text(const char *path) {
     static char text[8192];
@@ -1310,6 +1342,7 @@ int main(int argc, char **argv) {
     off_is_never();
     two_threads();
     updated_in_place();
+    updated_values();
     sums();
     asked_now();
     many();

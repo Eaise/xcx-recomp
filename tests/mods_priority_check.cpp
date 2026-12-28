@@ -8,6 +8,7 @@
 // library's picked mod.
 #define XCX_MOD_UI_TESTING
 #include "../runtime/ui/mods_page.cpp"
+bool catalog_launch_pad(float,bool) {return false;}   // the mod catalog's banner: tests/mod_catalog_grid_test.py
 #include <cstdlib>
 #include <cstddef>
 #include <cstdint>
