@@ -299,15 +299,15 @@ static int mask_mode(void) {
 }
 
 // How strongly the bias mask favours the current frame on things that move on their own
-// (XCX_DLSS_CHAR_MASK, percent, live; 0 off). 65 as in TotK Recomp's char_bias.
+// (XCX_DLSS_CHAR_MASK, percent, live; 0 off). 100 preserves the original full-strength mask.
 static float char_bias(void) {
     static float v = -1; static unsigned seen = 0;
     unsigned version = cfg_version();
     if (v < 0 || seen != version) {
         const char *s = cfg_get("XCX_DLSS_CHAR_MASK");
         char *end = NULL;
-        long n = s && *s ? strtol(s, &end, 10) : 65;
-        if (end && (end == s || *end)) n = 65;
+        long n = s && *s ? strtol(s, &end, 10) : 100;
+        if (end && (end == s || *end)) n = 100;
         v = n <= 0 ? 0.0f : n >= 100 ? 1.0f : (float)n / 100.0f;
         seen = version;
     }
