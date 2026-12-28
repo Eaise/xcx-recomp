@@ -4,6 +4,7 @@
 //   check <mods folder> again <times>          the runtime started and stopped so often: how much memory stays behind
 // What each mod does to the game is counted: a line a mod with its calls and a hash of them in order.
 #include "mod_runtime.c"
+#include "romfs_mods.h"
 #include <stdarg.h>
 #include <time.h>
 
@@ -163,8 +164,8 @@ static void late(const char *root, const char *note) {
         if (!mod_runtime_made(&plan->mods[i])) plan->mods[i].enabled = 0, plan->mods[i].rejected = 1, printf("late: %s held back\n", plan->mods[i].id);
     ModRuntime *rt = mod_runtime_start(plan, report, never);
     while (mod_runtime_event(rt, never)) {}
-    unmet = 7, look(rt, root, "being made", 1);
-    if (getenv("LATE_FAILS")) unmet = 8, look(rt, root, "can't be made", 1);
+    unmet = ROMFS_MOD_BUILDING, look(rt, root, "being made", 1);
+    if (getenv("LATE_FAILS")) unmet = ROMFS_MOD_UNBUILT, look(rt, root, "can't be made", 1);
     if (rename(away, note)) exit(6);
     if (!getenv("LATE_FAILS")) unmet = 0, look(rt, root, "made", 1);
     left = 200;
