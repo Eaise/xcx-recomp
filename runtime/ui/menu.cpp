@@ -2953,7 +2953,7 @@ static bool menu_save_failed(float y) {
     return true;
 }
 
-// Esc or B closes the menu (after What's new's Try it or Credits it goes back there first, and a device's page of the
+// Esc or B closes the menu (after What's new's Try it, Open or Credits it goes back there first, and a device's page of the
 // Controls tab to the panes), unless a prompt or popup had the input when the frame began.
 static bool popup_open_last;
 static void try_setting_stop(void);
@@ -2965,7 +2965,7 @@ static void menu_close_keys(bool popup_was_open) {
     if (g_tab != TAB_ADVANCED) g_modal = false;
     if (!was_modal) upd_ui_keys(ImGui::GetIO().WantTextInput);   // Y or U: the update window, the status, or What's new
     if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
-        if (upd_ui_back()) try_setting_stop();   // What's new again, once after its Try it or Credits
+        if (upd_ui_back()) try_setting_stop();   // What's new again, once after its Try it, Open or Credits
         else if (g_tab != TAB_CONTROLS || !ctl_back()) set_open(0);
     }
 }
@@ -5807,6 +5807,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             upd_ui_window(version, t->width, t->height, scale, g_pad_last);   // the update window over F1, while up
             upd_ui_whats_new(t->width, t->height, scale, g_pad_last);         // What's new, while up
             if (upd_ui_take_close()) set_open(0);   // What's new opened F1 for itself and was closed: F1 closes too
+            // an item's Open: the Mod Catalog from the next frame, over F1 > Mods, where its B goes
+            if (upd_ui_take_catalog() && g_open.load(std::memory_order_relaxed)) g_tab_request = TAB_MODS, catalog_window_show();
             // its contributors' link: F1 on Credits (not when F1 was closed the same frame: never carried to the next open)
             if (upd_ui_take_credits() && g_open.load(std::memory_order_relaxed)) g_tab_request = TAB_CREDITS;
             upd_ui_back_tick(g_tab, g_try.tries || g_tab_request >= 0);

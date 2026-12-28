@@ -1047,7 +1047,12 @@ static void catalog_tab(float scale, bool pad, float foot) {
     static int to_clear;   // frames left for Clear to take a pad's cursor, when the card that had it is gone
     if (n) to_clear = 0;
     else if (!g_no_match) to_clear = 8;
-    g_no_match = !n;
+    g_no_match = !n && cat_generation();   // before the first set of mods is read there is nothing to match yet
+    if (!n && !g_no_match) {
+        ImGui::Dummy(ImVec2(0, px(30, scale)));
+        kit::centered(menu_text(UI_MODS_LOADING), kit::kDim);
+        return;
+    }
     if (!n) {
         ImGui::Dummy(ImVec2(0, px(30, scale)));
         kit::centered(said_below ? lib_line : menu_text(UI_CAT_NO_MATCH), said_below && amiss ? kit::kHealthNote : kit::kDim);
@@ -1172,7 +1177,7 @@ static void window_closed(void) {
 void catalog_window_show(bool attention, CatalogFrom from) {
     g_shown = true;
     g_tab = TAB_CATALOG;
-    cat_source_install();   // --mod-catalog comes here without a look at F1 > Mods or F1 > Game
+    cat_source_install();   // --mod-catalog and What's new come here without a look at F1 > Mods or F1 > Game
     cat_showing();
     g_from = from;
     g_focus = -1;
@@ -1521,7 +1526,7 @@ static bool pad_ready(const int *on_rows, int n_on) {
 }
 
 bool catalog_launch_pad(float scale, bool focus_first) {
-    cat_source_install();   // the first look at F1 > Mods or F1 > Game: until then the list costs nothing
+    cat_source_install();   // the first look at F1 > Mods or F1 > Game (or catalog_window_show): until then the list costs nothing
     cat_refresh();
     cat_collection_notes_watch();   // a mod switched off here is the player's own from then on
     watch_installs();

@@ -68,8 +68,8 @@ Thirty of them, ten to a page
   show leaves the button with nowhere to go on the others.
 - `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, `mod:<id>` for a
   mod's page in it. The title of one that opens a mod shows with "Mod:" before it, so leave that out of the file. A game
-  without that window, or a mod it doesn't know, shows the item with no button. The buttons come with the Mod Catalog:
-  until it is in the game, such an item shows without one.
+  without that window, or a mod it doesn't know, shows the item with no button. The button for a mod comes
+  with the catalog's page for each mod: until that is in the game, such an item shows without one.
 - `python tools/gather_changelog.py --check` checks the file, and so does CI. `--release` writes it into
   `release-notes.json` and deletes it with the gathered fragments, so the next release picks its own (a candidate, like
   `0.4.0-rc1`, deletes nothing: its release gathers the same files). A notice that still matters then is written again.
