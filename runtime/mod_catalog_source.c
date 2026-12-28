@@ -946,10 +946,14 @@ static int set_on(const CatRow *row, int on) {
         const ModLibRow *p[CAT_MODS_MAX];
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
-        int refused = 0;
-        for (int i = 0; i < n; i++)
+        int refused = 0, i = 0;
+        for (; i < n && !(on && refused); i++)
             if (!on || goes_on(p, n, i))
                 refused |= !modlib_set_enabled(p[i]->id, on);
+        if (on && refused) {   // all of them or none: those that did go on go off again
+            while (i-- > 0)   // the reason stays for modlib_refusal: a switch that goes well leaves it
+                if (goes_on(p, n, i) && !p[i]->enabled) (void)modlib_set_enabled(p[i]->id, 0);
+        }
         changed();   // also with a part refused: the next set shows the ones that did switch
         return refused ? -1 : 0;
     }
