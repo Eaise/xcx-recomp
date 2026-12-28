@@ -77,6 +77,8 @@ int mod_check_run(const char *folder) {
     // What a mod may require: as boot.c registers it for the 2.0.0 game, which no game file is opened to ask for.
     mod_capabilities_builtin();
     mod_capability_set("game-events", 1);
+    mod_capability_set("chest-events", 1);
+    mod_capability_set("mod-tutorials", 1);
     mod_capability_set("mod-rules", 1);
     mod_capability_set("mod-screens", rt_mod_menu_capable());
     mod_rules_capabilities(1);

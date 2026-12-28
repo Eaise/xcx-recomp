@@ -50,14 +50,13 @@ At most 64 KiB when it names a `script`, else 1 MB: past that the rules and the 
 | Key | Takes | Without it | When it's wrong |
 |---|---|---|---|
 | `id` | an id, 63 bytes; pick `author.mod` for a new mod | the folder's name | none of the mod's flags, regions and other names are used. In a Lua mod it must be the folder's name. |
-| `name` | text, 96 bytes. The game reads it for a mod with a `script`. Other mods show the name in [`library.ini`](#libraryini), then the folder's, until the Mod Catalog reads it for them. | the folder's name | ignored |
+| `name` | text, 96 bytes. The game reads it for a mod with a `script`. The [Mod Catalog](mod-catalog.md) reads it for every mod; the list in F1 > Mods shows other mods under the name in [`library.ini`](#libraryini), then the folder's. | the folder's name | ignored |
 | `version` | text such as `"1.2.0"`, 31 bytes, without quotes, backslashes or control characters. In a mod with a `script`: `x.y.z` (23 bytes) or one whole number (9 digits). | none; `0.0.0` with a `script` | the same as a wrong `id`, also for a number instead of text; `0.0.0` with a `script` |
 
 ### For the Mod Catalog
 
-The Mod Catalog, one window with a card for every mod, comes later
-([its design](https://github.com/jmars125/xcx-recomp/issues/608)). Until then the game skips these keys, except for `coop`
-in a mod with a `script`, so they can be written now and change nothing. The two right columns say how the card's reader takes them.
+The [Mod Catalog](mod-catalog.md) reads these keys, and [Mod catalog cards](mod-catalog-cards.md) says which of them it shows today.
+The rest of the game skips them, except for `coop` in a mod with a `script`. The two right columns say how the card's reader takes them.
 
 | Key | Takes | Without it | When it's wrong |
 |---|---|---|---|
@@ -89,6 +88,7 @@ More: [All or nothing](mod-all-or-nothing.md) and [Mod state](mod-state.md), "Mo
 | `settings` | a settings page | the page is turned off; the mod still loads | [Settings pages](mod-settings.md) |
 | `was` | old names of its settings and their options, so that players keep their choices | that entry is left out | [Settings pages](mod-settings.md), "Renaming a setting" |
 | `logic` | `values`, `tables`, `texts`, `answers` and `rules` | one mistake leaves out all of it; the rest of the mod loads | [Mod logic](mod-logic.md) |
+| `tutorial` | `tab`, `title`, up to 8 `pages`, and `"opens": "start"` if it opens by itself the first time the mod is on in a save; needs `"mod-tutorials"` in `requires` | there is no tutorial, with a line in the log; a page with a bad picture shows none, one without a text is left out; the rest of the mod loads | [Tutorials](https://github.com/jmars125/xcx-recomp/blob/master/docs/tutorials.md#from-any-mod) |
 | `script` | the script's file name: lower case letters, digits, `_` and `-`, ending in `.lua` or `.wasm`; a `.wasm` one needs `"wasm-mods"` in `requires` | the mod isn't started; with any other ending it has no script | [Lua mods](lua-mods.md), [WebAssembly mods](wasm-mods.md) |
 | `draw` | the name of a `.wasm` file that draws a box on the field, made as in `script`; needs `"wasm-draw"` in `requires` | with a wrong name or without `"wasm-draw"` nothing is drawn and the rest of the mod loads; with a file that is missing, larger than 1 MiB or refused, the whole mod is left out | [WebAssembly mods](wasm-mods.md), "Drawing" |
 | `menu` | a page of the mod that opens from the game's menu: `list`, `label` and `screen`, the name of its `.wasm` file; needs `"mod-screens"` in `requires` | with a wrong key or without `"mod-screens"` there is no row and the rest of the mod loads; with a file that is missing, larger than 1 MiB or refused, the whole mod is left out | [Pages of mods](mod-screens.md) |
@@ -183,7 +183,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `cheats/` | cheat files | yes |
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
-| `text/`, `tutorial/`, `art/` | words of a mod's [page](mod-screens.md), and words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
+| `text/`, `tutorial/`, `art/` | words of a mod's [page](mod-screens.md), and the words and pictures of its [tutorial](https://github.com/jmars125/xcx-recomp/blob/master/docs/tutorials.md#from-any-mod); also the words and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
 | `card/` | the card's pictures | yes |
 | `main.lua`, or the files `script`, `draw` and `menu` name | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 

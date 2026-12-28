@@ -93,6 +93,8 @@ int main(void) {
         if (s.len) CHECK(one(&s, "a\xff ") && !out[0]);
         s.style = ~0u;
         if (k == WASM_SHAPE_PANEL || k == WASM_SHAPE_QUAD || k == WASM_SHAPE_TEXT || k == WASM_PAGE_FIT || k == WASM_PAGE_PIECE || k == WASM_PAGE_HINT) CHECK(one(&s, "abc"));
+        s.style = WASM_TEXT_NUMERALS;   // a box's font: a page has it not
+        if (k == WASM_SHAPE_TEXT || k == WASM_PAGE_FIT) CHECK(one(&s, "abc"));
     }
     for (uint32_t what = WASM_PAGE_KINDS; what; what = what < 1000 ? what + 1 : what < 0x80000000u ? what * 2 : 0) CHECK(one(&(WasmPageShape){.what = what}, ""));
     WasmPageShape s = {.what = WASM_PAGE_RECT, .v = {0, 0, -1, 5}};

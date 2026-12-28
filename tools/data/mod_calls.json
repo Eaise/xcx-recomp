@@ -11,7 +11,9 @@
   {"name": "action_flag", "in": ["text name", "i32 value"], "out": "i32", "say": "script: sets one of the mod's flags. As every action: 1 taken, 0 refused (the log says why), as all are in init and on_started"},
   {"name": "action_give", "in": ["i32 type", "i32 id", "i32 count"], "out": "i32", "say": "script: gives the player an item: type 1 to 63 but not 27, id 1 to 8191, count 1 to 99"},
   {"name": "action_toast", "in": ["text s"], "out": "i32", "say": "script: a line on a card at the left, 1 to 95 bytes, in the player's language"},
+  {"name": "action_tutorial", "out": "i32", "say": "script: shows the mod's tutorial (\"tutorial\" in mod.json) when the field is free, once in a save; asking again does nothing"},
   {"name": "now", "out": "i32", "say": "draw, screen: ms, the clock draw(ms) runs on; compare by subtracting: it wraps; in screen_input that of the frame before"},
+  {"name": "target", "out": "i32", "say": "draw: the family of the enemy the player has targeted, the number EVENT_FAMILY and event.family give; 0 for none, or one the game counts under no family"},
   {"name": "box", "in": ["i32 anchor", "f32 w", "f32 h"], "say": "draw: once: the size of the mod's box, at most 320 x 180"},
   {"name": "panel", "in": ["i32 style", "f32 x", "f32 y", "f32 w", "f32 h", "f32 slant"], "say": "draw, screen: a slanted readout as the game's HUD has; slant: how far its top leans to the right, in pixels, at most w"},
   {"name": "quad", "in": ["f32 x0", "f32 y0", "f32 x1", "f32 y1", "f32 x2", "f32 y2", "f32 x3", "f32 y3", "i32 fill", "i32 line", "f32 width", "i32 flags"], "say": "draw, screen: four points, filled and outlined; a point given twice in a row makes a triangle; colors are 0xRRGGBBAA, the outline 0 to 8 wide (a page: 40)"},
@@ -36,13 +38,13 @@
   {"name": "note", "in": ["text s"], "say": "screen: a line on a dark band across the page, as when the game refuses something"},
   {"name": "screen_close", "say": "screen: closes the page"}
  ],
- "handlers": ["init", "on_started", "on_settings_changed", "on_enemy_defeated", "on_save_loaded", "on_zone_entered", "on_fast_traveled", "on_party_wiped", "on_zone_moved", "on_city_entered"],
+ "handlers": ["init", "on_started", "on_settings_changed", "on_enemy_defeated", "on_save_loaded", "on_zone_entered", "on_fast_traveled", "on_party_wiped", "on_zone_moved", "on_city_entered", "on_chest_dropped"],
  "constants": [
-  ["event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before", {"EVENT_SEQ": 0, "EVENT_TIME": 1, "EVENT_ROW": 2, "EVENT_FAMILY": 3, "EVENT_KIND": 4, "EVENT_ZONE": 5, "EVENT_FROM": 6}],
+  ["event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat the game doesn't count for this player in co-op (another player's, or nobody's), and on a game without the capability chest-events: name it in requires", {"EVENT_SEQ": 0, "EVENT_TIME": 1, "EVENT_ROW": 2, "EVENT_FAMILY": 3, "EVENT_KIND": 4, "EVENT_ZONE": 5, "EVENT_FROM": 6, "EVENT_RANK": 7, "EVENT_OWN": 8}],
   ["box's anchor: under the mini-map, below the boxes of other mods", {"UNDER_MINIMAP": 0}],
   ["panel's style", {"PANEL_DARK": 0, "PANEL_STARS": 1}],
   ["quad's flags: the outline is a line through the points, not closed", {"OPEN": 1}],
-  ["text's flags: x is the middle or the right end, y the middle", {"CENTER": 1, "RIGHT": 2, "MIDDLE": 4}],
+  ["text's flags: x is the middle or the right end, y the middle; NUMERALS, in a box alone: the font of the game's own numbers", {"CENTER": 1, "RIGHT": 2, "MIDDLE": 4, "NUMERALS": 8}],
   ["piece's parts: a window and a popup with their title, the cursor, the cursor while something is moved, a check box, a checked one, a tick, a padlock, the button its title names (\"{button.l}\")", {"PIECE_WINDOW": 0, "PIECE_POPUP": 1, "PIECE_CURSOR": 2, "PIECE_GRAB": 3, "PIECE_BOX": 4, "PIECE_CHECKED": 5, "PIECE_TICK": 6, "PIECE_PADLOCK": 7, "PIECE_BUTTON": 8}],
   ["hint's buttons; the last is left and right", {"BUTTON_A": 0, "BUTTON_B": 1, "BUTTON_X": 2, "BUTTON_Y": 3, "BUTTON_L": 4, "BUTTON_R": 5, "BUTTON_PLUS": 6, "BUTTON_MINUS": 7, "BUTTON_SIDES": 8}],
   ["screen_input's bits; the left stick counts as the directions", {"PAD_A": 1, "PAD_B": 2, "PAD_X": 4, "PAD_Y": 8, "PAD_L": 64, "PAD_R": 128, "PAD_PLUS": 1024, "PAD_MINUS": 2048, "PAD_LEFT": 4096, "PAD_UP": 8192, "PAD_RIGHT": 16384, "PAD_DOWN": 32768}]

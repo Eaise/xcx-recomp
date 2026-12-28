@@ -31,6 +31,11 @@ Simulated online is built to work alongside it, so you'll be able to play among 
 
 ## Notable features
 
+### [Mod Catalog](mod-catalog.md)
+
+Every mod you have as a card with a picture, in one window: F1 > Mods. Search them and their settings, filter them, and turn
+them on and off without leaving the game. When a mod needs another one, the catalog says so and turns on both.
+
 ### [Target Lines](target-lines.md)
 
 In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an arc from each fighter to its target,
@@ -134,7 +139,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Maxwell and NVN behavior](maxwell.md) | quirks of the Switch GPU that a port has to match |
 | [Game data tables](game-data-tables.md) | finding values in the game's data files |
 | [Main menu rows](menu-rows.md) | changing what the in-game main menu shows and does |
-| [Tutorials of the recomp's features](tutorials.md) | explaining a feature in the game's own tip window |
+| [Tutorials](tutorials.md) | explaining a feature, or a mod of your own, in the game's own tip window |
 | [Creator's 8-row list](creator-layout.md) | making room for an eighth row in the creator's category list |
 | [Simulated online design](sim-online/design.md) | how simulated online plugs into the game |
 
@@ -146,6 +151,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Tester guide](tester-guide.md) | running the build on your own GPU |
 | [Test hooks](testing.md) | automated runs that play the game without anyone at the controller |
 | [Save generator](save-generator.md) | a test save for the end of any chapter, worked out from your own game files |
+| [The Mod Catalog's code](mod-catalog-code.md) | how the catalog is built, and how to add to it |
 | [From an idea to a feature](ideas-and-designs.md) | where ideas and the designs of big features live, and how to move one forward |
 | [Releases and patches](releasing.md) | version numbers, release branches and how a fix reaches the last release |
 

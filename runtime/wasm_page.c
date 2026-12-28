@@ -159,7 +159,7 @@ const char *wasm_page_shape(WasmPageFrame *f, const WasmPageShape *s, const char
         break;
     }
     case WASM_SHAPE_TEXT: case WASM_PAGE_FIT: case WASM_PAGE_PARA:
-        if (s->what != WASM_PAGE_PARA && (s->style >= WASM_TEXT_STYLES || (s->style & 3) == 3)) return "a style the game does not have";
+        if (s->what != WASM_PAGE_PARA && (s->style >= WASM_TEXT_NUMERALS || (s->style & 3) == 3)) return "a style the game does not have";
         if (!within(v[2], WASM_PAGE_SIZE_MIN, WASM_PAGE_SIZE_MAX)) return "a text of a size the game does not draw";
         area = least((float)strlen(out) * v[2] * v[2], (float)WASM_PAGE_W * WASM_PAGE_H);   // its characters are at most about as wide as high
         break;

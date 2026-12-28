@@ -1,5 +1,6 @@
 // Draws a mod's box (mod_box.h). Every number and text here comes from the mod: wasm_draw_shape() says first whether it can be drawn.
 #include "mod_box.h"
+#include "imgui_internal.h"
 #include <string.h>
 #include <math.h>
 
@@ -83,8 +84,18 @@ void mod_box_shape(ImDrawList *dl, uint32_t what, uint32_t style, const float *v
     }
 }
 
+// The numerals' font has Latin and Cyrillic letters too (game_font_add), but not every character a mod's words may have.
+static bool has_all(ImFont *f, const char *s) {
+    while (*s) {
+        unsigned c;
+        s += ImTextCharFromUtf8(&c, s, NULL);
+        if (c > IM_UNICODE_CODEPOINT_MAX || !f->FindGlyphNoFallback((ImWchar)c)) return false;
+    }
+    return true;
+}
+
 void mod_box_draw(ImDrawList *dl, const WasmBox *box, const WasmShape *shapes, int n, float right, float top, float u, ImFont *font,
-                  uint64_t now_ms, WasmDrawName name, ModBoxLeftOut left_out, int mod) {
+                  ImFont *numerals, uint64_t now_ms, WasmDrawName name, ModBoxLeftOut left_out, int mod) {
     if (const char *why = wasm_draw_box(box)) {
         left_out(mod, why);
         return;
@@ -101,9 +112,13 @@ void mod_box_draw(ImDrawList *dl, const WasmBox *box, const WasmShape *shapes, i
             left_out(mod, why);
             continue;
         }
-        if (s.what != WASM_SHAPE_TEXT) mod_box_shape(dl, s.what, s.style, v, color_of(s.color), color_of(s.line), X, top, u, now_ms);
-        else if (v[3] != 0) mod_box_turned(dl, s.style, v[2] * u, v[3], color_of(s.color), str, at(v[0], v[1]), font);
-        else dl->AddText(font, v[2] * u, text_start(s.style, v[2] * u, str, at(v[0], v[1]), font), color_of(s.color), str);
+        if (s.what != WASM_SHAPE_TEXT) {
+            mod_box_shape(dl, s.what, s.style, v, color_of(s.color), color_of(s.line), X, top, u, now_ms);
+            continue;
+        }
+        ImFont *f = s.style & WASM_TEXT_NUMERALS && numerals && has_all(numerals, str) ? numerals : font;
+        if (v[3] != 0) mod_box_turned(dl, s.style, v[2] * u, v[3], color_of(s.color), str, at(v[0], v[1]), f);
+        else dl->AddText(f, v[2] * u, text_start(s.style, v[2] * u, str, at(v[0], v[1]), f), color_of(s.color), str);
     }
     dl->PopClipRect();
 }

@@ -2,8 +2,8 @@
 // What a mod written in C and compiled to WebAssembly may ask the game for. EXPERIMENTAL: names and meanings can still change.
 //
 // The module exports a function for each thing it wants to hear, all void f(void): init, on_started, on_settings_changed,
-// on_enemy_defeated, on_save_loaded, on_zone_entered, on_fast_traveled, on_party_wiped, on_zone_moved, on_city_entered. The game
-// calls them a moment after the event, as it does a Lua script's (docs/lua-mods.md).
+// on_enemy_defeated, on_save_loaded, on_zone_entered, on_fast_traveled, on_party_wiped, on_zone_moved, on_city_entered,
+// on_chest_dropped. The game calls them a moment after the event, as it does a Lua script's (docs/lua-mods.md).
 //
 // A module that draws exports uint32_t draw(uint32_t ms), called every frame while its box is up: 1 to stay up, 0 when there is nothing to
 // show; the game then asks again when a value or setting of the mod changes, its script shows or shares something else or a save loads. A call whose
@@ -55,8 +55,12 @@ MOD_IMPORT(action_give) uint32_t action_give(uint32_t type, uint32_t id, uint32_
 // script: a line on a card at the left, 1 to 95 bytes, in the player's language
 MOD_IMPORT(action_toast) uint32_t action_toast_n(const char *s, uint32_t len);
 static inline uint32_t action_toast(const char *s) { return action_toast_n(s, mod_length(s)); }
+// script: shows the mod's tutorial ("tutorial" in mod.json) when the field is free, once in a save; asking again does nothing
+MOD_IMPORT(action_tutorial) uint32_t action_tutorial(void);
 // draw, screen: ms, the clock draw(ms) runs on; compare by subtracting: it wraps; in screen_input that of the frame before
 MOD_IMPORT(now) uint32_t now(void);
+// draw: the family of the enemy the player has targeted, the number EVENT_FAMILY and event.family give; 0 for none, or one the game counts under no family
+MOD_IMPORT(target) uint32_t target(void);
 // draw: once: the size of the mod's box, at most 320 x 180
 MOD_IMPORT(box) void box(uint32_t anchor, float w, float h);
 // draw, screen: a slanted readout as the game's HUD has; slant: how far its top leans to the right, in pixels, at most w
@@ -115,16 +119,16 @@ MOD_IMPORT(note) void note_n(const char *s, uint32_t len);
 static inline void note(const char *s) { note_n(s, mod_length(s)); }
 // screen: closes the page
 MOD_IMPORT(screen_close) void screen_close(void);
-// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before
-enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6 };
+// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat the game doesn't count for this player in co-op (another player's, or nobody's), and on a game without the capability chest-events: name it in requires
+enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6, EVENT_RANK = 7, EVENT_OWN = 8 };
 // box's anchor: under the mini-map, below the boxes of other mods
 enum { UNDER_MINIMAP = 0 };
 // panel's style
 enum { PANEL_DARK = 0, PANEL_STARS = 1 };
 // quad's flags: the outline is a line through the points, not closed
 enum { OPEN = 1 };
-// text's flags: x is the middle or the right end, y the middle
-enum { CENTER = 1, RIGHT = 2, MIDDLE = 4 };
+// text's flags: x is the middle or the right end, y the middle; NUMERALS, in a box alone: the font of the game's own numbers
+enum { CENTER = 1, RIGHT = 2, MIDDLE = 4, NUMERALS = 8 };
 // piece's parts: a window and a popup with their title, the cursor, the cursor while something is moved, a check box, a checked one, a tick, a padlock, the button its title names ("{button.l}")
 enum { PIECE_WINDOW = 0, PIECE_POPUP = 1, PIECE_CURSOR = 2, PIECE_GRAB = 3, PIECE_BOX = 4, PIECE_CHECKED = 5, PIECE_TICK = 6, PIECE_PADLOCK = 7, PIECE_BUTTON = 8 };
 // hint's buttons; the last is left and right

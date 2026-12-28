@@ -89,7 +89,8 @@ static int answer(void *script, const WasmModAsk *k, uint32_t *out) {
     }   // one the page does not have: the runtime says so
     // The mods start before the game has registered what it can do (rt_boot): until then every mod that requires something counts as left
     // out (mod_game_let_in), which each .wasm mod does. The log says so once here, instead of a refusal without a reason.
-    const int game = k->what == WASM_ASK_FLAG || k->what == WASM_ASK_VALUE || k->what == WASM_ASK_SET_FLAG || k->what == WASM_ASK_GIVE || k->what == WASM_ASK_TOAST;
+    const int game = k->what == WASM_ASK_FLAG || k->what == WASM_ASK_VALUE || k->what == WASM_ASK_SET_FLAG || k->what == WASM_ASK_GIVE || k->what == WASM_ASK_TOAST ||
+                     k->what == WASM_ASK_TUTORIAL;
     if (game && !mod_capabilities_ready()) {
         static const char line[] = "asks for flags, values or actions before the game has started: 0 (wait for an event)";
         uint32_t none;
@@ -119,7 +120,8 @@ static int start(void *script, char *why, size_t cap) {
 
 static int call(void *script, int on, const ModGameEvent *e, uint32_t seq, char *why, size_t cap) {
     static const char *const names[WASM_FIELDS] = {[WASM_FIELD_ROW] = "row", [WASM_FIELD_FAMILY] = "family", [WASM_FIELD_KIND] = "kind",
-                                                   [WASM_FIELD_ZONE] = "zone", [WASM_FIELD_FROM] = "from"};
+                                                   [WASM_FIELD_ZONE] = "zone", [WASM_FIELD_FROM] = "from", [WASM_FIELD_RANK] = "rank",
+                                                   [WASM_FIELD_OWN] = "own"};
     Script *s = script;
     uint32_t fields[WASM_FIELDS] = {0};
     if (e) {

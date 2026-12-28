@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { WASM_MOD_ABI = 4, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64,
+enum { WASM_MOD_ABI = 7, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64,
        WASM_PAGE_SHAPES = 1024, WASM_PAGE_TEXT = 32 << 10 /* of a frame */, WASM_PAGE_ONE = 512 /* of one text */ };
 
 // Why a call did not return on its own. Below 100: wasm2c's own traps (out of bounds, deep recursion, division...).
@@ -24,7 +24,8 @@ enum { WASM_ANCHOR_MINIMAP };   // under the mini-map, right aligned
 enum { WASM_SHAPE_PANEL, WASM_SHAPE_QUAD, WASM_SHAPE_TEXT, WASM_SHAPE_BAR, WASM_SHAPE_KINDS };
 enum { WASM_PANEL_DARK, WASM_PANEL_STARS, WASM_PANELS };   // a slanted HUD readout; the top item rarity's starfield
 enum { WASM_QUAD_OPEN = 1 };                               // the outline is a line through the four points, not closed
-enum { WASM_TEXT_CENTER = 1, WASM_TEXT_RIGHT = 2, WASM_TEXT_MIDDLE = 4 /* y is its middle */, WASM_TEXT_STYLES = 8 };
+enum { WASM_TEXT_CENTER = 1, WASM_TEXT_RIGHT = 2, WASM_TEXT_MIDDLE = 4 /* y is its middle */,
+       WASM_TEXT_NUMERALS = 8 /* the font of the game's own numbers: a box's alone */, WASM_TEXT_STYLES = 16 };
 typedef struct WasmShape {
     uint32_t what, style;   // the panel's, or a quad's or a text's flags
     uint32_t color, line;   // 0xRRGGBBAA: the fill, a quad's outline
@@ -62,6 +63,7 @@ typedef struct WasmPage {
 // What a draw or a page may read by name (mod_draw.c): copies the game made, good until the next feed.
 typedef struct WasmModFeed {
     uint32_t nvalues, nsettings;
+    uint32_t target;   // the family of the enemy the player has targeted, 0 none
     const char (*value_names)[48];
     const uint32_t *values;
     const char (*setting_names)[65];
@@ -70,7 +72,7 @@ typedef struct WasmModFeed {
 
 // What the mod asks the game for, answered at once. text is not ended by a 0.
 enum { WASM_ASK_LOG = 1, WASM_ASK_HAS, WASM_ASK_LIMIT, WASM_ASK_FLAG, WASM_ASK_VALUE, WASM_ASK_SETTING, WASM_ASK_SET_FLAG, WASM_ASK_GIVE,
-       WASM_ASK_TOAST, WASM_ASK_SHOW };
+       WASM_ASK_TOAST, WASM_ASK_SHOW, WASM_ASK_TUTORIAL };
 typedef struct WasmModAsk {
     uint32_t what, len, a, b, c;
     const char *text;
@@ -90,7 +92,7 @@ typedef struct WasmKeepAsk {
 typedef void (*WasmKeepAnswer)(void *mod, const WasmKeepAsk *ask, uint32_t *out);   // *out is what the mod gets if the answer leaves it
 
 // An event's fields by number, as mod_calls.json names them for authors (EVENT_ROW); one the event does not have reads 0.
-enum { WASM_FIELD_SEQ, WASM_FIELD_TIME, WASM_FIELD_ROW, WASM_FIELD_FAMILY, WASM_FIELD_KIND, WASM_FIELD_ZONE, WASM_FIELD_FROM, WASM_FIELDS };
+enum { WASM_FIELD_SEQ, WASM_FIELD_TIME, WASM_FIELD_ROW, WASM_FIELD_FAMILY, WASM_FIELD_KIND, WASM_FIELD_ZONE, WASM_FIELD_FROM, WASM_FIELD_RANK, WASM_FIELD_OWN, WASM_FIELDS };
 
 // steps: how many the call may take (docs/wasm-mods.md says what one is).
 typedef struct {
