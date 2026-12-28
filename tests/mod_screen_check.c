@@ -118,7 +118,7 @@ int main(int argc, char **argv) {
     mod_screen_rows_update();
     WANT(!mod_screen_rows(MOD_LIST_INTEL) && !mod_screen_live() && !frame(), "a row out of nothing");
     // rows, and why the others have none
-    static const struct { const char *mod, *why; } bad[] = {{"bad-list", "its \"list\" is"}, {"bad-label", "it has no \"label\""}, {"bad-file", "its \"screen\" is the name"}, {"no-needs", "the mod needs \"requires\""}, {"bad-kind", "it is an object"}};
+    static const struct { const char *mod, *why; } bad[] = {{"bad-list", "its \"list\" has to be"}, {"bad-label", "it has no \"label\""}, {"bad-file", "its \"screen\" has to be the name"}, {"no-needs", "the mod needs \"mod-screens\""}, {"bad-kind", "it has to be an object"}};
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
         on[0] = bad[i].mod, gen++, no_row = 0;
         mod_screen_rows_update(), mod_screen_watch();

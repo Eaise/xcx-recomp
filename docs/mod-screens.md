@@ -116,9 +116,10 @@ A mod without a page costs nothing, and one with a page nothing while it is clos
 
 ## In the code
 
-- `runtime/mod_screen.c`: `"menu"` in mod.json, the rows, the page that is up. The game's thread reads the controller and queues presses, the overlay's thread runs the module. The
+- `runtime/mod_screen_row.h`: `"menu"` in mod.json, for the game and for `--check-mod`.
+- `runtime/mod_screen.c`: the rows, the page that is up. The game's thread reads the controller and queues presses, the overlay's thread runs the module. The
   menu's update never waits for a mod.
 - `runtime/mod_menu_adapter.c` puts the rows into the game's list ([menu-rows.md](menu-rows.md)).
 - `runtime/wasm_page.c`: what a page may hold, and the names in its texts. `runtime/mod_texts.c`: a folder's texts by name.
 - `runtime/ui/screen_page.cpp` draws it.
-- Tests: `tests/wasm_page_test.py`, `tests/mod_screen_test.py`, `tests/screen_page_test.py`, `tests/folder_text_test.py` (with `mod_texts.c`), `tests/menu` and `tests/wasm_mod_build_test.py`.
+- Tests: `tests/wasm_page_test.py`, `tests/mod_screen_test.py`, `tests/screen_page_test.py`, `tests/mod_check_test.py` (the notes on `"menu"`), `tests/folder_text_test.py` (with `mod_texts.c`), `tests/menu` and `tests/wasm_mod_build_test.py`.

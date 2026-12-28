@@ -70,6 +70,7 @@ int field_notice_up(void) { return 0; }
 int map_overlay_asked(void) { return 0; }
 int map_overlay_can_load(float x, float z) { return (void)x, (void)z, 1; }
 int avatar_beard_hooks_built(void) { return 1; }
+int rt_mod_menu_capable(void) { return 1; }
 int romfs_mods_enabled(char (*ids)[65], int cap) { return (void)ids, (void)cap, 0; }
 int romfs_mods_numbered(char (*ids)[65], int cap) { return (void)ids, (void)cap, 0; }
 int romfs_mods_unmet(const char *id, char *why, size_t cap) { return (void)id, (void)why, (void)cap, 0; }
@@ -144,7 +145,7 @@ int main(int argc, char **argv) {
     mods_dir = argv[1];
     mod_capabilities_builtin();
     wasm_make_init(0, NULL);
-    mod_capability_set("game-events", 1), mod_capability_set("mod-rules", 1), mod_rules_capabilities(1), mod_capability_set("creator-hairstyles", 1), mod_capability_set("creator-facial-hair", 1);   // boot.c's
+    mod_capability_set("game-events", 1), mod_capability_set("mod-rules", 1), mod_capability_set("mod-screens", 1), mod_rules_capabilities(1), mod_capability_set("creator-hairstyles", 1), mod_capability_set("creator-facial-hair", 1);   // boot.c's
     for (int a = 2; a < argc; a++) {
         const char *folder = argv[a];
         char why[600];

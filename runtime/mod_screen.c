@@ -7,6 +7,7 @@
 #include "mod_ids.h"
 #include "mod_json.h"
 #include "mod_rules.h"
+#include "mod_screen_row.h"
 #include "mod_state.h"
 #include "mod_status.h"
 #include "mod_store.h"
@@ -35,11 +36,6 @@ static const char *const lists[MOD_LISTS] = {[MOD_LIST_INTEL] = "intel"};
 static Row rows[ROWS];
 static int nrows;
 
-static int wasm_name(const char *s) {
-    const size_t n = strlen(s);
-    return n > 5 && !strcmp(s + n - 5, ".wasm") && strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789_-") == n - 5;
-}
-
 static int count_of(const Row *all, int n, int list) {
     int k = 0;
     for (int i = 0; i < n; i++) k += all[i].list == list;
@@ -49,26 +45,20 @@ static int count_of(const Row *all, int n, int list) {
 // A folder's row, when the n rows before it leave room for one: 1. 0: it has none, and *why says why it can't have the one it asks for.
 static int read_row(const char *folder, const Row *all, int n, Row *r, const char **why) {
     static const int room[MOD_LISTS] = {[MOD_LIST_INTEL] = MOD_ROWS_INTEL};
-    char path[1300], list[16] = "";
+    char path[1300];
     uint64_t size = 0;
-    size_t in = 0;
     *why = NULL;
     if (snprintf(path, sizeof path, "%s/%s/mod.json", romfs_mods_dir(), folder) >= (int)sizeof path) return 0;
     char *text = (char *)plat_file_read(path, &size);
     if (!text) return 0;
     *r = (Row){.list = -1};
-    const char *menu = json_object(text, size, "menu", &in);
-    if (menu) {
-        for (int k = 0; json_copy(menu, in, "list", list, sizeof list) && k < MOD_LISTS; k++)
-            if (!strcmp(list, lists[k])) r->list = k;
-        if (r->list < 0) *why = "its \"list\" is \"intel\"";
-        else if (!json_copy(menu, in, "label", r->label, sizeof r->label) || !r->label[0]) *why = "it has no \"label\" of 1 to 95 bytes without a backslash";
-        else if (!json_copy(menu, in, "screen", r->file, sizeof r->file) || !wasm_name(r->file)) *why = "its \"screen\" is the name of a .wasm file in the mod's folder (a-z, 0-9, _ and -)";
-        else if (!json_lists(text, text + size, "requires", "mod-screens")) *why = "the mod needs \"requires\": [\"mod-screens\"]";
-        else if (count_of(all, n, r->list) == room[r->list]) *why = "that list has no room for another row";
-    } else if (json_has(text, size, "menu")) *why = "it is an object with \"list\", \"label\" and \"screen\"";
+    ModScreenRow at;
+    if (mod_screen_row_read(text, size, &at, why) && count_of(all, n, at.list) == room[at.list]) *why = "that list has no room for another row";
+    const int asked = at.list >= 0;
     free(text);
-    if (!menu || *why) return 0;
+    if (!asked || *why) return 0;
+    r->list = at.list;
+    memcpy(r->label, at.label, sizeof r->label), memcpy(r->file, at.file, sizeof r->file);
     snprintf(r->folder, sizeof r->folder, "%s", folder);
     mod_ids_id_of(folder, r->id);
     return 1;

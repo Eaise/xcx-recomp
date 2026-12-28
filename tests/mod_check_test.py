@@ -225,6 +225,27 @@ class GameTest(Laid, unittest.TestCase):
                 self.assertEqual([x.split(' ')[:3] for x in notes], want)
                 self.assertEqual(game['whole'], 'lost' if any(w[2] == 'mod' for w in want) else 'used')
 
+    def test_a_mod_with_a_page(self):
+        """"menu" (mod_screen_row.h): what is wrong in it costs the row, a file the game can't use the whole mod (wasm_make.c)."""
+        def menu(**more):
+            return {'menu': {'list': 'intel', 'label': 'Goals', 'screen': 'page.wasm', **more}, 'requires': ['mod-screens']}
+        no_row, lost = [['error', 'menu-refused', 'value']], [['error', 'wasm-file', 'mod']]
+        for n, (data, body, want) in enumerate((
+                (menu(), WASM, []), ({**menu(), 'requires': ['wasm-mods']}, WASM, no_row), ({**menu(), 'menu': 'page.wasm'}, WASM, no_row),
+                (menu(list='main'), WASM, no_row), (menu(label=''), WASM, no_row), (menu(label='b' * 96), WASM, no_row), (menu(label='b' * 95), WASM, []),
+                *((menu(screen=bad), WASM, no_row) for bad in ('Page.wasm', 'page.lua', '.wasm', '../page.wasm', 5)),
+                (menu(), None, [['error', 'script-missing', 'mod']]), (menu(), b'hello', lost),
+                (menu(), b'\0' * ((1 << 20) + 1), [['error', 'script-big', 'mod']]),
+                (menu(list='main'), b'hello', no_row + lost),   # the file is asked for without a row too
+                # one file for all: what is wrong with it is said once
+                *(({**menu(), 'script': 'page.wasm', 'draw': 'page.wasm', 'requires': ['wasm-mods', 'wasm-draw', 'mod-screens']}, body, want)
+                  for body, want in ((WASM, []), (b'hello', lost))))):
+            with self.subTest(data, n=n):
+                folder = self.made(f'menu-{n}', data, 'page.wasm' if body is not None else None, body)
+                game, notes = self.ask(self.exe, self.env, folder)
+                self.assertEqual([x.split(' ')[:3] for x in notes], want)
+                self.assertEqual(game['whole'], 'lost' if any(w[2] == 'mod' for w in want) else 'used')
+
     def link(self, at, to):
         """1 when it could be made: Windows lets anybody link a folder (a junction), a file only some."""
         try:
