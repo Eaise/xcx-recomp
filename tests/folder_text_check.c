@@ -237,12 +237,12 @@ static void broken_files(void) {
 }
 
 // ---- tutorials
-static void jpeg(const char *rel, int w, int h, int marker) {
-    const uint8_t d[] = {0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, (uint8_t)marker, 0, 11, 8, (uint8_t)(h >> 8), (uint8_t)h, (uint8_t)(w >> 8), (uint8_t)w, 1, 1, 0x11, 1};
+static void jpeg(const char *rel, int w, int h, int marker) {   // marker + 0x100: cut off before its end
+    const uint8_t d[] = {0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, (uint8_t)marker, 0, 11, 8, (uint8_t)(h >> 8), (uint8_t)h, (uint8_t)(w >> 8), (uint8_t)w, 1, 1, 0x11, 1, 0xff, 0xd9};
     char path[1024];
     file(rel, "x");
     snprintf(path, sizeof path, "%s/%s", root, rel);
-    WANT(plat_file_write(path, d, sizeof d));
+    WANT(plat_file_write(path, d, sizeof d - (marker > 0xff)));
 }
 static void manifest(const char *mod, const char *tutorial) {
     char rel[64], s[4096];
@@ -258,14 +258,14 @@ static void tutorials(void) {
     texts_file("tut", "en", text);
     texts_file("tut", "fr", "\"title\": \"Tf\"");
     jpeg("tut/tutorial/1.jpg", 704, 400, 0xc0), jpeg("tut/tutorial/small.jpg", 700, 400, 0xc0), jpeg("tut/tutorial/prog.jpg", 704, 400, 0xc2);
-    jpeg("tut/outside.jpg", 704, 400, 0xc0);
+    jpeg("tut/outside.jpg", 704, 400, 0xc0), jpeg("tut/tutorial/half.jpg", 704, 400, 0x1c0);
 #define P(pic, text) "{\"picture\": \"" pic "\", \"text\": \"" text "\"}"
     manifest("tut", "{\"id\": \"tut\", \"tab\": \"menu\", \"title\": \"title\", \"more\": [1, {}], \"pages\": [" P("tutorial/1.jpg", "one") ","
-             P("tutorial/1.jpg", "gone") "," P("tutorial/none.jpg", "cut") "," P("tutorial/small.jpg", "one") "," P("tutorial/prog.jpg", "one") ","
+             P("tutorial/1.jpg", "gone") "," P("tutorial/none.jpg", "cut") "," P("tutorial/small.jpg", "one") "," P("tutorial/prog.jpg", "one") "," P("tutorial/half.jpg", "one") ","
              P("outside.jpg", "one") "," P("tutorial/../outside.jpg", "one") ", 5]}");
-    WANT(tutorials_from_mod("tut", 1) == 1 && nadded == 1 && added->npages == 6 && added->category == TUTORIAL_MENU, "%s", logged);
+    WANT(tutorials_from_mod("tut", 1) == 1 && nadded == 1 && added->npages == 7 && added->category == TUTORIAL_MENU, "%s", logged);
     WANT(npics == 1 && added->page[0].picture && !strcmp(added->page[0].picture, pic_name[0]));
-    for (int i = 1; i < 6; i++) WANT(!added->page[i].picture);
+    for (int i = 1; i < 7; i++) WANT(!added->page[i].picture);
     WANT(!strcmp(added->tr(added->page[0].text), "50% [ST:icon p1=a ] [ST:icon p1=y ] [ST:icon p1=pls ] [ST:icon p1=mns ]"));
     const char *cut = added->tr(added->page[1].text);
     WANT(strlen(cut) == 511 && !memcmp(cut + 505, "\xc3\xa9\xc3\xa9\xc3\xa9", 6));   // a character whole
@@ -291,6 +291,21 @@ static void tutorials(void) {
 #define P1 P("", "one")
     manifest("nine", "{\"id\": \"nine\", \"tab\": \"field\", \"title\": \"title\", \"pages\": [" P1 "," P1 "," P1 "," P1 "," P1 "," P1 "," P1 "," P1 "," P1 "]}");
     WANT(tutorials_from_mod("nine", 1) == 1 && added->npages == 8);
+
+    // a player's mod: its id is its own whatever it says, its texts and pictures come from its folder
+    int at_start = -1;
+    texts_file("Theirs", "en", "\"title\": \"The\\u202Eirs\", \"one\": \"1\"");   // the mark that turns text around is taken out
+    manifest("Theirs", "{\"id\": \"kill_chain\", \"opens\": \"start\", \"tab\": \"fields\", \"title\": \"title\", \"pages\": [" P1 "]}");
+    const int before = nadded, loaded = nmods;
+    for (int i = 0; i < 3; i++) WANT(!tutorials_from_folder("Theirs", "their.mod", &at_start));
+    WANT(times("Theirs: no tutorial: no such \"tab\"") == 1 && nadded == before, "said once: %s", logged);
+    manifest("Theirs", "{\"id\": \"kill_chain\", \"opens\": \"start\", \"tab\": \"field\", \"title\": \"title\", \"pages\": [" P1 "]}");
+    for (int i = 0; i < 2; i++) WANT(tutorials_from_folder("Theirs", "their.mod", &at_start) && at_start == 1, "mended: %s", logged);
+    WANT(nadded == before + 1 && nmods == loaded + 1 && !strcmp(added->id, "mod.their.mod") && !strcmp(added->owner, "their.mod") &&
+         !strcmp(added->folder, "Theirs") && !strcmp(added->tr(added->title), "Theirs"));
+    manifest("Later", "{\"opens\": \"soon\", \"tab\": \"field\", \"title\": \"title\", \"pages\": [" P1 "]}");
+    texts_file("Later", "en", "\"title\": \"T\", \"one\": \"1\"");
+    WANT(tutorials_from_folder("Later", "later", &at_start) && !at_start && times("not \"soon\"") == 1, "%s", logged);
 }
 
 // ---- readers while the language changes
@@ -319,9 +334,11 @@ static void two_readers(void) {
     // (taken here: a reader may start only after the first changes below)
     void *held = (void *)(uintptr_t)folder_text(&race, 0);
     PlatThread *t[2] = {plat_thread_new(reader, held, "reader 1"), plat_thread_new(reader, held, "reader 2")};
-    const uint64_t end = plat_now_ms() + 1000;
+    // a second, and on until both counts are over 1000: the lock is not fair, and this loop takes it right back
+    const uint64_t end = plat_now_ms() + 1000, last = end + 29000;
     int changes = 0;
-    while (plat_now_ms() < end) __atomic_store_n(&menu, langs[++changes % 3], __ATOMIC_RELAXED), cfg_v++, folder_texts_poll();
+    while (plat_now_ms() < end || ((__atomic_load_n(&reads, __ATOMIC_RELAXED) <= 1000 || changes <= 1000) && plat_now_ms() < last))
+        __atomic_store_n(&menu, langs[++changes % 3], __ATOMIC_RELAXED), cfg_v++, folder_texts_poll();
     __atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
     plat_thread_join(t[0]), plat_thread_join(t[1]);
     WANT(!wrong && reads > 1000 && changes > 1000, "%d wrong of %d reads, %d changes", wrong, reads, changes);
