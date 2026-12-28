@@ -23,7 +23,7 @@ def sign(p, x, y, k, kind, c):
 
 
 KINDS = ['beast', 'road', 'bolt', 'chain', 'chest']   # two sections: the game's own three, then a feature's two
-LV, NUM, PART = (4, 2, 1, 3, 1), ('264', '742', '38', '64', '3'), (1, .16, .6, .3, .25)
+LV, NUM, PART = (4, 2, 1, 3, 1), ('264', '742', '38', '64', '3'), (1, .16, .31, .3, .25)
 
 
 def record(p, i, x, y, k):   # one of the screen's cards: the number first, its sign and tier small, a bar to the next tier
