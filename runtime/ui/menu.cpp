@@ -155,6 +155,10 @@ static std::atomic<int> g_text;   // a text entry is up (menu_text_begin): it ta
 extern "C" int menu_is_open(void) { return g_open.load(std::memory_order_relaxed); }
 #ifndef _WIN32
 extern "C" void gfx_window_sdl_text_input(int on);   // gfx_window_sdl.c: SDL text input on or off
+static void sdl_typing(int want) {   // on or off as the menu needs it; the present path only
+    static int typing;
+    if (want != typing) gfx_window_sdl_text_input(want), typing = want;
+}
 #endif
 extern "C" int menu_text_active(void) { return g_text.load(std::memory_order_relaxed); }
 // XCX_FAKE_PAD: a test run takes no keyboard (the window layers leave the menu's keys alone, the events are dropped)
@@ -4741,6 +4745,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     hotkey_tick(frame, open, text);
 
     if(!open || text || g_failed_flag()){mod_ui_interaction(0);mod_data_pages_flush();}
+#ifndef _WIN32
+    if (!open) sdl_typing(0);   // closed from inside the search box: the frame below may end before it draws
+#endif
     if (!open && !text) {
         if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to xcx.ini now
         if (g_test.at && !g_test.opened && frame >= g_test.at) {
@@ -4878,9 +4885,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
 #ifndef _WIN32
     {   // typing into the menu's own text field (the mod catalog's search) and its text entry: SDL sends text only while
         // text input is on, which only the game's screen keyboard turned on (swkbd_sdl.c)
-        static int typing;
-        const int want = open && (text || io.WantTextInput);
-        if (want != typing) gfx_window_sdl_text_input(want), typing = want;
+        sdl_typing(open && (text || io.WantTextInput));
     }
 #endif
     if (open) g_save_pending = opt_save_tick(0);

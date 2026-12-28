@@ -479,8 +479,8 @@ void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const ch
     dl->AddText(f, fs, ImVec2(p.x + f->CalcTextSizeA(fs, FLT_MAX, 0, text, end).x, p.y), col, "...");
 }
 
-// text in at most two lines of w at size fs: broken at the last space that fits, or between two CJK characters (as
-// look::text_wrapped; a word longer than the line is cut anywhere), the second line cut with "..." when the rest doesn't fit.
+// text in at most two lines of w at size fs: broken at the last space that fits, or between two CJK characters (a
+// word longer than the line is cut anywhere), the second line cut with "..." when the rest doesn't fit.
 void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 col, const char *text, float w) {
     if (f->CalcTextSizeA(fs, FLT_MAX, 0, text).x <= w) {
         dl->AddText(f, fs, p, col, text);
@@ -625,7 +625,7 @@ GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, 
     // also when the focused card left the list (a filter or a search took it out), so the cursor is never on nothing;
     // not while a text field has the keyboard (typing a search must keep it), and not while the cursor is on a control
     // over the grid (a chip, a pick list: it stays there after a pick), unless the grid wasn't drawn last frame:
-    // whatever had the cursor then is gone (a mod's page, another tab, the no-match screen's Clear button)
+    // whatever had the cursor then is gone (the no-match screen's Clear button)
     bool present = false;
     for (int i = 0; i < n && !present; i++) present = rows[i] == *focus;
     const bool fresh = g_drawn_frame < ImGui::GetFrameCount() - 1;

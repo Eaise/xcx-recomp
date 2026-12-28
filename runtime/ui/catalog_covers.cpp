@@ -47,7 +47,7 @@ Slot g_slot[kCovers];
 PlatMutex g_mu = PLAT_MUTEX_INIT;   // every slot's state and path; the picture thread's wake-up
 PlatCond g_cv = PLAT_COND_INIT;
 PlatThread *g_thread;
-bool g_stop;
+volatile int g_stop;                // set under g_mu; a download in hand reads it between two reads
 int g_frame;                        // menu frames (catalog_covers_frame)
 int g_held;                         // slots not FREE (menu thread's count, for the early return)
 uint64_t g_peak_bytes;              // the most texture bytes held at once: logged when it grows
@@ -164,6 +164,10 @@ int upload(Slot &s, const uint8_t *px, uint32_t w, uint32_t h) {
         VkResult sr = vkQueueSubmit(g_q, 1, &si, fence);
         vk_queue_unlock();
         if (sr == VK_SUCCESS) sr = vkWaitForFences(g_dev, 1, &fence, VK_TRUE, 5000000000ull);
+        if (sr == VK_TIMEOUT) {   // the GPU may still get to it: left as it is, nothing it uses may go
+            s = Slot{};
+            return 0;
+        }
         if (sr != VK_SUCCESS) break;
         VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vi.image = s.img;
@@ -189,7 +193,7 @@ bool load(Slot &s, const char *path, char *note, size_t cap) {
     char fetch[PLAT_PATH_MAX];
     ModLibPicture pic;
     if (cat_remote_split(path, fetch, sizeof fetch, &pic)) {
-        const char *why = cat_remote_fetch(fetch, &pic, cat_media_max_bytes(CAT_PIC_COVER));
+        const char *why = cat_remote_fetch(fetch, &pic, cat_media_max_bytes(CAT_PIC_COVER), &g_stop);
         if (why) {
             snprintf(note, cap, "could not be fetched (%s): skipped", why);
             return false;
@@ -270,21 +274,26 @@ void catalog_covers_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t 
         smi.maxLod = 0.0f;
         if (vkCreateSampler(dev, &smi, NULL, &g_smp) != VK_SUCCESS) g_smp = VK_NULL_HANDLE;
     }
-    if (!g_thread) {
-        g_stop = false;
-        g_thread = plat_thread_new_ex(picture_thread, NULL, "catalog-pictures", 0);
-        if (!g_thread) rt_log("catalog: the picture thread did not start; cards keep their patterns");
-    }
+}
+
+// The picture thread, from the first picture asked for. False when there is none.
+static bool thread_up(void) {
+    static bool said;
+    if (g_thread) return true;
+    g_stop = 0;
+    g_thread = plat_thread_new_ex(picture_thread, NULL, "catalog-pictures", 0);
+    if (!g_thread && !said) said = true, rt_log("catalog: the picture thread did not start; cards keep their patterns");
+    return g_thread != NULL;
 }
 
 void catalog_covers_down(VkDevice dev) {
     (void)dev;
     if (g_thread) {
         plat_mutex_lock(&g_mu);
-        g_stop = true;
+        g_stop = 1;
         plat_cond_broadcast(&g_cv);
         plat_mutex_unlock(&g_mu);
-        plat_thread_join(g_thread);   // a load in hand finishes first (one file: well under a second)
+        plat_thread_join(g_thread);   // a file in hand finishes first, well under a second; a download ends at its next read, or when its server gives no answer in time
         g_thread = NULL;
     }
     plat_mutex_lock(&g_mu);
@@ -360,7 +369,7 @@ static Slot *find_or_ask(const char *path) {
 
 CatCover catalog_cover(const char *path) {
     CatCover c = {0, ImVec2(0, 0), ImVec2(1, 1), true};
-    if (!path || !*path || !g_dev || !g_smp || !g_thread) return c;
+    if (!path || !*path || !g_dev || !g_smp || !thread_up()) return c;
     plat_mutex_lock(&g_mu);
     Slot *s = find_or_ask(path);
     uint32_t w = 0, h = 0;

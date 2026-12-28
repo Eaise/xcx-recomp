@@ -158,12 +158,13 @@ static void trim(const char *file) {
     free(c.v);
 }
 
-const char *cat_remote_fetch(const char *file, const ModLibPicture *pic, uint64_t max) {
+const char *cat_remote_fetch(const char *file, const ModLibPicture *pic, uint64_t max, const volatile int *stop) {
     if (pic->size > max) return "it is larger than the catalog shows";
     if (is_picture(file, pic)) return NULL;
     char part[PLAT_PATH_MAX];
     if (snprintf(part, sizeof part, "%s.part", file) >= (int)sizeof part) return "its path is too long";
-    const char *why = mod_fetch(pic->url, part, pic->size, NULL, NULL);
+    FetchJob job = {.stop = stop};
+    const char *why = mod_fetch_ex(pic->url, part, pic->size, NULL, NULL, &job);
     if (!why && !is_picture(part, pic)) why = "it is not the file the library lists: size or SHA-256 differ";
     if (!why && plat_fs_replace(part, file) != PLAT_FS_OK) why = "it could not be saved";
     if (why) plat_fs_unlink(part);

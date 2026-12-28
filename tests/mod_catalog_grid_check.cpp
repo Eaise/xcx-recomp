@@ -315,7 +315,7 @@ static void a_refusal_says_why() {
     go("beta");
     press(X);
     press(A);
-    check(!rows[1].on && seen("Alpha stayed as it was: The mods folder") && !seen("Beta stayed"), "the mod that was refused is named");
+    check(rows[1].on && seen("Alpha stayed as it was: The mods folder") && !seen("Beta stayed"), "the mod that was refused is named, and Beta stays on with it");
     needs_too = NULL;
 }
 
@@ -324,7 +324,7 @@ static void off_is_a_filter() {
     click("Off");
     frames(3);
     check(g_filter.chips == CAT_CHIP_OFF && seen("Gamma") && !seen("Alpha") && !seen("Beta") && !seen("Avail A"), "Off: the installed mods that are not on, none that isn't here");
-    check(chip_count(CAT_CHIP_OFF) == 1 && chip_count(CAT_CHIP_ON) == 2 && chip_count(0) == 3, "the counts");
+    check(kChips[2].chip == CAT_CHIP_OFF && chip_count(2) == 1 && chip_count(1) == 2 && chip_count(0) == 3, "the counts");
     click("On");
     frames(3);
     check(g_filter.chips == CAT_CHIP_ON && seen("Alpha") && !seen("Gamma"), "On lets go of Off: no empty list");
@@ -425,6 +425,38 @@ static void a_setting_leads_to_its_mod() {
     snprintf(rows[1].tagline, sizeof rows[1].tagline, "walking"), gen++, frames(4);
     click("Walking speed"), frames(8);
     check(g_focus == 1, "the cursor goes to its mod");
+    rows[1].on = 0, gen++, g_filter.chips = CAT_CHIP_ON, frames(4);
+    check(!seen("Walking speed"), "no setting of a mod the other filters leave out: picking it would lead to another card");
+}
+
+// A mod that needs others goes on with all of them or not at all, and the box names whole mods.
+static void all_or_nothing() {
+    start();
+    CatRow &r = rows[2];
+    r.on = rows[0].on = rows[1].on = 0, r.need_count = 2, gen++;
+    snprintf(r.needs[0].id, sizeof r.needs[0].id, "alpha"), snprintf(r.needs[1].id, sizeof r.needs[1].id, "beta");
+    refuse_id = "beta", refuse_why = MODLIB_WHY_LUA_LIMIT;
+    go("gamma");
+    press(X);
+    press(A);
+    check(!r.on && !rows[0].on && !rows[1].on, "one it needs is refused: neither it nor the other stays on");
+    check(seen("Beta stayed as it was: Only 64 script mods"), "and that one is named");
+    refuse_id.clear();
+    static int many[40];
+    const int was = row_count;
+    for (int &m : many) m = 1;
+    snprintf(rows[1].name, sizeof rows[1].name, "A-mod-with-quite-a-long-name");
+    pad_page = false;
+    ImGui::NewFrame(), drawn.clear();
+    ImGui::SetNextWindowSize(ImVec2(900, 700)), ImGui::Begin("##names"), names_line(many, NULL, 40), ImGui::End(), ImGui::Render();
+    std::string all;
+    for (const Drawn &d : drawn) all += d.text + " ";
+    int whole = 0;
+    for (size_t at = 0; (at = all.find("A-mod-with-quite", at)) != std::string::npos; at++) whole++;
+    char rest[32];
+    snprintf(rest, sizeof rest, "and %d more", 40 - whole);
+    check(whole > 5 && all.find(rest) != std::string::npos, "names that don't fit are counted");
+    row_count = was;
 }
 
 static void our_missing_folder_is_said() {
@@ -512,6 +544,7 @@ int main(void) {
     filters_at_the_opening();
     a_pads_search();
     a_setting_leads_to_its_mod();
+    all_or_nothing();
     our_missing_folder_is_said();
     a_cards_words();
     what_waits_for_a_restart();

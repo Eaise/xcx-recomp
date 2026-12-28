@@ -74,7 +74,7 @@ struct PickItem {
     int count;
 };
 bool pick_list(const char *id, const char *shown, const PickItem *items, int n, int *sel, float scale);
-// True while a pick list is open (and on the frame it closed): the window leaves B, LB / RB and its footer to it.
+// True while a pick list is open (and on the frame it closed): the window leaves B and its footer to it.
 bool pick_list_open(void);
 // A flat badge at p (its text in col, 0 = kDim, on a dark plate); returns its width.
 float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col = 0);

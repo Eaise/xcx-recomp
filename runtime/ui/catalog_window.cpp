@@ -163,22 +163,21 @@ static void card_state(const CatRow *r, kit::CardState *s) {
 
 // ---- covers
 
-// The cover picture of a row: its absolute path (cat_picture_path: the card's "cover" inside the mod's folder), worked
-// out again whenever the rows change (cat_generation).
+// The cover picture of a row: its absolute path (cat_picture_path: the card's "cover" inside the mod's folder), "" for none.
+// Asked of the disk when the card is first drawn, and again only when the row holds another mod, version or cover, or, while
+// there is none, when the rows were built anew: a new set of rows comes every few seconds, mostly the same.
 static const char *cover_path(const CatRow *r) {
-    static char paths[CAT_MODS_MAX][PLAT_PATH_MAX];
-    static uint64_t gen = ~0ull;
-    if (gen != cat_generation()) {
-        gen = cat_generation();
-        for (int i = 0; i < cat_count() && i < CAT_MODS_MAX; i++) {
-            const CatRow *ri = cat_row(i);
-            paths[i][0] = 0;
-            if (ri->cover[0] && cat_picture_path(i, ri->cover, paths[i], sizeof paths[i])) continue;   // the card's own
-            paths[i][0] = 0;
-        }
-    }
+    static struct { char id[CAT_ID], version[CAT_VERSION], cover[sizeof(CatRow::cover)], path[PLAT_PATH_MAX]; unsigned flags; uint64_t gen; } was[CAT_MODS_MAX];
     const int i = (int)(r - cat_row(0));
-    return i >= 0 && i < CAT_MODS_MAX && i < cat_count() ? paths[i] : "";
+    if (i < 0 || i >= CAT_MODS_MAX || i >= cat_count()) return "";
+    auto &w = was[i];
+    const unsigned flags = r->flags & (CAT_F_AVAILABLE | CAT_F_BUILTIN);
+    const bool same = w.gen && w.flags == flags && !strcmp(w.id, r->id) && !strcmp(w.version, r->version) && !strcmp(w.cover, r->cover);
+    if (same && (w.path[0] || w.gen == cat_generation() + 1)) return w.path;
+    snprintf(w.id, sizeof w.id, "%s", r->id), snprintf(w.version, sizeof w.version, "%s", r->version), snprintf(w.cover, sizeof w.cover, "%s", r->cover);
+    w.flags = flags, w.gen = cat_generation() + 1;   // 0: never asked
+    if (!r->cover[0] || !cat_picture_path(i, r->cover, w.path, sizeof w.path)) w.path[0] = 0;
+    return w.path;
 }
 
 static kit::CardCover cover_of(const CatRow *r) {
@@ -207,7 +206,9 @@ static void refused_note(const char *name, int why) {
     note(t);
 }
 
-// Turns row on or off with what the plan lists: what it needs first, what needs it first when turning off.
+// Turns row on or off with what the plan lists: what it needs first and what it clashes with last, or what needs it first when
+// turning off. The first one refused ends it, and what was turned on for the row goes off again, so nothing is left on that
+// can't run and nothing goes off for a mod that stays off.
 static void apply(int row, int on, const CatPlan &plan) {
     hold_list();
     cat_row_seen(row);   // the player knows it now
@@ -215,14 +216,28 @@ static void apply(int row, int on, const CatPlan &plan) {
     const auto done = [&](int res, int i, int p) {
         const int reason = modlib_refusal();
         if (res != 0 && refused < 0) refused = i, part = p, why = reason;
+        return refused < 0;
+    };
+    const auto offs = [&] {
+        for (int i = 0; i < plan.turn_off_count; i++)
+            if (!done(cat_set_on(plan.turn_off[i], 0), plan.turn_off[i], 0)) return false;
+        return true;
     };
     (void)modlib_refusal();   // one left by another switch is not this one's
-    for (int i = 0; i < plan.turn_off_count; i++) done(cat_set_on(plan.turn_off[i], 0), plan.turn_off[i], 0);
-    for (int i = 0; i < plan.turn_on_count; i++) done(cat_plan_switch(&plan, i, 1), plan.turn_on[i], plan.turn_on_part[i]);
-    done(cat_set_on(row, on), row, 0);
+    if (!on) {
+        if (offs()) done(cat_set_on(row, 0), row, 0);
+    } else {
+        int n = 0;
+        while (n < plan.turn_on_count && done(cat_plan_switch(&plan, n, 1), plan.turn_on[n], plan.turn_on_part[n])) n++;
+        if (refused < 0) done(cat_set_on(row, 1), row, 0);
+        if (refused < 0) offs();
+        else
+            while (n-- > 0) (void)cat_plan_switch(&plan, n, 0);
+        (void)modlib_refusal();
+    }
     const CatRow *r = cat_row(row);
     rt_log("catalog: %s turned %s (%d more on, %d more off)%s", r->id, on ? "on" : "off", plan.turn_on_count,
-           plan.turn_off_count, refused >= 0 ? ", refused in part" : "");
+           plan.turn_off_count, refused >= 0 ? ", refused" : "");
     if (refused >= 0) {
         char name[CAT_NAME * 2];
         cat_plan_name(refused, part, name, sizeof name);
@@ -255,12 +270,17 @@ static void request_toggle(int row) {
 
 // parts: the one part of each that is meant (CatPlan.turn_on_part), NULL for whole rows.
 static void names_line(const int *rows, const int *parts, int n) {
-    char line[512] = "";
+    char line[640] = "", more[64];
     size_t k = 0;
-    for (int i = 0; i < n && k < sizeof line - 2; i++) {
+    for (int i = 0; i < n; i++) {
         char name[CAT_NAME * 2];
         cat_plan_name(rows[i], parts ? parts[i] : 0, name, sizeof name);
-        if (name[0]) k += (size_t)snprintf(line + k, sizeof line - k, "%s%s", i ? ", " : "", name);
+        if (k + strlen(name) + 2 >= sizeof line - sizeof more) {   // whole names only, and how many there are besides
+            snprintf(more, sizeof more, menu_text(UI_CAT_AND_MORE), n - i);
+            snprintf(line + k, sizeof line - k, " %s", more);
+            break;
+        }
+        if (name[0]) k += (size_t)snprintf(line + k, sizeof line - k, "%s%s", k ? ", " : "", name);
     }
     kit::centered(line, look::kText);
 }
@@ -336,21 +356,27 @@ static void ctl_focus(const char *id, UiTextId word) {
     if (GImGui->NavCursorVisible && GImGui->NavId == ImGui::GetID(id)) g_ctl_word = (int)word;
 }
 
-// How many cards the chip alone shows.
-static int chip_count(unsigned chip) {
-    static int rows[CAT_MODS_MAX];
-    CatFilter f = {chip, -1, "", "", 0};
-    const int all = cat_query(&f, CAT_SORT_NAME, rows, CAT_MODS_MAX);
-    int n = 0;
-    for (int i = 0; i < all && i < CAT_MODS_MAX; i++) n += listed(cat_row(rows[i]));
-    return n;
+// How many cards kChips[k] alone shows: counted again when the rows change.
+static int chip_count(size_t k) {
+    static int rows[CAT_MODS_MAX], count[sizeof kChips / sizeof *kChips];
+    static uint64_t gen = ~0ull;
+    if (gen != cat_generation()) {
+        gen = cat_generation();
+        for (size_t c = 0; c < sizeof kChips / sizeof *kChips; c++) {
+            CatFilter f = {kChips[c].chip, -1, "", "", 0};
+            const int all = cat_query(&f, CAT_SORT_NAME, rows, CAT_MODS_MAX);
+            count[c] = 0;
+            for (int i = 0; i < all && i < CAT_MODS_MAX; i++) count[c] += listed(cat_row(rows[i]));
+        }
+    }
+    return count[k];
 }
 
 static void chips_row(float scale) {
     const float gap = px(8, scale), right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (size_t i = 0; i < sizeof kChips / sizeof *kChips; i++) {
         const char *name = menu_text(kChips[i].name);
-        const int count = chip_count(kChips[i].chip);
+        const int count = chip_count(i);
         if (i) {
             ImGui::SameLine(0, gap);
             if (ImGui::GetCursorScreenPos().x + chip_width(name, count, scale) > right) ImGui::NewLine();
@@ -574,10 +600,15 @@ static void body(float scale, bool pad, float foot) {
     else ImGui::Dummy(ImVec2(0, px(4, scale)));
     static int hits[CAT_SETTINGS_MAX];
     int nh = 0;
-    if (g_filter.query[0]) {
+    if (g_filter.query[0]) {   // only those whose mod has a card here, which picking one leads to: the other filters count for them too
+        static bool here[CAT_MODS_MAX];
+        memset(here, 0, sizeof here);
+        for (int i = 0; i < n; i++) here[rows[i]] = true;
         const int all = cat_search_settings(g_filter.query, hits, CAT_SETTINGS_MAX);
-        for (int i = 0; i < all && i < CAT_SETTINGS_MAX; i++)
-            if (listed(cat_row(cat_setting(hits[i])->row))) hits[nh++] = hits[i];
+        for (int i = 0; i < all && i < CAT_SETTINGS_MAX; i++) {
+            const int r = cat_setting(hits[i])->row;
+            if (r >= 0 && r < CAT_MODS_MAX && here[r]) hits[nh++] = hits[i];
+        }
     }
     if (nh) {
         settings_hits(scale, hits, nh);

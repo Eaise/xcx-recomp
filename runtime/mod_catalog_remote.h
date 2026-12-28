@@ -32,7 +32,8 @@ int cat_remote_split(const char *path, char *buf, size_t cap, ModLibPicture *pic
 // the catalog shows. After a download the folder is held to cat_remote_cache_max: the pictures fetched longest ago go
 // (they come back when a card shows them), and never a file that isn't one the cache names.
 extern uint64_t cat_remote_cache_max;   // 256 MB; a test sets its own
-const char *cat_remote_fetch(const char *file, const ModLibPicture *pic, uint64_t max);
+// stop (may be NULL): nonzero ends the download, read between two reads.
+const char *cat_remote_fetch(const char *file, const ModLibPicture *pic, uint64_t max, const volatile int *stop);
 
 #ifdef __cplusplus
 }

@@ -32,7 +32,9 @@ void rt_mods_shutdown(void) {}
 
 static const char *served;   // what the server sends; NULL: it can't be reached
 static int fetches;
-const char *mod_fetch(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx) {
+static int stopping;
+const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx, FetchJob *job) {
+    if (job && job->stop && *job->stop) return MOD_FETCH_STOPPED;
     (void)url, (void)progress, (void)ctx;
     fetches++;
     if (!served) return "offline";
@@ -42,7 +44,7 @@ const char *mod_fetch(const char *url, const char *path, uint64_t max, FetchProg
 
 static void fetch_case(const char *what, const char *file, const ModLibPicture *pic, const char *send, uint64_t max) {
     served = send;
-    const char *why = cat_remote_fetch(file, pic, max);
+    const char *why = cat_remote_fetch(file, pic, max, &stopping);
     uint64_t n = 0;
     char *has = (char *)plat_file_read(file, &n), part[2048];
     snprintf(part, sizeof part, "%s.part", file);

@@ -1,6 +1,6 @@
 // The mods the player knows, each with the version they saw last: what the catalog's NEW and UPDATED tags go by
-// (mod_catalog_source.c). Known are the mods that were there at the first visit to the catalog, those whose page was opened
-// and those the player installed from the catalog; a mod that isn't in the record arrived since.
+// (mod_catalog_source.c). Known are the mods that were there at the first visit to the catalog, the library's
+// included, and those the player turned on or off in it; a mod that isn't in the record arrived since.
 // mod-catalog-seen.txt beside xcx.exe: "mods-seen 1 <how many mods> <0 or 1: CAT_SEEN_ALL>", then a line for each,
 // "<id> <tab> <version>", where the version may be empty. A file that isn't exactly that counts as none: the next visit is a
 // first one again.
