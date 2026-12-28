@@ -133,6 +133,7 @@ static void look(void) {
 static int in_fight(uint64_t me) {
     static uint64_t next;
     static int attacked;
+    if (!me) return 0;   // no leader to read; an enemy without a target has 0 too
     if (battle_actor_fights(me)) return 1;
     const uint64_t now = kern_now_ns() / 1000000;
     if (now < next) return attacked;
@@ -142,7 +143,7 @@ static int in_fight(uint64_t me) {
     uint32_t inside = 0;
     for (int i = battle_actor_pilots(p); i-- > 0;)
         if (p[i].seated && battle_actor_read(p[i].used, ACTOR_SKELL, &skell) && skell.act == me) inside = p[i].idle;
-    static BattleActor a[96];   // those in a fight, far more than the game has at once: one past them would only not count
+    static BattleActor a[96];   // those in a fight; one past them would only not count
     const int n = battle_actors(a, 96, 1);
     for (int i = 0; i < n && !attacked; i++) {
         uint64_t target = 0;

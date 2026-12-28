@@ -63,7 +63,8 @@ int tutorial_first(Cpu *c, const char *id) {
     return showing = 1, opened++, 1;
 }
 int tutorial_showing(Cpu *c) { return c->x[4] = 98, showing; }
-uint64_t battle_actor_leader(void) { return 5; }
+static uint64_t leader = 5;
+uint64_t battle_actor_leader(void) { return leader; }
 int battle_actor_fights(uint64_t a) { return (void)a, fights; }
 // Three enemies near the reader (actor 5): each may be in a fight or not, and has a target. An actor's handle is its number too. The
 // reader has a Skell: seated they are the Skell and 6 is the pilot inside, on foot 6 is the parked Skell. 7 is the partner.
@@ -203,6 +204,11 @@ int main(int argc, char **argv) {
     // the actor they are not in: the parked Skell is not them, the pilot inside is
     enemy[2].fights = 1, enemy[2].target = 6, play(1000);
     WANT(held == 1, "the parked Skell is attacked: player %d", held);
+    // for a moment no leader can be read: an enemy without a target attacks nobody
+    leader = 0, enemy[2].target = 0, play(1000);
+    WANT(held == 1, "no leader, an enemy without a target: player %d", held);
+    leader = 5, enemy[2].target = 6, play(1000);
+    WANT(held == 1, "the leader is back: player %d", held);
     seated = 1, play(500);
     WANT(!held && showing, "the pilot in the Skell is attacked: player %d", held);
     seated = 0, enemy[2].fights = 0, showing = 0, play(1000);
