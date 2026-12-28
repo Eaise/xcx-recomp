@@ -193,15 +193,13 @@ class FormTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        for name in ('base.nsp', 'upd.nsp', 'prod.keys'):
-            (self.dir / name).write_bytes(b'x')
+        (self.dir / 'base.nsp').write_bytes(b'x')
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def form(self, **kw):
-        values = dict(base=str(self.dir / 'base.nsp'), update=str(self.dir / 'upd.nsp'), keys=str(self.dir / 'prod.keys'),
-                      lang='en-US', dest=str(self.dir / 'out'))
+        values = dict(base=str(self.dump()), lang='en-US', dest=str(self.dir / 'out'))
         values.update(kw)
         return Form(**values)
 
@@ -209,12 +207,13 @@ class FormTest(unittest.TestCase):
         self.assertEqual(self.form().problems(), [])
 
     def test_empty_form(self):
-        self.assertEqual(Form().problems(), ['ui.need_dest', 'ui.need_base', 'ui.need_update', 'ui.need_keys',
-                                             'ui.need_lang'])
+        self.assertEqual(Form().problems(), ['ui.need_dest', 'ui.need_base', 'ui.need_lang'])
 
     def test_missing_files(self):
-        self.assertEqual(self.form(base=str(self.dir / 'no.nsp'), keys=str(self.dir / 'no.keys')).problems(),
-                         ['ui.missing_base', 'ui.missing_keys'])
+        self.assertEqual(self.form(base=str(self.dir / 'no.nup')).problems(), ['ui.missing_base'])
+
+    def test_a_file_that_is_no_nup(self):
+        self.assertEqual(self.form(base=str(self.dir / 'base.nsp')).problems(), ['ui.base_not_supported'])
 
     def test_unknown_language(self):
         self.assertEqual(self.form(lang='xx').problems(), ['ui.need_lang'])
@@ -222,7 +221,7 @@ class FormTest(unittest.TestCase):
     def test_command(self):
         cmd = self.form().command('py.exe', root=ROOT, temp=self.dir / 't', verify=True)
         self.assertEqual(cmd[:3], ['py.exe', '-m', 'installer'])
-        for flag in ('--base', '--update', '--keys', '--lang', '--dest', '--root', '--temp', '--verify'):
+        for flag in ('--game', '--lang', '--dest', '--root', '--temp', '--verify'):
             self.assertIn(flag, cmd)
         self.assertEqual(cmd[cmd.index('--lang') + 1], 'en-US')
 
@@ -282,25 +281,11 @@ class FormTest(unittest.TestCase):
         (game / 'romfs.bin').write_bytes(b'x')
         return game
 
-    def test_extracted_game_needs_no_update_or_keys(self):
-        form = self.form(base=str(self.dump()), update='', keys='')
+    def test_extracted_game(self):
+        form = self.form()
         self.assertIsNotNone(form.extracted_game())
-        self.assertEqual(form.problems(), [])
         cmd = form.command('py.exe')
-        self.assertEqual(cmd[cmd.index('--base') + 1], str(self.dir / 'dump'))
-        self.assertNotIn('--update', cmd)
-        self.assertNotIn('--keys', cmd)
-
-    def test_extracted_game_drops_a_given_update(self):
-        # the CLI would look for game files in the folder if --update came with it
-        form = self.form(base=str(self.dump()), update=str(self.dir / 'no.nsp'))
-        self.assertEqual(form.problems(), [])
-        self.assertNotIn('--update', form.command('py.exe'))
-
-    def test_extracted_game_with_dlc_needs_keys(self):
-        (self.dir / 'aoc.nsp').write_bytes(b'x')
-        form = self.form(base=str(self.dump()), update='', keys='', dlc=str(self.dir / 'aoc.nsp'))
-        self.assertEqual(form.problems(), ['ui.need_keys'])
+        self.assertEqual(cmd[cmd.index('--game') + 1], str(self.dir / 'dump'))
 
     def test_folder_that_is_no_extracted_game(self):
         empty = self._mkdir(self.dir / 'empty')
@@ -308,7 +293,7 @@ class FormTest(unittest.TestCase):
 
     def test_extracted_game_texts(self):
         cat = Catalog('en')
-        for id in ('ui.browse_folder', 'ui.pick_game_folder', 'ui.base_not_extracted', 'ui.extracted_game'):
+        for id in ('ui.browse_folder', 'ui.pick_game_folder', 'ui.base_not_extracted', 'ui.base_not_supported', 'ui.extracted_game'):
             self.assertIn(id, cat.texts, id)
 
     def test_broken_state_is_a_new_install(self):
@@ -330,16 +315,15 @@ class FileStateTest(unittest.TestCase):
             from installer.gui import App
         except ImportError as e:
             self.skipTest(str(e))   # a Python without tkinter
-        self.word = lambda *a: App.file_state(SimpleNamespace(cat=lambda id, **_: id), *a)[0]
+        self.word = lambda *a: App.file_state(
+            SimpleNamespace(cat=lambda id, **_: id, row_problems=App.row_problems), *a)[0]
 
-    def test_a_whole_game_needs_no_update_and_no_keys(self):
-        for name in ('update', 'keys'):
-            self.assertEqual(self.word(name, '', [], True, ''), 'ui.file_unneeded')
-            self.assertEqual(self.word(name, 'x', [], False, ''), 'ui.file_found')
-
-    def test_add_on_content_beside_it_needs_the_keys(self):
-        self.assertEqual(self.word('keys', '', ['ui.need_keys'], True, 'dlc.nsp'), 'ui.file_missing')
-        self.assertEqual(self.word('keys', 'prod.keys', [], True, 'dlc.nsp'), 'ui.file_found')
+    def test_words(self):
+        self.assertEqual(self.word('base', '', []), '')
+        self.assertEqual(self.word('base', 'x', []), 'ui.file_found')
+        for problem in ('ui.need_base', 'ui.missing_base', 'ui.base_not_extracted', 'ui.base_not_supported'):
+            self.assertEqual(self.word('base', 'x', [problem]), 'ui.file_missing')
+        self.assertEqual(self.word('base', 'x', ['ui.need_dest']), 'ui.file_found')
 
 
 class CatalogTest(unittest.TestCase):
@@ -356,8 +340,7 @@ class CatalogTest(unittest.TestCase):
         self.assertIn('Korean', cat('warn.lang_needs_fonts', lang='ko'))
         self.assertNotIn(' ko ', cat('warn.lang_needs_fonts', lang='ko'))
         self.assertNotIn('extract', cat('state.output_changed', step='extract'))
-        for word in ('base', 'update', 'keys'):
-            self.assertIn(cat('param.input.' + word), cat('check.keys_wrong', input=word))
+        self.assertIn(f"({cat('param.input.game')})", cat('check.input_missing', input='game', path='x'))
         self.assertNotIn('en-US', cat('check.lang_unknown', lang='xx', known='ja, en-US'))
         self.assertEqual(Catalog('en')('check.lang_unknown', lang='xx', known='ja, en-US'),
                          "Unknown language 'xx'. Known: Japanese, English (US).")
@@ -622,6 +605,33 @@ class WindowTest(unittest.TestCase):
         page.results.put(('then', (page.show, [self.mod('one', True)])))
         page.take_results()
         self.assertEqual(page.buttons['toggle'].text, 'Turn off')
+
+    def test_what_the_game_lacks_grays_install_and_says_why(self):
+        said = 'Needs: globe'
+        have = dict(self.mod('set.one'), id='one', mid='set.one', update=True, lacks=['globe'], size=1)
+        entry = dict(self.mod('set'), update=True, lacks=['globe'], parts=[have, dict(
+            have, id='two', mid='set.two', name='set.two', installed=False, update=False)])
+        single = dict(self.mod('old'), update=True, lacks=['globe'], url='https://example.invalid/x.zip')
+        fits = dict(single, id='fits', name='fits', lacks=[])
+        page = self.mods_page(self.folder('a'), [entry, single, fits])
+        page.open_entry('set', True)
+        for iid, on in (('set', False), ('set.one', False), ('set.two', False), ('old', False), ('fits', True)):
+            with self.subTest(iid):
+                page.picked = iid
+                page.refresh_selection()
+                self.assertEqual(page.buttons['install'].enabled, on)
+                self.assertEqual(said in page.detail.text, not on)
+        self.assertEqual(page.entry_state(entry), '0 of 1 parts on. Needs: globe')
+        self.assertEqual([sorted(p) for p in page.bare(entry)['parts']], [['id', 'kind', 'name', 'size']] * 2)
+
+    def test_an_entry_for_a_newer_version_stays_after_an_action(self):
+        from installer import mods
+        index = Path(self.tmp.name) / 'index-4.json'
+        index.write_text(json.dumps({'format': 4, 'mods': [{'id': 'later', 'kind': 'shader-pack', 'name': 'Later', 'install': 3}]}))
+        folder = self.folder('a')
+        page = self.mods_page(folder, mods.status(folder, mods.fetch_index(str(index))))
+        self.assertEqual(list(page.shown), ['later'])
+        self.assertEqual([(e['id'], e['lacks']) for e in page.reload_now()], [('later', ['?'])])
 
     def test_enter_on_a_mod_goes_to_its_buttons(self):
         page = self.mods_page(self.folder('a'), [self.mod(n) for n in ('one', 'two', 'three', 'four')])

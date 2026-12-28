@@ -7,6 +7,7 @@
 #pragma once
 #include "mod_settings.h"
 #include <stddef.h>
+#include <string.h>
 
 #define MOD_PAGE_DESC 401        // an English description: 400 bytes at most
 #define MOD_PAGE_LABEL_TR 193    // a translated label: 192 bytes (Cyrillic and Chinese take 2-3 bytes a character)
@@ -28,9 +29,17 @@ int mod_page_doc_add(ModPageDoc *d, int parent, const char *key, size_t key_len,
 // ---- texts beside the page: English descriptions and the "text" map's translations, by language and key
 typedef struct ModPageText ModPageText;
 // The text for key in lang (NULL: none). Keys: "title", "desc", "<field>", "<field>.desc", "<field>.<option>",
-// "<field>.<option>.desc", "<section>", "<section>.desc". English descriptions are under "en".
+// "<field>.<option>.desc", "<section>", "<section>.desc", and "<field>.aliases", the field's search words with spaces between
+// (that option's label when the field has an option "aliases"). English descriptions and search words are under "en".
 const char *mod_page_text(const ModPageText *t, const char *lang, const char *key);
 void mod_page_text_free(ModPageText *t);
+
+// 1 when field x is an enum with an option of this id.
+static inline int mod_field_option(const ModField *x, const char *id) {
+    for (int o = 0; o < x->option_count; o++)
+        if (!strcmp(x->options[o].id, id)) return 1;
+    return 0;
+}
 
 // Reads the page at node (an object). lua: it came from Lua (actions allowed; the caller checks their handler).
 // On success fills view's page members (page_id, title, fields, buttons, sections, page_version), sets *text (free

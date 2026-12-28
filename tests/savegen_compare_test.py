@@ -108,9 +108,11 @@ class FakeGame:
                 self.accept(int(value))
             elif key.startswith('data:'):
                 _, off, ty = key.split(':')
-                o, n = int(off, 16), {'u8': 1, 'u16': 2, 'u32': 4}[ty.rstrip('|')]
+                o, n = int(off, 16), {'u8': 1, 'u16': 2, 'u32': 4}[ty.rstrip('|?')]
                 old = int.from_bytes(self.d[o:o + n], 'little') if ty.endswith('|') else 0
-                self.d[o:o + n] = (old | int(value)).to_bytes(n, 'little')
+                has = int.from_bytes(self.d[o:o + n], 'little', signed=True)
+                if not ty.endswith('?') or has <= 0:
+                    self.d[o:o + n] = (old | int(value)).to_bytes(n, 'little')
         for line in given.splitlines():
             word, *v = line.split('#')[0].split() or ['']
             if word == 'item':
@@ -171,6 +173,49 @@ class LineTest(unittest.TestCase):
         self.check('data:200:u8=5', lambda g: g.u32(0x200, 0xFF05), lambda g: g.u32(0x200, 0xFF06))
         self.check('data:202:u16=700', lambda g: g.u16(0x202, 700), lambda g: g.u16(0x202, 701))
         self.check('data:200:u8|=5', lambda g: g.u32(0x200, 7), lambda g: g.u32(0x200, 4), lambda g: None)
+
+    def test_a_field_filled_where_the_save_has_nothing(self):
+        self.check('data:200:u8?=5', lambda g: g.u8(0x200, 5), lambda g: None, lambda g: g.u8(0x200, 0xFE))
+        self.check('data:200:u8?=5', lambda g: g.u8(0x200, 0x7F), lambda g: g.u8(0x200, 0x80))      # the save's own
+        self.check('data:202:u16?=5', lambda g: g.u16(0x202, 0xFF), lambda g: g.u16(0x202, 0xFF00))
+        self.check('data:200:u32?=5', lambda g: g.u32(0x200, 0xFFFF), lambda g: g.u32(0x200, 1 << 31))
+        self.check('data:200:u8?=0xfe', lambda g: g.u8(0x200, 0xFE), lambda g: None)
+
+    def test_a_filled_field_and_other_lines_for_it(self):
+        """What the field had before the `?=` line can't be told then: it and the lines before it aren't judged."""
+        fill, more, less = 'data:200:u8?=5', 'data:200:u8?=6', 'data:200:u8?=0xfe'
+        for before in ('data:200:u8=0', 'data:200:u8|=1', 'data:200:u16=0', 'data:zero:200:4', more, less,
+                       'data:200:u16?=128', 'data:200:u32=0'):
+            with self.subTest(before):
+                self.assertEqual({k for k, _ in self.verdicts(before + '\n' + fill)}, {'unchecked'})
+        self.assertEqual({k for k, _ in self.verdicts('\n'.join((more, less, fill)))}, {'unchecked'})
+        for after, value, kind in (('data:200:u8=9', 9, 'held'), ('data:200:u8=9', 5, 'mismatch'),
+                                   ('data:200:u32=9', 9, 'held'), ('data:200:u8|=2', 7, 'held'),
+                                   ('data:200:u8|=2', 5, 'mismatch'), ('data:zero:200:4', 1, 'unchecked')):
+            with self.subTest((after, value)):
+                game = FakeGame()
+                game.u8(0x200, value)
+                self.assertEqual([k for k, _ in self.verdicts(fill + '\n' + after, game=game)], ['unchecked', kind])
+
+    def test_a_filled_field_beside_other_lines(self):
+        fill, sets = 'data:200:u8?=5', ['data:1ff:u8=0', 'data:201:u8=0']
+        zeroes = ['data:zero:1fe:2', 'data:zero:201:2']
+        for lines in ([fill, *sets], [*sets, fill], [fill, *zeroes], [*zeroes, fill]):
+            for value, kind in (7, 'held'), (0, 'mismatch'):
+                game = FakeGame()
+                game.u8(0x200, value)
+                got = dict((line, k) for k, line in self.verdicts('\n'.join(lines), game=game))
+                beside = 'held' if sets[0] in lines else 'unchecked'
+                self.assertEqual(got.pop(fill), kind)
+                self.assertEqual([*got.values()], [beside] * 2)
+        word = 'data:%x:u8?=5' % (STORE + 1)                     # a flag is one bit of its word
+        for flag, want in ('flag:1:0=0', {'mismatch', 'held'}), ('flag:1:8=0', {'unchecked'}):
+            self.assertEqual({k for k, _ in self.verdicts(flag + '\n' + word)}, want)
+
+    def test_a_filled_exp(self):
+        exp = 0xF8 + 3 * 0x7F8 + 0x7C
+        self.check('data:%x:u32?=100' % exp, lambda g: g.u32(exp, 200), lambda g: None)
+        self.assertEqual(self.verdicts('data:%x:u8?=100' % exp), [('unchecked', 'data:%x:u8?=100' % exp)])
 
     def test_only_a_characters_exp_may_be_higher(self):
         level, exp = 0xF8 + 3 * 0x7F8 + 0x7A, 0xF8 + 3 * 0x7F8 + 0x7C
@@ -371,10 +416,11 @@ class LineTest(unittest.TestCase):
         self.assertEqual(len(self.verdicts('data:zero:1b600:40\naccepted=clear', given)), 7)
 
     def test_lines_the_game_leaves_out(self):
-        state = ('scenario=x', 'flag:0:1=1', 'flag:3:1=1', 'flag:1:65536=1', 'flag:2:1=4', 'flag:1:1',
-                 'data:201:u16=1', 'data:200:u8=256', 'data:200:u8=', 'data:b0000:u8=1', 'data:200:u64=1',
-                 'data:zero:200:0', 'data:zero:b0000:10', 'data:zero:afff0:11', 'accept=0', 'accept=65536',
-                 'unaccept=0', 'flag:1:1=-1', 'scenario=08', 'hello', 'data:200:u8=' + '9' * 5000)
+        state = ('scenario=x', 'flag:0:1=1', 'flag:3:1=1', 'flag:1:65536=1', 'flag:2:1=4', 'flag:1:1', 'data:201:u16=1',
+                 'data:200:u8=256', 'data:200:u8=', 'data:b0000:u8=1', 'data:200:u64=1', 'data:201:u16?=1',
+                 'data:200:u8?=256', 'data:200:u8??=1', 'data:zero:200:0', 'data:zero:b0000:10', 'data:zero:afff0:11',
+                 'accept=0', 'accept=65536', 'unaccept=0', 'flag:1:1=-1', 'scenario=08', 'hello',
+                 'data:200:u8=' + '9' * 5000)
         given = ('item 26', 'item 256 5', 'item 26 0', 'item 26 65536', 'item 26 5 0', 'item 26 5 1000',
                  'item 26 5 1 1', 'item 26 x', 'item 26 5 -1', 'equip 0 0 5', 'equip 0 8 5', 'equip 23 1 5',
                  'equip 0 1', 'equip 0 1 0', 'equip 0 1 8192', 'skell', 'skell 0', 'skell 65536', 'skell 51 23',

@@ -67,6 +67,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | Page | What it covers |
 |---|---|
 | [Installing a mod](installing-a-mod.md) | adding a mod step by step, turning it on and off, and what to try when it doesn't work |
+| [Bigger Item Stacks](bigger-item-stacks.md) | the mod that lets you hold 255 of an item instead of 99 |
 | [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |
 | [Installer](installer.md) | how XCX-Setup builds the game from your own copy |
 | [Controls](controls.md) | gamepad, keyboard and mouse, and which button confirms |
@@ -88,6 +89,8 @@ two text files. Lua mods run on Windows and Linux; the parts that react to the g
 
 | Page | What it covers |
 |---|---|
+| [Start here](mods/01-start-here.md) | what you need, and a starter mod to copy |
+| [Test your mod](mods/06-test-your-mod.md) | a check that finds the mistakes in its files, and where to look when something is wrong |
 | [Settings API](lua-mods.md) | setting up a package, turning it on and adding settings |
 | [Actions and provider commands](provider-actions.md) | buttons, status text and talking to a native library |
 | [Native providers](native-providers.md) | loading a native library you trust alongside a Lua mod |

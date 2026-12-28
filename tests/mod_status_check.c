@@ -108,6 +108,11 @@ int main(void) {
     mod_status_set("late", UI_MODS_STATUS_NO_SAVE, NULL, 0);
     verify(!strcmp(line_of("late"), "No save loaded") && count == MOD_STATUS_MAX,
            "another state: an old line makes room for the new one");
+    char off[MOD_STATUS_TEXT];
+    const int32_t rule[1] = {2};
+    verify(!mod_status_rules_off("late", off, sizeof off) && !off[0], "a line about the save is not a fault");
+    mod_status_set("late", UI_MODS_STATUS_RULES_LEFT_OUT_RULE, rule, 1);
+    verify(mod_status_rules_off("late", off, sizeof off) && !strcmp(off, line_of("late")), "rules left out are one");
     verify(!lock_errors && !locked, "every lock taken is let go, never taken twice");
 
     if (!failures) printf("ok %d\n", checks);

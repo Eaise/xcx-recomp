@@ -91,11 +91,13 @@ class ModWhole(unittest.TestCase):
 
     # ---- capabilities (what a "requires" of them does: tests/mod_state_test.py)
 
-    def test_check_mods_registers_the_creator_hairstyles_as_the_build_has_them(self):
-        """on in a build with the character creator's hooks, off in one without (docs/character-creator.md)"""
-        self.assertIn('log mods: capability creator-hairstyles on', self.run_check('check-all'))
-        self.assertIn('log mods: capability creator-hairstyles off',
-                      self.run_check('check-all', XCX_TEST_NO_CREATOR_HOOKS='1'))
+    def test_check_mods_registers_the_creator_capabilities_as_the_build_has_them(self):
+        """on in a build with the character creator's hooks, off in one without (docs/character-creator.md,
+        docs/character-creator-beards.md)"""
+        for name in ('creator-hairstyles', 'creator-facial-hair'):
+            self.assertIn('log mods: capability %s on' % name, self.run_check('check-all'))
+            self.assertIn('log mods: capability %s off' % name,
+                          self.run_check('check-all', XCX_TEST_NO_CREATOR_HOOKS='1'))
 
     def test_check_mods_registers_the_pages_of_mods_as_the_build_has_them(self):
         """on in a build with the menu's hooks, off in one without (docs/mod-screens.md)"""

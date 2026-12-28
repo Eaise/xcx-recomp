@@ -54,7 +54,7 @@ class Catalog:
     def has(self, id):
         return id in self.texts or id in self.english
 
-    def __call__(self, id, **params):
+    def __call__(self, id, /, **params):   # a message may have an id of its own (mods.moved)
         text = self.texts.get(id) or self.english.get(id)
         if text is None:
             return id
@@ -115,10 +115,7 @@ def amount(cat, done, total, unit):
 
 @dataclass
 class Form:
-    base: str = ''
-    update: str = ''
-    dlc: str = ''          # optional: the add-on content NSP
-    keys: str = ''
+    base: str = ''         # the game: a folder or a .nup
     lang: str = ''
     dest: str = ''
     dlss: bool = False     # download nvngx_dlss.dll (installer/steps.py, Dlss)
@@ -144,52 +141,33 @@ class Form:
         return bool(value) and Path(value).is_dir()
 
     def extracted_game(self):
-        """installer/extracted.py find() of the base entry: an extracted game folder (exefs/ and the RomFS), or None.
-        Such a folder needs neither the update nor the keys; the keys only for add-on content."""
+        """installer/extracted.py find() of the base entry: an extracted game folder (exefs/ and the RomFS), or None."""
         return extracted.find(self.base.strip()) if self.base_folder() else None
 
     def nup_game(self):
-        """True when the base entry names a .nup (installer/nup.py): it holds the update and add-on content itself
-        and needs no keys, as an extracted game; the keys only for an add-on content file given beside it."""
+        """True when the base entry names a .nup (installer/nup.py)."""
         return nup.is_nup(self.base.strip()) if self.base.strip() else False
 
     def problems(self):
         """Ids of the entries that are missing or wrong, in screen order. A folder with xcx-install.json needs only
-        itself; the CLI asks for the game files when it must extract again. An extracted game as the base game needs
-        no update and the keys only with add-on content."""
-        found = []
-        update = self.update_mode()
-        game = self.extracted_game() or self.nup_game()
+        itself; the CLI asks for the game when it must extract again."""
+        found, update, base = [], self.update_mode(), self.base.strip()
         if not self.dest.strip():
             found.append('ui.need_dest')
-        needed = () if update else ('base',) if game else ('base', 'update', 'keys')
-        if game and self.dlc.strip() and not update:
-            needed += ('keys',)
-        for name in ('base', 'update', 'keys'):
-            value = getattr(self, name).strip()
-            if name == 'update' and game:
-                continue   # not passed with an extracted game (command)
-            if not value:
-                if name in needed:
-                    found.append(f'ui.need_{name}')
-            elif name == 'base' and self.base_folder():
-                if not game:
-                    found.append('ui.base_not_extracted')
-            elif not Path(value).is_file():
-                found.append(f'ui.missing_{name}')
+        if not base:
+            if not update:
+                found.append('ui.need_base')
+        elif not Path(base).exists():
+            found.append('ui.missing_base')
+        elif not self.extracted_game() and not self.nup_game():
+            found.append('ui.base_not_extracted' if self.base_folder() else 'ui.base_not_supported')
         if not update and self.lang not in ini.LANGUAGES:
             found.append('ui.need_lang')
-        if self.dlc.strip() and not Path(self.dlc.strip()).is_file():
-            found.append('ui.missing_dlc')
         return found
 
     def command(self, python, root=None, temp=None, verify=False):
         cmd = [str(python), '-m', 'installer']
-        # an extracted game goes as --base FOLDER (the CLI reads it as --game); an update file next to it would make
-        # the CLI look for game files in that folder instead. A .nup goes the same way and holds its own update.
-        update = '' if self.extracted_game() or self.nup_game() else self.update
-        for flag, value in (('--base', self.base), ('--update', update), ('--dlc', self.dlc),
-                            ('--keys', self.keys), ('--lang', self.lang), ('--dest', self.dest)):
+        for flag, value in (('--game', self.base), ('--lang', self.lang), ('--dest', self.dest)):
             if value.strip():
                 cmd += [flag, value.strip()]
         if root:

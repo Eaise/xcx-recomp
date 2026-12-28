@@ -14,10 +14,10 @@ What it writes, the way the game itself leaves it:
   with, worn and in the item box (boxitems.py);
 - what the story leaves outside the flag store: the game clock running (the prologue holds it), and past chapter 3
   the online tip seen and Offline as the play style, so a load opens no tip or Online/Offline prompt (boundary_values).
-The missions the next chapter asks for are done too (--next ready). Anything else a condition asks for (surveyed
-share, party level or members, affinity) is not written unless an option sets it, such as --survey (world.py): the
-report lists it as bypassed. Those parts are only read when the game offers a chapter or a mission, which a save past
-that point no longer needs.
+The missions the next chapter asks for are done too (--next ready). The probes and survey shares these chapters and
+missions ask for are on the map (world.py; not with --gates off). Anything else a condition asks for (party level or
+members, affinity, a FrontierNav total) is not written unless an option sets it: the report lists it as bypassed. Those
+parts are only read when the game offers a chapter or a mission, which a save past that point no longer needs.
 
 Facts about the game data this relies on (2.0.0):
 - The flag store's story value is 16-bit value 1 (chapter * 1000 + step). A mission's state is the 2-bit value at
@@ -64,6 +64,7 @@ DEV_STATE_MAX = 16384   # runtime/dev_state.c MAX_SETTINGS
 DEV_GRANT_MAX = 4096    # runtime/dev_grant.c MAX_GRANTS
 LEVEL_MAX = 99
 KEEP_GEAR = 'keep'      # in --gear: the recruits' gear stays the base save's
+SHOP_GEAR = 'shop'      # in --gear: the party wears the best shop gear its level and class allow
 HEADER = '# written by tools/savegen/savegen.py'
 REWIND_HEADER = HEADER + ': load a base save with this, save, then load that save with the state'
 
@@ -131,6 +132,8 @@ class State:
         self.notes = []
         self.data = {}             # game data offset -> (width type, value)
         self.data_or = {}          # game data offset -> bits to set in that byte, the others kept (data:<o>:u8|=)
+        self.data_fill = {}        # game data offset -> a byte to write only where the save has none (data:<o>:u8?=)
+        self.map_asks = []         # (what for, condition type, row) conditions ask of the map (world.World.meet)
         self.grants = []           # XCX_DEV_GRANT lines
         self.roster = set()        # pc ids recruited in this state
         self.started = []          # chapters in progress
@@ -170,6 +173,8 @@ class State:
                     self.bypassed.append((why, 'story %d..%d (save at %d)' % (sub['S_FLG_MIN'], sub['S_FLG_MAX'],
                                                                               self.story)))
             else:
+                if ty in (world.SHARE, world.PROBE):
+                    self.map_asks.append((why, ty, sub))
                 self.bypassed.append((why, COND_TYPES.get(ty, 'condition type %d' % ty)))
 
     def require_mission(self, mid, why):
@@ -232,6 +237,7 @@ class State:
         out += ['flag:%d:%d=%d' % (*k, v) for k, v in sorted(self.flags.items()) if k not in first]
         out += ['data:%x:%s=%d' % (off, ty, v) for off, (ty, v) in sorted(self.data.items())]
         out += ['data:%x:u8|=%d' % (off, v) for off, v in sorted(self.data_or.items())]
+        out += ['data:%x:u8?=%d' % (off, v) for off, v in sorted(self.data_fill.items())]
         return out
 
     def _accepted_flags(self):
@@ -264,12 +270,24 @@ def set_levels(st, level, rec):
     return lv
 
 
+def shop_gear(st, a):
+    """({who: level}, Cross's class or None) for --gear shop: Cross and the recruited members at the state's level."""
+    levels = {who: st.data.get(CHAR_NAME_BASE + who * CHAR_SIZE + CHAR_LEVEL, (None, 0))[1] for who in [0, *st.roster]}
+    if not all(levels.values()):
+        fail('--gear shop needs the level the state sets: give --level a number')
+    cls = fields.cross_class(getattr(a, 'class'))
+    st.notes.append('shop gear for level %d, on Cross%s and members %s' % (
+        levels[0], '' if cls else ' (armor only: --class names no class for Cross)',
+        ', '.join(MEMBER_NAMES[pc] for pc in sorted(st.roster)) or 'none'))
+    return levels, cls
+
+
 def join_gear(game, st):
     """The recruits' own gear (boxitems.join), and what that does to a base save where they had joined."""
     equips = [line.split() for line in st.grants if line.startswith('equip ')]
     joined = boxitems.join(st, game.t, {(int(who), int(typ)) for _, who, typ, _ in equips})
     if joined:
-        st.notes.append('%s: in the gear they join with, except where --gear names another piece. If they had joined '
+        st.notes.append('%s: in the gear they join with, except where --gear gives another piece. If they had joined '
                         'in the base save, what they wore there comes off and stays in the item box (--gear keep leaves '
                         'it on)' % ', '.join(MEMBER_NAMES[pc] for pc in joined))
 
@@ -375,12 +393,13 @@ def build_state(game, after, members=(), missions=(), flight=False, story=None):
 RECIPE_KEYS = {'after': str, 'at': str, 'mission': str, 'step': str, 'choices': list, 'objectives': str,
                'members': list, 'missions': list, 'level': str, 'skell': list, 'skells': list,
                'flight': bool, 'items': list, 'key_items': list, 'probes': list, 'gear': list, 'fuel': str,
-               'all_tips': bool, 'next': str, 'learned': str}
+               'all_tips': bool, 'next': str, 'learned': str, 'gates': str}
 RECIPE_KEYS.update({k: 'field' for k in (*fields.KEYS, *world.KEYS)})
 RECIPE_OTHER = {'name', 'about'}
-DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'flight': False, 'all_tips': False}   # else nothing
+DEFAULTS = {'members': 'natural', 'level': 'rec', 'next': 'ready', 'gates': 'on', 'flight': False,
+            'all_tips': False}      # else nothing
 NEXT = ('ready', 'off')
-LEARNED = ('on', 'off')
+LEARNED = GATES = ('on', 'off')
 MISSION_ONLY = ('step', 'choices', 'objectives', 'lang')
 
 
@@ -601,6 +620,8 @@ def make_state(game, a):
         unknown('learned', a.learned, LEARNED)
     if a.learned == 'on' and not a.game:
         fail('--learned on needs --game (it reads the game scripts)')
+    if a.gates not in GATES:
+        unknown('gates', a.gates, GATES)
     split = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     if a.mission:
         st = mission_state(game, a, split(a.missions))
@@ -622,25 +643,33 @@ def make_state(game, a):
     mid = OPEN_AT_END.get(st.story)
     if mid and not (st.mission and st.mission['id'] == mid) and not st.flags.get((1, TAKEN_BASE + mid)):
         still_open(st, mid)
-    gear = [x.lower() if x.lower() == KEEP_GEAR else x for x in split(a.gear)]
+    gear = [x.lower() if x.lower() in (KEEP_GEAR, SHOP_GEAR) else x for x in split(a.gear)]
     skells = split(a.skells)
     if LICENSE_MISSION in st.done and not skells:
         skells = ['license']        # the Skell that comes with the license: every real save that has it holds one
     add_skells(st, skells)
     grants.apply(st, game.t, {v.lower(): k for k, v in MEMBER_NAMES.items()}, split(a.items), split(a.key_items),
-                 split(a.probes), [x for x in gear if x != KEEP_GEAR], skells, a.fuel or None)
+                 split(a.probes), [x for x in gear if x not in (KEEP_GEAR, SHOP_GEAR)], skells, a.fuel or None,
+                 shop_gear(st, a) if SHOP_GEAR in gear else None)
     st.expect['items'] += [{'type': ty, 'id': i, 'count': n} for (ty, i), n in st.mission_items.items()]
     if KEEP_GEAR not in gear:
         join_gear(game, st)
+    boxitems.empty_covered(st)
     fields.apply(st, {k: getattr(a, k) for k in fields.KEYS}, MEMBER_NAMES, game.t)
     fields.joined_flags(st, MEMBER_NAMES)
     boundary_values(game, st)
     if a.all_tips:
         all_tips_seen(game, st)
-    rules.apply(st, rules.MissionRules(game))      # what the finished missions leave
+    left = rules.MissionRules(game)
+    rules.apply(st, left)       # what the finished missions leave
     if st.story_rules:
         relations.apply(st, links=str(a.links).strip().lower() != 'off')
-    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t)
+    asks = None
+    if a.gates == 'on':
+        asks = [*st.map_asks, *world.finished_asks(st, left.task)]
+        met = {(why, COND_TYPES[ty]) for why, ty, _ in st.map_asks}         # what can't be met is reported again
+        st.bypassed = [b for b in st.bypassed if b not in met]
+    st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t, asks)
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (
@@ -675,6 +704,9 @@ def build_parser():
     s.add_argument('--flight', action=yes_no, help='Skells can fly (and the missions leading to it done)')
     s.add_argument('--all-tips', dest='all_tips', action=yes_no,
                    help='every tutorial tip marked seen, so none opens over a test (test states only)')
+    s.add_argument('--gates', choices=GATES,
+                   help='on (default): the map has the probes and survey shares that finished chapters and missions '
+                        "ask for, and with --next ready the next chapter; off: it stays the base save's")
     s.add_argument('--next', choices=NEXT,
                    help='ready (default): the missions the next chapter asks for are done too; '
                         'off: only what the chapters done asked for')
@@ -689,7 +721,8 @@ def build_parser():
     s.add_argument('--key-items', dest='key_items', help='comma list of Important Items ids [x<count>]')
     s.add_argument('--probes', help='comma list of data probe ids [x<count>]')
     s.add_argument('--gear', help='comma list of <who>:<kind>:<id> (who: cross, a member, bag; kinds: %s); '
-                   "keep: the recruits' gear stays the base save's" % ', '.join(grants.GEAR_KINDS))
+                   "keep: the recruits' gear stays the base save's; shop: the best shop gear for level and class" % (
+                       ', '.join(grants.GEAR_KINDS)))
     s.add_argument('--fuel', help='full, or an amount for every Skell in the hangar')
     s.add_argument('--grant-out', help='XCX_DEV_GRANT file: items, gear, Skells, fuel, settings (default: '
                    '<out>.grant.txt when needed)')
