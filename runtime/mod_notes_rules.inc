@@ -226,10 +226,33 @@ static const Key L_ANSWER_KEYS[] = {
     {NULL, NULL, 0}};
 static const Spec L_ANSWER = {.kind = K_OBJECT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .closed = MOD_EFFECT_RULES, .keys = L_ANSWER_KEYS};
 static const Spec L_ANSWERS = {.kind = K_MAP, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 1, .item = &L_ANSWER};
+static const Spec L_FEAT_NAME_TEXT = {.kind = K_TEXT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 63};
+static const Spec L_FEAT_NAME_LANGS = {.kind = K_MAP, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 10, .item = &L_FEAT_NAME_TEXT};
+static const Spec L_FEAT_NAME = {.kind = K_TEXT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 63, .object = &L_FEAT_NAME_LANGS};
+static const Spec L_FEAT_DESC_TEXT = {.kind = K_TEXT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 191};
+static const Spec L_FEAT_DESC_LANGS = {.kind = K_MAP, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 10, .item = &L_FEAT_DESC_TEXT};
+static const Spec L_FEAT_DESC = {.kind = K_TEXT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 191, .object = &L_FEAT_DESC_LANGS};
+static const Spec L_FEAT_ID = {.kind = K_ID, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 24};
+static const Spec L_GOALS = {.kind = K_LIST, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 4, .hi = 4, .item = &L_MAX};
+static const Key L_RECORD_KEYS[] = {
+    {"id", &L_FEAT_ID, KEY_NEED},
+    {"name", &L_FEAT_NAME, KEY_NEED},
+    {"desc", &L_FEAT_DESC, KEY_NEED},
+    {"goals", &L_GOALS, KEY_NEED},
+    {NULL, NULL, 0}};
+static const Spec L_RECORD = {.kind = K_OBJECT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .closed = MOD_EFFECT_RULES, .keys = L_RECORD_KEYS};
+static const Spec L_RECORDS = {.kind = K_LIST, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 8, .item = &L_RECORD};
+static const Spec L_BOOL = {.kind = K_BOOL, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES};
+static const Key L_FEATS_KEYS[] = {
+    {"title", &L_FEAT_NAME, KEY_NEED},
+    {"compact", &L_BOOL, 0},
+    {"records", &L_RECORDS, KEY_NEED},
+    {NULL, NULL, 0}};
+static const Spec L_FEATS = {.kind = K_OBJECT, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .closed = MOD_EFFECT_RULES, .keys = L_FEATS_KEYS};
 static const Spec L_EVENT = {.kind = K_WORD, .effect = MOD_EFFECT_RULES, .lo = 1, .words = "|enemy.defeated|save.loaded|zone.entered|fast.traveled|party.wiped|zone.moved|city.entered|"};
 static const Spec L_EVENTS = {.kind = K_LIST, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .lo = 1, .hi = 0, .item = &L_EVENT, .text = &L_EVENT};
 static const Spec L_LINES = {.kind = K_LIST, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 8, .item = &L_TEXT};
-static const Spec L_ACTION = {.kind = K_FIRST_WORD, .effect = MOD_EFFECT_RULES, .lo = 1, .words = "|set|add|sub|flag|give|toast|"};
+static const Spec L_ACTION = {.kind = K_FIRST_WORD, .effect = MOD_EFFECT_RULES, .lo = 1, .words = "|set|add|sub|flag|give|toast|feat-add|feat-raise|"};
 static const Spec L_ACTIONS = {.kind = K_LIST, .effect = MOD_EFFECT_RULES, .over = MOD_EFFECT_RULES, .hi = 8, .item = &L_ACTION};
 static const Key L_RULE_KEYS[] = {
     {"on", &L_EVENTS, KEY_NEED},
@@ -243,6 +266,7 @@ static const Key L_LOGIC_KEYS[] = {
     {"values", &L_VALUES, 0},
     {"tables", &L_TABLES, 0},
     {"texts", &L_TEXTS, 0},
+    {"feats", &L_FEATS, KEY_ONCE},
     {"answers", &L_ANSWERS, 0},
     {"rules", &L_RULES, 0},
     {NULL, NULL, 0}};
@@ -290,6 +314,7 @@ static const Key TOP_KEYS[] = {
     {"rewards", &REWARDS, 0},
     {"rows", &ROWS, 0},
     {"sites", &PLACES, 0},
+    {"tutorial", &ANY, 0},
     {NULL, NULL, 0}};
 static const Spec TOP = {.kind = K_OBJECT, .effect = MOD_EFFECT_FILE, .keys = TOP_KEYS};
 static const Key INI_KEYS[] = {

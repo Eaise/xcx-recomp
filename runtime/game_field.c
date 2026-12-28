@@ -1,7 +1,8 @@
-// What features that draw on the field or count what happens there share (game_field.h): the mods' toast cards and
+// What features that draw on the field or count what happens there share (game_field.h): Feats, the mods' toast cards and
 // enemy.defeated. The hooks are recomp/field.py's; the addresses are game version 2.0.0's, and on another build nothing
 // here runs.
 #include "cfg.h"
+#include "feats.h"
 #include "game_field.h"
 #include "game_watch.h"
 #include "host.h"
@@ -24,7 +25,7 @@ const char *field_hud_why(uint32_t mode, uint32_t event, int movie) {
 void rt_field_update(void) {
     static uint64_t base;
     atomic_fetch_add(&presents, 1);
-    if (!mod_toast_pending() || !rt_world_loaded()) {   // nobody asks; 0 on another game build
+    if ((!feats_on() && !mod_toast_pending()) || !rt_world_loaded()) {   // nobody asks; 0 on another game build
         atomic_store(&away, 0);
         return;
     }
@@ -62,6 +63,7 @@ int field_notice_up(void) {
 // counts under none.
 void rt_field_defeat(Cpu *c) {
     const uint32_t enemy = (uint32_t)c->x[1], family = game_watch_family_take();   // noted just before (game_watch.c)
+    feats_defeat(c, enemy);
     const uint32_t fam = family >= 512 && family < 1024 ? family : 0;
     const uint32_t ev[3] = {enemy, fam, fam ? fam : 0x10000u | enemy};
     mod_event_fire(MOD_EV_ENEMY_DEFEATED, ev, 3);

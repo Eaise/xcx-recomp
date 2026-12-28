@@ -36,56 +36,24 @@ void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]);
 static uint32_t g_font_gen;   // rt_spoils_list_glyphs as of the atlas
 static ImFont *g_numerals;    // the game's numeral font in the atlas, NULL when it couldn't be read
 
-// The game's numerals and icons are read once Battle spoils is Streamlined: at Original nothing is read or loaded.
-static bool g_font_on, g_icons;   // the atlas has the numerals; the icon sheet is up
-static VkPhysicalDevice g_phys;
-static VkDevice g_dev;
-static VkQueue g_queue;
-static uint32_t g_family;
-static VkFormat g_format;
-static void assets_up(void);
-
 bool spoils_panel_font_old(void) {
-    return g_font_gen != rt_spoils_list_glyphs(NULL) || (rt_battle_spoils_on() && (!g_font_on || (g_dev && !g_icons)));
+    return g_font_gen != rt_spoils_list_glyphs(NULL);
 }
 bool spoils_panel_live(void) { return rt_spoils_list_live(); }
 
 // The overlay's own font for what it has (the French oe), then the language's system font.
 static void names_font(ImFontAtlas *fa, float px, const void *latin, int latin_size);
 
-void spoils_panel_font(ImFontAtlas *fa, float px, const void *latin, int latin_size, const ImWchar *ranges) {
+void spoils_panel_font(ImFontAtlas *fa, float px, const void *latin, int latin_size) {
     names_font(fa, px, latin, latin_size);
-    g_font_on = rt_battle_spoils_on();
-    g_numerals = g_font_on ? game_font_add(fa, px, latin, latin_size, ranges) : NULL;
-    if (g_numerals) {
-        fa->Build();
-        game_font_bake(fa);   // the game's glyphs into the alpha pixels before the upload converts them
-    }
-    if (g_font_on && g_dev && !g_icons) assets_up();
 }
+void spoils_panel_numerals(ImFont *f) { g_numerals = f; }
 
 static void spoils_frame_register(void);
 
 int spoils_panel_pool_need(void) {
     spoils_frame_register();
     return ui_pieces_pool_need();
-}
-
-static void assets_up(void) {   // the icon sheet and the frame's pieces, once Battle spoils is Streamlined
-    g_icons = true;
-    game_icons_up(g_phys, g_dev, g_queue, g_family);
-    if (ui_pieces_pool_need()) ui_pieces_up(g_phys, g_dev, g_queue, g_family, g_format);
-}
-
-// Only kept here at Original: the icons and pieces go up with the font made once Battle spoils is Streamlined.
-void spoils_panel_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t queue_family, VkFormat format) {
-    g_phys = phys, g_dev = dev, g_queue = q, g_family = queue_family, g_format = format, g_icons = false;
-    if (rt_battle_spoils_on()) assets_up();
-}
-
-void spoils_panel_down(VkDevice dev) {
-    if (g_icons) ui_pieces_down(dev), game_icons_down(dev);
-    g_icons = false, g_dev = VK_NULL_HANDLE;
 }
 
 static void names_font(ImFontAtlas *fa, float px, const void *latin, int latin_size) {
@@ -150,7 +118,7 @@ static const struct { const char *name; int blend; } kSpoilsPieces[SP_N] = {
 static int g_spoils_pic[SP_N] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 
 // Before ImGui's init (vk_up), whatever Battle spoils is set to: the pieces are registered, so the descriptor pool has
-// room for them; they are uploaded only once it is Streamlined (assets_up).
+// room for them; they are uploaded only once it is Streamlined (ui/menu.cpp game_art_up).
 static void spoils_frame_register(void) {
     for (int i = 0; i < SP_N; i++) g_spoils_pic[i] = ui_pic_png(kSpoilsPieces[i].name);
 }

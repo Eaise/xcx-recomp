@@ -85,6 +85,12 @@ int mod_game_flag(const char *owner, const char *name, uint32_t value) { return 
 int mod_game_give(const char *owner, uint32_t type, uint32_t id, uint32_t count) { return mod_action_item(owner, type, id, count); }
 int mod_game_toast(const char *owner, const char *text) { return mod_action_toast(owner, text); }
 
+int mod_game_feats_declare(const char *owner, const ModFeatSet *set, char *err, size_t cap) {
+    return mod_feats_declare(owner, MOD_FEATS_SCRIPT, set, err, cap);
+}
+void mod_game_feats_drop(const char *owner) { mod_feats_drop(owner, MOD_FEATS_SCRIPT); }
+int mod_game_feat(const char *owner, const char *id, int raise, uint32_t value) { return mod_feats_report(owner, id, raise, value); }
+
 int mod_game_flag_get(const char *owner, const char *name, uint32_t *value) { return mod_state_flag_value(owner, name, value); }
 int mod_game_value_get(const char *owner, const char *name, uint32_t *value) {
     int found;

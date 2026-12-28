@@ -26,6 +26,7 @@ extern "C" {
 // ---- state, any thread
 int menu_is_open(void);
 void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plus on the pad
+void menu_escape(void);                   // Esc: closes the Feats screen when it is up, else menu_toggle
 int menu_keys_off(void);                  // 1 while the menu's keys (F1, Esc, F10, F2, F3, F5, F6, the screenshot's) do nothing: XCX_FAKE_PAD runs
 void menu_perf_cycle(void);               // F10: the performance overlay off, fps, full
 // F3, F5 and F6: the Cheats tab (again closes the menu; with cheats off, their switch on the Game tab), the next display

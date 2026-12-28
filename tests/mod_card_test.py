@@ -344,7 +344,9 @@ class ModCardTest(unittest.TestCase):
                     text = {**card, **card.get('text', {}).get(lang, {})}
                     self.assertEqual((row['tagline'], row['points'].split(';'), row['author']), (text['tagline'], text['points'], card['author']))
                     self.assertEqual((row['tags'].split(','), row['cover'], int(row['hue'])), (card['tags'], card['cover'], card['hue']))
-                    self.assertEqual([s.split(':')[0] for s in row['shots'].split(',')], card['gallery'])
+                    shots = [{'file': s} if isinstance(s, str) else s for s in card['gallery']]
+                    self.assertEqual(row['shots'], ','.join(
+                        s['file'] + ':' + s.get('text', {}).get(lang, s.get('caption', '')) for s in shots))
                     self.assertEqual(row['cat'], card['category'])
 
     def test_hostile_files(self):
