@@ -1869,6 +1869,25 @@ class RuntimeValues(ModState):
         self.assertEqual(self.answers(out, 'vget'), [['1', '9500'], ['1', '3'], ['0', '0']])
         self.assertEqual(self.answers(out, 'loads'), [['1', '1']])
 
+    def test_forget_drops_an_owners_data_in_the_held_save(self):
+        # the mod catalog's "Forget this save's data": nothing is held before a load; after it, one owner's values and
+        # flags go, and the next save writes the file without them, the other owners' kept
+        self.run_script('owner core-feature', 'vset core-feature score/4 9500', 'vset extras tier/4 3',
+                        f'set 1 {FLAG} 7', *self.save())
+        out = self.run_script('has extras', 'forget extras')
+        self.assertEqual((self.answers(out, 'has'), self.answers(out, 'forget')), ([['0']], [['0']]))
+        out = self.run_script('owner core-feature', *self.load(), 'present 10', 'has extras', 'has isle', 'has nobody',
+                              'forget extras', 'has extras', 'vget extras tier/4', 'vget core-feature score/4',
+                              'forget isle', f'get 1 {FLAG}', *self.save())
+        self.assertEqual(self.answers(out, 'has'), [['1'], ['1'], ['0'], ['0']])
+        self.assertEqual(self.answers(out, 'forget'), [['1'], ['1']])
+        self.assertEqual(self.answers(out, 'vget'), [['0', '0'], ['1', '9500']])
+        self.assertEqual(self.answers(out, 'get'), [['1', '0']])
+        st = self.state()['mods']
+        self.assertNotIn('values', st['extras'])
+        self.assertEqual(st['isle']['flags'], {})
+        self.assertEqual(st['core-feature']['values'], {'score/4': 9500})
+
     def test_a_value_named_like_a_flag_stays_apart_from_it(self):
         out = self.run_script(f'set 1 {FLAG} 7', 'vset isle seen 3', f'get 1 {FLAG}', 'vget isle seen', *self.save())
         self.assertEqual(self.answers(out, 'get'), [['1', '7']])

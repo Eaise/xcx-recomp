@@ -2869,12 +2869,18 @@ static int setting_option(const ModFeatureOption *o, double *v, int cap) {
 static ModPageSource page_source;   // runtime/mod_data_pages.c's mod_data_page, once installed
 void mod_state_page_source(ModPageSource page) { page_source = page; }
 
+static _Thread_local int ask_next;
+void mod_state_ask_next(int on) { ask_next = on; }
+
 // The mod's page into *v (malloc'd; NULL with the reason in why when it has none, or it is refused).
 static ModView *page_of(const char *folder, char *why, size_t cap) {
     ModView *v = malloc(sizeof *v);
     if (!v) rt_fatal("mod state: out of memory");   // not "no page": that would leave a mod with variants out
     int r = page_source ? page_source(folder, v) : 0;
-    if (r == 1) return v;
+    if (r == 1) {
+        for (int i = 0; ask_next && i < v->field_count; i++) v->fields[i].start_value = v->fields[i].value;
+        return v;
+    }
     if (why && cap) {
         if (r < 0) snprintf(why, cap, "its settings page is refused (%s)", v->diagnostic);
         else snprintf(why, cap, "its mod.json has no settings page");
@@ -3044,6 +3050,47 @@ void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
         if (!e || e->value != v) val_set(owner, name, 1, v);
     }
     plat_mutex_unlock(&lock);
+}
+
+// ---- the mod catalog's "Forget this save's data" (mod_state.h); the lock held while it counts or drops
+static int forget_locked(const char *owner, int drop) {
+    int n = 0, k = 0;
+    for (int i = 0; i < nvals; i++) {
+        int mine = !strcmp(vals[i].owner, owner);
+        n += mine;
+        if (!drop || !mine) vals[k++] = vals[i];
+    }
+    if (drop) nvals = k;
+    for (int i = nraws - 1; i >= 0; i--)
+        if (!strcmp(raws[i].owner, owner)) {
+            n++;
+            if (drop) drop_raw(i);
+        }
+    k = 0;
+    for (int i = 0; i < nsite_recs; i++) {
+        int mine = !strcmp(site_recs[i].owner, owner);
+        n += mine;
+        if (!drop || !mine) site_recs[k++] = site_recs[i];
+    }
+    if (drop) nsite_recs = k;
+    return n;
+}
+
+int mod_state_has(const char *owner) {
+    if (!owner || !*owner || !mod_state_current()) return 0;   // also off with XCX_MOD_STATE=0
+    plat_mutex_lock(&lock);
+    int n = forget_locked(owner, 0);
+    plat_mutex_unlock(&lock);
+    return n;
+}
+
+int mod_state_forget(const char *owner) {
+    if (!owner || !*owner || !mod_state_current()) return 0;   // also off with XCX_MOD_STATE=0
+    plat_mutex_lock(&lock);
+    int n = forget_locked(owner, 1);
+    plat_mutex_unlock(&lock);
+    rt_log("mod state: forgot %d entries of %s in this save", n, owner);
+    return n;
 }
 
 // The answer of a declared flag by owner and name ("" none), the lock held (mod_state_flag_value, ..._set_flag).

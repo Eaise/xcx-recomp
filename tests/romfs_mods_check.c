@@ -3,8 +3,8 @@
 // romfs_mod_file; the Mods tab looking at the files is romfs_mods_check_files. Placement files (gimmick/...) are
 // claimed only when the combine (a stub here) serves one, or a mod has the file whole. Checks that mod files are looked at
 // only after a list change and when the Mods tab asks (never on the game's own timer), that one look serves every
-// row, that bdat_merge_auto waits until the files have stayed put, and that a merge made ahead isn't made again and
-// again. Then the rules between file patches and whole copies (the test's mods hold f/...; a above b), the other parts'
+// row, that bdat_merge_auto and the catalog's romfs_mods_next wait until the files have stayed put, and that a merge made
+// ahead isn't made again and again. Then the rules between file patches and whole copies (the test's mods hold f/...; a above b), the other parts'
 // claims on the archive's lookups (twenty parts, any number; asked when no mod has a file, and when no mod has any file
 // at all), the world raster's paint files, and which avatar_beard_hooks_built is linked (ROMFS_CHECK_BEARD_HOOKS=1:
 // tests/romfs_mods_test.py links the check with the one gen.py writes into main_table.c). Prints "ok <checks>" or a FAIL line per check that fails.
@@ -171,9 +171,32 @@ int bdat_merge_settle_rows(const char *mount, const char *key, const BdatModFile
     (void)mount; (void)key; (void)mods; (void)n; (void)tables; (void)ends_out; (void)nt; (void)cap;
     return 1;
 }
-static int prepared;   // merges made ahead (bdat_merge_auto, or Merge now)
+// A setting read at the start (runtime/mod_state.c): mod a's "level", 1 at this start, setting_now at the next.
+static int setting_now = 1;
+static _Thread_local int asks_next;
+void mod_state_ask_next(int on) { asks_next = on; }
+BdatSetting *mod_state_setting_values(const char *folder, int *n) {
+    *n = !strcmp(folder, "a");
+    BdatSetting *v = *n ? malloc(sizeof *v) : NULL;
+    if (v) *v = (BdatSetting){"level", asks_next ? setting_now : 1, 0, 9};
+    return v;
+}
+static uint32_t pages_version;
+uint32_t mod_data_pages_version(void) { return pages_version; }
+static int prepared;   // merges made ahead (bdat_merge_auto, Merge now, or romfs_mods_next)
+static int prepare_slow;   // each takes a while
+static char prepare_said[600];   // the last one's mods, "<id>=<its whole copy, below the mods folder> " each, and the setting
 int bdat_merge_prepare(const char *mount, const char *key, const BdatModFiles *mods, int n) {
-    (void)mount; (void)key; (void)mods; (void)n;
+    (void)mount; (void)key;
+    size_t w = 0;
+    for (int k = 0; k < n && w < sizeof prepare_said; k++)
+        w += (size_t)snprintf(prepare_said + w, sizeof prepare_said - w, "%s=%s ", mods[k].id,
+                              mods[k].full ? mods[k].full + strlen(romfs_mods_dir()) + 1 : "-");
+    int ns = 0;
+    BdatSetting *v = mod_state_setting_values("a", &ns);
+    if (v && w < sizeof prepare_said) snprintf(prepare_said + w, sizeof prepare_said - w, "level %d", v->value);
+    free(v);
+    if (prepare_slow) plat_sleep_ms(400);
     __atomic_add_fetch(&prepared, 1, __ATOMIC_RELAXED);
     return 1;
 }
@@ -455,6 +478,56 @@ int main(void) {
     game_reads();
     wait_merge();
     verify(prepared == 3, "merged once it stayed put");
+
+    // what the next start's tables will be, for the mod catalog (romfs_mods_next)
+    auto_on = 0;   // the catalog asks for itself, with bdat_merge_auto off too
+    put("a/romfs/bdat/x.bdat", "a's copy as at the start?");
+    game_reads();
+    wait_merge();
+    romfs_mods_check_files();
+#define SETTLE() plat_sleep_ms(NEXT_MS + CHECK_MS)
+#define MADE() (romfs_mods_next(), SETTLE(), romfs_mods_next(), wait_merge(), romfs_mods_next())
+    int q = prepared;
+    verify(MADE() == ROMFS_NEXT_MADE && prepared == q + 1, "changed files: the next start's tables are made ahead unasked");
+    verify(romfs_mods_next() == ROMFS_NEXT_MADE && MADE() == ROMFS_NEXT_MADE && prepared == q + 1, "and once");
+    verify(!strcmp(prepare_said, "a=a/romfs/bdat/x.bdat b=b/romfs/bdat/x.bdat level 1"), prepare_said);
+    // several changes in a row: one merge, of the last
+    for (int i = 0; i < 5; i++) {
+        put("romfs-enabled.txt", i & 1 ? "a\nb\n" : "b\na\n");
+        __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+        // back in the order the merge ahead was made for, that one holds at once
+        verify(romfs_mods_next() == (i & 1 ? ROMFS_NEXT_MADE : ROMFS_NEXT_CHECKING), "a changed list is not known yet");
+        plat_sleep_ms(50);
+    }
+    wait_merge();
+    verify(prepared == q + 1, "no merge while the list still changes");
+    verify(MADE() == ROMFS_NEXT_MADE && prepared == q + 2, "one merge for all of it");
+    verify(!strncmp(prepare_said, "b=b/", 4), "in the last order");
+    // a setting the next start reads
+    setting_now = 4, pages_version++;
+    verify(MADE() == ROMFS_NEXT_MADE && strstr(prepare_said, "level 4"), "with the value the next start takes");
+    setting_now = 1, pages_version++;
+    // a mod turned off while the merge runs: what it made is not taken for the list as it is now
+    put("romfs-enabled.txt", "a\nb\n");
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    romfs_mods_next();
+    SETTLE();
+    prepare_slow = 1;
+    verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "the merge has started");
+    plat_sleep_ms(100);
+    put("romfs-enabled.txt", "a\n");
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "still running, and changed under it");
+    wait_merge();
+    verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "what it made was of another list");
+    prepare_slow = 0;
+    int one = prepared;
+    verify(MADE() == ROMFS_NEXT_MADE && (prepared == one || !strncmp(prepare_said, "a=a/romfs/bdat/x.bdat level", 27)),
+           "made again, for the one mod left (whether one mod's file is merged is the merge's to say)");
+    verify(romfs_mods_in_tables("a") && !romfs_mods_in_tables("b"), "only a loaded mod with tables is in them");
+    put("romfs-enabled.txt", "a\nb\n");
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    game_reads();
 
     // placement files (a has gimmick/1501's location and npc files whole, b their records as JSON, and records for
     // 1502's npc file that no mod has whole): claimed only with a file to serve
