@@ -65,6 +65,16 @@ int tutorial_first(Cpu *c, const char *id) {
 int tutorial_showing(Cpu *c) { return c->x[4] = 98, showing; }
 uint64_t battle_actor_leader(void) { return 5; }
 int battle_actor_fights(uint64_t a) { return (void)a, fights; }
+// Two enemies near the reader (actor 5): each may be in a fight or not, and has a target.
+static struct { int fights; uint64_t target; } enemy[2];
+int battle_actors(BattleActor *out, int max, int fighting) {
+    int n = 0;
+    for (int i = 0; i < 2 && n < max; i++)
+        if (enemy[i].fights || !fighting) out[n++] = (BattleActor){.act = 100 + (uint64_t)i, .side = ACTOR_ENEMY, .fighting = enemy[i].fights};
+    if (n < max && (fights || !fighting)) out[n++] = (BattleActor){.act = 5, .side = ACTOR_PARTY, .fighting = fights};
+    return n;
+}
+int battle_actor_target(uint64_t a, uint64_t *out) { return *out = a >= 100 ? enemy[a - 100].target : 0, 1; }
 int field_hud_away(void) { return !free_hud; }
 int field_busy(void) { return 0; }
 int menu_is_open(void) { return 0; }
@@ -165,6 +175,24 @@ int main(int argc, char **argv) {
     WANT(!held && showing, "in a fight: player %d", held);
     fights = 0, play(500), showing = 0, play(1000);
     WANT(!held && !groups_now, "after the fight: player %d, groups %d", held, groups_now);
+    // an enemy fights the reader, whose own weapon is not drawn (their own flag stays 0): let go all the same. Not for one that only
+    // has them in sight, nor for one that fights somebody else
+    loads = 31, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
+    WANT(opened == 1 && held == 1, "before the attack: player %d", held);
+    enemy[0].target = 5, enemy[1].fights = 1, enemy[1].target = 6, play(1000);
+    WANT(held == 1, "seen by one, another fights the partner: player %d", held);
+    enemy[0].fights = 1, play(500);
+    WANT(!held && showing, "attacked: player %d", held);
+    enemy[0].fights = enemy[1].fights = 0, play(1000);
+    WANT(!held, "the attack is over: player %d", held);
+    showing = 0, play(1000);
+    WANT(!held && !groups_now, "closed after an attack: player %d, groups %d", held, groups_now);
+    // and none opens on a player who is attacked
+    enemy[0].fights = 1, loads = 32, nseen = 0, opened = 0, play(32), mod_tutorials_ask("rules"), play(4000);
+    WANT(!opened && !held, "opened on an attacked player");
+    enemy[0].fights = 0, enemy[0].target = enemy[1].target = 0, play(4000);
+    WANT(opened == 1 && held == 1, "after it: %d", opened);
+    showing = 0, play(1000);
     session = 0, opened = 5;
     // the player wants no tip windows
     loads = 12, nseen = 0, only_listed = 1, play(6000);
