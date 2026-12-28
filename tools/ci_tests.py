@@ -352,6 +352,7 @@ SECONDS = {
     'tests/mod_catalog_page_test.py': (6, 6),
     'tests/update_check_test.py': (6, 6),
     'tests/update_get_test.py': (3, 6),
+    'tests/mods_replace_test.py': (3, 6),
     'tests/menu_keys_test.py': (3, 6),
     'tests/pr_checks_test.py': (0, 5),
     'tests/savegen_cleared_test.py': (5, 5),

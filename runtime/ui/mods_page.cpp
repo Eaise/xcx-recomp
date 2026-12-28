@@ -591,8 +591,8 @@ static void order_drag_draw(const char *name,float scale) {
 static void page_scroll() {
     if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)||carry.held())return;   // held: the page follows the mod
     const float y=ImGui::GetScrollY();
-    const float stick=ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue-ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
-    if(fabsf(stick)>0.15f)ImGui::SetScrollY(y+stick*ImGui::GetIO().DeltaTime*1400.0f);
+    const float stick=ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue-ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;   // 0 in the dead zone (menu.cpp pad_events)
+    if(stick)ImGui::SetScrollY(y+stick*ImGui::GetIO().DeltaTime*1400.0f);
     if(!foot_focused)return;
     const float step=ImGui::GetTextLineHeightWithSpacing()*3;
     if(nav_vertical(true)&&y<ImGui::GetScrollMaxY())ImGui::SetScrollY(y+step);
