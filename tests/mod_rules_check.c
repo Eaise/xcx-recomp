@@ -1022,9 +1022,9 @@ static void same_kind(const char *path) {
 
 static uint32_t kc_longest, kc_gold, kc_taken;   // its two records since the last take, by the model
 static int kill_chain_records(void) {   // 1 when the mod reported the same
-    uint32_t add = 0, best = 0, none = 0;
-    const int l = mod_feats_take("kill-chain", "longest", loads, &none, &best), g = mod_feats_take("kill-chain", "top", loads, &add, &none);
-    const int ok = l == !!kc_longest && g == !!kc_gold && best == kc_longest && add == kc_gold && !none;
+    uint32_t add = 0, best = 0, no_add = 0, no_best = 0;
+    const int l = mod_feats_take("kill-chain", "longest", loads, &no_add, &best), g = mod_feats_take("kill-chain", "top", loads, &add, &no_best);
+    const int ok = l == !!kc_longest && g == !!kc_gold && best == kc_longest && add == kc_gold && !no_add && !no_best;
     kc_taken += kc_gold, kc_longest = kc_gold = 0;
     return ok;
 }
