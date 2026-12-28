@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamefiles import Tables  # noqa: E402
 from didyoumean import close, fail, is_number, number, unknown  # noqa: E402
 import boxitems  # noqa: E402
+import cleared  # noqa: E402
 import conditions  # noqa: E402
 import enemies  # noqa: E402
 import fields  # noqa: E402
@@ -437,6 +438,12 @@ def apply_recipe(a, r):
                 setattr(a, to, v)
 
 
+def see_tip(game, st, row):
+    """Mark a tip as seen."""
+    off = TIP_SEEN + {r['_id']: r for r in game.t.rows(TIP_TABLE)}[row][TIP_SEEN_COL]
+    st.data_or[off] = st.data_or.get(off, 0) | 1
+
+
 def boundary_values(game, st):
     """What a playthrough leaves at the chapter boundaries outside the flag store.
     - The clock runs: the prologue's script holds it (timeStop) and a later prologue script lets it go, so a state
@@ -450,9 +457,7 @@ def boundary_values(game, st):
     if st.story >= CONSOLE_DECALS_STORY:
         st.data.update({DECALS + 4 * i: ('u32', 1) for i in CONSOLE_DECALS})
     if 3 in st.chapters_done:
-        tip = {r['_id']: r for r in game.t.rows(TIP_TABLE)}[ONLINE_TIP]
-        off = TIP_SEEN + tip[TIP_SEEN_COL]
-        st.data_or[off] = st.data_or.get(off, 0) | 1
+        see_tip(game, st, ONLINE_TIP)
         st.data[PLAY_STYLE] = ('u8', 1)
 
 
@@ -545,6 +550,9 @@ def mission_state(game, a, done):
     gids = ms.offer(mid)
     lo, _ = ms.story_range(gids)
     first = missions.chapter_before(game, lo)
+    if first == cleared.LAST and mid in cleared.missions_reset(game):
+        fail('mission %d is offered only while chapter %s is under way, and a state after it has the mission set back: '
+             "no state can have it in progress" % (mid, first))
     if a.after in (None, ''):
         a.after = str(first)
     st = build_state(game, a.after, a.members.split(','), done, a.flight)
@@ -676,6 +684,8 @@ def make_state(game, a):
                 key, st.done[CHAPTER_ROWS[key]]))
     if st.mission:
         check_mission(st)
+    if cleared.LAST in st.chapters_done:
+        cleared.apply(st, rules.MissionRules(game), lambda row: see_tip(game, st, row))
     return st
 
 
