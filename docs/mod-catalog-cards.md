@@ -4,11 +4,11 @@ A few optional keys in a mod's `mod.json` say what the mod is: a one-line pitch,
 which other mods it needs, and when a change to it takes effect. This page is the reference for them.
 [mod.json, field by field](mod-json.md) lists every other key.
 
-> **Status.** The keys can be written today, and no screen of the game shows them yet. They are for the Mod Catalog, one window
-> with a card for every mod, which comes later ([its design](https://github.com/jmars125/xcx-recomp/issues/608)). Until
-> then `card`, `scope`, `applies`, `depends` and `conflicts` change nothing in the game, and a mod that has them works as it
-> does without them. To see how the game reads yours, start it with `XCX_CATALOG_DUMP=1`: the log then has a line for every
-> mod, with what is wrong in its card ([Testing](testing.md)). Only `coop` already has an effect, in a [Lua mod](lua-mods.md).
+> **Status.** The [Mod Catalog](mod-catalog.md) shows a mod's name, tagline, cover, categories and author on its card, searches
+> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. No screen shows the
+> rest yet, such as the gallery, the links and the credits: they are for a page of the mod's own, which comes later
+> ([the design](https://github.com/jmars125/xcx-recomp/issues/608)). To see how the game reads yours, start it with
+> `XCX_CATALOG_DUMP=1`: the log then has a line for every mod, with what is wrong in its card ([Testing](testing.md)).
 
 ## A minimal card
 
@@ -241,10 +241,10 @@ while a mod it names is off.
 ## What the game does with these keys now
 
 Every key on this page is optional, and none of them stops a mod from loading, except a wrong `coop` in a mod with a
-script. Three things to know until the catalog is here:
+script. Three things to know:
 
-- **`depends` and `conflicts` do nothing yet.** If your mod can't work without another, make it fail softly, or for
-  a Lua mod name it in `mod.ini`'s `requires=`.
+- **`depends` and `conflicts` count in the catalog only.** The list in F1 > Mods, XCX Setup and the start of the game don't look
+  at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
 - **A mod with a `script`** takes only `shared` or `local` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.
 - **Pictures** are files the game ignores.
