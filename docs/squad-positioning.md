@@ -29,7 +29,7 @@ A game-file mod with this in its `mod.json` ([mod-state.md](mod-state.md), "feat
 No table of the game marks a back or side art, so the mod lists them by their row in `BTL_ArtsList` (2.0.0). Any other mod that is on
 can have a `"positions"` of its own, for arts it adds or changes; its rows go on top, and of two mods that name one art, the one with
 the higher mod priority counts. Whether it is on, and the list, are read again when the enabled mods change, so the switch in
-F1 > Mods works at once.
+the mod catalog works at once.
 
 "Back" is within 45 degrees of straight behind the foe, "side" is between 45 and 135 degrees from its front, as the game's own
 move commands count it.

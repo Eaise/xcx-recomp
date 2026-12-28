@@ -1,4 +1,4 @@
-"""runtime/mod_rules.c through tests/mod_rules_check.c, with the real mod_events.c: what a bad "logic" is told, the
+"""runtime/mod_rules.c through tests/mod_rules_check.c, with the real mod_events.c and mod_feats.c: what a bad "logic" is told, the
 rules' vocabulary, several mods at once and the limit, the Mods tab line of a broken mod.json, and the proof that a
 chain of defeats written as rules counts the same as a small C model of it over a long random run; what mods answer when
 the game asks, and the rules in examples/mods. No game files.

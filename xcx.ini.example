@@ -183,18 +183,19 @@
 # dark_nights = original
 # What a fight's end shows, and when (the Game tab's Battle results). original (default) is the game's own: the Battle
 # Spoils window opens over the EXP gained, or waits until the last Rank Up, Art or Skill notice is gone. streamlined
-# shows the EXP for a second (when loot dropped and battle_spoils is original), then the window, then the notices once
+# shows the EXP for a second (when loot dropped and Battle Spoils is off), then the window, then the notices once
 # it is closed. Takes effect at once. Game version 2.0.0 only.
 # battle_results = original
-# The Battle Spoils window (the Game tab's Battle spoils). original (default): as in the game. streamlined takes
-# everything without showing the window and lists what was taken in a short panel; stackable items over 99 are sold,
-# excluding precious item types 29 and 30, as in the game. Takes effect at once. Game version 2.0.0 only.
+# Battle Spoils is a mod now: turn it on in the Mod Catalog (F1, Mods). A value here is taken over once, at the first start with
+# the mod's folder, and not read again. original (default): as in the game. streamlined takes everything without
+# showing the window and lists what was taken in a short panel; copies past a full stack are sold, as in the
+# game. Game version 2.0.0 only.
 # battle_spoils = original
-# Target Lines is a mod now: turn it on in the Mods tab (F1). A value here is taken over once, at the first start with
+# Target Lines is a mod now: turn it on in the Mod Catalog (F1, Mods). A value here is taken over once, at the first start with
 # the mod's folder, and not read again: off (default), on_you, enemies or all. In a fight, an arc from each
 # fighter to the one it is attacking, colored by side: all shows the party's and the enemies', enemies only the
 # enemies', on_you only the enemies attacking the character you control. Shown while that character fights; hidden in
-# cutscenes. Takes effect at once. Game version 2.0.0 only.
+# cutscenes. Game version 2.0.0 only.
 # target_lines = off
 
 # 1 pauses the game and its sound while the window is in the background, as a console does under its HOME menu.
@@ -335,8 +336,7 @@
 # Save folder. Default: the profile folder next to xcx.exe, else the one the build was made with. A relative path is
 # relative to the folder of xcx.exe; --profile on the command line overrides this.
 # profile_dir =
-# When the game-file mods change while the game runs, merge their data tables for the next start right away, in the
-# background, instead of waiting for Merge now in the Mods tab (docs/bdat-merge.md). Changes take effect at once.
+# No longer does anything: the Mod Catalog always merges changed mods for the next start while it is open (docs/bdat-merge.md).
 # Default: 0.
 # bdat_merge_auto = 0
 

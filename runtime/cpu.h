@@ -71,6 +71,7 @@ void rt_watch_dying(uint64_t part);          // game_watch.c: the enemy (its bat
 void rt_field_defeat(Cpu *c);                 // game_field.c: the game reported a defeated enemy (w1 = its row)
 void rt_field_chest(uint32_t enemy, uint32_t rank);   // game_field.c: a defeated enemy (its row) leaves a chest of that rank
 void rt_watch_jump(Cpu *c);                  // game_watch.c: the game asks for a map jump (x0 = the request)
+int rt_feats_row(Cpu *c);                     // feats_tutorial.c: the menu asks the Feats row; 1 = answered
 void rt_chest_roll(Cpu *c);                  // chest_roll.c: before the rank roll of a defeated enemy's chest (w2 = bonus)
 void rt_field_notice(Cpu *c);                 // game_field.c: the game's own notice window updates (x0)
 void rt_battle_music_pick(Cpu *c);             // battle_music.c: before the game picks the music layer to play
