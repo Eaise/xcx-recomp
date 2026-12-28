@@ -234,7 +234,14 @@ _Noreturn void plat_reexec(void);
 // alone: this process's own environment isn't changed, so threads reading it meanwhile see nothing move. It inherits no
 // handles or descriptors.
 // For a restart: the copy waits for this process to end (plat_wait_process_exit) before it does anything.
+// Returns 1 when the copy started on its own, 2 when it started under this process's parent (Windows: whoever started
+// the game, a launcher, Steam or the test network, then sees the copy as its own child), 0 when it did not start.
 int plat_start_copy(const char *const *set, const char *const *drop);
+// Starts the program again for a restart, after this process ends: Windows starts the copy now, as plat_start_copy
+// (set, drop; the copy waits for this process before it does anything); Linux arms plat_exit(0) to replace this process
+// with it (execve: the same process id, so there is nothing to wait for and set is not added; drop is removed and
+// must stay valid until then). Returns plat_start_copy's 0, 1 or 2 on Windows, 3 on Linux.
+int plat_restart(const char *const *set, const char *const *drop);
 // Waits up to ms for process pid to end; 1 when it has (or there is no such process), 0 when it still runs.
 int plat_wait_process_exit(uint32_t pid, uint32_t ms);
 // When process pid was started, in seconds since 1970 (UTC); -1 when no such process runs. A process id is reused soon

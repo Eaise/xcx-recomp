@@ -1296,8 +1296,11 @@ static int restart_game(const char *split, const char *at) {
     // a game that ran split (coop_couch_env) restarts as an ordinary one
     static const char *const drop[] = {"XCX_REEXEC", COUCH_ENV_NAMES, NULL};
     static const char *const drop_plain[] = {"XCX_REEXEC", NULL};
-    int ok = plat_start_copy(set, coop_couch_split() ? drop : drop_plain);
-    rt_log("restart: %s", ok ? "a new copy waits for this one to close" : "the new copy could not be started");
+    // Linux adds nothing of set (plat_restart): the same process has nothing to wait for, and a game splits on Windows only
+    int ok = plat_restart(set, coop_couch_split() ? drop : drop_plain);
+    rt_log("restart: %s", ok == 3 ? "the game starts again in this process once the window has closed"
+                          : ok == 2 ? "a new copy waits for this one to close (under this game's parent)"
+                          : ok ? "a new copy waits for this one to close" : "the new copy could not be started");
     if (ok) gfx_window_request_close();
     else atomic_store(&restart_started, 0);   // nothing started: the button may be tried again
     return ok;
