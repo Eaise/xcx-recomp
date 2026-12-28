@@ -122,6 +122,8 @@ int main(void) {
         rt_field_defeat(&c);
         WANT(fired[3] == (i != 1), "session %d, counted %d: own %u", session, counted_noted, fired[3]);
     }
+    fired_n = 0, rt_field_chest(1988, 0), rt_field_chest(1988, 4);
+    WANT(!fired_n, "a chest without a rank was told");
     rt_field_chest(1988, 1);
     WANT(fired_kind == MOD_EV_CHEST_DROPPED && fired_n == 2 && fired[0] == 1988 && fired[1] == 1, "a chest not passed on");
     printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);

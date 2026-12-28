@@ -88,6 +88,7 @@ void rt_field_defeat(Cpu *c) {
 
 // A defeated enemy leaves a chest: the game rolled its rank (1 gold, 2 silver, 3 bronze) and is about to record it.
 void rt_field_chest(uint32_t enemy, uint32_t rank) {
+    if (rank < 1 || rank > 3) return;   // a code patch took out the game's own test for no rank
     const uint32_t ev[2] = {enemy, rank};
     mod_event_fire(MOD_EV_CHEST_DROPPED, ev, 2);
 }
