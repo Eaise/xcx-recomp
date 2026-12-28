@@ -124,6 +124,8 @@ Beside `xcx.exe`:
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
 
 A folder of the player's that an install replaced goes to `mods/.previous/<id>/`, and nothing of ours deletes it.
+So does a version before that isn't as its install left it (`version_discard` in `runtime/mod_journal.c`): an edit in
+`mods/.versions` is the player's work too.
 
 Which mods are on is in the `mods` folder's `enabled.txt` (script mods) and `romfs-enabled.txt` (game-file mods, in load order).
 The sort order lasts until the game closes. The filters and the search start afresh each time the catalog opens.

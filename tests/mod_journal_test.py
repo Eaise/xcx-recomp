@@ -221,6 +221,90 @@ class Journal(keep.Game):
         self.assertEqual((self.now()['core'], self.version('pack'), self.kept()), (('1.2', '1.1'), '1.1', [mine]))
         self.assertFalse((self.root / '.versions/pack').exists())
 
+    def everywhere(self):
+        """What each mod folder holds, wherever below mods/ one can be."""
+        places = [self.root / at for at in ('', '.previous', '.versions', '.versions/.out', '.queue/ready', '.queue/back')]
+        return [tree(p) for at in places if at.is_dir() for p in at.iterdir() if p.is_dir()]
+
+    def test_a_kept_version_the_player_changed_is_never_deleted(self):
+        """Whatever takes its place or removes the mod, it goes to .previous."""
+        ways = {'an update at a start': lambda: (self.start_with(steps='start-set core,pack'), self.start_with()),
+                'an update at once': lambda: self.run_game('start-set core,pack'),
+                'back at a start': lambda: (self.start_with(steps='back pack'), self.start_with()),
+                'back at once': lambda: self.run_game('back pack'),
+                'removed': lambda: self.run_game('remove pack'),
+                'removed while it is on its way back': lambda: self.start_with(steps='back pack;remove pack')}
+        for name, do in ways.items():
+            self.have('1.0', '1.1')
+            put(self.root / '.versions/pack', {'notes.txt': b'my work'})
+            mine = tree(self.root / '.versions/pack')
+            self.lib_has('1.2')
+            do()
+            with self.subTest(name):
+                self.assertEqual(self.kept(), [mine])
+                self.assertEqual(self.version('pack'), None if 'removed' in name else '1.2' if 'update' in name else '1.1')
+
+    def test_the_players_copy_whose_move_is_refused(self):
+        """The change is done but for that: another start moves it, and an update before then does not delete it."""
+        for later in ('a start', 'an update'):
+            refused = 0
+            for n in range(1, 14):
+                self.have('1.0')
+                put(self.root / 'core', {'notes.txt': b'my work'})
+                mine = tree(self.root / 'core')
+                self.lib_has('1.1')
+                self.start_with(steps='install core;replace core')
+                self.start_with(XCX_TEST_BREAK=f'fail:{n}')
+                refused += (self.root / '.versions/core/notes.txt').exists()
+                with self.subTest(n=n, later=later):
+                    self.assertIn(mine, self.everywhere())
+                    if later == 'a start':
+                        self.start_with()
+                        self.assertEqual((self.version('core'), self.kept(), self.leftovers()), ('1.1', [mine], []))
+                        self.assertFalse((self.root / '.queue/journal.txt').exists())
+                    else:
+                        self.lib_has('1.2')
+                        self.start_with('finish', 'install core')
+                        self.start_with()
+                        self.start_with()
+                        self.assertIn(mine, self.everywhere())
+            self.assertGreater(refused, 0)
+
+    def test_a_done_change_of_which_one_mod_is_removed_since(self):
+        """Its line stayed: calling off the other one's still finds nothing to undo."""
+        for how in ('by hand', 'in the library'):
+            self.have('1.0', '1.1')
+            self.lib_has('1.2')
+            self.start_with(steps='start-set core,pack')
+            self.start_with(XCX_TEST_BREAK='kept:journal.txt')
+            if how == 'by hand':
+                shutil.rmtree(self.root / 'core')
+            else:
+                self.run_game('remove core', XCX_TEST_BREAK='full:journal.txt')
+            self.run_game('unwait pack')
+            with self.subTest(how):
+                self.assertEqual((self.version('core'), self.now()['pack']), (None, ('1.2', '1.1')))
+
+    def test_what_too_many_bytes_leave_alone(self):
+        """The version before of a mod that waits in another group, any while the journal is unreadable, and one that can't be read."""
+        self.have('1.0', '1.1')
+        self.lib_has('1.2')
+        self.start_with(steps='install pack')   # it waits: its version before stays while core changes at once
+        self.run_game('switch-off core')
+        self.run_game('install core', XCX_TEST_VERSIONS_MAX='1')
+        self.assertEqual(self.now(), {'core': ('1.2', '1.1'), 'pack': ('1.1', '1.0')})
+        for what in ('.queue/journal.txt', '.versions/pack/library.ini'):
+            self.have('1.0', '1.1')
+            self.run_game('switch-off core')
+            self.lib_has('1.2')
+            at = self.root / what
+            if not at.exists():
+                put(self.root, {what: b'xcx mod journal 1\n'})
+            with unreadable(at):
+                self.run_game('install core', XCX_TEST_VERSIONS_MAX='1')
+            with self.subTest(what):
+                self.assertEqual((self.version('core'), self.version('.versions/pack'), self.kept()), ('1.2', '1.0', []))
+
     def test_a_removal_that_is_refused_takes_nothing(self):
         self.have('1.0', '1.1')
         self.lib_has('1.2')
@@ -435,7 +519,8 @@ class Journal(keep.Game):
                 p.write_bytes(b'\0' * p.stat().st_size)   # what a power cut leaves
                 self.start_with()
                 with self.subTest(steps=steps, cut=cut):
-                    self.assertEqual((self.now(), self.leftovers(), self.kept()), ({'core': ('1.1', after), 'pack': ('1.1', '1.0')}, [], []))
+                    self.assertEqual((self.now(), self.leftovers()), ({'core': ('1.1', after), 'pack': ('1.1', '1.0')}, []))
+                    self.assertEqual(len(self.kept()), steps == 'back core')   # a version from before may hold the player's work
                     self.assertEqual(self.left(), {'core': 1} | ({'pack': 3} if steps != 'back core' else {}))
                     self.start_with()
                     self.assertEqual(self.left(), {})

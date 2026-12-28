@@ -237,12 +237,21 @@ static int j_good(const char *mods, const char *in, const char *id) {
     snprintf(parent, sizeof parent, "%s/%s", mods, in);
     return good_is && good_is(parent, id);
 }
+// A version that is not needed any more: gone for good only when it is as its install left it. One the player changed, or that can't be
+// read to tell, is theirs and goes to mods/.previous.
+static void version_discard(const char *mods, const char *in, const char *id) {
+    char path[J_PATH];
+    j_path(path, mods, in, id);
+    if (!j_there(path)) return;
+    if (!whole_is || whole_is(path) > 0) j_discard(mods, in, id);
+    else mod_journal_keep_own(mods, path, id, 1);
+}
 // The one version before of the two a change leaves: the newer, but never at the cost of the one that ran in the last good start.
 static void one_version(const char *mods, const char *id) {
     if (!in_there(mods, OUT, id)) return;
     if (in_there(mods, VERSIONS, id)) {
-        if (!j_good(mods, OUT, id) || j_good(mods, VERSIONS, id)) return j_discard(mods, OUT, id);
-        j_discard(mods, VERSIONS, id);
+        if (!j_good(mods, OUT, id) || j_good(mods, VERSIONS, id)) return version_discard(mods, OUT, id);
+        version_discard(mods, VERSIONS, id);
     }
     j_move(mods, OUT, VERSIONS, id);
 }
@@ -326,11 +335,11 @@ static void noted(const char *mods, const Journal *j, int group, const char *id)
             char at_dir[J_PATH];
             j_path(at_dir, mods, VERSIONS, it);
             const int is = whole_is ? whole_is(at_dir) : 1;   // -1: it can't be read now, so it stays
-            if (is >= 0) {
+            if (is > 0) j_discard(mods, VERSIONS, it);
+            else if (!is) mod_journal_keep_own(mods, at_dir, it, 1);
+            if (!j_there(at_dir)) {
                 rt_log("mods: the version before of %s goes: the kept ones take too much room", it);
                 sum -= bytes[order[i]];
-                if (is) j_discard(mods, VERSIONS, it);
-                else mod_journal_keep_own(mods, at_dir, it, 0);
                 continue;
             }
         }
@@ -389,10 +398,11 @@ static int change(const char *mods, const ModJournalLine *l) {
     undo(mods, l);
     return 0;
 }
-// Every mod of the group is the version that waited, and only its lines are left: the journal could not be written then.
+// Every version of the group has left the place where it waited, and only the lines are left: the journal could not be written then. A mod
+// of it may be removed since.
 static int group_done(const char *mods, const Journal *j, int group) {
     for (int i = 0; i < j->n; i++)
-        if (j->at[i].group == group && (in_there(mods, source(&j->at[i]), j->at[i].id) || !in_there(mods, "", j->at[i].id))) return 0;
+        if (j->at[i].group == group && in_there(mods, source(&j->at[i]), j->at[i].id)) return 0;
     return 1;
 }
 static int half_done(const char *mods, const ModJournalLine *l) {
@@ -470,8 +480,11 @@ static int group_whole(const char *mods, Journal *j, int group) {
     if (!bad) return 1;
     if (!undo_group(mods, j, group)) return 0;
     left_with(mods, j, group);
-    for (int i = 0; i < j->n; i++)   // a kept version that is damaged is not kept
-        if (j->at[i].group == group && mod_journal_damaged(j->at[i].id)) j_discard(mods, source(&j->at[i]), j->at[i].id);
+    for (int i = 0; i < j->n; i++)   // a download that is damaged goes, and a kept version is no longer the one before
+        if (j->at[i].group == group && mod_journal_damaged(j->at[i].id)) {
+            if (j->at[i].back) version_discard(mods, BACK, j->at[i].id);
+            else j_discard(mods, READY, j->at[i].id);
+        }
     drop_group(mods, j, group);
     return 0;
 }
@@ -490,6 +503,7 @@ static int run_group(const char *mods, Journal *j, int group, ModJournalPlaced p
     }
     char vers[J_PATH];
     snprintf(vers, sizeof vers, "%s/%s", mods, VERSIONS);
+    int refused = 0;
     for (i = 0; i < j->n; i++) {   // the player's own copies leave .versions before anything there is counted or deleted
         const ModJournalLine *l = &j->at[i];
         if (l->group != group) continue;
@@ -499,6 +513,7 @@ static int run_group(const char *mods, Journal *j, int group, ModJournalPlaced p
             char path[J_PATH];
             j_path(path, mods, VERSIONS, l->id);
             mod_journal_keep_own(mods, path, l->id, 0);
+            refused |= j_there(path);
         }
     }
     for (i = 0; i < j->n; i++) {
@@ -509,6 +524,7 @@ static int run_group(const char *mods, Journal *j, int group, ModJournalPlaced p
         rt_log("mods: %s is %s now", l->id, l->back ? "the version from before" : "the new version");
     }
     noted(mods, j, group, NULL);
+    if (refused) return 1;   // the lines stay: the next start finds the change done, and moves the player's copy then
     for (i = j->n; i--;)
         if (j->at[i].group == group) line_cut(j, i);
     j_write(mods, j);
@@ -522,7 +538,8 @@ static void source_clear(const char *mods, const char *id) {
         const char *in = back ? BACK : READY;
         if (!in_there(mods, in, id)) continue;
         if (back && !in_there(mods, VERSIONS, id)) j_move(mods, BACK, VERSIONS, id);
-        else j_discard(mods, in, id);
+        else if (back) version_discard(mods, BACK, id);
+        else j_discard(mods, READY, id);
     }
 }
 
@@ -748,8 +765,9 @@ int mod_journal_forget(const char *mods, const char *id) {
     ok = j && !j->bad;
     if (at >= 0) line_cut(j, at), ok = j_write(mods, j);
     if (ok) mod_journal_damaged_over(id);
-    static const char *const in[] = {READY, BACK, OUT, VERSIONS};
-    for (int i = 0; ok && i < 4; i++) j_discard(mods, in[i], id);
+    static const char *const in[] = {BACK, OUT, VERSIONS};
+    if (ok) j_discard(mods, READY, id);
+    for (int i = 0; ok && i < 3; i++) version_discard(mods, in[i], id);
     free(j);
     let_go_of(f);
     return ok;

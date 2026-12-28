@@ -12,6 +12,7 @@
 //   mods/.queue/lock              held while one of these changes: another folder's game may share the mods
 //   mods/.versions/<id>/          the version before, one for each mod (MOD_VERSIONS_MAX bytes in all)
 //   mods/.versions/.out/<id>/     the version before that, until the change is done
+//                                 One of these two that is not as its install left it is never deleted: it goes to mods/.previous
 //   mods/.versions/kept.txt       ids, the one kept longest ago first
 //
 // A change is renames only, in this order: .versions/<id> to .versions/.out/<id>, mods/<id> to .versions/<id>, the waiting folder to
@@ -81,5 +82,5 @@ int mod_journal_lines(const char *mods, ModJournalLine *out, int cap);
 // path, a folder an update took out of mods/<id>, becomes the version before.
 void mod_journal_keep(const char *mods, const char *path, const char *id);
 // path goes to mods/.previous, whole, where nothing deletes it. aside: not under the id alone, for one that may not be whole. What can't
-// be moved now stays where it is for the next start.
+// be moved now stays where it is. After a change, the lines of its group stay too, so that the next start tries again.
 void mod_journal_keep_own(const char *mods, const char *path, const char *id, int aside);
