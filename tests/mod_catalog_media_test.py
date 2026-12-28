@@ -290,7 +290,7 @@ class RemoteTest(unittest.TestCase):
         # right one is not fetched again, and a replaced picture or a bad file of an earlier build is
         no = 'it is not the file the library lists: size or SHA-256 differ'
         self.assertEqual(fetched, [
-            'offline|offline|-|0|1', f'other-bytes|{no}|-|0|2', f'cut|{no}|-|0|3',
+            'stopped|the download was stopped|-|0|0', 'offline|offline|-|0|1', f'other-bytes|{no}|-|0|2', f'cut|{no}|-|0|3',
             'longer|the file is larger than the library says|-|0|4', 'over-the-limit|it is larger than the catalog shows|-|0|4',
             'right|ok|first|0|5', 'kept|ok|first|0|5', 'replaced-offline|offline|first|0|6', 'replaced|ok|again|0|7',
             'bad-cache|ok|again|0|8'])

@@ -1,7 +1,12 @@
 # The Mod Catalog
 
 The Mod Catalog shows every mod you have as a card with a picture. You can search and filter them, and turn them on and off
-without leaving the game. Every card opens a page with more about the mod. It holds the mods that come with XCX Recomp and the ones you installed.
+without leaving the game. Every card opens a page with more about the mod. The catalog holds the mods that come with XCX Recomp and
+the ones you installed.
+
+![The Mod Catalog: nine mods as cards with pictures, four of them with a tick because they are on, under the filters and the search box.](images/mod-catalog-grid.webp)
+
+Some of the mods in the picture are examples made for it.
 
 Open it with F1 > **Mods** > **Open the Mod Catalog**. On a controller, press - and + together (View and Menu on an Xbox
 controller) to open the F1 menu. The catalog works with a controller, or with a mouse and keyboard.
@@ -66,6 +71,8 @@ catalog downloads the library's picture once, when its card is first shown, and 
 
 ## A mod's page
 
+![Target Lines' page: its switch on, what it does, four pictures and the compatibility list.](images/mod-catalog-page.webp)
+
 Open a card to see the mod's page. The strip at the top names the mods before and after it, in the order of the cards. A page opened
 from a link on another mod's page, or from a setting that Search found, has no strip. B goes back to where you came from: in the grid, to the card of the mod you looked
 at last.
@@ -94,7 +101,8 @@ Press X on a card or a page. Most of the time that is all. The catalog asks firs
 - **the mod clashes with one that is on**: it lists what it would turn off;
 - **it can't run**: it tells you why.
 
-When one of the mods it needs can't be turned on, none of them is, and a line over the cards says which one and why.
+When it can't be turned on, or one it needs can't, everything stays as it was, and a line over the cards says which mod refused
+and why.
 
 Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
 **Next start** until then, and putting the change back takes that off again.

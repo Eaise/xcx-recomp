@@ -1220,8 +1220,13 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
         g_boxed = true;
         return;
     }
+    const bool closed = g_boxed;   // a box of the page was up in the last frame
     if (g_boxed) ImGui::SetNavCursorVisible(g_cursor_was);
     g_boxed = false, g_cursor_was = GImGui->NavCursorVisible;
+    if (closed && pressed(ImGuiKey_GamepadFaceRight, ImGuiKey_Escape)) {   // Dear ImGui shut it before this frame: the press was the box's
+        g_took_back = ImGui::GetFrameCount();
+        return;
+    }
     if (ImGui::GetIO().WantTextInput) return;
     // the right stick is the right pane's from anywhere: the pictures here, its scroll in right_pane
     if (const int step = stick_step()) {

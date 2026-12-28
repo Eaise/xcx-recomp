@@ -731,6 +731,15 @@ static void the_sticks() {
     g_tab = TAB_OVERVIEW, frames(3), press(ImGuiKey_RightArrow), press(ImGuiKey_Enter);
     check(popup_open(), "Enter on the picture: large, by the keyboard");
     press(ImGuiKey_Escape);
+    check(!popup_open() && g_right && g_right_item == 0, "Esc closes it, and the cursor is on the picture again");
+    press(A);
+    check(popup_open(), "A: large again");
+    press(ImGuiKey_GamepadFaceRight);
+    check(!popup_open() && g_right && g_right_item == 0, "so does B");
+    press(ImGuiKey_GamepadFaceRight);
+    check(!g_right, "B once more leaves the pane");
+    press(RIGHT), press(ImGuiKey_Enter);
+    press(ImGuiKey_Escape);
     check(!popup_open() && g_row >= 0, "Esc closes it");
     height = 2000;
 }

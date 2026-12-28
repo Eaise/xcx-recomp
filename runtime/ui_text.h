@@ -475,6 +475,7 @@ typedef enum {
     UI_CAT_NEXT_LOAD, UI_CAT_NEXT_START,
     UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
     UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
+    UI_CAT_LEFT_OFF,          // %s: a mod a refused change turned off and could not turn on again; UI_CAT_REFUSED follows
     UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
     UI_CAT_PAD_OPEN,          // the banner on F1 > Mods
     UI_CAT_PAD_COUNTS, UI_CAT_PAD_COUNTS_ONE,   // %d, %d: the mods here, those on (ui_plural.h)
