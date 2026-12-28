@@ -333,7 +333,7 @@ SECONDS = {
     'tests/native_ui/check.py': (8, 20),
     'tests/wasm2c_test.py': (9, 19),
     'tests/mod_catalog_seen_test.py': (19, 19),
-    'tests/mod_catalog_avail_test.py': (11, 17),
+    'tests/mod_catalog_avail_test.py': (22, 28),
     'tests/savegen_missions_test.py': (12, 15),
     'tests/mod_check_test.py': (16, 15),
     'tests/savegen_points_test.py': (10, 14),
