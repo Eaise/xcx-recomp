@@ -193,3 +193,5 @@ function call, one more for every 32 lines of C in it; a call to the game is 32 
 deep, on a trap, when the PC has no memory for it, or when the game refuses what it asks, the call ends with a code and the module does not run again until it is started anew, with its
 memory as in the file. It needs no exceptions, guard pages or `longjmp`: each access is checked, and the way out is a few instructions of our own
 (`tools/wasm_mod/guard_win.inc`, `guard_linux.inc`).
+
+If the game itself crashes in a module's library all the same, `crash.txt` names the mod ([crash-reports.md](crash-reports.md)).

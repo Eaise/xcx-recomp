@@ -2,6 +2,7 @@
 #include "mod_check.h"
 #include "mods.h"
 #include "mod_wasm.h"
+#include "wasm_lib.h"
 #include "wasm_make.h"
 #include "mod_data_pages.h"
 // xcx.exe entry: reserves the guest address space, parses the command line and runs one mode.
@@ -656,7 +657,9 @@ static void crash_guest(void) {
 static void crash_host_frame(int i, uintptr_t pc, const char *module, uintptr_t offset) {
     char d[160];
     if (module) {
-        crash_out("  host frame %2d: %s+%#llx\n", i, *module ? module : "outside every module", (unsigned long long)offset);
+        const char *mod = wasm_lib_mod(pc - offset);
+        crash_out("  host frame %2d: %s+%#llx%s%s\n", i, *module ? module : "outside every module", (unsigned long long)offset,
+                  mod ? " in the mod " : "", mod ? mod : "");
         return;
     }
     uint64_t g = lifted_function(pc);
@@ -730,6 +733,8 @@ static void crash_handler(const PlatCrash *x) {
         crash_out(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
                   (unsigned long long)x->addr);
     crash_out("\n");
+    const char *mod = x->module ? wasm_lib_mod(rip - x->offset) : NULL;
+    if (mod) crash_out("  in the code of the mod %s\n", mod);
     if (x->cxx_type)
         crash_out("  C++ type %s%s%s\n", x->cxx_type, x->cxx_what ? ", what(): " : "", x->cxx_what ? x->cxx_what : "");
     uint64_t f = x->module ? 0 : lifted_function(rip);
