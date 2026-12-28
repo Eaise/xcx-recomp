@@ -101,7 +101,7 @@ int sim_online_pending(void);     // sim_online.c: a change of the Online mode r
 int online_addon_serves_squad(void);  // online_route.c: the add-on serves Quick Assignment and squad tasks
 int online_mode_setting(void);  // online_route.c: the Online mode as set (ONLINE_* = the row's order)
 int coop_addon_registered(void);  // coop_addon.c: the built-in co-op add-on is on
-int playtime_get(uint64_t *total_s, uint64_t *session_s);   // playtime.c: the Game tab's Play time row
+int playtime_get(uint64_t *total_s, uint64_t *session_s);   // playtime.c: the Game tab's Stats window
 }
 
 // Roboto Medium (Apache-2.0, ui/fonts/LICENSE-Roboto.txt) with Latin and Cyrillic glyphs.
@@ -1121,32 +1121,54 @@ static void tab_graphics(float scale) {
     opt_end();
 }
 
-// Play time across runs (playtime.c), read only. Hidden while it is not counted (no profile directory).
-// Ported from TotK Recomp's runtime/ui/menu.cpp row_play_time (https://github.com/valentderah/totk-pc-recomp @
+static bool g_modal;   // Keep Back and tab switching in the popup, including its opening frame.
+
+// Open outside the options table so OpenPopup and BeginPopupModal use the same ID stack.
+// Time formatting adapted from TotK Recomp's runtime/ui/menu.cpp row_play_time (https://github.com/valentderah/totk-pc-recomp @
 // b0bafd03e489b5e09f150e7b684aa77ed0342a3e, MIT, Copyright (c) 2026 Valiantsin Dzerakh).
-static void row_play_time(void) {
-    uint64_t total, session;
-    if (!playtime_get(&total, &session)) return;
-    char value[64], run[64], note[96];
-    snprintf(value, sizeof value, menu_text(UI_MENU_PLAY_TIME_HM), (unsigned long long)(total / 3600),
-             (unsigned)(total / 60 % 60));
-    snprintf(run, sizeof run, menu_text(UI_MENU_PLAY_TIME_HM), (unsigned long long)(session / 3600),
-             (unsigned)(session / 60 % 60));
-    snprintf(note, sizeof note, menu_text(UI_MENU_PLAY_TIME_SESSION), run);
-    opt_text_row("##play_time", menu_text(UI_MENU_PLAY_TIME), value, note, menu_text(UI_MENU_PLAY_TIME_DESC));
+static void stats_window(bool open, uint64_t total, uint64_t session) {
+    if (open) ImGui::OpenPopup("##stats_window");
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("##stats_window", nullptr,
+                                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    g_modal = true;
+    ImGui::SeparatorText(menu_text(UI_MENU_PLAY_TIME));
+    float value_x = ImGui::GetCursorPosX() + ImGui::GetFontSize() +
+                    fmaxf(ImGui::CalcTextSize(menu_text(UI_MENU_PLAY_TIME_SESSION)).x,
+                          ImGui::CalcTextSize(menu_text(UI_MENU_PLAY_TIME_TOTAL)).x);
+    const auto time_row = [value_x](UiTextId label, uint64_t seconds) {
+        char value[64];
+        snprintf(value, sizeof value, menu_text(UI_MENU_PLAY_TIME_HM), (unsigned long long)(seconds / 3600),
+                 (unsigned)(seconds / 60 % 60));
+        ImGui::TextUnformatted(menu_text(label));
+        ImGui::SameLine(value_x);
+        ImGui::TextUnformatted(value);
+    };
+    time_row(UI_MENU_PLAY_TIME_SESSION, session);
+    time_row(UI_MENU_PLAY_TIME_TOTAL, total);
+    ImGui::Spacing();
+    bool close = ImGui::Button(menu_text(UI_MENU_HINT_BACK), ImVec2(-1, 0));
+    if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
+    if (close || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+        ImGui::CloseCurrentPopup();
+        opt_focus_key("##stats");
+    }
+    ImGui::EndPopup();
 }
 
-// Game: Menu style (this menu's look), Cheats, Play time (playtime.c), the text languages (the game's and this menu's;
+// Game: Stats, Menu style (this menu's look), Cheats, the text languages (the game's and this menu's;
 // the voices are on the Sound tab), the in-game clock's Day and night rows, Battle (Battle results, Battle spoils),
 // and the Online group (simulated online).
 static void tab_game(float scale) {
     opt_begin("##game", scale);
+    uint64_t total = 0, session = 0;
+    bool stats = playtime_get(&total, &session) && opt_button("##stats", UI_MENU_STATS, UI_MENU_PLAY_TIME_DESC);
     static const char *const style_values[] = {"game", "classic"};   // this menu's look (ui/menu_look.h)
     const char *style_names[] = {menu_text(UI_MENU_STYLE_GAME), menu_text(UI_MENU_STYLE_CLASSIC)};
     opt_choice_list("XCX_MENU_STYLE", UI_MENU_STYLE, style_values, style_names, sizeof style_values / sizeof *style_values,
                     UI_MENU_STYLE_DESC);
     opt_toggle("XCX_CHEATS", UI_MENU_CHEATS, UI_MENU_CHEATS_DESC);
-    row_play_time();
     opt_group(UI_MENU_LANG_GROUP);
     row_game_lang();
     static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN,
@@ -1232,6 +1254,7 @@ static void tab_game(float scale) {
     opt_choice_list("XCX_UPDATE_CHECK", UI_UPD_CHECK, upd_values, upd_names, 2, UI_UPD_CHECK_DESC);
     opt_toggle("XCX_WHATS_NEW", UI_WN_ROW, UI_WN_ROW_DESC);   // What's new after an update: also under the launcher
     opt_end();
+    stats_window(stats, total, session);
 }
 
 // Sound: the volume, the speaker setup (stereo or 5.1), the voices' language, when a fight changes the music and whether
@@ -1975,7 +1998,6 @@ static void tab_cheats(float scale) {
 }
 
 // ---- Advanced: the testing and troubleshooting keys, the bug report helpers and the reset of every setting
-static bool g_modal;   // the reset confirmation is open: B and Esc close it, not the menu; L / R stay on the page
 
 // A worker count with no fixed default: Automatic (unset), then the common counts up to max_count.
 static void row_threads(const char *key, UiTextId label, UiTextId desc, int max_count) {

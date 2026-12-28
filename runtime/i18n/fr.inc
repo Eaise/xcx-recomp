@@ -730,8 +730,10 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Arrière / Avant",
     [UI_CREATOR_TILT] = "Inclinaison",
     [UI_CREATOR_RESET] = "Réinitialiser",
+    [UI_MENU_STATS] = "Statistiques",
     [UI_MENU_PLAY_TIME] = "Temps de jeu",
     [UI_MENU_PLAY_TIME_DESC] = "Le temps passé dans le jeu sur toutes les sessions, compté tant que la fenêtre du jeu a le focus et que le jeu dessine des images. Conservé dans playtime.txt dans le dossier du profil, à côté des sauvegardes.",
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
-    [UI_MENU_PLAY_TIME_SESSION] = "cette session : %s",
+    [UI_MENU_PLAY_TIME_SESSION] = "Session en cours",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Toutes les sauvegardes",
 };

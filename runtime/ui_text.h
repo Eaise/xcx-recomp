@@ -556,9 +556,9 @@ typedef enum {
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
-    // Play time (runtime/playtime.c), the Game tab's read-only row: label, description, the time format ("%llu h %02u
-    // min": hours, minutes) and the note under the value ("this run: %s": the session's time in the same format)
-    UI_MENU_PLAY_TIME, UI_MENU_PLAY_TIME_DESC, UI_MENU_PLAY_TIME_HM, UI_MENU_PLAY_TIME_SESSION,
+    // Game tab's Stats window (runtime/playtime.c). HM takes hours (%llu) and minutes (%02u).
+    UI_MENU_STATS, UI_MENU_PLAY_TIME, UI_MENU_PLAY_TIME_DESC, UI_MENU_PLAY_TIME_HM,
+    UI_MENU_PLAY_TIME_SESSION, UI_MENU_PLAY_TIME_TOTAL,
     UI_TEXT_COUNT
 } UiTextId;
 

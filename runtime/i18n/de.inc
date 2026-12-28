@@ -730,8 +730,10 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Zurück / Vor",
     [UI_CREATOR_TILT] = "Neigung",
     [UI_CREATOR_RESET] = "Zurücksetzen",
+    [UI_MENU_STATS] = "Statistik",
     [UI_MENU_PLAY_TIME] = "Spielzeit",
     [UI_MENU_PLAY_TIME_DESC] = "Zeit im Spiel über alle Sitzungen, gezählt, solange das Spielfenster den Fokus hat und das Spiel Bilder zeichnet. Gespeichert in playtime.txt im Profilordner, neben den Spielständen.",
     [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
-    [UI_MENU_PLAY_TIME_SESSION] = "diesmal: %s",
+    [UI_MENU_PLAY_TIME_SESSION] = "Diese Sitzung",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Alle Spielstände",
 };

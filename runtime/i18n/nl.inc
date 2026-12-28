@@ -730,8 +730,10 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Achter / Voor",
     [UI_CREATOR_TILT] = "Kanteling",
     [UI_CREATOR_RESET] = "Herstellen",
+    [UI_MENU_STATS] = "Statistieken",
     [UI_MENU_PLAY_TIME] = "Speeltijd",
     [UI_MENU_PLAY_TIME_DESC] = "Tijd in het spel over alle sessies, geteld zolang het spelvenster de focus heeft en het spel beelden tekent. Bewaard in playtime.txt in de profielmap, naast de opslagbestanden.",
     [UI_MENU_PLAY_TIME_HM] = "%llu u %02u min",
-    [UI_MENU_PLAY_TIME_SESSION] = "deze sessie: %s",
+    [UI_MENU_PLAY_TIME_SESSION] = "Deze sessie",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Alle opgeslagen spellen",
 };

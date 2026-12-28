@@ -469,11 +469,6 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         dl->AddText(ImVec2(vx, ty), vc, v.value);
         value_left = vx;
     }
-    if (!v.column && (v.note || v.is_default)) {   // under the value, right-aligned with it
-        const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
-        float tw = font->CalcTextSizeA(small, FLT_MAX, 0, t).x;
-        dl->AddText(font, small, ImVec2(right - tw, ny), v.note ? IM_COL32(220, 170, 100, 255) : kDim, t);
-    }
     // the label, as the value: smaller down to 75 % when it is too long for the room before the value, then cut with
     // "..."; the description pane shows a cut one whole
     const char *ltext = g_own_label ? g_own_label : menu_text(label);
@@ -548,19 +543,6 @@ bool opt_row_text(const char *id, const char *label, const char *desc, bool on) 
     int step = row(id, UI_MENU_ON, UI_MENU_ON, v);
     g_own_label = g_own_desc = NULL;
     return step != 0;   // any step flips it
-}
-
-// A read-only row of the caller's own: label and desc as they are, value right-aligned, note (NULL none) under it.
-// Ported from TotK Recomp's runtime/ui/option_rows.cpp opt_text_row (https://github.com/valentderah/totk-pc-recomp @
-// b0bafd03e489b5e09f150e7b684aa77ed0342a3e, MIT, Copyright (c) 2026 Valiantsin Dzerakh), taking XCX's own-label and
-// own-description hooks. Returns row()'s step (2 on A or a click), which a read-only row's caller ignores.
-int opt_text_row(const char *id, const char *label, const char *value, const char *note, const char *desc) {
-    g_own_label = label;
-    g_own_desc = desc;
-    RowView v = {value ? value : "", false, false, note, false};
-    int step = row(id, UI_MENU_ON, UI_MENU_ON, v);
-    g_own_label = g_own_desc = NULL;
-    return step;
 }
 
 int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur) {

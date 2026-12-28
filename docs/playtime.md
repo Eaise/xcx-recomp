@@ -1,7 +1,8 @@
 # Play time
 
-The Game tab of the F1 menu shows how long you have spent in the game, over all runs, with the time of the current
-run underneath. The game itself keeps no play time a player can see, so the port counts it.
+Open **F1 > Game > Stats** to see the time in this session and the total across all saves in this profile.
+Each save already shows its own play time. The profile counter starts when the port begins counting and includes
+the current session. It never reads or writes your saves, so loading an older save leaves the total unchanged.
 
 ## How it counts
 
@@ -21,5 +22,4 @@ kept as `playtime.txt.bad` and the count starts again from zero; if the copy can
 that run so a later write cannot replace the unread total. Files larger than 64 KiB are left untouched and
 counting stays off for that run.
 
-The Game tab row is read only: it shows the total and the current run, and hides itself while the counter is off
-(no profile directory, or an unreadable counter whose backup failed).
+The Stats button is hidden when the counter is unavailable, for example if the profile folder is missing.

@@ -777,8 +777,10 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_UPD_CARD_READY] = "XCX Recomp %s の準備ができました",
     [UI_UPD_CARD_READY_LINE] = "終了時に数秒で切り替わります",
     [UI_UPD_CARD_READY_PRESS] = "%s で今すぐアップデート",
+    [UI_MENU_STATS] = "統計",
     [UI_MENU_PLAY_TIME] = "プレイ時間",
     [UI_MENU_PLAY_TIME_DESC] = "すべての起動を合計したゲーム内の時間です。ゲームウィンドウにフォーカスがあり、ゲームがフレームを描いている間だけ数えます。プロファイルフォルダーの playtime.txt (セーブデータと同じ場所) に保存されます。",
     [UI_MENU_PLAY_TIME_HM] = "%llu 時間 %02u 分",
-    [UI_MENU_PLAY_TIME_SESSION] = "今回: %s",
+    [UI_MENU_PLAY_TIME_SESSION] = "今回のプレイ",
+    [UI_MENU_PLAY_TIME_TOTAL] = "全セーブデータ",
 };

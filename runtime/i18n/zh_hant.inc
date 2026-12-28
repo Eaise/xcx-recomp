@@ -777,8 +777,10 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "前後",
     [UI_CREATOR_TILT] = "傾斜",
     [UI_CREATOR_RESET] = "重設",
+    [UI_MENU_STATS] = "統計",
     [UI_MENU_PLAY_TIME] = "遊玩時間",
     [UI_MENU_PLAY_TIME_DESC] = "所有執行的累計遊戲時間，僅在遊戲視窗取得焦點且遊戲正在繪製畫面時計時。儲存在設定檔資料夾的 playtime.txt 中，與存檔放在一起。",
     [UI_MENU_PLAY_TIME_HM] = "%llu 小時 %02u 分鐘",
-    [UI_MENU_PLAY_TIME_SESSION] = "本次執行：%s",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次遊戲",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存檔",
 };

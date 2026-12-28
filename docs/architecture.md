@@ -66,7 +66,7 @@ MacNativeGames cannot run on x86-64 as is: its CPU path executes ARM64 code nati
   drawn into the swapchain image (`runtime/ui/`); their text is in `ui_text.c` and `runtime/i18n/`.
 - Play time (`playtime.c`, after TotK Recomp's; [playtime.md](playtime.md)). A host thread adds one second at a time
   when the window has the focus and the game presented a frame, capped at two seconds a wake, and writes
-  `playtime.txt` in the profile folder every 30 s and at exit. The Game tab shows the total and the current run; a
+  `playtime.txt` in the profile folder every 30 s and at exit. Game > Stats shows the total and the current run; a
   driven start (`--seconds`, an input script, a test key) shows it but adds nothing.
 - OS calls the host makes go through `runtime/platform/` (`platform.h`, `win32.c`), so a Linux or macOS host adds one file instead of touching the rest. The split is not finished: `tools/check_platform.py` lists the Win32 uses left in the other files.
 

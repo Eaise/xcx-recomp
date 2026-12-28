@@ -777,8 +777,10 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "앞뒤",
     [UI_CREATOR_TILT] = "기울기",
     [UI_CREATOR_RESET] = "초기화",
+    [UI_MENU_STATS] = "통계",
     [UI_MENU_PLAY_TIME] = "플레이 시간",
     [UI_MENU_PLAY_TIME_DESC] = "모든 실행에 걸친 게임 시간으로, 게임 창에 포커스가 있고 게임이 프레임을 그리는 동안 셉니다. 프로필 폴더의 저장 데이터 옆 playtime.txt에 보관됩니다.",
     [UI_MENU_PLAY_TIME_HM] = "%llu시간 %02u분",
-    [UI_MENU_PLAY_TIME_SESSION] = "이번 실행: %s",
+    [UI_MENU_PLAY_TIME_SESSION] = "이번 세션",
+    [UI_MENU_PLAY_TIME_TOTAL] = "모든 저장 데이터",
 };
