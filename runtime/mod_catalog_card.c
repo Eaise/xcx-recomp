@@ -10,6 +10,7 @@
 #include "mod_catalog_card.h"
 #include "mod_catalog_deps.h"
 #include "text_clean.h"
+#include "ui_text.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -799,4 +800,26 @@ void cat_card_ini(CatRow *r, const char *ini, size_t n, CatWarn warn, void *ctx)
 #undef KEY
 #undef IS
     }
+}
+
+// ---- where a mod came from
+int cat_source_of(const char *source, int builtin) {
+    if (builtin) return CAT_SRC_BUILTIN;
+    if (source && !strcmp(source, "library")) return CAT_SRC_LIBRARY;
+    if (!source || strncmp(source, "https://", 8)) return CAT_SRC_IMPORTED;   // "folder", "zip", "merge"...
+    const char *host = source + 8;
+    size_t n = strcspn(host, "/?#\\");   // a browser takes \ for /
+    // the site and its subdomains (www.nexusmods.com), never a look-alike (nexusmods.com.example.org)
+    static const struct { const char *site; int src; } kSites[] = {{"nexusmods.com", CAT_SRC_NEXUS}, {"gamebanana.com", CAT_SRC_GAMEBANANA}};
+    for (size_t i = 0; i < sizeof kSites / sizeof *kSites; i++) {
+        size_t k = strlen(kSites[i].site);
+        if (n >= k && !strncasecmp(host + n - k, kSites[i].site, k) && (n == k || host[n - k - 1] == '.')) return kSites[i].src;
+    }
+    return CAT_SRC_LIBRARY;   // only a library install writes an address
+}
+
+const char *cat_source_name(int source) {
+    static const UiTextId kNames[CAT_SRC_COUNT] = {UI_CAT_LIBRARY_SRC_IMPORTED, UI_CAT_LIBRARY_SRC_BUILTIN,
+                                                    UI_CAT_LIBRARY_SRC_NEXUS, UI_CAT_LIBRARY_SRC_GAMEBANANA, UI_CAT_LIBRARY_LIBRARY};
+    return menu_text(kNames[source >= 0 && source < CAT_SRC_COUNT ? source : CAT_SRC_IMPORTED]);
 }

@@ -22,3 +22,13 @@ int builtin_mods_ours(const char *id);
 int builtin_mods_moved(const char *id);     // on the list and marked
 int builtin_mods_waiting(const char *id);   // on the list, not marked, and xcx.exe doesn't install it either
 const char *builtin_mods_moved_at(int i);   // the i-th marked id, NULL past the last
+
+// Whether our mod id has game files (under romfs/). Those are read at start-up; a mod without any only switches a feature
+// of the runtime, which follows the switch at once.
+int builtin_mods_game_files(const char *id);
+
+// The bytes this build ships for the file path below built-in mod id (for example "mod.json"): 1 with *data and *size
+// set, 0 when it ships no such file. The list of mods reads a built-in's card from here, not from mods/<id>/, which a
+// linked mods folder (test instances share Game\mods) never brings up to date.
+#include <stddef.h>
+int builtin_mods_file(const char *id, const char *path, const unsigned char **data, size_t *size);

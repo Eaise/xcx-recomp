@@ -240,11 +240,22 @@ class Installer(unittest.TestCase):
         return subprocess.run([str(self.exes['a']), str(self.mods), 'ours', mid], capture_output=True, text=True, check=True).stdout.strip()
 
     def test_our_folders(self):
-        """builtin_mods.c's list of our ids: moved, waiting, ships; and the moved ones."""
-        self.assertEqual(self.ours('t.moved'), '1 0 1, moved: t.moved t.gone')
-        self.assertEqual(self.ours('t.waits'), '0 1 0, moved: t.moved t.gone')   # never ours to show
-        self.assertEqual(self.ours('t.off'), '0 0 1, moved: t.moved t.gone')     # the exe installs it: as before
-        self.assertEqual(self.ours('t.other'), '0 0 0, moved: t.moved t.gone')
+        """builtin_mods.c's list of our ids: moved, waiting, ships, has game files; and the moved ones."""
+        self.assertEqual(self.ours('t.moved'), '1 0 1 0, moved: t.moved t.gone')
+        (self.mods / 't.moved' / 'romfs').mkdir(parents=True)
+        self.assertEqual(self.ours('t.moved'), '1 0 1 0, moved: t.moved t.gone')   # an empty romfs is no game file
+        (self.mods / 't.moved' / 'romfs' / 'a.bin').write_text('x')
+        self.assertEqual(self.ours('t.moved'), '1 0 1 1, moved: t.moved t.gone')
+        self.assertEqual(self.ours('t.waits'), '0 1 0 0, moved: t.moved t.gone')   # never ours to show
+        self.assertEqual(self.ours('t.off'), '0 0 1 1, moved: t.moved t.gone')     # the exe installs it: as before
+        self.assertEqual(self.ours('t.other'), '0 0 0 0, moved: t.moved t.gone')
+
+    def test_the_bytes_the_exe_ships(self):
+        def file(name, mod, path):
+            return subprocess.run([str(self.exes[name]), mod, 'file', path], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertIn('"id"', file('a', 't.on', 'mod.json'))
+        for mod, path in (('t.on', 'nope.json'), ('t.other', 'mod.json'), ('t.moved', 'mod.json')):
+            self.assertEqual(file('a', mod, path), 'none', (mod, path))
 
     def test_whose_folder_it_is(self):
         """A folder under one of our ids is ours only when its library.ini says builtin = 1; another id's never is."""
@@ -297,12 +308,14 @@ class Installer(unittest.TestCase):
 
 class Sources(unittest.TestCase):
     def test_our_ids(self):
-        """The game's list of our mods: every mod folder of ours that XCX Setup installs (those with a README), every row of the one-time copy."""
+        """The game's list of our mods: every feature declared in C, every mod folder of ours that XCX Setup installs
+        (those with a README), every row of the one-time copy."""
         rt = ROOT / 'runtime'
         listed = re.search(r'#define OUR_MODS(.*?)\n#endif', (rt / 'builtin_mods.c').read_text(encoding='utf-8'), re.S).group(1)
         ids = re.findall(r'\{"([a-z0-9.-]+)", [01]\}', listed)
         self.assertEqual(len(ids), len(set(ids)))
         want = {f.parent.name for f in (ROOT / 'tools/data/builtin-mods').glob('*/README.md')}
+        want |= {m for f in rt.glob('catalog_feature_*.c') for m in re.findall(r'\.id = "([^"]+)"', f.read_text(encoding='utf-8'))}
         want |= set(re.findall(r'^    \{"([a-z.-]+)", "XCX_', (rt / 'mod_carry_rows.c').read_text(encoding='utf-8'), re.M))
         self.assertEqual(set(ids), want)
 

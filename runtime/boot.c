@@ -576,6 +576,7 @@ void rt_boot(void) {
     mod_capability_set(AVATAR_BEARD_FEATURE, avatar_beard_hooks_built());
     // the capabilities registered so far (mod_capability_set), for XCX Setup's Mods window (mods/capabilities.txt)
     mod_capabilities_publish();
+    if (TEST_HOOKS_ON()) { void cat_dump_start(void); cat_dump_start(); }   // XCX_CATALOG_DUMP, after the capabilities: mods need them
     dev_state_start();
     state_log_start();
     dev_warp_start();

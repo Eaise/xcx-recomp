@@ -6,8 +6,9 @@ which other mods it needs, and when a change to it takes effect. This page is th
 
 > **Status.** The keys can be written today, and no screen of the game shows them yet. They are for the Mod Catalog, one window
 > with a card for every mod, which comes later ([its design](https://github.com/jmars125/xcx-recomp/issues/608)). Until
-> then the game skips `card`, `scope`, `applies`, `depends` and `conflicts`, and a mod that has them works as it does
-> without them. Only `coop` is already read, in a [Lua mod](lua-mods.md).
+> then `card`, `scope`, `applies`, `depends` and `conflicts` change nothing in the game, and a mod that has them works as it
+> does without them. To see how the game reads yours, start it with `XCX_CATALOG_DUMP=1`: the log then has a line for every
+> mod, with what is wrong in its card ([Testing](testing.md)). Only `coop` already has an effect, in a [Lua mod](lua-mods.md).
 
 ## A minimal card
 

@@ -512,6 +512,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(cmd, "cap") && sscanf(line, "%*s %127s %lu", a, &u1) == 2) {
             mod_capability_set(a, (int)u1);
             printf("cap %s %d\n", a, mod_capability_on(a));
+        } else if (!strcmp(cmd, "capstate") && sscanf(line, "%*s %127s", a) == 1) {
+            printf("capstate %s %d\n", a, mod_capability_state(a));
         } else if (!strcmp(cmd, "ready")) {
             printf("ready %d\n", mod_capabilities_ready());
         } else if (!strcmp(cmd, "publish")) {

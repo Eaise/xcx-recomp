@@ -87,6 +87,7 @@ TESTS = [
      "tools/creator_facial_hair_icons.py: its plans, cut-out, palette PNGs, margin check and the .bc7 files"),
     (['tests/worktree_test.py', '-v'], BOTH, [], "tools/worktree.py's links and the repository's .gitignore"),
     (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target Lines arcs on a fake game memory'),
+    (['tests/stack_size_test.py', '-v'], BOTH, [], "Bigger Item Stacks: the game's checks and its quantity box, for every item type and count"),
     (['tests/fight_lab_test.py', '-v'], BOTH, [], 'the plan line lab on a fake game memory (needs clang)'),
     (['tests/build_game_rules_test.py', '-v'], BOTH, [], "tools/build_game.py's rules that take many files"),
     (['tests/build_game_jobs_test.py', '-v'], BOTH, [],
@@ -114,6 +115,7 @@ TESTS = [
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
     (['tests/avatar_hair_check.py'], BOTH, [], "the creator's hairstyle hooks and the other gender's fit on a made-up UI object"),
     (['tests/creator_fit_check.py'], BOTH, [], "the player's own hairstyle and facial hair values and their file"),
+    (['tests/creator_modify_check.py'], BOTH, [], "the creator's Modify row and window on a made-up UI object, list and slider"),
     (['tests/avatar_beard_check.py'], BOTH, [], "the creator's Mustache and Beard styles on a made-up UI object, head and picks file"),
     (['tests/player_model_check.py'], BOTH, [], "which field models are the player's, on a made-up region of holder records"),
     (['tests/diff/atomic.py'], BOTH, [], 'exclusive load/store and atomics against Unicorn'),
@@ -225,6 +227,14 @@ TESTS = [
     (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
      "the authors' page's examples"),
     (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
+    (['tests/side_by_side_test.py', '-v'], BOTH, [], 'the tests of one file several at a time: the same output, skips and exit code'),
+    (['tests/mod_catalog_test.py', '-v'], BOTH, [], "the list of mods: filter, sort and search on its sample rows"),
+    (['tests/mod_catalog_card_test.py', '-v'], BOTH, [], "the list of mods from the mods' folders: the card, settings, names, "
+     "health, search, and XCX_CATALOG_DUMP"),
+    (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
+    (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
+     "as one row, where each mod came from"),
+    (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
 # (test, the OSes it is left out on, why)

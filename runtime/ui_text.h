@@ -409,6 +409,9 @@ typedef enum {
     UI_UPD_CARD_PRESS,        // "Press %s to see what's new": %s is where the F1 cap (a pad: Minus and Plus) is drawn
     UI_UPD_CARD_IMPORTANT,    // the second line for a release marked critical
     UI_UPD_CARD_READY, UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS,   // the card when the background build is done
+    // The character creator's Modify row and the rows of its window (runtime/creator_modify.c): drawn by the game, so in
+    // the game's language (ui_text), every game language. Short: a row of the list holds about 20 Latin letters.
+    UI_CREATOR_MODIFY, UI_CREATOR_SIZE, UI_CREATOR_SIDE, UI_CREATOR_UP, UI_CREATOR_FORWARD, UI_CREATOR_TILT, UI_CREATOR_RESET,
     // What's new (runtime/ui/update_ui.cpp upd_ui_whats_new): menu text, the window over F1 and the Game tab's row
     UI_WN_TITLE,              // "What's new in %s": the window's title tab
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
@@ -425,6 +428,19 @@ typedef enum {
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
+    // The list of mods (runtime/mod_catalog.h): menu text. UI_CAT_CATEGORY_* follow CatCategory's order.
+    UI_CAT_CATEGORY_OTHER, UI_CAT_CATEGORY_BATTLE, UI_CAT_CATEGORY_EXPLORATION, UI_CAT_CATEGORY_STORY,
+    UI_CAT_CATEGORY_CHARACTERS, UI_CAT_CATEGORY_GEAR, UI_CAT_CATEGORY_VISUALS, UI_CAT_CATEGORY_AUDIO,
+    UI_CAT_CATEGORY_INTERFACE, UI_CAT_CATEGORY_QOL, UI_CAT_CATEGORY_CHEATS, UI_CAT_CATEGORY_ONLINE, UI_CAT_CATEGORY_CLASSIC,
+    UI_CAT_LIBRARY_SRC_BUILTIN,   // the CAT_SRC_* names (cat_source_name)
+    UI_CAT_LIBRARY_SRC_NEXUS,
+    UI_CAT_LIBRARY_SRC_GAMEBANANA,
+    UI_CAT_LIBRARY_SRC_IMPORTED,
+    UI_CAT_LIBRARY_LIBRARY,       // cat_source_name of a mod from the library's own list
+    UI_CAT_LIBRARY_PART_DESC,     // a part of an entry folded into one row (%s: the entry's name)
+    UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
+    UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
+    UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
     // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
     UI_CAT_NOTE_JSON_EMPTY,
     UI_CAT_NOTE_JSON_TOP,

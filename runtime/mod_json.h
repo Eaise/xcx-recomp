@@ -22,6 +22,9 @@ static inline const char *json_value(const char *s,const char *end,const char *k
     const char *v=q;while(q<end&&*q>='0'&&*q<='9')++q;*string=0;*n=(size_t)(q-v);return q>v?v:NULL;
 }
 
+// 1 when the top level has a member of this name, whatever its value.
+static inline int json_has(const char *text, size_t size, const char *key) { return json_at(text, text + size, key) != NULL; }
+
 // 1 when the member is a list of strings with this one in it.
 static inline int json_lists(const char *s,const char *end,const char *key,const char *item) {
     const size_t len=strlen(item);const char *q=json_at(s,end,key);
