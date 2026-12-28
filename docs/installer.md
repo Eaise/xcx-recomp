@@ -120,14 +120,24 @@ The **Mods** tab opens the mod manager for the install folder in the form
 console). It lists the mod library, [jmars125/xcx-recomp-mods](https://github.com/jmars125/xcx-recomp-mods), next to
 what is in `mods/`:
 
-- The library publishes two lists. `index.json` (format 2) holds only what every released manager can install: Lua
-  mods and zips downloaded from their link; the game's F1 Mods tab and Setup 0.1.21 read it. `index-3.json` (format 3)
-  holds every entry, also those below that only this manager installs (downloaded from their page, in parts, or RAR);
-  Setup reads it, and `index.json` when the library has no `index-3.json` yet. The game reads only its authors and mod
-  names from it, for the F1 menu's Credits tab (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of the
-  wrong type, or an id another entry already has, is left out.
-- Lua mods are hosted in the library; each file is checked against the size and SHA-256 in the index. They
-  are on when listed in `mods/enabled.txt` and apply when the game starts.
+- The library publishes three lists. `index.json` (format 2) holds only what every released manager can install: Lua
+  mods and zips downloaded from their link. `index-3.json` (format 3) also holds those downloaded from their page, in
+  parts, or as a RAR. `index-4.json` (format 4) holds every mod, with its catalog page and what it needs from the game;
+  Setup and the game read it (up to 64 MB), and the older ones when the library has none. An entry whose `install` number
+  is newer than they know is listed as needing a newer version, whatever else it holds. The F1 menu's Credits tab takes its
+  authors and mod names from the lists too (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of
+  the wrong type, or an id another entry already has, is left out.
+- Mods hosted in the library come file by file, each checked against the size and SHA-256 in the index: Lua mods, with
+  the `mod.json`, texts and pictures of their page, and mods that are a `mod.json` without a script (settings or rules).
+  Only those file names are accepted (`package_name` in `installer/mods.py`). Lua mods are on when listed in
+  `mods/enabled.txt` and apply when the game starts; the others switch like game-file mods.
+- A mod that needs a capability the game doesn't have ([mod-state.md](mod-state.md)) shows what it needs, and Install is
+  grayed out. Setup knows what the game has once it has started (`mods/capabilities.txt`).
+- An install or update replaces the mod's folder whole and puts the old one back when that fails. A folder is deleted only
+  when it still holds what an install put there (`content` in its `library.ini`, a SHA-256 over the mod's files). One put
+  there by hand, changed since, or of another mod with the same id (an archive you added and a mod of the library's are
+  always two) is asked about first, and kept in `mods/.previous/` after a yes; from a console the yes is `--replace`.
+  Nothing installs over a mod the build ships: an archive named like one gets a free id.
 - Game-file mods are listed by link: the manager downloads the archive from the author's page (GameBanana), checks
   its size and SHA-256, and unpacks its `romfs/` (or `romfs/mod/`) folder into `mods/<id>/romfs/`; `exefs/` is left
   out. **Add archive...** does the same for a zip or RAR the player downloaded. An archive of a script mod (`main.lua`
@@ -199,8 +209,8 @@ what is in `mods/`:
   same for the liblzma files in `deps/xz/`, and `tools/libarchive_units.py` lists what the game's own archive reader is
   built from (both libraries).
 - An archive with one `mod.json` and no game files (a mod of settings or rules) goes to `mods/<id>/` as it is. Texts and
-  pictures beside it are left out; anything else beside it, or a `mod.json` that names a script or a module that draws, stops the
-  install.
+  pictures beside it are left out. A `mod.json` that names a script or a module that draws stops the install. With anything else beside it the
+  game refuses the zip, and Setup reads it as below, which ends in a guess the player confirms.
 - Any other archive without a `romfs/` folder is read by `installer/mod_layout.py`: with the install's game files at hand
   (`installer/game_paths.py`: the loose files of `romfs/index.json` and the path hashes of `sts.arh`, XXH64 of
   `/<path>` as the runtime looks them up), it tries each folder of the archive as the top of the game's folders and
@@ -232,8 +242,10 @@ what is in `mods/`:
 - An enabled mod that is all or nothing and doesn't fit the game, is made for another game version, or has a `.wasm` the
   game can't use, shows "On, not applied at the last start" with the game's reason, from `mods/mod-status.txt`:
   [mod-all-or-nothing.md](mod-all-or-nothing.md), [wasm-mods.md](wasm-mods.md).
+- Up to 256 game-file mods can be on at once: the first 256 of `mods/romfs-enabled.txt`. One below them stays on the
+  list and is not loaded; the log, `mods/mod-status.txt` and its row in the Mods tab say so.
 - When two game-file mods have the same file, the one higher in `mods/romfs-enabled.txt` wins; a mod turned on goes
-  to the top, and the F1 Mods tab's **Mod priority** list moves mods up and down. Data tables (`bdat/*.bdat`) are
+  last, and the F1 Mods tab's **Mod priority** list moves mods up and down. Data tables (`bdat/*.bdat`) are
   merged instead, also a single mod's that lacks something of the game's (`runtime/bdat_merge.c`), table by table and
   row by row against the game's own copy, the higher mod winning where two change the same thing; the rules are in [bdat-merge.md](bdat-merge.md). The
   merged file and a report of every change left out or settled by priority go to `<profile>/bdat-merge/`, and the
@@ -266,7 +278,22 @@ installs and updates. Both also read a mod's own descriptions there (`descriptio
 carries and the ones its install record names (`steps.mods.folders` in `xcx-install.json`), as long as the folder says
 `builtin = 1`, and by `mods/builtin-mods.txt`, where the game lists the ones still built into it
 ([builtin-mods.md](builtin-mods.md)); a copy under another id is an ordinary mod. An archive named like one of ours gets
-a free id (`target-lines-2`). The game's list holds 64 mods; past that, the tab says how many are not listed.
+a free id (`target-lines-2`). The game's list holds 512 mods; past that, the tab says how many are not listed.
+
+An install or update on the game's tab happens whole or not at all, also when the game ends in the middle:
+
+- The new files are written to `mods/.install-<id>/` and checked there. Then the mod's folder is renamed aside and the
+  new one renamed into its place. When the game ended in between, its next start puts a missing
+  folder back and corrects the lists of the mods that are on (`modlib_put_back`). What was left over is deleted when
+  the library is first read after that, with the Mods tab opened.
+- A file another program is reading, such as a virus scanner, holds up a rename; the install waits up to a second for it.
+- `library.ini` records what an install put there: `content`, a SHA-256 over the mod's files. A folder that still
+  matches is replaced without a question. The tab asks before it replaces one that was put there by hand, was changed
+  since, belongs to another mod with the same id, or has no such record because an older version installed it. After a yes,
+  the old folder is kept in `mods/.previous/`, which nothing deletes.
+- **Remove** turns the mod off, renames its folder and deletes it, also one that was changed by hand; none is kept. When the
+  game ends before the rename, the mod can still be there, turned off, or with only its script on.
+  When a list can't be written or the folder can't be renamed, the mod stays on as it was.
 
 Setup's look is described in "The window's look" above.
 
@@ -519,7 +546,7 @@ python -m installer --game PATH --lang CODE --dest DIR [--root DIR] [--temp DIR]
   folder. The game goes to the CLI as `--game`; a folder that is no extracted game (`Form.extracted_game`) and a
   file that is no `.nup` (`Form.nup_game`) are refused in the form.
   `--selftest [--shots DIR]` builds every screen in every style and closes itself. `--mods-index FILE|URL` gives
-  the Mods page another library index (format 2 or 3; an `https://` link or a file), to try entries before they are
+  the Mods page another library index (format 2, 3 or 4; an `https://` link or a file), to try entries before they are
   published; the window says so in the warning color while one is in use.
 - `tests/installer_gui_test.py`: event model, form, catalogs, cancel, the self-closing window and one end-to-end run
   of the CLI in `--verify` mode (needs `build/install-test` and `build/extracted/upd`; see its docstring).

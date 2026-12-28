@@ -612,18 +612,30 @@ int mod_whole_notice(char *first, size_t cap) {
     if (!dir) return 0;
     static uint64_t next;   // one that is still being made ready may fail yet: looked at again each second until none is
     if (plat_now_ms() < next) return -1;
-    char ids[ROMFS_MODS_MAX][65], set[ROMFS_MODS_MAX * 66 + 64];
+    enum { SET = ROMFS_MODS_MAX * 66 + 64 };
+    char (*ids)[65] = malloc(ROMFS_MODS_MAX * sizeof *ids), *set = malloc(SET);   // 17 KB each
+    if (!ids || !set) {
+        free(ids);
+        free(set);
+        return 0;
+    }
     char one[65] = "";
     int n = romfs_mods_priority(ids, ROMFS_MODS_MAX), count = 0;
-    size_t w = (size_t)snprintf(set, sizeof set, "%s", rt_port_version);
+    size_t w = (size_t)snprintf(set, SET, "%s", rt_port_version);
     for (int i = 0; i < n; i++) {
         int v = romfs_mods_unmet(ids[i], NULL, 0);
-        if (v == ROMFS_MOD_BUILDING) return next = plat_now_ms() + 1000, -1;
+        if (v == ROMFS_MOD_BUILDING) {
+            free(ids);
+            free(set);
+            next = plat_now_ms() + 1000;
+            return -1;
+        }
         if (!romfs_mods_not_applied(v)) continue;
         if (!count++) snprintf(one, sizeof one, "%s", ids[i]);
-        if (w < sizeof set) w += (size_t)snprintf(set + w, sizeof set - w, " %s", ids[i]);
+        if (w < SET) w += (size_t)snprintf(set + w, SET - w, " %s", ids[i]);
     }
-    if (w >= sizeof set) w = sizeof set - 1;
+    free(ids);
+    if (w >= SET) w = SET - 1;
     char path[4200];
     snprintf(path, sizeof path, "%s/mod-notice.txt", dir);
     uint64_t had_n = 0;
@@ -632,11 +644,13 @@ int mod_whole_notice(char *first, size_t cap) {
     if (!count) {   // every mod fits: a file left from a set that didn't is reset, so the next one that doesn't is told
         if (had && !shown && !plat_file_write_atomic(path, set, w)) rt_log("mods: %s can't be written", path);
         free(had);
+        free(set);
         return 0;
     }
     free(had);
+    if (!shown && !plat_file_write_atomic(path, set, w)) rt_log("mods: %s can't be written; the notice may show again", path);
+    free(set);
     if (shown) return 0;
-    if (!plat_file_write_atomic(path, set, w)) rt_log("mods: %s can't be written; the notice may show again", path);
     rt_log("mods: %d mod%s not applied at this start (first %s): the start notice says so", count,
            count == 1 ? "" : "s", one);
     if (first && cap) snprintf(first, cap, "%s", one);

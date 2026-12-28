@@ -202,6 +202,40 @@ class ModPageTest(unittest.TestCase):
         self.refused(self.variant(lambda p: p['text']['fr'].update(al=3)), 'not a string')
         self.refused(self.variant(lambda p: p['text']['fr'].update({'title.desc': 'x'})), 'no such text')
 
+    def test_aliases(self):
+        # a field's search words (docs/mod-settings.md), and their x- form for older builds
+        def edit(p):
+            f = p['sections'][1]['fields']
+            f[0].update(aliases=['pace', 'tempo'])
+            f[1].update({'x-aliases': ['bonus']})
+            p['text']['fr']['speed.aliases'] = ['rythme', 'célérité']
+        texts = [l[5:] for l in self.page(self.variant(edit), 'en:speed.aliases', 'en:extra.aliases',
+                                          'fr:speed.aliases').splitlines() if l.startswith('text ')]
+        self.assertEqual(texts, ['pace tempo', 'bonus', 'rythme célérité'])
+        bad = lambda **kw: self.variant(lambda p: p['sections'][1]['fields'][0].update(**kw))
+        self.refused(bad(aliases='fov'), 'not a list of at most 8 words')
+        self.refused(bad(aliases=['w'] * 9), 'not a list of at most 8 words')
+        self.refused(bad(aliases=['x' * 33]), '32 bytes at most')
+        self.refused(self.variant(lambda p: p['text']['fr'].update({'nope.aliases': ['x']})), 'no such text')
+        # a malformed x- key is an older page's free note: ignored, never a refusal
+        out = self.page(self.variant(lambda p: p['sections'][1]['fields'][0].update({'x-aliases': 'not a list'})),
+                        'en:speed.aliases')
+        self.assertIn('page 1', out)
+        self.assertEqual([l for l in out.splitlines() if l.startswith('text ')], ['text -'])
+
+    def test_an_option_named_aliases_keeps_its_translation(self):
+        # "<field>.aliases" is that option's label then, as it was before fields had search words
+        def edit(p, **more):
+            f = p['sections'][1]['fields'][0]
+            for k in ('min', 'max'):
+                f.pop(k, None)
+            f.update(type='enum', default='aliases', options=[{'id': 'aliases', 'label': 'Other names'}, {'id': 'none', 'label': 'None'}], **more)
+            p['text'] = {'fr': {'speed.aliases': 'Autres noms', 'speed.aliases.desc': 'Tous'}}
+        texts = lambda **more: [l[5:] for l in self.page(self.variant(lambda p: edit(p, **more)), 'fr:speed.aliases', 'fr:speed.aliases.desc',
+                                                         'en:speed.aliases').splitlines() if l.startswith(('text ', 'page 0'))]
+        self.assertEqual(texts(), ['Autres noms', 'Tous', '-'])
+        self.assertEqual(texts(**{'x-aliases': ['pace']}), ['Autres noms', 'Tous', '-'])   # no place for its words: not kept
+
     def test_json_errors(self):
         self.refused(None, 'not JSON', raw='{"settings": {"version": 2,}}')
         self.refused(None, 'lone surrogate', raw='{"settings": "\\ud800"}')
@@ -326,12 +360,29 @@ class ModPageTest(unittest.TestCase):
         out = self.pages('get:oddpage')
         self.assertTrue(out[-1].startswith('get -1'), out)
 
-    def test_pages_past_the_limit_are_refused(self):
-        for i in range(65):
-            self.mod(f'm{i:02}', PAGE)
-        out = [x for x in self.pages(*[f'get:m{i:02}' for i in range(65)]) if not x.startswith('log ')]
-        self.assertTrue(all(x.startswith('get 1') for x in out[:64]), out[:64])
-        self.assertEqual(out[64], 'get -1 this build shows the pages of 64 mods at most')
+    def test_many_pages(self):
+        # as many as game-file mods can be on: the last one's stored choice is read, not its default
+        names = [f'm{i:03}' for i in range(256)]
+        for name in names:
+            self.mod(name, PAGE)
+        for n in (65, 256):
+            last = names[n - 1]
+            out = self.pages(*[f'get:{x}' for x in names[:n]], f'value:{last}:speed', f'set:{last}:speed:5',
+                             f'value:{last}:speed', f'value:{names[0]}:speed')
+            self.assertEqual([x for x in out[:n] if not x.startswith('get 1 ')], [])
+            self.assertEqual([x.split()[1:4:2] for x in out[n:n + 1] + out[n + 2:]], [['1', '3'], ['1', '5'], ['1', '3']])
+            # the next start, the last mod asked first and then after all the others
+            self.assertEqual(self.pages(f'value:{last}:speed')[0].split()[3], '5')
+            self.assertEqual(self.pages(*[f'get:{x}' for x in names[:n]], f'value:{last}:speed')[-1].split()[3], '5')
+
+    def test_mods_past_the_limit_are_logged(self):
+        # 1024 mods looked at (no folder, so no page), then one with a page
+        self.mod('late', PAGE)
+        many = ['many:1024']
+        out = self.pages(*many, 'value:late:speed', 'value:late:speed')
+        self.assertEqual([x.split()[:2] for x in out if x.startswith('value')], [['value', '0']] * 2)
+        self.assertEqual(len([x for x in out if 'more than 1024 mods' in x]), 1, out)
+        self.assertEqual(self.pages('many:1023', 'value:late:speed')[-1].split()[1], '1')
 
     def test_a_removed_setting_that_comes_back(self):
         # version 2 of the mod has no "speed"; a change made there keeps its value for version 3, which has it again

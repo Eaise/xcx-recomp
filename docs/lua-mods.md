@@ -232,8 +232,9 @@ Mods tab says under each script mod which of the two it is.
 
 `coop` says whether the mod changes what two games in co-op must agree on. `"shared"`: it does (flags, items, rules),
 so both players need it. `"local"`: its effects stay in this game (a toast, a log, a count only this player sees), so
-co-op may leave it out of what the two games compare. A `mod.ini` package says the same with `coop=shared` or
-`coop=local`. Any other value rejects the package.
+co-op may leave it out of what the two games compare. A mod that
+says `"never"` is accepted; this version doesn't keep it out of co-op yet and treats it as `"shared"`. A `mod.ini`
+package says the same with `coop=shared`, `coop=local` or `coop=never`. Any other value rejects the package.
 
 ## Language profile
 

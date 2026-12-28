@@ -737,6 +737,7 @@ static int manifest_read(const char *folder, ModManifest *m, int quiet) {
     snprintf(m->id, sizeof m->id, "%s", folder);
     int folder_long = strlen(folder) >= sizeof m->id, renamed = 0;   // romfs_mods.c allows one byte more
     J j = {(const char *)text, (const char *)text + size, 0, 0};
+    if (size >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) j.p += 3;   // a byte order mark, as Notepad writes
     const char *k, *s; int kn, n, first = 1, long_name = 0, bad_name = 0, cap = 0, nregions = 0;
     if (!jlit(&j, '{')) j.bad = 1;
     while (!j.bad && jmember(&j, &first, &k, &kn)) {
@@ -2713,6 +2714,18 @@ int mod_capability_on(const char *name) {
         if (!strcmp(caps[i], name)) on = caps_on[i];
     plat_mutex_unlock(&caps_lock);
     return on;
+}
+
+int mod_capability_state(const char *name) {
+    int state = MOD_CAP_UNKNOWN;
+    plat_mutex_lock(&caps_lock);
+    for (int i = 0; i < ncaps; i++)
+        if (!strcmp(caps[i], name)) state = caps_on[i] ? MOD_CAP_ON : MOD_CAP_OFF;
+    plat_mutex_unlock(&caps_lock);
+    // what runs with the game's own code: no setting turns it on
+    if (state != MOD_CAP_ON && (!strcmp(name, "wasm-mods") || !strcmp(name, "mod-rules") || !strcmp(name, "game-events") || !strncmp(name, "answer-", 7)))
+        state = MOD_CAP_LACKS;
+    return state;
 }
 
 static void why_add(char *why, size_t cap, size_t *used, const char *s, int n) {
