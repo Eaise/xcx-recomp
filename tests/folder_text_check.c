@@ -12,6 +12,13 @@
 #include "../runtime/folder_json.c"
 #include "../runtime/folder_text.c"
 #include "../runtime/tutorials_mod.c"
+#define Set ModSet   // one file with folder_text.c
+#define sets mod_sets
+#define lock mod_lock
+#include "../runtime/mod_texts.c"
+#undef Set
+#undef sets
+#undef lock
 
 const char rt_game_name[] = "2.0.0";
 static const char *root = "", *game_code = "en-US", *menu = "en";
@@ -344,11 +351,51 @@ static void two_readers(void) {
     WANT(!wrong && reads > 1000 && changes > 1000, "%d wrong of %d reads, %d changes", wrong, reads, changes);
 }
 
+// Any mod's texts by their names, read from its file (runtime/mod_texts.c)
+static void by_their_names(void) {
+    const char *was = game_code;
+    char mod[16];
+    game_code = "en-US", cfg_v++, folder_texts_poll();
+    WANT(mod_texts_load("no-texts") == 0 && !mod_texts_get("no-texts", "a") && !mod_texts_get("never", "a"));
+    texts_file("named", "en", "\"b\": \"Bee\", \"a\": \"%d of %d\", \"bad\": 3");
+    texts_file("named", "de", "\"b\": \"Biene\"");
+    const uint32_t before = mod_texts_version();
+    WANT(mod_texts_load("named") == 3 && mod_texts_version() != before);
+    const char *bee = mod_texts_get("named", "b");
+    WANT(bee && !strcmp(bee, "Bee") && !strcmp(mod_texts_get("named", "a"), "%d of %d"));
+    WANT(!mod_texts_get("named", "c") && !mod_texts_get("named", "bad"), "a name without a text that can be used");
+    game_code = "de", cfg_v++, folder_texts_poll();
+    WANT(!strcmp(mod_texts_get("named", "b"), "Biene") && !strcmp(mod_texts_get("named", "a"), "%d of %d"), "what German lacks is English");
+    game_code = "en-US", cfg_v++, folder_texts_poll();
+    // read again only when the files are others; what was given out stays good
+    const uint32_t same = mod_texts_version();
+    WANT(mod_texts_load("named") == 3 && mod_texts_version() == same);
+    texts_file("named", "en", "\"b\": \"Wasp\", \"new\": \"New\"");
+    WANT(mod_texts_load("named") == 2 && mod_texts_version() != same && !strcmp(mod_texts_get("named", "b"), "Wasp") && !strcmp(mod_texts_get("named", "new"), "New"));
+    WANT(!mod_texts_get("named", "a") && !strcmp(bee, "Bee"));
+    // every text of every folder, once
+    int all = 0;
+    while (mod_texts_each(all)) all++;
+    WANT(all == 2, "%d", all);
+    // more names than a folder may have, and more folders
+    char *many = calloc(1, 40000);
+    for (int i = 0, at = 0; i < MOD_TEXTS_NAMES + 5; i++) at += sprintf(many + at, "%s\"n%d\": \"%d\"", i ? ", " : "", i, i);
+    texts_file("many", "en", many), free(many), logged[0] = 0;
+    WANT(mod_texts_load("many") == MOD_TEXTS_NAMES && times("5 names left out") == 1 && mod_texts_get("many", "n1023") && !mod_texts_get("many", "n1024"));
+    for (int i = 0; i < MOD_TEXTS_MODS; i++) {
+        snprintf(mod, sizeof mod, "m%d", i);
+        texts_file(mod, "en", "\"a\": \"A\"");
+        WANT(mod_texts_load(mod) == (i < MOD_TEXTS_MODS - 3), "%s", mod);   // three were there
+    }
+    WANT(times("16 folders at most") == 3 && !mod_texts_get("m15", "a") && mod_texts_get("m12", "a"));
+    game_code = was, cfg_v++, folder_texts_poll();
+}
+
 int main(int argc, char **argv) {
     if (argc < 3 || strcmp(argv[1], "rest")) return 2;
     root = argv[2];
     map_game();
-    words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), two_readers();
+    words_of_the_start(), every_fallback(), word_names(), broken_files(), tutorials(), by_their_names(), two_readers();
     puts(fails ? "FAIL" : "ok");
     return fails != 0;
 }

@@ -1,6 +1,6 @@
 # WebAssembly mods
 
-A mod's script, and a box it draws on the field, can be written in C, or another language that compiles to plain WebAssembly (`wasm32`). It hears the
+A mod's script, a box it draws on the field and [a page in the game's menu](mod-screens.md) can be written in C, or another language that compiles to plain WebAssembly (`wasm32`). It hears the
 [game events](mod-logic.md#events) a Lua mod hears and asks the game for the same things. A mod ships only its `.wasm`, never native code: the game
 makes a library of it on the PC it runs on ([how](#on-the-players-pc)).
 
@@ -75,10 +75,10 @@ shared("chain", &chain, sizeof chain);     // in draw: how many bytes came
   two things.
 - While the mod is off, or its folder is gone, what it kept stays in the save. No other mod can read it.
 - Without a save in play, as in `init` when the game starts or at the title screen, a get gives its second argument and a set is refused.
-- **Shared blocks** are for the two parts of a mod, the script and `draw`, which have a memory each. Either gives bytes a name with `share`, and either
+- **Shared blocks** are for the parts of a mod, the script, `draw` and the [page](mod-screens.md), which have a memory each. Each gives bytes a name with `share`, and each
   reads them with `shared`. They are never saved, and gone when a save loads, so share again in `on_save_loaded`. Bytes other than the last wake a `draw` that
   returned 0, unless `draw` shared them itself. `share` with 0 bytes frees the name. `show` and `state` are the same for one block of 256 bytes.
-- `draw` can share but not use the store: `store_get` or `store_set` there stops it.
+- `draw` can share but not use the store: `store_get` or `store_set` there stops it. A page can do both.
 - **Limits:** 2,048 keys and 8 blocks of 4,096 bytes a mod; a name has 1 to 48 bytes of a-z, 0-9, `.`, `_`, `-` and `/`. Past them a set or a share gives 0, and the log
   says why, once. A key can't be taken out again, so don't make keys from numbers without an end. A call takes 32 steps, one for each byte of the name and one for every
   64 bytes shared or of the room to read into.
@@ -109,7 +109,7 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
 - **Places** are pixels of a 1280 x 720 picture from the box's top left corner; the game fits them to the window. A box is at most 320 x 180, and what is drawn may
   reach 32 pixels past it. The boxes of several mods lie under each other in the order of the Mods tab, as far as the screen has room: 258 pixels in all, 10 of them between two. A box without room is left out, with a line in the log.
 - **Texts** are UTF-8 of at most 64 bytes, and `{name}` is the mod's text of that name from `"texts"` in the player's language.
-- **Numbers** drawn with the style `NUMERALS` are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: Latin and
+- **Numbers** drawn with the style `NUMERALS`, which a [page](mod-screens.md) does not have, are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: Latin and
   Cyrillic letters it lacks come from the ordinary font, a text with any other character it lacks (Chinese, Japanese, Korean, arrows) is drawn wholly in the
   ordinary one, and so is every text when the game's file can't be read.
 - **The player's target.** `target` is the family of the enemy the player has targeted, on foot or in a Skell, as `event.family` in the rules and `EVENT_FAMILY` in a

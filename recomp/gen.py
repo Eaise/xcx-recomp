@@ -605,6 +605,8 @@ class Emitter:
 
         if self.mod_menu_hook and entry == mod_menu.ROW_HANDLER:
             out.append('    if (rt_mod_menu_row(c)) return;')
+        if self.mod_menu_hook and entry == mod_menu.INTEL_HANDLER:
+            out.append('    if (rt_mod_screen_row(c)) return;')
         if self.mod_menu_hook and entry in mod_menu.LIFETIME:
             out.append('    rt_mod_menu_invalidate();')
         if self.mod_menu_hook and entry == mod_menu.LABEL_ENTRY:
