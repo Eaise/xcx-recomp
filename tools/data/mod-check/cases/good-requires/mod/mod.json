@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "requires": [
     "answer-chest-bonus",
+    "ask-chest-bonus",
+    "creator-facial-hair",
     "creator-hairstyles",
     "flag-answers",
     "game-events",

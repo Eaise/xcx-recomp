@@ -87,14 +87,14 @@ class RulesTableTest(unittest.TestCase):
         self.assertEqual(words['categories'][:-2], re.findall(r'"([a-z-]+)"', re.search(r'\{\s*("other",.*?)\}', code('mod_catalog_category.c'), re.S)[1])
                          [:len(words['categories']) - 2])
         asked = re.search(r'\bquestions\[.*?\] = \{(.*?)\n\};', (RT / 'mod_rules.c').read_text(encoding='utf-8'), re.S)[1]
-        asked = re.findall(r'\{"([a-z-]+)"', asked)
+        asked = re.findall(r'\] = \{"([a-z-]+)"', asked)
         self.assertEqual(TYPES['l-answers']['max'], len(asked))
 
     def test_the_check_knows_the_capabilities_of_a_start(self):
         """--check-mod (mod_check.c) registers what boot.c does, and so does --check-mods; one missing there makes it call a good mod broken."""
         call = re.compile(r'\bmod_capability_set\((?:"([a-z0-9._-]+)"|(\w+)),')
-        feature = re.search(r'#define AVATAR_HAIR_FEATURE "([a-z-]+)"', code('avatar_hair.h'))[1]
-        names = {f: {n or {'AVATAR_HAIR_FEATURE': feature}[c] for n, c in call.findall(code(f))} for f in ('boot.c', 'mod_whole.c', 'mod_check.c')}
+        features = dict(re.findall(r'#define (AVATAR_\w+_FEATURE) "([a-z-]+)"', code('avatar_hair.h') + code('avatar_beard.h')))
+        names = {f: {n or features[c] for n, c in call.findall(code(f))} for f in ('boot.c', 'mod_whole.c', 'mod_check.c')}
         self.assertEqual(names['mod_check.c'], names['boot.c'])
         self.assertEqual(names['mod_whole.c'], names['boot.c'])
         for f in names:
@@ -104,7 +104,8 @@ class RulesTableTest(unittest.TestCase):
         self.assertEqual({p.name for p in RT.glob('*.c') if re.search(r'^\s+mod_capability_set\(', p.read_text(encoding='utf-8'), re.M)},
                          {*names, 'mod_state.c', 'mod_rules.c'})
         questions = re.search(r'\bquestions\[.*?\] = \{(.*?)\n\};', code('mod_rules.c'), re.S)[1]
-        every = names['boot.c'] | {n for n, _ in call.findall(code('mod_state.c')) if n} | {f'answer-{q}' for q in re.findall(r'\{"([a-z-]+)"', questions)}
+        every = names['boot.c'] | {n for n, _ in call.findall(code('mod_state.c')) if n} | {
+            f'{kind}-{q}' for q in re.findall(r'\] = \{"([a-z-]+)"', questions) for kind in ('answer', 'ask')}
         good = json.loads((ROOT / 'tools/data/mod-check/cases/good-requires/mod/mod.json').read_text(encoding='utf-8'))
         self.assertEqual(set(good['requires']), every)
 

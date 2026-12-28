@@ -1,6 +1,7 @@
 // xcx.exe --check-mod <folder> (mod_check.h). The readers behind the notes look for a mod in the mods' folder, so the folder's
 // parent is that folder for this short process.
 #include "mod_check.h"
+#include "avatar_beard.h"
 #include "avatar_hair.h"
 #include "mod_catalog_notes.h"
 #include "mod_rules.h"
@@ -78,6 +79,7 @@ int mod_check_run(const char *folder) {
     mod_capability_set("mod-rules", 1);
     mod_rules_capabilities(1);
     mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
+    mod_capability_set(AVATAR_BEARD_FEATURE, avatar_beard_hooks_built());
 
     static ModNotes notes;
     cat_notes_read_disk(id, &notes);
