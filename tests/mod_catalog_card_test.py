@@ -465,10 +465,10 @@ class CatalogDumpSwitchTest(unittest.TestCase):
         self.assertRegex(rows, r'(?m)^CFG_KEY\("CATALOG_DUMP"\)')
         self.assertIn('test_key_set("XCX_CATALOG_DUMP")', (ROOT / 'runtime/mod_catalog_dump.c').read_text(encoding='utf-8'))
 
-    def test_only_the_dump_turns_the_list_on(self):
+    def test_only_the_mods_tab_and_the_dump_turn_the_list_on(self):
         calls = [p.name for p in sorted((ROOT / 'runtime').rglob('*.c*'))
                  if 'cat_source_install();' in p.read_text(encoding='utf-8')]
-        self.assertEqual(sorted(calls), ['mod_catalog_dump.c'])
+        self.assertEqual(sorted(calls), ['catalog_window.cpp', 'mod_catalog_dump.c'])
 
 
 if __name__ == '__main__':
