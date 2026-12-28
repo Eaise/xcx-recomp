@@ -2,7 +2,7 @@
 // each defeated enemy and whether the game counted it, told as the mods' events (mod_events.h).
 //
 // Three entry hooks of its own (recomp/field.py), on the game thread:
-// - main+0x1d45f0, the game counting a defeat toward the enemy's family for its achievements (x0 = the enemy; its u16 at
+// - main+0x1d45f0, the game counting a defeat toward the enemy's family for its achievements (x0 = the enemy's battle part, *(actor+0x200); its u16 at
 //   +0x3d66 is the family's play statistic id, 512..705: all suids share one). The defeat report (main+0x17dad0, game_field.c
 //   rt_field_defeat) takes the family for enemy.defeated; a hook ahead of it (main+0x1a4248) says which enemy it is
 //   about. The game counts any enemy, one without a family too, but not a defeat that is another player's: its three
