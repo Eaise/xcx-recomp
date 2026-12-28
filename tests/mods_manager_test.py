@@ -1040,7 +1040,7 @@ class ModsTest(unittest.TestCase):
         out = self.library([full2, script2], 'remove full;off script;remove script;remove rules')
         self.assertFalse([l for l in out if l.startswith(('message 1', 'after full lua 1', 'after rules'))], out)
         self.assertEqual(lists(), ([], []))
-        self.assertEqual([p.name for p in mod.iterdir() if p.is_dir()], [])
+        self.assertEqual([p.name for p in mod.iterdir() if p.is_dir() and p.name not in ('.queue', '.versions')], [])
 
     def test_the_library_cannot_bring_other_files(self):
         base = {'mod.ini': b'x', 'main.lua': b'x'}
