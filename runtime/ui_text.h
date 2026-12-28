@@ -456,6 +456,7 @@ typedef enum {
     UI_CAT_SETTINGS_HITS, UI_CAT_MODS_HITS,   // the heads over a search's settings and its cards, %d: how many
     UI_CAT_HIT_IN,            // %s, %s: the mod, its setting
     UI_CAT_HITS_MORE,         // %d: settings hits past those shown
+    UI_CAT_AND_MORE,          // %d: mods past those a line of the box that asks has room for
     UI_CAT_NO_MATCH, UI_CAT_CLEAR,
     UI_CAT_OURS_MISSING,      // over the cards while a mod that comes with the game has no folder (docs/mod-folders.md)
     UI_CAT_HINT_TOGGLE, UI_CAT_HINT_SEARCH, UI_CAT_HINT_BACK,   // the footer's words

@@ -222,6 +222,7 @@ class ModCatalogSeenTest(unittest.TestCase):
             return re.search(start + r'.*?\n\}', (ROOT / path).read_text(encoding='utf-8'), re.S).group(0)
         self.assertIn('cat_showing();', body('runtime/ui/catalog_window.cpp', r'\nvoid catalog_window_show\('))
         self.assertIn('cat_at_quit();', body('runtime/gfx_present.c', r'\nvoid gfx_window_closed\(void\) \{'))
+        self.assertIn('cat_at_quit();', (ROOT / 'runtime/svc.c').read_text(encoding='utf-8'))   # the game's own quit
 
 
 if __name__ == '__main__':

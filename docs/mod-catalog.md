@@ -35,7 +35,7 @@ hand.
 **Sort** sets the order of the cards. **Default** puts mods that can't run first, then new ones, then the ones that are on.
 
 **Search** looks through names, descriptions, authors, categories and tags, and through every mod's settings. When a setting
-matches, it is listed above the mods with the mod it belongs to, and picking it puts the cursor on that mod. So you can search
+matches, it is listed above the mods with the mod it belongs to, and picking it puts the cursor on that mod. The other filters count for these too. So you can search
 for what you want to change without knowing which mod does it. In the **Default** order, mods with your words in their name
 come first.
 
@@ -47,14 +47,16 @@ filter or the sort order.
 | On the card | Meaning |
 | --- | --- |
 | A check mark at the top right | the mod is on. A card without one is off |
-| **NEW** | came after your first visit to the catalog. It goes when you turn the mod on or off in the catalog |
+| **NEW** | you got it after your first visit to the catalog, and it wasn't in the mod library then either. It goes when you turn the mod on or off in the catalog |
 | **UPDATED** | a newer version is installed than the one you saw last. It goes the same way |
 | A category or two, and a name | what kind of mod it is, and who made it |
 | **Next start** / **Next load** | your change is waiting for the next start of the game, or for the next time you load a save |
 | **Needs** and a number | that many other mods it needs are missing, or are the wrong version |
-| A dot in the corner | green: fine; amber: worth a look; red: it can't run; gray: not checked yet |
+| A dot in the corner | green: fine; amber: worth a look; red: it can't run |
 
-A mod without a picture gets a drawn pattern in a color of its own.
+A mod without a picture gets a drawn pattern in a color of its own. For a mod from the library that brings no card, the
+catalog downloads the library's picture once, when its card is first shown, and keeps it in `catalog-cache` beside `xcx.exe`
+(256 MB at most; you can delete the folder).
 
 ## Turning mods on and off
 
@@ -64,6 +66,8 @@ Press A or X on a card. Most of the time that is all. The catalog asks first whe
 - **other mods need the one you turn off**: it lists what would go off too;
 - **the mod clashes with one that is on**: it lists what it would turn off;
 - **it can't run**: it tells you why.
+
+When one of the mods it needs can't be turned on, none of them is, and a line over the cards says which one and why.
 
 Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
 **Next start** until then, and putting the change back takes that off again.

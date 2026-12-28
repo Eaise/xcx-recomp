@@ -41,6 +41,7 @@
 // The environment's OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
 // have no folder.
 #include "../runtime/mod_catalog_source.h"
+#include "../runtime/mod_fetch.h"
 #include "../runtime/mod_data_pages.h"
 #include "../runtime/mod_ids.h"
 #include "../runtime/mod_library.h"
@@ -186,7 +187,7 @@ void modlib_snapshot(ModLibView *v) {
     }
     plat_mutex_unlock(&lib_lock);
 }
-const char *mod_fetch(const char *url, const char *path, uint64_t max, void (*progress)(uint64_t, uint64_t, void *), void *ctx) {
+const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx, FetchJob *job) {
     (void)url, (void)path, (void)max, (void)progress, (void)ctx;
     return "offline";
 }
