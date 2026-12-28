@@ -469,6 +469,9 @@
 # Higher limits can increase memory use and stalls. Use trace = gfx to see policy changes. Restart required.
 # Values below 262144 are for testing. They can leave stale images when the game reads memory directly.
 # wb_fence_limit = -1
+# Record GPU address bindings (VK_EXT_device_address_binding_report) so a device-fault report names the objects
+# behind a fault address. Slows recording on some drivers: use it only to chase a device fault. Default: 0.
+# addr_report = 0
 # Extra lines in the log, comma separated: svc, host, ipc, fs, gfx, perf, sched, audio, present or all. The menu's
 # Performance log sets perf (frame timings). Default: none.
 # trace =
