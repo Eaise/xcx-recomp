@@ -152,7 +152,7 @@ To try a mod, put `mod.json` and `main.wasm` in `mods/<id>/` in the game's folde
 
 **When.** The game looks at a mod's `.wasm` when it decides whether the mod is let in: at the start and when it is turned on. One without a library that
 fits is made ready on a thread of low priority, one mod after another, in a few seconds. Until then the whole mod is left out, its data too, and its row on
-the Mods tab says that the game is making it ready, and then the mod starts,
+the Mods tab, its card and its page in the [Mod Catalog](mod-catalog.md) say that the game is making it ready, and then the mod starts,
 without a restart. A mod with a part that only a start of the game reads, such as data tables, is used from the next start instead, and its row says that: coming
 in halfway it could have some of its tables and not the others ([lua-mods.md](https://github.com/jmars125/xcx-recomp/blob/master/docs/lua-mods.md) has the list of those parts). After a game
 update that changes how libraries are made, all of this happens again.
@@ -165,7 +165,7 @@ folder above the game, in the game's folder and in `update/`. A Setup without `w
 another compiler of Setup's, while the mod goes on with the library it has. The folder can be deleted at any time.
 
 **When it fails**, the mod stays off and its row says why: what is wrong with the file, that XCX Setup is missing, too old or broken, that the disk is full, or
-that `mods-built/` or the folder of the key (below) can't be written to. The game tries again at the next start and when the mod is turned off and on in its Mods tab.
+that `mods-built/` or the folder of the key (below) can't be written to. The game tries again at the next start and when the mod is turned off and on.
 
 **Which libraries load.** Only those this PC made. Each note is signed with a key of 32 random bytes that the game makes with its first library and
 keeps in the user's own folder, outside the game's (`runtime/wasm_key.c`): `%LOCALAPPDATA%\XCX Recomp\script-mods.key`, on Linux

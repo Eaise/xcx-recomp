@@ -1597,6 +1597,22 @@ static void forgetting_asks_first() {
     state_id.clear();
 }
 
+// On, while the game makes the library of its .wasm: neither in use nor fine, and nothing is wrong.
+static void it_is_being_made_ready() {
+    CatRow *r = start("made", CAT_F_LUA | CAT_F_REMOVABLE);
+    snprintf(r->version, sizeof r->version, "2.1");
+    r->making = 1, snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(UI_MODS_BUILDING));
+    open();
+    check(seen(menu_text(UI_CAT_P_MAKING)) && seen(menu_text(UI_CAT_P_MAKING_LINE)) && says(menu_text(UI_MODS_BUILDING)), "the bar and Compatibility say it");
+    check(!seen(menu_text(UI_CAT_PAGE_HEALTH_OK)) && !seen(menu_text(UI_CAT_PAGE_HEALTH_NOTE)), "neither that it is fine nor that something is wrong");
+    check(kit::health_dot(*r) == kit::kDim, "a gray dot");
+    g_tab = TAB_CHANGELOG, frames(3);
+    check(!seen("Active") && seen("Installed"), "not in use yet");
+    r->making = 0, r->fyi[0] = 0, gen++, frames(3);
+    check(!seen(menu_text(UI_CAT_P_MAKING)) && seen("Active") && seen(menu_text(UI_CAT_PAGE_HEALTH_OK)), "made: in use");
+    check(kit::health_dot(*r) == kit::kHealthOk, "a green dot");
+}
+
 // Two mods that set the same thing: what, who wins, and the button that accepts it, in the pad's reach without settings.
 static void a_clash_is_accepted() {
     CatRow *r = start("late", CAT_F_DATA);
@@ -1890,6 +1906,7 @@ int main(void) {
     one_part_is_removed();
     remove_over_the_settings();
     forgetting_asks_first();
+    it_is_being_made_ready();
     a_clash_is_accepted();
     cheats_count_as_casual();
     the_sticks();

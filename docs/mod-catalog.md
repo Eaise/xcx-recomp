@@ -86,7 +86,7 @@ filter or the sort order.
 | A category or two, and a name | what kind of mod it is, and who made it |
 | **Next start** / **Next load** | your change is waiting for the next start of the game, or for the next time you load a save |
 | **Needs** and a number | that many other mods it needs are missing, or are the wrong version |
-| A dot in the corner | green: fine; amber: worth a look; red: it can't run |
+| A dot in the corner | green: fine; amber: worth a look; red: it can't run; gray: not checked yet, or the game is making it ready |
 
 A mod without a picture gets a drawn pattern in a color of its own. For a mod from the library that brings no card, the
 catalog downloads the library's picture once, when its card is first shown, and keeps it in `catalog-cache` beside `xcx.exe`
@@ -147,6 +147,10 @@ switch on a page, says which mod refused and why. If a mod it clashes with could
 Mods that change the game's files or data tables wait for the next start of the game, and so do some that run a script;
 the others with a script switch at once ([Lua mods](lua-mods.md) says which). The cards of those that wait say **Next start**
 until then, and putting the change back takes that off again.
+
+Some mods have a part that the game first makes ready for your PC, after an install and after some updates of the game. Their cards say
+**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. If it
+can't be done, the mod's page says why and what to do, such as opening XCX Setup once.
 
 When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts settings that are
 read when the game starts, and mods that wait for a start after you turned them on or off or updated them. A script mod that

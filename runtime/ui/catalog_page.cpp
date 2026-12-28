@@ -709,8 +709,8 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         if (r->needs[k].state != CAT_DEP_MET && (strstr(r->health_why, r->needs[k].id) || (r->needs[k].name[0] && strstr(r->health_why, r->needs[k].name))))
             said_below = true;
     if (r->health == CAT_HEALTH_OK && r->unsure) dot_line(menu_text(r->unsure == CAT_UNSURE_CHECKING ? UI_CAT_QUEUE_CHECKING : UI_CAT_QUEUE_CHECK_LATER), kit::kDim, look::kText, scale);
-    else if (r->health == CAT_HEALTH_OK) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
-    else if (!said_below) dot_line(r->health_why[0] ? r->health_why : menu_text(UI_CAT_PAGE_HEALTH_NOTE), health_col(r->health), look::kText, scale);
+    else if (r->health == CAT_HEALTH_OK && !r->making) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
+    else if (r->health != CAT_HEALTH_OK && !said_below) dot_line(r->health_why[0] ? r->health_why : menu_text(UI_CAT_PAGE_HEALTH_NOTE), health_col(r->health), look::kText, scale);
     if (r->fyi[0]) dot_line(r->fyi, kit::kDim, kit::kDim, scale);
     if (const char *says = language_line(row, r); says[0]) dot_line(says, kit::kHealthNote, look::kText, scale);
     char status[MOD_STATUS_TEXT];   // the mod's line about the loaded save, unless the health says it already (rules left out)
@@ -906,6 +906,11 @@ static Bar bar_of(const CatRow *r) {
         b.cap = g_pad ? "X" : "Space";
         snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_UNDO));
         if (cat_row_waits_for_start(r) && cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;
+    } else if (r->on && r->making) {   // on, and not in use yet
+        b.sw = 1, b.sw_right = true;
+        snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_P_MAKING));
+        b.head_col = look::kText;
+        snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_MAKING_LINE));
     } else if (r->on) {
         b.sw = 1, b.sw_right = true;
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_MENU_ON));
@@ -1584,7 +1589,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
 UiTextId catpage::version_pill(const CatRow *r) {
     if (r->flags & CAT_F_AVAILABLE) return UI_CAT_P_NOT_INSTALLED;
     if ((r->waits & CAT_WAITS_UPDATE) && !(r->waits & CAT_WAITS_QUEUED)) return UI_CAT_PAGE_NEXT_START;   // its files were replaced while it runs
-    if (!r->on == !switch_waits(r)) return UI_CAT_FILE_INSTALLED;   // off, or on from the next start or load: not in use now
+    if (!r->on == !switch_waits(r) || r->making) return UI_CAT_FILE_INSTALLED;   // off, being made ready, or on from the next start or load: not in use now
     return UI_CAT_P_ACTIVE_PILL;
 }
 ImU32 catpage::pill_plate(UiTextId pill) {
