@@ -334,6 +334,19 @@ class Game(unittest.TestCase):
         self.assertEqual(got['m'], READY, said)
         self.whole(1)
 
+    def test_a_mod_with_two_files(self):
+        """Its script and the one that draws: it comes in when both are ready, and one that can't be is what its row says."""
+        d = self.mod('m', module(), {'script': 'main.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods']})
+        got, said = self.run_game('ask:m', 'done:m')
+        self.assertEqual(got['m'], (2, "The mod's .wasm file is missing."), said)
+        (d / 'box.wasm').write_bytes(OTHER)
+        got, said = self.run_game('ask:m', 'done:m')
+        self.assertEqual(got['m'], READY, said)          # though its script's was there from the start
+        self.whole(2)
+        self.mod('m', module(), {'draw': 'main.wasm', 'requires': ['wasm-mods']})   # only one that draws, made already
+        got, said = self.run_game('ask:m')
+        self.assertEqual(got['m'], (0, ''), said)
+
     def test_a_run_that_only_looks(self):
         self.mod('m', module())
         got, said = self.run_game('look', 'ask:m', 'sleep:300', 'ask:m')

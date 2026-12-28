@@ -440,7 +440,7 @@ def known_tops(files):
 def plan(members, game=None, top=None, scripted=None):
     """The Plan for an archive's members (archive.Member). game: a GamePaths, or None when unknown. top: the folder
     the player picked as the top of the game's folders (after 'layout.several'), else None. scripted: whether the
-    mod.json with that member name names a script (installer/mods.py, preview); None: one beside a .lua
+    mod.json with that member name names a script or a module that draws (installer/mods.py, preview); None: one beside a .lua
     or .wasm file does."""
     files = check_members(members)
     if not files:

@@ -275,24 +275,28 @@ static Module *known(const char *path) {
     return m;
 }
 
-// The .wasm a mod.json names as its script, a plain file name (mod_package.c says what is wrong with any other); 0 none.
-static int file_of(const char *dir, char path[1300]) {
-    char name[64];
+// The .wasm files a mod.json names, plain file names (mod_package.c and mod_draw.c say what is wrong with any other): its script's and the one
+// that draws, which may be the same. How many, 0 to 2.
+static int files_of(const char *dir, char paths[2][1300]) {
+    static const char *const keys[] = {"script", "draw"};
+    char name[64], json[1300];
     uint64_t n = 0;
-    if (snprintf(path, 1300, "%s/mod.json", dir) >= 1300) return 0;
-    char *text = (char *)plat_file_read(path, &n);
-    const int got = text && json_copy(text, n, "script", name, sizeof name);
+    int files = 0;
+    if (snprintf(json, sizeof json, "%s/mod.json", dir) >= (int)sizeof json) return 0;
+    char *text = (char *)plat_file_read(json, &n);
+    for (int k = 0; text && k < 2; k++) {
+        const size_t len = json_copy(text, n, keys[k], name, sizeof name) ? strlen(name) : 0;
+        if (len <= 5 || strcmp(name + len - 5, ".wasm") || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") != len - 5) continue;
+        if (snprintf(paths[files], 1300, "%s/%s", dir, name) < 1300 && (!files || strcmp(paths[0], paths[1]))) files++;
+    }
     free(text);
-    const size_t len = got ? strlen(name) : 0;
-    return len > 5 && !strcmp(name + len - 5, ".wasm") && strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") == len - 5 && snprintf(path, 1300, "%s/%s", dir, name) < 1300;
+    return files;
 }
 
-// RomfsModsBuilder's state (romfs_mods.h). Any thread; a file is read again only when its size or date changed.
-static int state(const char *dir, char *why, size_t cap) {
-    char path[1300], sha[65] = "", no[WHY] = "";
+// One file's part of state. Any thread; a file is read again only when its size or date changed.
+static int file_state(const char *path, char *why, size_t cap) {
+    char sha[65] = "", no[WHY] = "";
     int64_t size = 0, mtime = 0;
-    if (cap) why[0] = 0;
-    if (!file_of(dir, path)) return 0;
     if (!plat_file_stat(path, &size, &mtime)) return snprintf(why, cap, "The mod's .wasm file is missing."), 2;
     plat_mutex_lock(&lock);
     Module *m = known(path);
@@ -311,7 +315,7 @@ static int state(const char *dir, char *why, size_t cap) {
     plat_mutex_lock(&lock);
     m = known(path);
     if (!same) {
-        if (!m && (m = calloc(1, sizeof *m))) memcpy(m->path, path, sizeof path), m->next = modules, modules = m;
+        if (!m && (m = calloc(1, sizeof *m))) snprintf(m->path, sizeof m->path, "%s", path), m->next = modules, modules = m;
         if (m && (m->size != size || m->mtime != mtime || strcmp(m->sha, sha))) {
             m->size = size, m->mtime = mtime, m->state = now, m->look = now == MADE;
             memcpy(m->sha, sha, sizeof sha), memcpy(m->why, no, sizeof no);
@@ -326,12 +330,27 @@ static int state(const char *dir, char *why, size_t cap) {
     return now == MADE ? late ? 3 : 0 : now == FAILED ? 2 : 1;
 }
 
+// RomfsModsBuilder's state (romfs_mods.h): the mod comes in when each of its files is ready, and one that can't be is what counts.
+static int state(const char *dir, char *why, size_t cap) {
+    static const int weight[] = {0, 2, 3, 1};   // of the answers: failed, then being made, then made too late for this run
+    char paths[2][1300], one[WHY + 100];
+    int worst = 0;
+    if (cap) why[0] = 0;
+    for (int i = 0, n = files_of(dir, paths); i < n; i++) {
+        const int now = file_state(paths[i], one, sizeof one);
+        if (weight[now] > weight[worst]) worst = now, snprintf(why, cap, "%s", one);
+    }
+    return worst;
+}
+
 static void again(const char *dir) {
-    char path[1300];
-    if (!file_of(dir, path)) return;
+    char paths[2][1300];
+    const int n = files_of(dir, paths);
     plat_mutex_lock(&lock);
-    Module *m = known(path);
-    if (m && m->state == FAILED) m->mtime = -1, m->sha[0] = 0;   // as a file never seen
+    for (int i = 0; i < n; i++) {
+        Module *m = known(paths[i]);
+        if (m && m->state == FAILED) m->mtime = -1, m->sha[0] = 0;   // as a file never seen
+    }
     plat_mutex_unlock(&lock);
 }
 

@@ -995,6 +995,17 @@ static int data_only(const char *top) {
     return !f.count;
 }
 
+// Whether a folder's mod.json names a module that draws.
+static int draws(const char *top) {
+    char path[4400];
+    snprintf(path, sizeof path, "%s/mod.json", top);
+    uint64_t size = 0;
+    char *text = plat_file_size(path) > 0 ? (char *)plat_file_read(path, &size) : NULL;
+    const int yes = text && json_names_draw(text, (size_t)size);
+    free(text);
+    return yes;
+}
+
 // The names in a folder of one MOD_ROOT entry (one per language for an entry with a '*'), each with its spelling in the
 // mod's folder (want): of several names for one spelling the exact one, else the first in sorted order.
 #define ROOT_LANGS 32   // more languages of one file than the menu has: the rest stay where they are
@@ -1686,8 +1697,8 @@ static const char *install_job(const Entry *e, const char *staged) {
             free(zip);
             char romfs[4300];
             join(romfs, sizeof romfs, staged, "romfs");
-            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && !data_only(staged))   // scripts come from the library itself
-                err = fail(MODLIB_WHY_BAD_FILE, "the zip has a script and no game files");
+            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && (!data_only(staged) || draws(staged)))   // programs come from the library itself
+                err = fail(MODLIB_WHY_BAD_FILE, "the zip has a script or a drawing and no game files");
         }
         plat_fs_unlink(path);
         return err;

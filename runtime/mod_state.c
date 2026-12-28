@@ -191,8 +191,14 @@ static char save_dir[1100];
 static char runtime_owners[MAX_OWNERS][64];   // mod_state_owner: sections always read, whatever mods are on
 static int nruntime_owners;
 static uint32_t loads;          // bumped whenever the state is replaced (mod_state_loads)
-static uint32_t switches;       // bumped when the enabled mods change (mod_state_switches)
+static uint32_t save_loads;     // the same for a save alone, not a change of the enabled mods (mod_state_save_loads)
+static uint32_t switches;       // bumped when the enabled mods change (mod_state_switches). These two are read every frame, without the lock
 static _Thread_local uint32_t cur_reward;   // the mod reward row this thread's grant tested last (0: a game row)
+
+static void save_loaded(void) {   // under the lock
+    loads++;
+    __atomic_fetch_add(&save_loads, 1, __ATOMIC_RELEASE);
+}
 
 static int enabled(void) {
     int o = __atomic_load_n(&off, __ATOMIC_RELAXED);
@@ -2293,7 +2299,7 @@ static void apply_pending(uint64_t gd) {
     have_outside |= had_outside;
     if (ok) apply_sites(gd);
     else clear_state(load_gen);
-    loads++;
+    save_loaded();
     stamp = now;
     stamp_world = stamp_world_now();
     differ_since = 0;
@@ -2364,7 +2370,7 @@ static void follow_enabled_list(char *list) {
         i--;
     }
     loads++;   // a feature may have come or gone with its values
-    switches++;
+    __atomic_fetch_add(&switches, 1, __ATOMIC_RELEASE);
     rt_log("mods: the enabled mods changed: %d with a mod.json", nmods);
 }
 
@@ -2416,7 +2422,7 @@ void mod_state_menu_load(void) {
     int had = active(), cleared = 0;
     if (read_outcome == READ_NO_FILE) {   // a save without a state file: the state starts empty now
         clear_state(load_gen);
-        loads++;
+        save_loaded();
         uint64_t gd = LD64(GAMEDATA_PTR);
         if (gd) stamp = LD32(gd + GD_SAVE_TIME);
         held = 1;
@@ -2523,7 +2529,7 @@ void mod_state_update(void) {
         } else {
             int had = active();
             clear_state(load_gen);
-            loads++;
+            save_loaded();
             stamp_world = stamp_world_now();
             if (had) rt_log("mods: no mod state file was read for the save of %u: the mod state starts empty", stamp);
         }
@@ -2564,7 +2570,7 @@ void mod_state_update(void) {
         } else if (now_ms - differ_since >= NEW_GAME_MS) {
             int had = active();
             clear_state(differ_gen);
-            loads++;
+            save_loaded();
             if (had) rt_log("mods: the game holds another save (time %u, the state was for %u): the mod state starts empty", now,
                    stamp);
             stamp = now;
@@ -2665,6 +2671,7 @@ void mod_capabilities_builtin(void) {
     mod_capability_set("setting-variants", 1);   // variants and "@setting:" table values (docs/mod-settings.md)
     mod_capability_set("patch-names", 1);   // file patches that ask for a name's number (docs/file-patches.md)
     mod_capability_set("wasm-mods", 1);   // "script": "main.wasm" (docs/wasm-mods.md)
+    mod_capability_set("wasm-draw", 1);   // "draw": "main.wasm" (docs/wasm-mods.md, "Drawing")
 }
 
 void mod_capability_set(const char *name, int on) {
@@ -3125,10 +3132,7 @@ uint32_t mod_state_loads(void) {
 }
 
 uint32_t mod_state_switches(void) {
-    plat_mutex_lock(&lock);
-    uint32_t n = switches;
-    plat_mutex_unlock(&lock);
-    return n;
+    return __atomic_load_n(&switches, __ATOMIC_ACQUIRE);
 }
 
 int mod_state_saved_version(const char *owner, char *out, int cap) {
@@ -3141,10 +3145,7 @@ int mod_state_saved_version(const char *owner, char *out, int cap) {
 }
 
 uint32_t mod_state_save_loads(void) {
-    plat_mutex_lock(&lock);
-    uint32_t n = loads - switches;
-    plat_mutex_unlock(&lock);
-    return n;
+    return __atomic_load_n(&save_loads, __ATOMIC_ACQUIRE);
 }
 
 int mod_state_current(void) {

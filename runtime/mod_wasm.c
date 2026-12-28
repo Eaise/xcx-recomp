@@ -27,6 +27,34 @@ typedef struct {
 } Script;
 static Script *scripts[MOD_LIMIT];
 
+// ---- What each script showed last (show): made on the mod thread, read by the overlay's (mod_draw.c)
+static struct { char id[65]; uint32_t n, version; uint8_t bytes[WASM_MOD_STATE]; } shown[MOD_LIMIT];
+static PlatMutex show_lock = PLAT_MUTEX_INIT;
+static uint32_t shows;   // moves with each: read without the lock
+uint32_t mod_wasm_shows(void) { return __atomic_load_n(&shows, __ATOMIC_ACQUIRE); }
+static void show(const char *id, const void *bytes, uint32_t n) {
+    plat_mutex_lock(&show_lock);
+    int i = 0;
+    while (i < MOD_LIMIT && shown[i].id[0] && strcmp(shown[i].id, id)) i++;
+    if (i == MOD_LIMIT && n)   // every place is taken: one of a mod that shows nothing, as one that was turned off
+        for (i = 0; i < MOD_LIMIT && shown[i].n; i++) {}
+    if (i < MOD_LIMIT && (shown[i].n != n || memcmp(shown[i].bytes, bytes, n))) {
+        snprintf(shown[i].id, sizeof shown[i].id, "%s", id);
+        memcpy(shown[i].bytes, bytes, n), shown[i].n = n;
+        shown[i].version = __atomic_add_fetch(&shows, 1, __ATOMIC_RELEASE);
+    }
+    plat_mutex_unlock(&show_lock);
+}
+int mod_wasm_shown(const char *id, uint32_t *version, uint8_t bytes[WASM_MOD_STATE], uint32_t *n) {
+    int other = 0;
+    plat_mutex_lock(&show_lock);
+    for (int i = 0; i < MOD_LIMIT && shown[i].id[0]; i++)
+        if (!strcmp(shown[i].id, id) && shown[i].version != *version)
+            memcpy(bytes, shown[i].bytes, shown[i].n), *n = shown[i].n, *version = shown[i].version, other = 1;
+    plat_mutex_unlock(&show_lock);
+    return other;
+}
+
 // ---- Settings: the page of the mod's mod.json. On or off: 1 or 0; a choice: its place in the list, from 0
 static int settings_changed(void *script) {
     static ModView page;
@@ -51,6 +79,7 @@ static int settings_changed(void *script) {
 // ---- What the module asks for
 static int answer(void *script, const WasmModAsk *k, uint32_t *out) {
     Script *s = script;
+    if (k->what == WASM_ASK_SHOW) return show(s->id, k->text, k->len), 1;   // the library keeps len within WASM_MOD_STATE
     if (k->what == WASM_ASK_SETTING) {
         for (int i = 0; i < s->nsets; i++)
             if (strlen(s->set_name[i]) == k->len && !memcmp(s->set_name[i], k->text, k->len)) return *out = s->set[i], 1;
@@ -69,17 +98,10 @@ static int answer(void *script, const WasmModAsk *k, uint32_t *out) {
 }
 
 static int stopped(const Script *s, int code, int steps, char *why, size_t cap) {
-    static const char *const traps[] = {[1] = "read or wrote outside its memory", [2] = "divided to a number that does not fit", [3] = "divided by zero",
-                                        [4] = "turned a number into one that does not fit", [5] = "stopped itself (unreachable)",
-                                        [6] = "called a function that is not there", [10] = "called itself too deep"};
-    const char *t = code > 0 && code < (int)(sizeof traps / sizeof *traps) ? traps[code] : NULL;
+    char text[80];
     if (code == WASM_MOD_OUT_OF_STEPS) snprintf(why, cap, "step limit exceeded: %d %s", steps, steps == START_STEPS ? "at its start" : "an event");
-    else if (code == WASM_MOD_REFUSED) snprintf(why, cap, "%s", s->refused ? s->refused : "refused");
-    else if (code == WASM_MOD_BAD_POINTER) snprintf(why, cap, "gave the game an address outside its memory");
-    else if (code == WASM_MOD_NO_MEMORY) snprintf(why, cap, "had no memory left on this PC");
-    else if (code == WASM_MOD_NO_STACK) snprintf(why, cap, "was called with too little stack left");
-    else if (t) snprintf(why, cap, "%s", t);
-    else snprintf(why, cap, "stopped (%d)", code);
+    else if (code == WASM_MOD_REFUSED && s->refused) snprintf(why, cap, "%s", s->refused);
+    else snprintf(why, cap, "%s", wasm_stop_text(code, text, sizeof text));
     return 0;
 }
 
@@ -88,7 +110,7 @@ static int start(void *script, char *why, size_t cap) {
     Script *s = script;
     s->api->host(answer, s);
     settings_changed(s);
-    const int code = s->api->start(START_STEPS);
+    const int code = s->api->start(WASM_MOD_SCRIPT, START_STEPS);
     return code ? stopped(s, code, START_STEPS, why, cap) : 1;
 }
 
@@ -110,13 +132,14 @@ static int call(void *script, int on, const ModGameEvent *e, uint32_t seq, char 
 }
 
 static int hears(void *script, int on) { return ((const Script *)script)->handler[on] >= 0; }
-static size_t memory(void *script) { return ((const Script *)script)->api->memory(); }
+static size_t memory(void *script) { return ((const Script *)script)->api->memory(WASM_MOD_SCRIPT); }
 
 static void close_script(void *script) {
     Script *s = script;
     for (int i = 0; i < MOD_LIMIT; i++)
         if (scripts[i] == s) scripts[i] = NULL;
-    s->api->end(), plat_lib_close(s->lib);
+    show(s->id, "", 0);   // its drawing gets nothing from a script that is gone
+    s->api->end(WASM_MOD_SCRIPT), plat_lib_close(s->lib);
     free(s);
 }
 

@@ -80,6 +80,17 @@ enum { MOD_RULES_AT = 96 };
 int mod_rules_check(const char *folder, char *why, size_t cap, char *at);
 // A value of an owner's rules now; 0 when not found (found tells). Any thread (host.value, runtime/mod_game.c).
 uint32_t mod_rules_value(const char *owner, const char *name, int *found);
+// What a mod's drawing reads of its rules (runtime/mod_draw.c). mod_rules_version moves whenever a value may have changed (one atomic
+// load), so who has seen it need not ask again. mod_rules_values copies all of an owner's values as they were at one moment, in the file's
+// order, with their names: how many, -1 while they are not yet the save's or it has no rules.
+typedef struct {
+    char name[MOD_RULES_VALUES][48];
+    uint32_t v[MOD_RULES_VALUES];
+} ModRulesValues;
+uint32_t mod_rules_version(void);
+int mod_rules_values(const char *owner, ModRulesValues *out);
+// A text of the owner's "texts" in the game's language, as a toast shows it (its {n} left as written). 0 when there is none.
+int mod_rules_text(const char *owner, const char *name, char *out, size_t cap);
 
 #ifdef __cplusplus
 }

@@ -35,6 +35,7 @@ extern "C" {
 #include "ui/catalog_window.h"
 #include "ui/spoils_panel.h"
 #include "ui/update_ui.h"
+#include "ui/mod_box.h"
 
 extern "C" {
 #include "builtin_mods.h"
@@ -72,6 +73,8 @@ extern "C" {
 #include "ui_text.h"
 #include "shader_prepare.h"
 #include "mod_events.h"
+#include "game_field.h"
+#include "mod_draw.h"
 // host.h and vk.h pull in cpu.h, which is C only: the functions the menu needs from them, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void vk_queue_lock(void);
@@ -79,6 +82,7 @@ void vk_queue_unlock(void);
 void res_sizes(unsigned out[2], unsigned scene[2]);
 int res_output_fits(unsigned w, unsigned h);
 double frame_step_limit_hz(void);
+float res_ui_fit(void);
 void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]);
 const char *vk_upscale_mode(void);   // vk_upscale.c: the mode the upscaler last ran in ("DLAA", "Native AA", "Quality", ...); NULL while off
 const char *vk_upscale_started(void);   // vk_upscale.c: the temporal upscaler chosen at start ("dlss", "fsr4", "fsr3"), NULL none
@@ -4478,6 +4482,33 @@ static void mod_toast_draw(const MenuTarget *t) {
     if (!mod_toast_now(text, sizeof text, &at)) return;
     toast_card(t, text, (float)(plat_now_ns() / 1000000 - at) / 1000.0f, MOD_TOAST_MS / 1000.0f, 0);
 }
+// The boxes of the mods that draw (runtime/mod_draw.c), one under the other below the mini-map and the button prompt under it, right aligned
+// and below a Skell's fuel gauge. Not on the title screen, while a save loads, in the game's own menus, shops, scenes and talks or behind its Battle Spoils window: a mod's box belongs to the field's HUD and goes where that goes.
+static bool mod_boxes_live(void) { return mod_draw_wants() && rt_world_loaded() && !field_hud_away() && !field_busy() && !field_spoils_up(); }
+static void mod_boxes_draw(const MenuTarget *t) {
+    if (!mod_boxes_live()) return;
+    const uint64_t now_ms = plat_now_ns() / 1000000;
+    // the picture in the window, which may have black bars, and the 16:9 part of it the game's HUD is made for
+    int pic[4], r[4];
+    gfx_fit_rect(t->image_w, t->image_h, (int)t->width, (int)t->height, pic);
+    gfx_fit_rect(16, 9, pic[2], pic[3], r);
+    // "Fit interface to widescreen" moves the mini-map to the edge of a wide picture (nvn_api_cmd.c, ui_fit): the boxes go with it
+    const float u = (float)r[3] / 720.0f, half = fminf((float)r[2] / res_ui_fit(), (float)pic[2]) * 0.5f;
+    const float right = (float)(pic[0] + r[0]) + (float)r[2] * 0.5f + half - 40 * u, y0 = (float)(pic[1] + r[1]);
+    ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
+    float top = MOD_DRAW_TOP;
+    for (int i = 0; i < mod_draw_count(); i++) {
+        const WasmBox *b;
+        const WasmShape *s;
+        int n;
+        if (!mod_draw_frame(i, now_ms, &b, &s, &n)) continue;
+        const float at = top;
+        if (wasm_draw_box(b) || mod_draw_place(&top, b->h))   // a box the game doesn't allow takes no room: mod_box_draw says why
+            mod_box_draw(dl, b, s, n, right, y0 + at * u, u, ImGui::GetFont(), now_ms, mod_draw_text, mod_draw_left_out, i);
+        else
+            mod_draw_left_out(i, "all of it: no room left under the mini-map and the other boxes");
+    }
+}
 static bool mod_toast_live(void) {
     uint64_t at;
     const uint64_t now_ms = plat_now_ns() / 1000000;
@@ -4777,7 +4808,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             g_tab_request = 0;
             set_open(1);
             open = true;
-        } else if (!g_perf_mode && prep_pct < 0 && !notice && !deck_tip_active(open) && !spoils_panel_live() && !mod_toast_live() && !key_note_live() && !upd_ui_live() &&
+        } else if (!g_perf_mode && prep_pct < 0 && !notice && !deck_tip_active(open) && !spoils_panel_live() && !mod_toast_live() && !mod_boxes_live() && !key_note_live() && !upd_ui_live() &&
                    !spoils_panel_font_old() &&   // the names' font is made as the world loads, not at the first fight
                    !(TEST_HOOKS_ON() && (plan_in_step() || rt_perf_step_status(NULL, 0)))) {
             // nothing to show (no overlay, no preparation progress, no test plan or perf stepper box): the overlay
@@ -4900,6 +4931,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         ImGui::GetStyle() = g_base_scaled;
     }
     spoils_panel_draw((int)t->width, (int)t->height, open);
+    mod_boxes_draw(t);
     mod_toast_draw(t);
     key_note_draw(t, frame);
     perf_draw(t, scale);
