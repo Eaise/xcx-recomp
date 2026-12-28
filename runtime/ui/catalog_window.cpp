@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <vector>
 
 #include "imgui.h"
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
@@ -28,6 +29,7 @@
 
 extern "C" {
 #include "mod_catalog_source.h"   // cat_source_install, cat_showing, cat_missing_ours
+#include "mod_catalog_remote.h"   // CAT_FETCH_PREFIX
 #include "mod_library.h"
 #include "mod_settings.h"   // MOD_LIMIT
 #include "mod_menu.h"
@@ -223,8 +225,9 @@ static const char *cover_path(const CatRow *r) {
     if (i < 0 || i >= CAT_MODS_MAX || i >= cat_count()) return "";
     auto &w = was[i];
     const unsigned flags = r->flags & (CAT_F_AVAILABLE | CAT_F_BUILTIN);
+    const bool here = strncmp(w.path, CAT_FETCH_PREFIX, sizeof CAT_FETCH_PREFIX - 1) != 0;   // a library picture's address may change with the library's list
     const bool same = w.gen && w.flags == flags && !strcmp(w.id, r->id) && !strcmp(w.version, r->version) && !strcmp(w.cover, r->cover);
-    if (same && (w.path[0] || w.gen == cat_generation() + 1)) return w.path;
+    if (same && ((w.path[0] && here) || w.gen == cat_generation() + 1)) return w.path;
     snprintf(w.id, sizeof w.id, "%s", r->id), snprintf(w.version, sizeof w.version, "%s", r->version), snprintf(w.cover, sizeof w.cover, "%s", r->cover);
     w.flags = flags, w.gen = cat_generation() + 1;   // 0: never asked
     if (!r->cover[0] || !cat_picture_path(i, r->cover, w.path, sizeof w.path)) w.path[0] = 0;
@@ -247,53 +250,103 @@ static struct {
 } g_ask;
 
 // A switch that was refused: which mod, and why when the library knows (why: modlib_refusal).
-static void refused_note(const char *name, int why) {
+static void refused_note(const char *name, int why, const char *left_off) {
     char reason[300], t[sizeof g_note];
     if (why == MODLIB_WHY_LUA_LIMIT) snprintf(reason, sizeof reason, menu_text(UI_CAT_ORDER_WHY_LUA_LIMIT), MOD_LIMIT);
     else if (why == MODLIB_WHY_FILES_LIMIT) snprintf(reason, sizeof reason, menu_text(UI_CAT_QUEUE_WHY_FILES), ROMFS_MODS_MAX);
     else snprintf(reason, sizeof reason, "%s", menu_text(why == MODLIB_WHY_CANT_WRITE ? UI_CAT_JOB_WHY_CANT_WRITE : UI_CAT_REFUSED_WHY));
     snprintf(t, sizeof t, menu_text(UI_CAT_REFUSED), name, reason);
-    rt_log("catalog: %s: refused, reason %d", name, why);
-    if (catalog_page_shown()) catalog_page_note(t);   // in the page's bar
-    else note(t);
+    rt_log("catalog: %s: refused, reason %d%s%s", name, why, left_off[0] ? "; still off: " : "", left_off);
+    char off[sizeof g_note + CAT_NAME * 2];
+    if (left_off[0]) {   // the part that did not go back, first: the player has to do something about it
+        snprintf(off, sizeof off, menu_text(UI_CAT_LEFT_OFF), left_off);
+        snprintf(off + strlen(off), sizeof off - strlen(off), " %s", t);
+    }
+    const char *all = left_off[0] ? off : t;
+    if (catalog_page_shown()) catalog_page_note(all);   // in the page's bar
+    else note(all);
 }
 
+// The mods the plan turns off, and the parts of theirs that were on, to turn the same ones on again.
+struct Offs {
+    const CatPlan &plan;
+    int n = 0;   // how many of them are off now
+    std::vector<int> parts;
+    explicit Offs(const CatPlan &p) : plan(p) {
+        for (int i = 0; i < p.turn_off_count; i++)
+            for (int s = 0; (cat_row(p.turn_off[i])->flags & CAT_F_PARTS) && s < cat_setting_count(); s++)
+                if (cat_setting(s)->row == p.turn_off[i] && !strcmp(cat_setting(s)->stored, "b:1")) parts.push_back(s);
+    }
+    // Whether each could go on again: one that is on and can't run could not.
+    bool can_return() const {
+        for (int i = 0; i < plan.turn_off_count; i++)
+            if (cat_row(plan.turn_off[i])->health == CAT_HEALTH_BLOCKED) return false;
+        return true;
+    }
+    int back() {   // the row that stays off, or -1: more than the limit were on, or a list can't be written
+        int left = -1;
+        while (n > 0) {
+            const int row = plan.turn_off[--n];
+            bool ok = true;
+            if (!(cat_row(row)->flags & CAT_F_PARTS)) ok = cat_set_on(row, 1) == 0;
+            else
+                for (int s : parts)
+                    if (cat_setting(s)->row == row) ok &= cat_set_on_part(s, 1) == 0;
+            if (!ok) left = row;
+        }
+        return left;
+    }
+};
+
 // Turns row on or off with what the plan lists: what it needs first and what it clashes with last, or what needs it first when
-// turning off. The first one refused ends it, and what was turned on for the row goes off again, so nothing is left on that
-// can't run and nothing goes off for a mod that stays off.
+// turning off. The first one refused ends it. Turning on, all of it is then put back: nothing is left on that can't run, and
+// nothing goes off for a mod that stays off. When there is no room for one more mod, what it clashes with goes off first, which
+// may make some; only then, and refused again, those mods come back at the end of the load order. One that can't come back is
+// named.
 static void apply(int row, int on, const CatPlan &plan) {
     hold_list();
     cat_row_seen(row);   // the player knows it now
-    int refused = -1, part = 0, why = MODLIB_WHY_NONE;   // the first one refused
+    g_note[0] = 0;       // what an earlier switch was refused for is over
+    if (catalog_page_shown()) catalog_page_note("");
+    int refused = -1, part = 0, why = MODLIB_WHY_NONE, left = -1;   // the first one refused; one that did not go back on
     const auto done = [&](int res, int i, int p) {
         const int reason = modlib_refusal();
         if (res != 0 && refused < 0) refused = i, part = p, why = reason;
         return refused < 0;
     };
+    Offs clash(plan);
     const auto offs = [&] {
-        for (int i = 0; i < plan.turn_off_count; i++)
-            if (!done(cat_set_on(plan.turn_off[i], 0), plan.turn_off[i], 0)) return false;
-        return true;
+        while (clash.n < plan.turn_off_count && done(cat_set_on(plan.turn_off[clash.n], 0), plan.turn_off[clash.n], 0)) clash.n++;
+        return refused < 0;
+    };
+    int n = 0;   // how many of those it needs were turned on
+    const auto needs_off = [&] {   // from the first: an entry before one part of it (cat_set_on_part reads which parts are on)
+        for (int i = 0; i < n; i++) (void)cat_plan_switch(&plan, i, 0);
+        n = 0;
+    };
+    const auto ons = [&] {
+        while (n < plan.turn_on_count && done(cat_plan_switch(&plan, n, 1), plan.turn_on[n], plan.turn_on_part[n])) n++;
+        if (refused < 0) done(cat_set_on(row, 1), row, 0);
+        if (refused >= 0) needs_off();
+        return refused < 0;
     };
     (void)modlib_refusal();   // one left by another switch is not this one's
     if (!on) {
         if (offs()) done(cat_set_on(row, 0), row, 0);
-    } else {
-        int n = 0;
-        while (n < plan.turn_on_count && done(cat_plan_switch(&plan, n, 1), plan.turn_on[n], plan.turn_on_part[n])) n++;
-        if (refused < 0) done(cat_set_on(row, 1), row, 0);
-        if (refused < 0) offs();
-        else
-            while (n-- > 0) (void)cat_plan_switch(&plan, n, 0);
-        (void)modlib_refusal();
+    } else if (ons()) {
+        if (!offs()) (void)cat_set_on(row, 0), needs_off(), left = clash.back();
+    } else if (plan.turn_off_count && clash.can_return() && (why == MODLIB_WHY_LUA_LIMIT || why == MODLIB_WHY_FILES_LIMIT)) {
+        refused = -1;
+        if (!offs() || !ons()) left = clash.back();
     }
+    (void)modlib_refusal();   // nor one of putting things back the next one's
     const CatRow *r = cat_row(row);
     rt_log("catalog: %s turned %s (%d more on, %d more off)%s", r->id, on ? "on" : "off", plan.turn_on_count,
            plan.turn_off_count, refused >= 0 ? ", refused" : "");
     if (refused >= 0) {
         char name[CAT_NAME * 2];
         cat_plan_name(refused, part, name, sizeof name);
-        refused_note(name, why);
+        refused_note(name, why, left >= 0 ? cat_row(left)->name : "");
     }
 }
 

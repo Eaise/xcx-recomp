@@ -39,6 +39,9 @@ static int row_count, set_count, set_on_calls, installs_asked, seen_calls, missi
 static uint64_t gen = 1;
 static std::string refuse_id;          // turning this mod is refused, for the library's reason (none known: 0), read once
 static int refuse_why, refusal;
+static const char *clashes[2];         // turning anything on turns these off, asked first
+static int room;                       // so many mods at most are on, 0: no limit
+static std::string calls;              // what was switched, in order: +id, -id
 static const char *needs_too;          // turning anything off turns this mod off too, asked first
 static std::string entry_text;         // what the menu's text entry answers with
 static int entry_answer, entries;
@@ -70,7 +73,9 @@ int cat_plan_toggle(int row, int on, CatPlan *p) {   // everything it needs that
         if (k < 0) snprintf(p->blocked, sizeof p->blocked, "Needs %s: not installed", r->needs[i].id);
         else if (!rows[k].on) p->turn_on[p->turn_on_count++] = k;
     }
-    return p->blocked[0] || p->turn_on_count;
+    for (const char *c : clashes)
+        if (c) p->turn_off[p->turn_off_count++] = cat_find(c);
+    return p->blocked[0] || p->turn_on_count || p->turn_off_count;
 }
 int modlib_refusal(void) {
     const int why = refusal;
@@ -83,8 +88,19 @@ int cat_set_on(int row, int on) {
         if (refuse_why) refusal = refuse_why;
         return -1;
     }
+    int ons = 0;
+    for (int i = 0; i < row_count; i++) ons += rows[i].on;
+    if (on && room && ons >= room) return refusal = MODLIB_WHY_LUA_LIMIT, -1;
+    calls += (on ? " +" : " -") + std::string(rows[row].id);
+    for (int i = 0; !on && i < set_count; i++)
+        if (sets[i].row == row) snprintf(sets[i].stored, sizeof sets[i].stored, "b:0");
     rows[row].on = on, gen++;
     return 0;
+}
+int cat_set_on_part(int s, int on) {
+    calls += (on ? " +" : " -") + std::string(sets[s].key);
+    snprintf(sets[s].stored, sizeof sets[s].stored, "b:%d", on);
+    return rows[sets[s].row].on = on, gen++, 0;
 }
 int cat_plan_switch(const CatPlan *p, int i, int on) { return cat_set_on(p->turn_on[i], on); }
 void cat_plan_name(int row, int, char *out, size_t cap) { snprintf(out, cap, "%s", cat_row(row) ? cat_row(row)->name : ""); }
@@ -184,7 +200,7 @@ static void start() {
     if (g_shown) catalog_window_hide();
     row_count = set_count = set_on_calls = seen_calls = missing_ours = 0, pad_page = false;
     page_row = -1, page_note.clear();
-    refuse_id.clear(), refuse_why = refusal = 0, needs_too = NULL;
+    refuse_id.clear(), refuse_why = refusal = room = 0, needs_too = clashes[0] = clashes[1] = NULL, calls.clear();
     add("alpha", "Alpha", 1, CAT_F_DATA);
     add("beta", "Beta", 1, CAT_F_DATA);
     add("gamma", "Gamma", 0, CAT_F_DATA);
@@ -224,6 +240,8 @@ static void x_switches_and_a_opens() {
     check(page_row == 2, "and Enter");
     refuse_id = "gamma", press(X);
     check(page_note.find("Gamma stayed as it was") != std::string::npos && rows[2].on, "a refusal is told on the page");
+    refuse_id.clear(), press(X);
+    check(page_note.empty() && !rows[2].on, "and gone once the switch works");
 }
 
 // LB / RB on a page go through the order the grid had when it opened, whatever changes under it.
@@ -566,6 +584,49 @@ static void a_setting_leads_to_its_mod() {
     check(!seen("Walking speed"), "no setting of a mod the other filters leave out: picking it would lead to another card");
 }
 
+// What a mod clashes with goes off with it: after it, so nothing loses its place when the mod is refused, and before it only
+// when there is no room for one more.
+static void clashing_mods() {
+    const auto go_on = [] { go("gamma"), press(X), press(A); };
+    start();
+    clashes[0] = "alpha";
+    go_on();
+    check(calls == " +gamma -alpha", "the mod goes on, then the one it clashes with off");
+    start();
+    clashes[0] = "alpha", refuse_id = "gamma";
+    go_on();
+    check(calls.empty() && rows[0].on, "refused: the one it clashes with is never touched");
+    start();
+    clashes[0] = "alpha", room = 2;
+    go_on();
+    check(calls == " -alpha +gamma" && !seen("stayed as it was"), "no room for one more: the one it clashes with makes some");
+    start();
+    clashes[0] = "alpha", clashes[1] = "beta", refuse_id = "beta", refuse_why = MODLIB_WHY_CANT_WRITE;
+    go_on();
+    check(calls == " +gamma -alpha -gamma +alpha" && rows[1].on && seen("Beta stayed as it was"), "one of them won't go off: all is as it was");
+    // more are on than there is room for: neither can come back, and the note says so
+    start();
+    clashes[0] = "alpha", room = 1;
+    go_on();
+    check(calls == " -alpha" && seen("Alpha is off now and couldn't be turned on again. Gamma stayed as it was"), "one that can't come back is named");
+    start();
+    clashes[0] = "alpha", room = 1;
+    go("gamma"), press(A), press(X), press(A);
+    check(page_row == 2 && calls == " -alpha" && page_note.find("Alpha is off now and couldn't be turned on again. Gamma stayed") == 0, "on its page too");
+    start();
+    clashes[0] = "alpha", room = 1, rows[0].health = CAT_HEALTH_BLOCKED;
+    go_on();
+    check(calls.empty() && rows[0].on, "one that could not come back is not turned off to make room");
+    // no room even then, and the one it clashes with has parts: those that were on come back, no others
+    start();
+    clashes[0] = "alpha", room = 2, rows[0].flags |= CAT_F_PARTS, set_count = 2;
+    memset(sets, 0, sizeof sets);
+    for (int i = 0; i < 2; i++) snprintf(sets[i].key, sizeof sets[i].key, "part-%d", i), snprintf(sets[i].stored, sizeof sets[i].stored, "b:%d", i);
+    refuse_id = "gamma", refuse_why = MODLIB_WHY_LUA_LIMIT;
+    go_on();
+    check(calls == " -alpha +part-1" && rows[0].on && !rows[2].on && seen("Gamma stayed as it was: Only 64 script mods"), "refused again: the part that was on is on again");
+}
+
 // A mod that needs others goes on with all of them or not at all, and the box names whole mods.
 static void all_or_nothing() {
     start();
@@ -676,6 +737,7 @@ int main(void) {
     filters_at_the_opening();
     a_pads_search();
     a_setting_leads_to_its_mod();
+    clashing_mods();
     all_or_nothing();
     our_missing_folder_is_said();
     a_cards_words();
