@@ -53,6 +53,8 @@ The catalog is a window of our own and not a screen of the game's, because the g
 |---|---|
 | `catalog_window.cpp` | the window, the filters, the grid, the box that asks, and the banner on F1 > Mods |
 | `catalog_page.cpp`, `catalog_page_parts.h` | a mod's page, and what the files that draw it share |
+| `catalog_settings.cpp` | the Settings tab of a mod's page |
+| `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
 | `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |

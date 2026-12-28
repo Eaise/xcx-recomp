@@ -13,9 +13,10 @@ extern "C" {
 }
 
 namespace kit {
-ImU32 health_dot(const CatRow &r);   // red, amber or green
+ImU32 health_dot(const CatRow &r);   // red, amber or green; dim while it can't be told yet (CatRow.unsure)
 
 // Colors the catalog adds to the menu's.
+constexpr ImU32 kCaution = IM_COL32(240, 140, 120, 255);        // caution salmon ("Forget this save's data")
 constexpr ImU32 kMakerOurs = IM_COL32(126, 219, 229, 255);      // the maker bar: label cyan = ours
 constexpr ImU32 kMakerCommunity = IM_COL32(155, 127, 214, 255); // violet = community
 constexpr ImU32 kHealthOk = IM_COL32(60, 207, 142, 255);
@@ -39,12 +40,13 @@ void window_end(void);
 // padding, square corners. Open it with ImGui::OpenPopup(id); width: pixels at 1080 lines. Returns true while it is up;
 // box_end only then. (A modal is an ImGui popup, so its plate is ImGuiCol_PopupBg, not WindowBg: the box sets both.)
 constexpr ImU32 kBoxRim = IM_COL32(126, 219, 229, 90);
-bool box_begin(const char *id, float width, float scale);
+constexpr ImU32 kBoxCaution = IM_COL32(240, 140, 120, 115);   // the border of a box that asks about something that can't be undone
+bool box_begin(const char *id, float width, float scale, ImU32 border = kBoxRim);
 void box_end(void);
 // What goes in it, in the game's choice-box look.
 // One answer, centered, width pixels at 1080 lines: the standard cursor (a teal fill with cyan corner brackets) when the
 // cursor is on it, a plate under the mouse. first: the cursor starts there. Returns true when pressed.
-bool choice(const char *label, float scale, bool first, float width = 360);
+bool choice(const char *label, float scale, bool first, float width = 360, bool caution = false);   // caution: salmon text
 // text in the middle, wrapped to the box's width, each line in the middle by itself.
 void centered(const char *text, ImU32 col);
 // The thin cyan line under a prompt.
@@ -62,7 +64,7 @@ float bar_button_width(const char *label, float scale);
 // cyan rim. Returns true when pressed.
 bool chip(const char *label, int count, bool on, float scale);
 // A slanted button. size.x 0 = fit the label.
-bool slant_button(const char *label, ImVec2 size, float scale);
+bool slant_button(const char *label, ImVec2 size, float scale, bool caution = false);   // caution: salmon text
 // A pick list: a slanted button showing shown ("Category: Any"); A or a click opens the list of its choices
 // under it, in the box's look (opaque, 1 px kBoxRim), the cursor on the current choice. Up / Down move (it scrolls past
 // ten rows), A or a click picks, B or Esc closes it unchanged; after either the cursor is back on the button. Each choice

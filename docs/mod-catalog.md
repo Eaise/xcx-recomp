@@ -46,7 +46,7 @@ hand.
 **Sort** sets the order of the cards. **Default** puts mods that can't run first, then new ones, then the ones that are on.
 
 **Search** looks through names, descriptions, authors, categories and tags, and through every mod's settings. When a setting
-matches, it is listed above the mods with the mod it belongs to, and picking it opens that mod's page. The other filters count
+matches, it is listed above the mods with the mod it belongs to, and picking it opens that mod's page on the setting. The other filters count
 for these too. So you can search for what you want to change without knowing which mod does it. In the **Default** order, mods with
 your words in their name come first.
 
@@ -81,6 +81,9 @@ The line under **On** or **Off** at the top says what the switch does and what e
 be removed. Below it are the tabs:
 
 - **Overview**: what the mod does, and what it adds to the game.
+- **Settings**: everything you can change. Changes are saved as you make them. The settings are grayed while the mod is
+  off: press X, or use the switch at the top of the page, to turn it on. Some mods have more buttons at the bottom: **Show me
+  how** (below), and **Forget this save's data**, which drops what the mod kept in the save you have loaded.
 - **Versions**: the version you have, marked **Active** (**Installed** while the mod is off).
 - **Credits**: who made it, who helped, and its links.
 
@@ -90,7 +93,16 @@ mod it needs to go to that mod's page.
 
 **Show me how**, on Y or H when the mod has a tutorial, shows that tutorial page by page, whether the mod is on or
 off and with or without a save loaded. **Save safe** on a page means that your saves keep working without the mod, as its author
-says. The settings of a mod are in F1 > **Mods**, on the mod's row.
+says. You can also change a mod's settings in F1 > **Mods**, on the mod's row.
+
+Some mods run a script. Their settings appear once it runs: turn the mod on, and restart the game if its card says **Next start**.
+
+**Forget this save's data** can't be undone once you save the game. It never touches the game's own save, only what the mod
+kept beside it. A FrontierNav site the mod added stays on the map until you load that save again.
+
+When two mods that are on set the same thing to different values, one of them wins, and the Settings tab names it. If that is what you
+want, the button there says so and the warning goes away. In **Settings**, left and right belong to the settings. To reach the
+links on the right side of the page with a controller or the keys, go to one of the other tabs first.
 
 ## Turning mods on and off
 

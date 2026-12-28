@@ -158,6 +158,16 @@ int romfs_mods_premerge_state(void);
 // AUTO_MS (romfs_mods.c) is merged ahead as by romfs_mods_premerge, without Merge now. Set saves xcx.ini.
 int romfs_mods_auto_merge(void);
 void romfs_mods_set_auto_merge(int on);
+// For the mod catalog, what the next start's data tables will be: as this run's (SAME: bdat_merge_overlaps holds), made
+// ahead (MADE: bdat_merge_next_overlaps), or not known yet (CHECKING). A change of the list, a mod's files or a next-start
+// setting leads to one merge ahead once nothing has changed for a moment, on a thread of its own, below normal priority.
+// Asked over and over by a worker thread while the catalog is open (it may read the mods' settings), never by the menu's.
+enum { ROMFS_NEXT_SAME, ROMFS_NEXT_CHECKING, ROMFS_NEXT_MADE };
+int romfs_mods_next(void);
+// With MADE: 1 for a mod that merge says nothing of, as its variants for the next start can't be told.
+int romfs_mods_next_unknown(const char *id);
+// Whether the loaded mod id has files of data tables. Any thread.
+int romfs_mods_in_tables(const char *id);
 // The ids of romfs-enabled.txt in order, the top (winning) mod first, into ids; the count. All of them, those left out
 // (romfs_mods_unmet) too (the Mods tab lists those, saying why): what is loaded is romfs_mods_enabled.
 int romfs_mods_priority(char (*ids)[65], int cap);

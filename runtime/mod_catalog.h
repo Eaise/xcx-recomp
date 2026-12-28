@@ -51,6 +51,7 @@ enum { CAT_APPLIES_LIVE = 0, CAT_APPLIES_AREA = 1, CAT_APPLIES_LOAD = 2, CAT_APP
 
 // Fine, a note (health_why says what), or blocked (it can't run as it stands).
 enum { CAT_HEALTH_OK = 0, CAT_HEALTH_NOTE = 1, CAT_HEALTH_BLOCKED = 2 };
+enum { CAT_UNSURE_NO, CAT_UNSURE_CHECKING, CAT_UNSURE_NEXT_START };   // against the other mods: being checked, or at the next start
 
 // Where a mod came from: built in, a library entry from Nexus Mods or GameBanana, any other library entry, or put in the
 // mods folder by hand (Imported: also any source the library does not name).
@@ -139,7 +140,10 @@ typedef struct {
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
     int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
-    char fyi[CAT_LINE];           // what is so and no fault: it is being made, or ready from the next start; "" when none
+    char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
+                                  // changes as another mod (mod_catalog_attention.h); "" when none
+    char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between
+    int unsure;                   // CAT_UNSURE_*: health is fine as far as it can be told (mod_catalog_attention.h)
     CatDep needs[CAT_NEEDS];      // depends
     int need_count;
     CatDep conflicts[CAT_NEEDS];

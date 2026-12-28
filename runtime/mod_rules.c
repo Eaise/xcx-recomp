@@ -1196,6 +1196,18 @@ static int logic_of(const char *owner) {   // under rlock: the owner's logic's i
     return -1;
 }
 
+int mod_rules_forget(const char *owner) {
+    plat_mutex_lock(&rlock);   // over both: no event writes the old values back in between
+    const int n = mod_state_forget(owner), i = logic_of(owner);
+    if (i >= 0 && logics[i]->started && mod_state_owner_on(owner)) {
+        start_values(logics[i]);
+        atomic_fetch_add(&version, 1);
+        publish();
+    }
+    plat_mutex_unlock(&rlock);
+    return n;
+}
+
 static void drop_logic(const char *owner) {
     plat_mutex_lock(&rlock);
     const int i = logic_of(owner);

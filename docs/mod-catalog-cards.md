@@ -139,12 +139,22 @@ A mod that does two things can list two categories: `"category": ["gear", "quali
 | `audio` | Audio | music, voices, sound effects |
 | `interface` | Interface | menus, HUD, screens |
 | `quality-of-life` | Quality of life | small conveniences |
-| `cheats` | Cheats | changes that skip the game's challenge |
+| `cheats` | Cheats | changes that skip the game's challenge; achievements count as Casual while such a mod runs (below) |
 | `online` | Online | the online and squad side |
 | `classic` | Classic | the older game's behavior |
 | `other` | Other | anything else |
 
 The list is fixed; an id that isn't on it counts as Other. `progress` is read as `story` and `content` as `exploration`.
+
+**Cheats and achievements.** While a mod with `cheats` among its categories, first or not, runs, the achievements you
+earn count as Casual in RecompLauncher, as with a cheat code on ([achievements.md](achievements.md)). The mod's page
+says so ("Achievements count as Casual while this is on"). It counts even
+with all of the mod's settings at the game's own values. It counts what runs: not a mod that waits for the next start,
+and not one the game left out (another game version, something it needs is missing, too many Lua mods). A game-file mod
+turned off during play counts until the game closes, because its data tables stay loaded. For a mod in parts, only the
+parts that are in Cheats count. One turned on during play counts from then on if part of it works at once, such as its
+rules. The category is what the mod's author declares; the game doesn't check it. If your mod makes the game easier in
+a way a cheat would, list `cheats`.
 
 ## Pictures
 

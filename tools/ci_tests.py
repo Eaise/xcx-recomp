@@ -256,6 +256,8 @@ TESTS = [
     (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
     (['tests/mod_catalog_grid_test.py', '-v'], BOTH, [], "the mod catalog's window: switching, the box that asks, filters, search, the banner"),
     (['tests/mod_catalog_media_test.py', '-v'], BOTH, [], "the mod catalog's pictures: limits, reading and scaling them, and the library's by address"),
+    (['tests/mod_catalog_lua_test.py', '-v'], BOTH, [], "a Lua mod's settings in the list of mods: the states and the texts"),
+    (['tests/mod_catalog_running_test.py', '-v'], BOTH, [], "a running mod in the Cheats category counts as a cheat for achievements"),
     (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
@@ -332,10 +334,10 @@ SECONDS = {
     'tests/coop_addon_test.py': (27, 45),
     'tests/mod_wasm_test.py': (14, 36),
     'tests/installer_update_test.py': (33, 35),
+    'tests/mod_catalog_card_test.py': (27, 29),
     'tests/mod_place_test.py': (7, 22),
     'tests/installer_gui_test.py': (15, 20),
     'tests/native_ui/check.py': (8, 20),
-    'tests/mod_catalog_card_test.py': (17, 20),
     'tests/wasm2c_test.py': (9, 19),
     'tests/mod_catalog_seen_test.py': (19, 19),
     'tests/mod_catalog_avail_test.py': (22, 28),

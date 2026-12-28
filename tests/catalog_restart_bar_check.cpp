@@ -33,9 +33,9 @@ static bool button(const char *id, bool cursor) {
     return pressed;
 }
 namespace kit {
-bool box_begin(const char *, float, float) { return false; }
+bool box_begin(const char *, float, float, ImU32) { return false; }
 void box_end(void) {}
-bool choice(const char *, float, bool, float) { return false; }
+bool choice(const char *, float, bool, float, bool) { return false; }
 void centered(const char *, ImU32) {}
 void rule(float) {}
 bool cancelled(void) { return false; }

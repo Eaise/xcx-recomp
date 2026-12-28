@@ -156,6 +156,7 @@
     "page-type": {"kind": "word", "wrong": "settings", "words": ["bool", "integer", "enum"]},
     "page-applies": {"kind": "word", "wrong": "settings", "words": ["live", "next-start"]},
     "page-aliases": {"kind": "list", "wrong": "settings", "over": "settings", "max": 8, "item": "p32"},
+    "page-needs": {"kind": "text", "wrong": "settings", "over": "settings", "min": 1, "max": 96},
     "page-form": {"kind": "text", "wrong": "settings", "over": "settings"},
     "page-option": {"kind": "object", "wrong": "settings", "unknown": "settings", "x-keys": true, "keys": {
       "id": {"takes": "page-id", "need": true, "once": true},
@@ -174,7 +175,8 @@
       "description": {"takes": "p400", "once": true},
       "applies": {"takes": "page-applies", "once": true},
       "shown_when": {"takes": "page-form", "once": true},
-      "aliases": {"takes": "page-aliases", "once": true}
+      "aliases": {"takes": "page-aliases", "once": true},
+      "needs": {"takes": "page-needs", "once": true}
     }},
     "fields": {"kind": "list", "wrong": "settings", "over": "settings", "min": 1, "max": 8, "item": "field"},
     "section": {"kind": "object", "wrong": "settings", "unknown": "settings", "x-keys": true, "keys": {
