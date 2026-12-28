@@ -13,10 +13,12 @@
 static int reloads, checks, logged;
 static const RomfsModsBuilder *asked;
 void rt_log(const char *fmt, ...) {
+    char line[4096];
     va_list a;
     va_start(a, fmt);
-    fputs("log: ", stdout), vprintf(fmt, a), putchar('\n');
+    vsnprintf(line, sizeof line, fmt, a);
     va_end(a);
+    printf("log: %s\n", line);   // in one call: the worker logs while main prints its answers, which must start a line
     fflush(stdout);
     __atomic_add_fetch(&logged, 1, __ATOMIC_SEQ_CST);
 }
