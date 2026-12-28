@@ -36,9 +36,9 @@
       },
       {
         "file": "pictures/1.jpg",
-        "caption": "The card when you reach a tier, here 100 Tyrants",
+        "caption": "The card when you reach a tier, here 500 km traveled",
         "text": {
-          "zh-Hans": "达成阶段时弹出的卡片，这里是击败100个超规体"
+          "zh-Hans": "达成阶段时弹出的卡片，这里是移动距离达到500公里"
         }
       }
     ],

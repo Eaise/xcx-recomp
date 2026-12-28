@@ -23,7 +23,7 @@ def sign(p, x, y, k, kind, c):
 
 
 KINDS = ['beast', 'road', 'bolt', 'chain', 'chest']   # two sections: the game's own three, then a feature's two
-LV, NUM, PART = (4, 2, 1, 3, 1), ('214', '742', '38', '64', '3'), (1, .5, .6, .3, .25)
+LV, NUM, PART = (4, 2, 1, 3, 1), ('264', '742', '38', '64', '3'), (1, .16, .6, .3, .25)
 
 
 def record(p, i, x, y, k):   # one of the screen's cards: the number first, its sign and tier small, a bar to the next tier
@@ -63,7 +63,7 @@ x, y, w, h = 27, 99.5, 120, 97
 p.d.rectangle(p.q(x, y, x + w, y + h), None, (44, 255, 255), int(3 * S))
 p.poly([(114, 136), (140, 136), (137, 145), (111, 145)], ORANGE)   # the NEW mark, without its word
 p.window(424, 48, 250, 300)
-p.text(440, 112, '214', 58, a='lm'); p.bar(440, 152, 150, GRAY, 8); p.rect(440, 174, 218, 6, LEVEL[4])
+p.text(440, 112, '264', 58, a='lm'); p.bar(440, 152, 150, GRAY, 8); p.rect(440, 174, 218, 6, LEVEL[4])
 for i in range(4):
     y = 208 + i * 34
     medal(p, 450, y, 12, i + 1)

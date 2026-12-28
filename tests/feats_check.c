@@ -516,7 +516,7 @@ int main(void) {
         WANT(feats_notice(&at, &tier, NULL) == mine + TYRANTS && at == 100500 && tier == 2, "first card %llu %u",
              (unsigned long long)at, tier);
         at_ms(102000);
-        feats_set(mine + TYRANTS, 100);   // tier 3 a little later
+        feats_set(mine + TYRANTS, 125);   // tier 3 a little later
         at_ms(105499);
         WANT(feats_notice(&at, &tier, NULL) == mine + TYRANTS && tier == 2, "first card cut short");
         at_ms(105500);
@@ -544,7 +544,7 @@ int main(void) {
 
         // the game's own notice: the card waits while one is up
         at_ms(260000);
-        feats_set(mine + OVERDRIVE, 500);
+        feats_set(mine + OVERDRIVE, 250);
         notice_now = 1, at_ms(261000), at_ms(265000);
         WANT(feats_notice(NULL, NULL, NULL) == -1, "a card over the game's notice");
         notice_now = 0, at_ms(267400);
@@ -552,7 +552,7 @@ int main(void) {
 
         // more than the ring holds: the newest four come, in order
         at_ms(300000);
-        feats_set(mine + OVERDRIVE, 1000), feats_set(mine + TYRANTS, 200), feats_set(TOP, 1), feats_set(mine + DISTANCE, 100000);
+        feats_set(mine + OVERDRIVE, 500), feats_set(mine + TYRANTS, 250), feats_set(TOP, 1), feats_set(mine + DISTANCE, 50000);
         feats_set(mine + DISTANCE, 500000);
         at_ms(300500);
         WANT(feats_notice(&at, &tier, NULL) == mine + TYRANTS && tier == 4, "ring");
@@ -563,7 +563,7 @@ int main(void) {
 
         // a mod's toast in the same corner: the same
         at_ms(321000);
-        feats_set(mine + DISTANCE, 1000000);
+        feats_set(mine + DISTANCE, 2000000);
         toast_now = 1, at_ms(322000), at_ms(325000);
         WANT(feats_notice(NULL, NULL, NULL) == -1, "a card over a mod's toast");
         toast_now = 0, at_ms(325100);

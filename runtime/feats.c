@@ -62,13 +62,13 @@ enum { TYRANTS, DISTANCE, OVERDRIVE, MINE };
 enum { FOOT, SKELL, FLIGHT };   // the distance's parts
 static const FeatDef defs[MINE] = {
     [TYRANTS] = {.name = "tyrants", .texts = &feats_texts, .title = FEATS_T_TYRANTS, .desc = FEATS_T_TYRANTS_DESC,
-                 .goals = {10, 50, 100, 200}},
+                 .goals = {5, 50, 125, 250}},
     [DISTANCE] = {.name = "distance", .texts = &feats_texts, .title = FEATS_T_DISTANCE, .desc = FEATS_T_DISTANCE_DESC,
                   .distance = 1,
-                  .goals = {100000, 500000, 1000000, 5000000},   // 100 .. 5,000 km
+                  .goals = {50000, 500000, 2000000, 5000000},   // 50 .. 5,000 km
                   .part = {"foot", "skell", "flight"}, .part_title = {FEATS_T_FOOT, FEATS_T_SKELL, FEATS_T_FLIGHT}},
     [OVERDRIVE] = {.name = "overdrive", .texts = &feats_texts, .title = FEATS_T_OVERDRIVE, .desc = FEATS_T_OVERDRIVE_DESC,
-                   .goals = {10, 100, 500, 1000}},
+                   .goals = {10, 100, 250, 500}},
 };
 static const FeatGroup game_group = {.id = "game", .texts = &feats_texts, .title = FEATS_T_GENERAL, .order = 0, .defs = defs, .n = MINE};
 

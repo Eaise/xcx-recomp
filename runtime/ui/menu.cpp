@@ -4532,13 +4532,13 @@ static void feats_group(uint32_t v, char *out, size_t n) {
 }
 
 // A feat's amount on the screen and its notice: the number, and its unit apart (a distance in km: one decimal
-// under 100, whole above; the rest have none).
+// under 100, none above or on a whole km, as a goal is; the rest have none).
 static void feats_amount(const FeatDef *def, uint32_t v, char *num, size_t n, const char **unit, const char *lang) {
     *unit = NULL;
     if (!def->distance) return feats_group(v, num, n);
     *unit = feats_text_in(&feats_texts, FEATS_T_KM, lang);
     const uint32_t tenths = v / 100;   // tenths of a km
-    if (tenths < 1000) snprintf(num, n, "%u.%u", tenths / 10, tenths % 10);
+    if (tenths < 1000 && v % 1000) snprintf(num, n, "%u.%u", tenths / 10, tenths % 10);
     else feats_group(tenths / 10, num, n);
 }
 

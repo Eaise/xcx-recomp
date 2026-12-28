@@ -17,9 +17,9 @@ with no restart. With it on, the game's menu has a seventh row under **Intel**, 
 
 | Record | Counts | The four tiers |
 |---|---|---|
-| Tyrants slain | every Tyrant the party defeats | 10, 50, 100, 200 |
-| Distance traveled | how far you have traveled, on foot, in a Skell and in flight, each also on its own | 100, 500, 1,000 and 5,000 km |
-| Overdrives | each Overdrive the character you control starts | 10, 100, 500, 1,000 |
+| Tyrants slain | every Tyrant the party defeats | 5, 50, 125, 250 |
+| Distance traveled | how far you have traveled, on foot, in a Skell and in flight, each also on its own | 50, 500, 2,000 and 5,000 km |
+| Overdrives | each Overdrive the character you control starts | 10, 100, 250, 500 |
 
 - A warp or fast travel adds no distance, and neither does getting into or out of a Skell.
 - A record never goes down, and a tier once earned stays earned.
