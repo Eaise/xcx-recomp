@@ -413,11 +413,11 @@ class ModCatalogCardTest(unittest.TestCase):
         out = self.run_check('en', 'rows', 'clashes:classic', 'clashes:weather-core', extra=(self.DIFF,))
         rows = self.rows(out)
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Load order).')
         won = 'lap:weather-core:classic:bdat/common.bdat:5E6F7A8B::3:2:33:22'
         rows = self.rows(self.run_check('en', 'rows', extra=(won,)))
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently; this mod wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently; this mod wins (above it in Load order).')
         self.assertIn('clash weather-core|table 5E6F7A8B of common|0|0|2|Weather Core', out)
         self.assertIn('clash classic|table 5E6F7A8B of common|1|0|2|Weather Core', out)
         # two tables: a count
@@ -450,7 +450,7 @@ class ModCatalogCardTest(unittest.TestCase):
         out = self.run_check('en', 'next:1', 'next:2', 'rows', 'clashes:classic', 'ack:classic:0:1', extra=(self.DIFF, 'ahead'))
         rows = self.rows(out)
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets table 5E6F7A8B of common differently and wins (above it in Load order).')
         self.assertEqual(rows['classic']['unsure'], '0')
         self.assertIn('clash weather-core|table 5E6F7A8B of common|0|0|2|Weather Core', out)
         # let it win: the same after the restart, when it is this run's merge that says so
@@ -501,10 +501,10 @@ class ModCatalogCardTest(unittest.TestCase):
         table = 'lap:classic:weather-core:bdat/common.bdat:83590117::3:2:22:33'
         rows = self.rows(self.run_check('en', 'rows', extra=(table,)))
         self.assertEqual(rows['classic']['health'],
-                         '1:Weather Core sets squad mission rewards differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets squad mission rewards differently and wins (above it in Load order).')
         out = self.run_check('en', 'rows', 'clashes:classic', extra=(table + ':D47E2946',))
         self.assertEqual(self.rows(out)['classic']['health'],
-                         '1:Weather Core sets credits from squad missions differently and wins (above it in Mod priority).')
+                         '1:Weather Core sets credits from squad missions differently and wins (above it in Load order).')
         self.assertIn('clash weather-core|credits from squad missions|0|0|2|Weather Core', out)
         # a column we don't name: the table's words; the JSON stem's name gives way to ours
         out = self.run_check('en', 'clashes:classic', extra=(table.replace('83590117:', '83590117:SCL_SquadRewardList')
@@ -538,7 +538,7 @@ class ModCatalogCardTest(unittest.TestCase):
         lap = 'lap:tw.more:weather-core:bdat/common.bdat:5E6F7A8B::3:2:22:33'
         out = self.run_check('en', 'rows', 'clashes:tw', extra=(inner, lap))
         self.assertEqual(self.rows(out)['tw']['health'], '1:More tweaks: Weather Core sets table 5E6F7A8B of common '
-                                                         'differently and wins (above it in Mod priority).')
+                                                         'differently and wins (above it in Load order).')
         self.assertEqual(out.count('clash '), 1)
 
     def test_lua_health(self):
