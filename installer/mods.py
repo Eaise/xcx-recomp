@@ -234,7 +234,7 @@ def script_mod(folder):
 
 
 def card_has_script(data):
-    """Whether a mod.json's bytes make its mod a Lua mod: names_script, in a file the game reads."""
+    """Whether a mod.json's bytes make its mod a script mod: names_script, in a file the game reads."""
     return len(data) <= 65536 and b'\0' not in data and names_script(data)
 
 
@@ -665,6 +665,9 @@ def installed(dest, notes=None):
             row['needs'] = needs_of(folder, caps)
             state, why = last.get(folder.name, ('', ''))
             row['unfit'] = why if state == 'not applied' else None
+        elif script_mod(folder):   # a .wasm the game can't use, say
+            state, why = last.get(folder.name, ('', ''))
+            row['unfit'] = why if state == 'not applied' else None
         out.append(row)
     return out
 
@@ -683,9 +686,9 @@ STATUS_FILE = 'mod-status.txt'
 
 
 def last_status(root):
-    """What the game said of each enabled game-file mod at its last start (mods/mod-status.txt, runtime/romfs_mods.c
+    """What the game said of each enabled mod at its last start (mods/mod-status.txt, runtime/romfs_mods.c
     write_status): {folder: (state, reason)}. "not applied" is a mod that is all or nothing with a file that doesn't
-    fit the game, or made for another game version (runtime/mod_whole.c); the window shows its reason."""
+    fit the game, made for another game version (runtime/mod_whole.c), or with a .wasm the game can't use; the window shows its reason."""
     try:
         text = (Path(root) / STATUS_FILE).read_text(encoding='utf-8', errors='replace')
     except OSError:

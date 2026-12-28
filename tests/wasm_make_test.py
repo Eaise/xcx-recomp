@@ -237,6 +237,19 @@ class Game(unittest.TestCase):
         got, said = self.run_game('ask:m', 'done:m')
         self.assertEqual(got['m'], READY, said)
 
+    def test_a_release_is_tried_on_a_mod(self):
+        """What the release scripts run over the finished folder (tools/wasm_mod/build_mod.py, try_release)."""
+        self.key.unlink(missing_ok=True)
+        B.try_release(self.setup_dir, SYSROOT)
+        self.assertFalse(self.key.exists())   # and leaves nothing in the user's folder
+        part = self.dir / 'part'
+        self.make_setup(part, self.no_program())
+        try:
+            with self.assertRaisesRegex(RuntimeError, 'the release makes no library of a mod: '):
+                B.try_release(part, SYSROOT)
+        finally:
+            self.unlink_setup(part)
+
     def no_program(self):
         """A wasm2c cut short. Not a file of text: Windows takes that for a 16-bit program and waits for a click on its message."""
         at = self.dir / 'no_program'
@@ -391,6 +404,16 @@ class Game(unittest.TestCase):
         self.whole(2)
         self.run_game('ask:one', 'ask:two', 'sleep:300')
         self.assertEqual(len(asked.read_text().split()), 2)   # and not at a start with nothing to make
+        first = self.game, self.built
+        for name in ('xcx-setup.appimage', 'xcx-setup'):   # renamed by the player
+            other = self.dir / name
+            self.new_game(f'game of {name}', setup=False)
+            self.appimage(other, self.setup_dir)
+            self.record(other)
+            self.mod('one', module())
+            got, said = self.run_game('ask:one', 'done:one')
+            self.assertEqual(got['one'], READY, said)
+        self.game, self.built = first
         asked.unlink()
         self.mod('junk', b'not wasm')
         got, said = self.run_game('ask:junk', 'done:junk')
