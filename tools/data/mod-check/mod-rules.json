@@ -274,6 +274,7 @@
       "script": {"takes": "script"},
       "tutorial": {"takes": "any"},
       "draw": {"takes": "any"},
+      "menu": {"takes": "any"},
       "api": {"takes": "api"},
       "features": {"takes": "features"},
       "options": {"takes": "options"},
