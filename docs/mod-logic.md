@@ -271,7 +271,7 @@ Per `enemy.defeated`, on the thread that fired it:
 | 8 actions queued and one frame's drain | 0.6 us | 1.2 us |
 
 On top of that, in one event each mod's rules read at most its 16 flags and write at most its 32 kept values through
-the mod state: a short lock in `runtime/mod_state.c` each, and a search of that save's values for the name.
+the mod state: a short lock in `runtime/mod_state.c` each, and a look-up of the value by its hash.
 
 The costliest frame is a give: each item added is a call of the game's own add, so a frame that adds its 8 took
 0.13-0.23 ms on a desktop in the game (0.5 ms for the first give after a start).

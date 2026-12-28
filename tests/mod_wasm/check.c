@@ -4,6 +4,7 @@
 //   check <mods folder> again <times>          the runtime started and stopped so often: how much memory stays behind
 // What each mod does to the game is counted: a line a mod with its calls and a hash of them in order.
 #include "mod_runtime.c"
+#include "mod_store.h"
 #include "romfs_mods.h"
 #include <stdarg.h>
 #include <time.h>
@@ -67,6 +68,33 @@ void mod_game_answers_drop(const char *o) { (void)o; }
 // ---- The game has started: 0 until the mods have (main)
 
 int mod_capabilities_ready(void) { return ready; }
+
+// ---- What the mods keep, in one save that lives as long as this runs (mod_state.h)
+#include "mod_state.h"
+static struct { char owner[65], name[96]; uint32_t v; } held[5000];
+static int nheld;
+int mod_state_same_play(void) { return 1; }
+int rt_world_loaded(void) { return 1; }
+int mod_state_on(void) { return 1; }
+int mod_state_owner_on(const char *o) { return (void)o, 1; }
+uint32_t mod_state_loads(void) { return seqs[LOAD]; }
+uint32_t mod_state_save_loads(void) { return seqs[LOAD]; }
+static int held_at(const char *o, const char *name) {
+    int i = 0;
+    while (i < nheld && (strcmp(held[i].owner, o) || strcmp(held[i].name, name))) i++;
+    return i;
+}
+int mod_state_value(const char *o, const char *name, uint32_t *v) { const int i = held_at(o, name); return i < nheld ? *v = held[i].v, 1 : 0; }
+void mod_state_set_value(const char *o, const char *name, uint32_t v) {
+    const int i = held_at(o, name);
+    if (i == nheld) snprintf(held[i].owner, sizeof held[i].owner, "%s", o), snprintf(held[i].name, sizeof held[i].name, "%s", name), nheld++;
+    held[i].v = v;
+}
+int mod_state_count_values(const char *o, const char *prefix) {
+    int n = 0;
+    for (int i = 0; i < nheld; i++) n += !strcmp(held[i].owner, o) && !strncmp(held[i].name, prefix, strlen(prefix));
+    return n;
+}
 
 // ---- The mod's page: "power" is a slider that goes from 1 to 2 halfway, "way" a list on its second choice, "loud" is on, and "later" is 5 now and 6
 // from the next start on
@@ -209,6 +237,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < MOD_LIMIT && done[i].id[0]; i++)
         printf("did: %s %u calls %016llx\n", done[i].id, done[i].calls, (unsigned long long)done[i].hash);
     if (getenv("SWITCHES")) switches(rt, argv[1], atoi(getenv("SWITCHES")));
+    for (int i = 0; i < nheld; i++) printf("held: %s %s %u\n", held[i].owner, held[i].name, held[i].v);
     for (int off = 0; off < 2; off++) {   // what a script showed last, as mod_draw.c asks for it; then with the scripts gone
         static const char *const ids[] = {"show", "show-stops"};
         for (int i = 0; i < 2; i++) {
@@ -216,6 +245,13 @@ int main(int argc, char **argv) {
             uint8_t bytes[WASM_MOD_STATE];
             const int some = mod_wasm_shown(ids[i], &version, bytes, &n), again = mod_wasm_shown(ids[i], &version, bytes, &n);
             if (n == sizeof heard) memcpy(&heard, bytes, sizeof heard);
+            if (!i) {   // what its parts share, as its drawing reads it
+                ModStore *s = mod_store_open("zone-tally");
+                uint32_t got[2] = {0}, size = 0;
+                mod_store_answer(s, &(WasmKeepAsk){.what = WASM_ASK_SHARED, .side = WASM_MOD_DRAWS, .len = 5, .name = "tally", .to = (uint8_t *)got, .n = sizeof got}, &size);
+                printf("tally: %d %u %u %u\n", off, size, got[0], got[1]);
+                mod_store_close(s);
+            }
             if (some) printf("shown: %s %d %u %u %d\n", ids[i], off, n, heard, again);
         }
         if (!off) mod_runtime_stop(rt), mod_packages_free(plan);

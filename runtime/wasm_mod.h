@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { WASM_MOD_ABI = 5, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
+enum { WASM_MOD_ABI = 6, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
 
 // Why a call did not return on its own. Below 100: wasm2c's own traps (out of bounds, deep recursion, division...).
 enum { WASM_MOD_OK = 0, WASM_MOD_OUT_OF_STEPS = 100, WASM_MOD_BAD_POINTER, WASM_MOD_NO_STACK, WASM_MOD_NOT_LIVE,
@@ -52,6 +52,18 @@ typedef struct WasmModAsk {
 } WasmModAsk;
 typedef int (*WasmModAnswer)(void *mod, const WasmModAsk *ask, uint32_t *out);   // 0: the mod is stopped (WASM_MOD_REFUSED)
 
+// What any side of the mod asks for about what it keeps and shares (mod_store.h), answered at once on the side's own thread.
+enum { WASM_ASK_STORE_GET = 16, WASM_ASK_STORE_SET, WASM_ASK_SHARE, WASM_ASK_SHARED };
+enum { WASM_KEEP_BYTES = 4096 };   // of a block
+typedef struct WasmKeepAsk {
+    uint32_t what, side, len, value;   // len: the name's, not ended by a 0. value: what a set gives
+    const char *name;
+    const uint8_t *from;               // a share's n bytes
+    uint8_t *to;                       // room for n bytes of a block: n is at most WASM_KEEP_BYTES
+    uint32_t n;
+} WasmKeepAsk;
+typedef void (*WasmKeepAnswer)(void *mod, const WasmKeepAsk *ask, uint32_t *out);   // *out is what the mod gets if the answer leaves it
+
 // An event's fields by number, as mod_calls.json names them for authors (EVENT_ROW); one the event does not have reads 0.
 enum { WASM_FIELD_SEQ, WASM_FIELD_TIME, WASM_FIELD_ROW, WASM_FIELD_FAMILY, WASM_FIELD_KIND, WASM_FIELD_ZONE, WASM_FIELD_FROM, WASM_FIELD_RANK, WASM_FIELD_OWN, WASM_FIELDS };
 
@@ -70,5 +82,6 @@ typedef struct {
     int (*draw)(uint32_t ms, const WasmModFeed *feed, const uint8_t *state, uint32_t len, uint32_t steps, int *stay);
     int (*shapes)(const WasmBox **box, const WasmShape **out);   // of the last draw that returned; *box NULL: none asked for
     const char *(*missed)(void);                     // a name the last draw asked for that the feed does not have (it got 0), else NULL
+    void (*keep_host)(int side, WasmKeepAnswer answer, void *mod);   // who keeps what this side asks for: before its start
 } WasmModApi;
 // The library exports: const WasmModApi *wasm_mod_api(void);

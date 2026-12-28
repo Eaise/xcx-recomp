@@ -58,6 +58,31 @@ api 2 with the same checks and limits ([lua-mods.md](lua-mods.md)). What differs
 - **Author mode** does the same to both (shuffled order, held events, skipped numbers, a new start at each save load), but a module keeps its 200,000 steps.
 - Two mods with the same module file can't both run: the second is refused, and its row on the Mods tab says so.
 
+## Keeping numbers and sharing bytes
+
+```c
+uint32_t best = store_get("best", 0);      // 0: what you get when the save has none
+store_set("best", 12);                     // 1: kept, 0: refused
+share("chain", &chain, sizeof chain);      // in the script
+shared("chain", &chain, sizeof chain);     // in draw: how many bytes came
+```
+
+[examples/mods/zone-tally](../examples/mods/zone-tally) uses all four: it counts defeats by zone, keeps the counts with the save and shows them in a box.
+
+- **The store** holds whole numbers from 0 to 4294967295 under names the module makes up, so unlike flags they need no list in `mod.json`. It is written
+  when the player saves, beside the save ([mod-state.md](mod-state.md)), and belongs to that save: read it again in `on_save_loaded`, or when you need it.
+  A number set is there for the next `store_get`. A save that never had the key gives the second argument, so "never set" and 0 are
+  two things.
+- While the mod is off, or its folder is gone, what it kept stays in the save. No other mod can read it.
+- Without a save in play, as in `init` when the game starts or at the title screen, a get gives its second argument and a set is refused.
+- **Shared blocks** are for the two parts of a mod, the script and `draw`, which have a memory each. Either gives bytes a name with `share`, and either
+  reads them with `shared`. They are never saved, and gone when a save loads, so share again in `on_save_loaded`. Bytes other than the last wake a `draw` that
+  returned 0, unless `draw` shared them itself. `share` with 0 bytes frees the name. `show` and `state` are the same for one block of 256 bytes.
+- `draw` can share but not use the store: `store_get` or `store_set` there stops it.
+- **Limits:** 2,048 keys and 8 blocks of 4,096 bytes a mod; a name has 1 to 48 bytes of a-z, 0-9, `.`, `_`, `-` and `/`. Past them a set or a share gives 0, and the log
+  says why, once. A key can't be taken out again, so don't make keys from numbers without an end. A call takes 32 steps, one for each byte of the name and one for every
+  64 bytes shared or of the room to read into.
+
 ## Drawing
 
 A module that exports `draw` has a box on the field, under the mini-map: a counter, a timer, a chain that is about to end. `mod.json` names it with
@@ -76,8 +101,8 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
 ```
 
 - **When it is called.** Every frame on the field while it returns 1. After 0 the game calls it again when one of the mod's rule values or settings changes, its script
-  shows something else, or a save loads, so a box that is not up costs nothing. A mod with rules is first called when their values are there.
-- **What it reads.** `value` and `setting` as they were at one moment, `now`, `target` (below), and with `state` the up to 256 bytes its script gave last with `show`. The game does not
+  shows or shares something else, or a save loads, so a box that is not up costs nothing. A mod with rules is first called when their values are there.
+- **What it reads.** `value` and `setting` as they were at one moment, `now`, `target` (below), and with `state` the up to 256 bytes its script gave last with `show`, and with `shared` the [blocks](#keeping-numbers-and-sharing-bytes) it shared. The game does not
   wait for a mod's script in the middle of a frame, so drawing and script are two instances of the module with a memory each: a global that a handler sets is not
   set in `draw`. The drawing keeps its globals through a save load, unless it had been stopped. A drawing call in a script stops the script, and an action, `mod_log`,
   `flag` or another call marked "script" in `mod_api.h` stops the drawing.

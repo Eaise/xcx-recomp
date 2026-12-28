@@ -40,6 +40,7 @@ OK, OUT_OF_STEPS, BAD_POINTER, NO_STACK, NOT_LIVE, REFUSED, NO_MEMORY, WRONG_PLA
 LOG, HAS_, LIMIT, FLAG, VALUE, SETTING, SET_FLAG, GIVE, TOAST, SHOW = range(1, 11)
 U, ptr = ctypes.c_uint32, ctypes.POINTER
 SCRIPT, DRAWS = 0, 1
+STORE_GET, STORE_SET, SHARE, SHARED = range(16, 20)
 
 
 def own_key(cls):
@@ -68,6 +69,13 @@ class Ask(ctypes.Structure):
 ANSWER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ptr(Ask), ptr(U))
 
 
+class Keep(ctypes.Structure):
+    _fields_ = [('what', U), ('side', U), ('len', U), ('value', U), ('name', ctypes.c_void_p), ('from_', ctypes.c_void_p), ('to', ctypes.c_void_p), ('n', U)]
+
+
+KEEP = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ptr(Keep), ptr(U))
+
+
 class Box(ctypes.Structure):
     _fields_ = [('anchor', U), ('w', ctypes.c_float), ('h', ctypes.c_float)]
 
@@ -85,7 +93,8 @@ class Api(ctypes.Structure):
                 ('start_side', ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, U)), ('call', ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ptr(U), U)),
                 ('steps_of', ctypes.CFUNCTYPE(U, ctypes.c_int)), ('memory_of', ctypes.CFUNCTYPE(U, ctypes.c_int)), ('end_side', ctypes.CFUNCTYPE(None, ctypes.c_int)),
                 ('draw', ctypes.CFUNCTYPE(ctypes.c_int, U, ptr(Feed), ctypes.c_char_p, U, U, ptr(ctypes.c_int))),
-                ('shapes', ctypes.CFUNCTYPE(ctypes.c_int, ptr(ptr(Box)), ptr(ptr(Shape)))), ('missed', ctypes.CFUNCTYPE(ctypes.c_char_p))]
+                ('shapes', ctypes.CFUNCTYPE(ctypes.c_int, ptr(ptr(Box)), ptr(ptr(Shape)))), ('missed', ctypes.CFUNCTYPE(ctypes.c_char_p)),
+                ('keep_host', ctypes.CFUNCTYPE(None, ctypes.c_int, KEEP, ctypes.c_void_p))]
 
     # the script's side, which most tests are about
     def start(self, steps):
@@ -504,7 +513,7 @@ class Build(unittest.TestCase):
             out[0] = answer
             return says
         self.host = ANSWER(host)   # kept: the library has only its address
-        self.assertEqual((api.abi, api.size), (5, ctypes.sizeof(Api)))
+        self.assertEqual((api.abi, api.size), (6, ctypes.sizeof(Api)))
         api.host(self.host, 77)
         return api
 
@@ -729,6 +738,42 @@ class Build(unittest.TestCase):
         api = self.load(module(self.shape_calls(('show', 0, 257)), imports=self.EVERY))
         self.assertEqual((api.start(1000), api.call(0, None, 1000), self.asked), (OK, SHOWS_TOO_MUCH, []))
         self.assertFalse(api.draw or api.shapes or api.missed)
+
+    def test_what_it_keeps_and_shares(self):
+        """store_get and store_set from the script, share and shared from both sides: names, numbers and bytes arrive as they are, and no call reaches outside its memory."""
+        asked = []
+
+        def keep(mod, ask, out):
+            k = ask.contents
+            asked.append((mod, k.what, k.side, ctypes.string_at(k.name, k.len), k.value, ctypes.string_at(k.from_, k.n) if k.from_ else k.n))
+            if k.what == SHARED:
+                ctypes.memmove(k.to, b'chain', 5)
+            out[0] = {STORE_GET: 40, STORE_SET: 1, SHARE: 1, SHARED: 5}[k.what]
+        host, act = KEEP(keep), self.CALLS['action_give']
+        ask = self.shape_calls
+        body = give(ask(('store_get', 0, 5, 9)), act) + give(ask(('store_set', 8, 3, 11)), act) + give(ask(('share', 0, 5, 5, 3)), act) + give(ask(('shared', 8, 3, 200, 5000)), act) + \
+            give(i32(204) + b'\x2d\0\0', act)
+        reads = ask(('shared', 0, 5, 300, 4), ('share', 8, 3, 0, 0)) + b'\x6a'
+        api = self.load(module(body, imports=self.EVERY, after=self.HELLO, draw=reads))
+        self.assertEqual((api.start(1000), api.call(0, None, 1000), self.given()), (OK, OK, [9, 0, 0, 0, 0]))   # nobody keeps anything: none, and refused
+        api.keep_host(SCRIPT, host, 7), api.keep_host(DRAWS, host, 8)
+        self.assertEqual((api.call(0, None, 1000), self.given()), (OK, [40, 1, 1, 5, ord('n')]))
+        self.assertEqual(asked, [(7, STORE_GET, SCRIPT, b'chain', 9, 0), (7, STORE_SET, SCRIPT, b'big', 11, 0), (7, SHARE, SCRIPT, b'chain', 0, b'{a}'), (7, SHARED, SCRIPT, b'big', 0, 4096)])
+        asked.clear()
+        self.assertEqual((api.start_side(DRAWS, 1000), self.one(api)[:2]), (OK, (OK, 1)))
+        self.assertEqual([(k[0], k[1], k[2]) for k in asked], [(8, SHARED, DRAWS), (8, SHARE, DRAWS)])
+        asked.clear()
+        for name, *args in (('store_get', 65535, 2, 0), ('store_set', 65535, 2, 0), ('share', 65535, 2, 0, 1), ('share', 0, 1, 65535, 2), ('shared', 0, 1, 65535, 2), ('shared', 65535, 2, 0, 1)):
+            api = self.load(module(ask((name, *args)) + b'\x1a', imports=self.EVERY))
+            api.keep_host(SCRIPT, host, 7)
+            self.assertEqual((api.start(1000), api.call(0, None, 1000), asked), (OK, BAD_POINTER, []), (name, args))
+        for name in ('store_get', 'store_set'):
+            api = self.load(module(imports=self.EVERY, draw=ask((name, 0, 1, 0))))
+            api.keep_host(DRAWS, host, 8)
+            self.assertEqual((api.start_side(DRAWS, 1000), self.one(api)[0], asked), (OK, WRONG_PLACE, []))
+        api = self.load(module(ask(('shared', 0, 1, 0, 4096)) + b'\x1a', imports=self.EVERY))   # its steps: the call, its name, one for 64 bytes
+        self.assertEqual((api.start(1000), api.call(0, None, 1000)), (OK, OK))
+        self.assertTrue(97 <= api.steps_used() <= 100, api.steps_used())
 
     def test_the_two_sides_have_a_memory_each(self):
         count = WORK + self.shape_calls(('panel', COUNT, 0.0, 0.0, 0.0, 0.0, 0.0)) + i32(1)

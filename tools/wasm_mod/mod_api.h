@@ -6,8 +6,9 @@
 // on_chest_dropped. The game calls them a moment after the event, as it does a Lua script's (docs/lua-mods.md).
 //
 // A module that draws exports uint32_t draw(uint32_t ms), called every frame while its box is up: 1 to stay up, 0 when there is nothing to
-// show; the game then asks again when a value or setting of the mod changes, its script shows something else or a save loads. A call whose
-// line begins with "draw" is for draw alone, "script" for the others alone. The two have a memory each: only show and state pass bytes across.
+// show; the game then asks again when a value or setting of the mod changes, its script shows or shares something else or a save loads. A call whose
+// line begins with "draw" is for draw alone, "script" for the others alone, and one with neither for all. The two have a memory
+// each: only show and state, or share and shared, pass bytes across.
 // Places are pixels of a 1280 x 720 picture from the box's top left corner; colors are 0xRRGGBBAA. At most 64 shapes a frame.
 //
 // Each call has a limit of steps. A step is a loop turn or a function call, one more for every 32 lines of C in it; a call here is 32.
@@ -71,6 +72,18 @@ MOD_IMPORT(bar) void bar(float x, float y, float w, float h, float share, uint32
 MOD_IMPORT(state) uint32_t state(void *to, uint32_t len);
 // script: hands draw at most 256 bytes, which state gives it; more stops the script
 MOD_IMPORT(show) void show(const void *from, uint32_t len);
+// script: a number the mod keeps with the player's save; none when it has no such key, and while no save is in play
+MOD_IMPORT(store_get) uint32_t store_get_n(const char *key, uint32_t len, uint32_t none);
+static inline uint32_t store_get(const char *key, uint32_t none) { return store_get_n(key, mod_length(key), none); }
+// script: keeps a number with the save: 1 done, 0 refused (the log says why). A key is 1 to 48 bytes of a-z 0-9 . _ - / and a mod has at most 2,048
+MOD_IMPORT(store_set) uint32_t store_set_n(const char *key, uint32_t len, uint32_t value);
+static inline uint32_t store_set(const char *key, uint32_t value) { return store_set_n(key, mod_length(key), value); }
+// gives every part of the mod these bytes under a name, until other bytes, none (len 0) or a save load: 1 done, 0 refused. At most 8 names, as a key's, and 4,096 bytes each
+MOD_IMPORT(share) uint32_t share_n(const char *name, uint32_t name_len, const void *from, uint32_t len);
+static inline uint32_t share(const char *name, const void *from, uint32_t len) { return share_n(name, mod_length(name), from, len); }
+// the bytes a part of the mod shared under that name, into your memory: how many, never more than len; 0 when there are none
+MOD_IMPORT(shared) uint32_t shared_n(const char *name, uint32_t name_len, void *to, uint32_t len);
+static inline uint32_t shared(const char *name, void *to, uint32_t len) { return shared_n(name, mod_length(name), to, len); }
 // event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat the game doesn't count for this player in co-op (another player's, or nobody's), and on a game without the capability chest-events: name it in requires
 enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6, EVENT_RANK = 7, EVENT_OWN = 8 };
 // box's anchor: under the mini-map, below the boxes of other mods

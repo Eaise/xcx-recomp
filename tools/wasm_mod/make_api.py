@@ -16,8 +16,9 @@ HEAD = '''// Made by make_api.py from tools/data/mod_calls.json: change it there
 @heard@
 //
 // A module that draws exports uint32_t draw(uint32_t ms), called every frame while its box is up: 1 to stay up, 0 when there is nothing to
-// show; the game then asks again when a value or setting of the mod changes, its script shows something else or a save loads. A call whose
-// line begins with "draw" is for draw alone, "script" for the others alone. The two have a memory each: only show and state pass bytes across.
+// show; the game then asks again when a value or setting of the mod changes, its script shows or shares something else or a save loads. A call whose
+// line begins with "draw" is for draw alone, "script" for the others alone, and one with neither for all. The two have a memory
+// each: only show and state, or share and shared, pass bytes across.
 // Places are pixels of a 1280 x 720 picture from the box's top left corner; colors are 0xRRGGBBAA. At most 64 shapes a frame.
 //
 // Each call has a limit of steps. A step is a loop turn or a function call, one more for every 32 lines of C in it; a call here is 32.
@@ -42,14 +43,16 @@ def header(table):
         args = [a.split() for a in call.get('in', [])]
         ret = C[call['out']] if 'out' in call else 'void'
         raw, short, give = [], [], []
+        pointers = sum(kind in POINTER for kind, _ in args)
         for kind, name in args:
             if kind == 'text':
-                raw += [f'const char *{name}', 'uint32_t len']
+                raw += [f'const char *{name}', 'uint32_t len' if pointers == 1 else f'uint32_t {name}_len']
                 short.append(f'const char *{name}')
                 give += [name, f'mod_length({name})']
             elif kind in POINTER:
                 raw += [f'{POINTER[kind]}{name}', 'uint32_t len']
                 short += raw[-2:]
+                give += [name, 'len']
             else:
                 raw.append(f'{C[kind]} {name}')
                 short.append(raw[-1])

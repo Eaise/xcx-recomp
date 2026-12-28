@@ -63,6 +63,9 @@ typedef struct {
     const uint32_t *fields;
     WasmModAnswer answer;
     void *mod;
+    // any side's
+    WasmKeepAnswer keep;
+    void *keeper;
     // the drawing's
     uint32_t ms, stay, len;
     const WasmModFeed *feed;
@@ -119,6 +122,14 @@ static void add_shape(Side *s, const WasmShape *k, u32 p, u32 n) {
     to->len = n;
     memcpy(to->text, from, n < WASM_MOD_TEXT ? n : WASM_MOD_TEXT);
 }
+// What the mod keeps and shares, from any side. size: the bytes that change hands.
+static u32 keep(Side *s, WasmKeepAsk k, u32 p, u32 n, u32 size) {
+    cost(s, (uint64_t)n + (size >> 6));
+    k.side = (uint32_t)s->side, k.name = (const char *)bytes(s, p, n), k.len = n;
+    uint32_t out = k.what == WASM_ASK_STORE_GET ? k.value : 0;
+    if (s->keep) s->keep(s->keeper, &k, &out);
+    return out;
+}
 #define H struct w2c_host *h
 #define S ((Side *)(void *)h)
 void w2c_host_log(H, u32 p, u32 n) { ask(S, WASM_ASK_LOG, p, n, 0, 0, 0); }
@@ -163,6 +174,18 @@ void w2c_host_text(H, u32 p, u32 n, f32 x, f32 y, f32 size, f32 angle, u32 color
 void w2c_host_bar(H, f32 x, f32 y, f32 w, f32 height, f32 share, u32 color) {
     add_shape(S, &(WasmShape){.what = WASM_SHAPE_BAR, .color = color, .v = {x, y, w, height, share}}, 0, 0);
 }
+static void not_in_draw(const Side *s) {
+    if (s->side == WASM_MOD_DRAWS) stop(WASM_MOD_WRONG_PLACE);
+}
+u32 w2c_host_store_get(H, u32 p, u32 n, u32 none) { return not_in_draw(S), keep(S, (WasmKeepAsk){.what = WASM_ASK_STORE_GET, .value = none}, p, n, 0); }
+u32 w2c_host_store_set(H, u32 p, u32 n, u32 v) { return not_in_draw(S), keep(S, (WasmKeepAsk){.what = WASM_ASK_STORE_SET, .value = v}, p, n, 0); }
+u32 w2c_host_share(H, u32 p, u32 n, u32 from, u32 size) {
+    return keep(S, (WasmKeepAsk){.what = WASM_ASK_SHARE, .from = bytes(S, from, size), .n = size}, p, n, size);
+}
+u32 w2c_host_shared(H, u32 p, u32 n, u32 to, u32 cap) {   // the bytes written: never more than cap
+    const u32 room = cap < WASM_KEEP_BYTES ? cap : WASM_KEEP_BYTES;
+    return keep(S, (WasmKeepAsk){.what = WASM_ASK_SHARED, .to = bytes(S, to, room), .n = room}, p, n, room);
+}
 #undef S
 #undef H
 
@@ -197,6 +220,7 @@ static const char *const handlers[] = {MOD_HANDLERS NULL};
 #undef X
 
 static void host(WasmModAnswer answer, void *mod) { sides[WASM_MOD_SCRIPT].answer = answer, sides[WASM_MOD_SCRIPT].mod = mod; }
+static void keep_host(int side, WasmKeepAnswer answer, void *mod) { sides[side].keep = answer, sides[side].keeper = mod; }
 static void end(int side) {
     Side *s = &sides[side];
     if (s->was) wasm2c_mod_free(&s->inst);
@@ -245,7 +269,7 @@ static const char *missed(void) { return sides[WASM_MOD_DRAWS].missing ? sides[W
 #define missed NULL
 #endif
 EXPORT const WasmModApi *wasm_mod_api(void) {
-    static const WasmModApi api = {WASM_MOD_ABI, sizeof api, handlers, host, start, call, steps_used, memory, end, draw, shapes, missed};
+    static const WasmModApi api = {WASM_MOD_ABI, sizeof api, handlers, host, start, call, steps_used, memory, end, draw, shapes, missed, keep_host};
     return &api;
 }
 // WABT ends the program when the PC has no memory for the module, or goes on without looking: here the call ends.
