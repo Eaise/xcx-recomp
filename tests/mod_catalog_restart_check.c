@@ -87,6 +87,12 @@ int main(void) {
     world = 0;
     CHECK(cat_restart_after_save() == CAT_RESTART_STARTED && restarts == 1 && watches == 0, "at the title: at once");
 
+    reset();
+    world = 0, busy = 1;
+    CHECK(cat_restart_after_save() == CAT_RESTART_WAIT_SAVE && watches == 1 && restarts == 0, "at the title with a save being written: waits");
+    busy = 0;
+    CHECK(cat_restart_watch_step() == 0 && restarts == 1, "and restarts once it is written");
+
     // in the world: waits for the next save
     reset();
     commits = 7;

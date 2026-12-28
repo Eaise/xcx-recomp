@@ -65,7 +65,7 @@ int cat_restart_due(int32_t armed_commits, int32_t commits, int save_busy, int i
 int cat_restart_after_save(void) {
     const int32_t st = cat_restart_state();
     if (st == CAT_RESTART_STARTED || st == CAT_RESTART_WAIT_SAVE) return st;
-    if (!g_seams->in_world()) return restart("at the title");
+    if (!g_seams->in_world() && !g_seams->save_busy()) return restart("at the title");
     plat_xchg32(&g_armed_commits, g_seams->save_commits());
     plat_xchg32(&g_state, CAT_RESTART_WAIT_SAVE);
     rt_log("catalog: restart waits for the next save (%d written so far)", (int)plat_cas32(&g_armed_commits, 0, 0));

@@ -76,7 +76,7 @@ static bool bar_draw(float scale) {
     bool data = order_waits;
     for (int i = 0; nrows && i < cat_count(); i++) data |= cat_row_waits_for_start(cat_row(i)) && (cat_row(i)->flags & CAT_F_DATA);
     if (!data) merging = false;
-    else if (ImGui::GetTime() >= next_look) merging = romfs_mods_premerge_state() == 1, next_look = ImGui::GetTime() + 0.5;
+    else if (g_request || ImGui::GetTime() >= next_look) merging = romfs_mods_premerge_state() == 1, next_look = ImGui::GetTime() + 0.5;
 
     const float w = ImGui::GetContentRegionAvail().x, h = roundf(ImGui::GetFrameHeight() * 1.5f);
     const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + w, a.y + h);
