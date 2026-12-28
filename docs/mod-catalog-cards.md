@@ -213,7 +213,8 @@ These three keys go at the top of `mod.json`, beside `id`, not inside `card`.
 | `applies` | `live` (the default), `area`, `load`, `restart` | When turning the mod on or off takes effect: at once, at the next area, at the next load of a save, or at the next start of the game. |
 
 For a mod with a script, say `live` when its script starts and stops while the game runs, and `restart` when it waits for
-the next start: [Lua mods](lua-mods.md) says which. The game goes by the mod's files, not by this key. This `applies` is not the one on a
+the next start: [Lua mods](lua-mods.md) says which. The same holds for a mod without a script that
+draws, has a page or has rules. The game goes by the mod's files, not by this key. This `applies` is not the one on a
 settings field, which takes `live` or `next-start`.
 
 ### A mod that isn't for co-op

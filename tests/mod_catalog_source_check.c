@@ -56,7 +56,7 @@
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
-// The environment's OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
+// The environment's NO_FILES=<id> is a mod without game files. OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
 // have no folder.
 #include "../runtime/bdat_merge.h"
 #include "../runtime/mod_catalog_attention.h"
@@ -137,6 +137,7 @@ static void read_lib(void) {
         field(&p, num, sizeof num), r->enabled = atoi(num);
         field(&p, num, sizeof num), r->builtin = atoi(num);
         field(&p, num, sizeof num), r->over_limit = atoi(num);
+        r->no_files = getenv("NO_FILES") && !strcmp(getenv("NO_FILES"), r->id);
         field(&p, r->group, sizeof r->group);
         field(&p, r->name, sizeof r->name);
         field(&p, r->author, sizeof r->author);

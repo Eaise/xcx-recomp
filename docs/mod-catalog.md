@@ -145,8 +145,8 @@ When it can't be turned on, or one it needs can't, everything goes back to how i
 switch on a page, says which mod refused and why. If a mod it clashes with couldn't be turned on again, the line names it.
 
 Mods that change the game's files or data tables wait for the next start of the game, and so do some that run a script;
-the others with a script switch at once ([Lua mods](lua-mods.md) says which). The cards of those that wait say **Next start**
-until then, and putting the change back takes that off again.
+the others with a script switch at once ([Lua mods](lua-mods.md) says which), and so do mods without a script that draw a box,
+have a page in the game's menu or have rules. The cards of those that wait say **Next start** until then, and putting the change back takes that off again.
 
 Some mods have a part that the game first makes ready for your PC, after an install and after some updates of the game. Their cards say
 **On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. If it
