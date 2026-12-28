@@ -54,6 +54,11 @@ void rule(float scale);
 // B or Esc: shut the box.
 bool cancelled(void);
 
+// A button at the right end of a bar (Restart now) from a to b, with its A cap (Enter) while the cursor is on it; the width
+// its label needs. disabled: drawn dim, never pressed.
+bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled);
+float bar_button_width(const char *label, float scale);
+
 // ---- pieces (nav items: the D-pad and the mouse reach them; A or a click presses them)
 // A filter chip: slanted by 6 px, its label and then count (label cyan; count < 0 shows none). on: teal with a 1 px
 // cyan rim. Returns true when pressed.

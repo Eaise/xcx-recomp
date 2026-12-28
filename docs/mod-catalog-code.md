@@ -46,6 +46,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_language.c` | the line for a mod whose text is of one language only |
 | `mod_catalog_text.c` | text, names and JSON for the catalog's files |
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
+| `mod_catalog_restart.c` | what waits for a restart (switches, updates, settings read at the start), and the restart itself |
 | `mod_catalog_dump.c` | the list in the log, for tests |
 
 | In `runtime/ui/` | Draws |
@@ -56,6 +57,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
+| `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |
 | `catalog_kit.cpp` | the shared pieces: cards, chips, lists, boxes, the pattern of a card without a cover |
 
 The build compiles every file in the two folders, so a new one needs no list there. Tests name the files they compile,
@@ -152,6 +154,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_grid_test.py` | what the window says and does with buttons, without a screen |
 | `mod_catalog_page_test.py` | what a mod's page says and does with buttons, and the tutorial |
 | `mod_page_card_test.py` | what the page reads of a `mod.json`, and its picture budget |
+| `mod_catalog_restart_test.py`, `catalog_restart_bar_test.py` | the restart, and its bar |
 | `menu_keys_test.py` | keys on their way into the F1 menu, and typing |
 | `menu_text_test.py` | any text |
 

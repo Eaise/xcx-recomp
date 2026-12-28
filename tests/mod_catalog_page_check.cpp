@@ -197,6 +197,7 @@ int opt_choice_text(const char *id, const char *label, const char *desc, const c
 }
 
 #include "menu_pad_last_stub.h"
+extern "C" int cat_row_waits_for_start(const CatRow *r) { return r->waits != 0; }
 
 static float left_stick_y;   // up +y
 static int left_stick_dir;   // it holds a D-pad direction

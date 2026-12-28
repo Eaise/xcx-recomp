@@ -279,13 +279,17 @@ typedef enum {
     // The Mods tab's game-file mods (runtime/ui/mods_page.cpp)
     UI_MODS_STATUS_NO_SAVE,   // a status line's text at the title (runtime/mod_status.h)
     UI_MODS_STATUS_RULES_LEFT_OUT,        // a mod.json's "logic" has an error (runtime/mod_rules.c, left_out_lines)
+    UI_MODS_STATUS_NOT_DRAWN,             // its drawing is off or was stopped (mod_draw.c)
+    UI_MODS_STATUS_NO_ROW,                // its mod.json asks for a row in the game's menu that it can't have (mod_screen.c)
+    UI_MODS_STATUS_PAGE_STOPPED,          // its page was stopped (mod_screen.c)
+    UI_MODS_PAGE_STOPPED,                 // the same as a notice, with the mod's id
     UI_MODS_STATUS_RULES_LEFT_OUT_RULE,   // the same, in its rule %d
     UI_MODS_LIBRARY, UI_MODS_LOADING, UI_MODS_DOWNLOADING, UI_MODS_WORKING, UI_MODS_REFRESH, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_REMOVE_CONFIRM, UI_MODS_BUILTIN, UI_MODS_ON, UI_MODS_STATE_AVAILABLE, UI_MODS_STATE_ON, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_STATE_OFF, UI_MODS_STATE_UPDATE, UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
     UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED, UI_MODS_BY,
-    UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA,
+    UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA, UI_MODS_KIND_LUA_NOW, UI_MODS_KIND_LUA_NEW,
     UI_MODS_EMPTY, UI_MODS_LUA, UI_MODS_NO_LUA, UI_MODS_STATE_PARTS, UI_MODS_HIDDEN,
     // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
     // ui/mods_page.cpp). %s: the names, in the order of the English text
@@ -297,6 +301,13 @@ typedef enum {
     UI_CAT_COPY_UNKNOWN,        // installed before installs kept a record of the files
     UI_CAT_COPY_KEPT,           // where the old folder goes
     UI_CAT_COPY_REPLACE,        // the choice beside UI_MODS_RESTART_NO (Cancel)
+    // The restart bar (ui/catalog_restart.cpp)
+    UI_CAT_RESTART_BAR_ONE, UI_CAT_RESTART_BAR,   // "%d changes apply at the next start"
+    UI_CAT_RESTART_MORE,        // after the names: ", and %d more"
+    UI_CAT_RESTART_ASK, UI_CAT_RESTART_ASK_WHY,   // the question with a save loaded
+    UI_CAT_RESTART_AFTER_SAVE, UI_CAT_RESTART_WITHOUT,   // its choices (and Cancel)
+    UI_CAT_RESTART_WAITING, UI_CAT_RESTART_DONT,   // the bar while it waits for a save, and its button
+    UI_CAT_RESTART_STARTING,    // the bar once it started
     // Why a mod of the library can't be installed here: beside a grayed Install
     UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
     UI_CAT_LIBRARY_NEWER,
@@ -555,6 +566,9 @@ typedef enum {
     UI_CAT_CHECK_WASM_REQUIRES,
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DRAW_NAME,             // %s: as written
+    UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
     UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,

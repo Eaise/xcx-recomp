@@ -25,6 +25,7 @@
 #include "ui/catalog_covers.h"
 #include "ui/catalog_kit.h"
 #include "ui/catalog_page.h"
+#include "ui/catalog_restart.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -886,6 +887,7 @@ bool catalog_window_draw(float scale) {
     const bool popup_was_open = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId) || g_popup_last;
     const bool typing_was = g_typing_last;
     if (kit::window_begin("##catalog", menu_text(UI_CAT_TITLE), NULL, scale)) {
+        catalog_restart_bar(scale);
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
         const bool page = catalog_page_shown();
         if (page) {
