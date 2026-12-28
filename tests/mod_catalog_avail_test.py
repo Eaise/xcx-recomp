@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mod_catalog_card_test as card_test   # noqa: E402
+from side_by_side import load_tests  # noqa: E402, F401
 
 NEXUS = 'https://www.nexusmods.com/xenobladechroniclesx/mods/10'
 BANANA = 'https://gamebanana.com/mods/651545'

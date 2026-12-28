@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from side_by_side import load_tests  # noqa: F401
+
 ROOT = Path(__file__).resolve().parent.parent
 
 STATUS_FAULTED = 4   # runtime/mod_settings.h: MOD_LOADED=1, MOD_DISABLED, MOD_INCOMPATIBLE, MOD_FAULTED, MOD_STARTING
