@@ -835,6 +835,9 @@ static void an_install_from_the_page() {
     r->on = 0, r->size = 5 * 1048576;
     toggles = 0, open();
     check(times("Install") == 2 && seen("5.0 MB") && seen("from the mod library"), "the button and its hint, the size, where it is from");
+    r->size = 900, frames(2);
+    check(seen("0.1 MB"), "a few hundred bytes are not 0.0 MB");
+    r->size = 5 * 1048576;
     press(A);
     check(toggles == 1, "A asks the window for it");
     press(ImGuiKey_GamepadFaceUp);

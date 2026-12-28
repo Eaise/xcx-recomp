@@ -552,6 +552,11 @@ static void x_switches_and_a_opens() {
     check(page_note.find("Gamma stayed as it was") != std::string::npos && rows[2].on, "a refusal is told on the page");
     refuse_id.clear(), press(X);
     check(page_note.empty() && !rows[2].on, "and gone once the switch works");
+    job_id = rows[2].id, job.state = CAT_JOB_UPDATING, busy = true, busy_with = "Gamma";
+    const std::string over_grid = g_note;
+    press(X);
+    check(page_note.find("Gamma") != std::string::npos && g_note == over_grid && !rows[2].on, "its files are being replaced: told on the page");
+    job_id.clear(), busy_with.clear(), busy = false, job.state = CAT_JOB_NONE;
 }
 
 // LB / RB on a page go through the order the grid had when it opened, whatever changes under it.

@@ -5,7 +5,6 @@
 #include "mod_catalog_source.h"
 
 #include <stdio.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 

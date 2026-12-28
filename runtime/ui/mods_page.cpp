@@ -350,6 +350,15 @@ static void merge_refresh() {
 // for one on the same row as the widget before it.
 static bool foot_focused;static float foot_top;
 static std::vector<ImGuiID> foot_ids,foot_were;   // those places this frame and the last one, in order
+// A tooltip of whole sentences, in lines: as one it would run off a narrow screen.
+static void tip(UiTextId text) {
+    if (!ImGui::BeginTooltip()) return;
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24);
+    ImGui::TextUnformatted(menu_text(text));
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
 static ImGuiID foot_placed;   // where foot_follow put the cursor, until it moves: no tooltip there, over what the press gave
 static void foot_item(bool along=false) {
     foot_focused=(along&&foot_focused)||ImGui::IsItemFocused();
@@ -775,7 +784,7 @@ static bool mod_priority(const ModLibView &v,float scale,bool idle,void (*row_he
 #ifdef XCX_MOD_UI_TESTING
                 if(p<32){prio_tag_low[p]=ImGui::GetItemRectMin();prio_tag_high[p]=ImGui::GetItemRectMax();prio_tag_id[p]=ImGui::GetItemID();}
 #endif
-                if(strcmp(open_id,ids[i])&&ImGui::IsItemHovered())ImGui::SetTooltip("%s",menu_text(UI_CAT_ORDER_OWN_HINT));   // not over the open lines
+                if(strcmp(open_id,ids[i])&&ImGui::IsItemHovered())tip(UI_CAT_ORDER_OWN_HINT);   // not over the open lines
             }
             ImGui::SetCursorScreenPos(at);ImGui::Dummy(ImVec2(0,row_h));
             // under the row: what it needs (listed and on, but not loaded: greyed), the restart mark without room in it, its lines
@@ -826,7 +835,7 @@ static bool mod_priority(const ModLibView &v,float scale,bool idle,void (*row_he
 #ifdef XCX_MOD_UI_TESTING
             prio_undo_id=ImGui::GetItemID();prio_undo_low=ImGui::GetItemRectMin();prio_undo_high=ImGui::GetItemRectMax();
 #endif
-            if(ImGui::IsItemHovered()&&ImGui::GetItemID()!=foot_placed)ImGui::SetTooltip("%s",menu_text(UI_MODS_UNDO_DESC));
+            if(ImGui::IsItemHovered()&&ImGui::GetItemID()!=foot_placed)tip(UI_MODS_UNDO_DESC);
         }
         // then what the next start will have. The merge begins a moment after the last change: the wait for that counts as merging
         if(ahead!=2){

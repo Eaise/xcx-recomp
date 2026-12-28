@@ -120,7 +120,7 @@ int romfs_mods_list_changed(void);
 int romfs_mods_start_rank(const char *id);
 // 0 when the game is at the title screen (it loaded the title's scene, at boot or after Return to Title, and no world
 // since), else 1: in the world (a save, or a new game) or not known, from the files it asks the archive for
-// (romfs_mod_declines). Restart now in the Mods tab asks first unless the game is known to be at the title: if the
+// (romfs_mod_declines). Restart now asks first unless the game is known to be at the title: if the
 // guess from file names is ever wrong, it asks once too often rather than skipping the question in the world.
 int romfs_game_in_world(void);
 // How mod id's data tables differ from what the game read at start-up: 1 its files were updated since (sizes or
@@ -166,13 +166,9 @@ int romfs_mods_in_tables(const char *id);
 // The ids of romfs-enabled.txt in order, the top (winning) mod first, into ids; the count. All of them, those left out
 // (romfs_mods_unmet) too (the Mods tab lists those, saying why): what is loaded is romfs_mods_enabled.
 int romfs_mods_priority(char (*ids)[65], int cap);
-// Swaps the mod with the one above it (up) or below it in romfs-enabled.txt; 1 when the list was written, 0 when it
-// could not be (the log says why), -1 when there was nothing to move (the mod is no longer listed, or no mod is on
-// beyond it). Files follow
-// the new order the next time the game loads them, as with romfs_mods_set; the game reads its data tables at
-// start-up, so a new order for those applies at the next start.
-int romfs_mods_move(const char *id, int up);
 // Moves the mod to place (0 = the top) of what romfs_mods_priority lists, past the end = the last, in one write: the others
-// keep their order between them, and comments their lines. Returns and takes effect as romfs_mods_move does; -1 too when it is there
-// already.
+// keep their order between them, and comments their lines. 1 when the list was written, 0 when it could not be (the log says
+// why), -1 when there was nothing to move (the mod is no longer listed, or there already). Files follow the new order the next
+// time the game loads them, as with romfs_mods_set; the game reads its data tables at start-up, so a new order for those applies
+// at the next start.
 int romfs_mods_move_to(const char *id, int place);

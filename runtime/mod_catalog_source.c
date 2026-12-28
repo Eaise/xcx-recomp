@@ -1095,7 +1095,9 @@ static int set_on(const CatRow *row, int on) {
         const ModLibRow *p[CAT_MODS_MAX];
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
-        int refused = 0, i = 0;
+        int refused = 0, i = 0, any = !on;
+        for (int k = 0; k < n && !any; k++) any = goes_on(row, p, n, k);
+        if (!any) return -1;   // only parts we no longer offer: none goes on (their rows say why)
         for (; i < n && !refused; i++)
             if (!on || goes_on(row, p, n, i))
                 refused |= !modlib_set_enabled(p[i]->id, on);

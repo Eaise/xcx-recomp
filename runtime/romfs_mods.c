@@ -1723,8 +1723,10 @@ int romfs_mods_start_rank(const char *id) {
     plat_mutex_lock_shared(&lock);
     for (const char *p = start_list; p && *p && at < 0;) {
         const size_t line = strcspn(p, "\r\n");
-        if (line == len && !strncmp(p, id, len)) at = n;
-        n += line > 0 && *p != '#';
+        size_t w = line;   // as read_enabled takes a line
+        while (w && p[w - 1] == ' ') w--;
+        if (w == len && !strncmp(p, id, len)) at = n;
+        n += *p != '#' && valid_id(p, w);
         p += line;
         p += strspn(p, "\r\n");
     }
@@ -2056,32 +2058,6 @@ static int ahead_state(void) {
 int romfs_mods_priority(char (*ids)[65], int cap) {
     if (!mods_root() || cap <= 0) return 0;
     return read_enabled(ids, cap, 0);
-}
-
-int romfs_mods_move(const char *id, int up) {
-    if (!mods_root() || !id) return 0;
-    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines), tmp[LINE_LEN];
-    int n = lines ? read_lines(lines, LINE_CAP) : -1, i = 0;
-    if (n < 0) {
-        free(lines);
-        return 0;
-    }
-    while (i < n && strcmp(lines[i], id)) i++;
-    int j = i;   // the next mod that is on above or below; comment lines (and turned-off places) stay where they are
-    do j += up ? -1 : 1; while (j >= 0 && j < n && !is_mod_line(lines[j]));
-    if (i == n || j < 0 || j >= n) {   // not listed any more, or already at that end: nothing written
-        free(lines);
-        return -1;
-    }
-    memcpy(tmp, lines[i], sizeof tmp);
-    memcpy(lines[i], lines[j], sizeof tmp);
-    memcpy(lines[j], tmp, sizeof tmp);
-    int ok = write_lines(lines, n);
-    free(lines);
-    rt_log("romfs mods: %s moved %s in the priority list from the menu%s", id, up ? "up" : "down",
-           ok ? "" : " (the list could not be written)");
-    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
-    return ok;
 }
 
 int romfs_mods_move_to(const char *id, int place) {

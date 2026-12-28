@@ -20,6 +20,7 @@
 #include "ui/catalog_restart.h"
 #include "ui/catalog_window.h"
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -825,7 +826,7 @@ static Bar bar_of(const CatRow *r) {
             if (r->homepage[0]) b.button = BTN_OPEN, b.copy = true;
             return b;
         }
-        if (r->size) snprintf(t, sizeof t, menu_text(UI_CAT_P_SIZE), r->size / 1048576.0), append(b.line, sizeof b.line, t);
+        if (r->size) snprintf(t, sizeof t, menu_text(UI_CAT_P_SIZE), std::max(0.1, r->size / 1048576.0)), append(b.line, sizeof b.line, t);
         for (int k = 0; k < r->need_count; k++)   // what it needs that is not here: Install asks about it
             if (r->needs[k].state == CAT_DEP_MISSING) {
                 char name[CAT_NAME], why[300];

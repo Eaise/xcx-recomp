@@ -185,9 +185,11 @@ static uint32_t pages_version;
 uint32_t mod_data_pages_version(void) { return pages_version; }
 static int prepared;   // merges made ahead (romfs_mods_next)
 static int prepare_slow;   // each takes a while
+static int preparing;      // how many have begun
 static char prepare_said[600];   // the last one's mods, "<id>=<its whole copy, below the mods folder> " each, and the setting
 int bdat_merge_prepare(const char *mount, const char *key, const BdatModFiles *mods, int n) {
     (void)mount; (void)key;
+    __atomic_add_fetch(&preparing, 1, __ATOMIC_RELEASE);
     size_t w = 0;
     for (int k = 0; k < n && w < sizeof prepare_said; k++)
         w += (size_t)snprintf(prepare_said + w, sizeof prepare_said - w, "%s=%s ", mods[k].id,
@@ -391,7 +393,7 @@ static void many_mods(void) {
     }
     // moved up past one: that one is the 257th now
     put("romfs-enabled.txt", text);
-    verify(romfs_mods_move("m257", 1) == 1, "the 257th moved up");
+    verify(romfs_mods_move_to("m257", 255) == 1, "the 257th moved up");
     game_reads();
     verify(!romfs_mods_unmet("m257", NULL, 0) && romfs_mods_unmet("m256", NULL, 0) == ROMFS_MOD_OVER,
            "it is loaded, and the one it passed is not");
@@ -476,8 +478,10 @@ int main(void) {
     romfs_mods_next();
     SETTLE();
     prepare_slow = 1;
+    const int begun = preparing;
     verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "the merge has started");
-    plat_sleep_ms(100);
+    // its thread has the list by now, however long a busy machine kept it from starting
+    for (int i = 0; i < 1000 && __atomic_load_n(&preparing, __ATOMIC_ACQUIRE) == begun; i++) plat_sleep_ms(10);
     put("romfs-enabled.txt", "a\n");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
     verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "still running, and changed under it");
@@ -927,6 +931,11 @@ int main(void) {
         int same = on > 0;
         for (int k = 0; k < on; k++) same &= romfs_mods_start_rank(ids[k]) == k;
         verify(same, "the places in the list the game started with");
+        char *kept = start_list, by_hand[] = "# mine\r\na \r\n not a mod\r\nb";   // one an editor wrote
+        start_list = by_hand;
+        verify(!romfs_mods_start_rank("a") && romfs_mods_start_rank("b") == 1 && romfs_mods_start_rank("c") == -1,
+               "a list written by hand: as the loader reads its lines");
+        start_list = kept;
     }
     romfs_mods_reload();
     game_reads();

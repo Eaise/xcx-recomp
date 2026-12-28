@@ -236,11 +236,13 @@ static void watch_leaving(void) {
 
 // ---- what a card says about the library
 
+// Where the player looks: the bar of the page that is open, else over the cards.
+static void say(const char *t) { catalog_page_shown() ? catalog_page_note(t) : note(t); }
 static void busy_note(const char *name) {
-    char t[256];
+    char t[CAT_NAME + CAT_LABEL + 200];
     if (name[0]) snprintf(t, sizeof t, menu_text(UI_CAT_GRID_BUSY), name);
     else snprintf(t, sizeof t, "%s", menu_text(UI_CAT_GRID_BUSY_READING));
-    note(t);
+    say(t);
 }
 
 // "Installing... 42%", "Updating...", "Removing..." for a job that runs; false for any other state.
@@ -465,9 +467,9 @@ static void request_install(int row) {
     char t[CAT_NAME + 96];
     if (r->unmet[0]) {
         unmet_words(r, t, sizeof t);
-        return note(t);
+        return say(t);
     }
-    char busy[CAT_NAME] = "";
+    char busy[CAT_NAME + CAT_LABEL] = "";
     if (cat_library_busy(busy, sizeof busy)) return busy_note(busy);
     hold_list();
     cat_row_seen(row);

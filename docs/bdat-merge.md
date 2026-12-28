@@ -336,8 +336,8 @@ the mouse) and turned off with X ([mod-catalog.md](mod-catalog.md#load-order)); 
 down. A mod turned off and on again (here or on its page) while the game runs goes back where it was; any other mod
 turned on goes last, at the lowest priority, and is moved up from here if it should win. That is the rule for a mod
 turned on in the game, from the Load order tab or the mod's page, and the one for any mod manager writing
-`romfs-enabled.txt` (XCX Setup still puts a mod it turns on first, until #194). The library's picked mod says where it
-is in the list ("Priority 2 of 8").
+`romfs-enabled.txt` (XCX Setup still puts a mod it turns on first, until #194). The mod's page says where it
+is in the list ("number 2 in Load order").
 
 The game reads most of its data tables only at start-up (a scene's text is read with the scene), so once the mods
 change while it runs (another order, a mod turned on or off, or a mod's files updated: their sizes and last-write times

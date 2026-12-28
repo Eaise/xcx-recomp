@@ -499,6 +499,8 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertTrue(self.parts(out, 'fhav6x-tweaks')['all'][1].startswith('Old data.\\n\\n'))
         out = self.run_check('en', 'set:fhav6x-tweaks:0', 'set:fhav6x-tweaks:1', 'rows')   # not with the entry's switch either
         self.assertEqual({k: v[2] for k, v in self.parts(out, 'fhav6x-tweaks').items()}, {'all': 'b:0', 'probe': 'b:1', 'multiguns': 'b:1'})
+        self.write_lib([r for r in LIB + [t[:2] + ['0'] + t[3:] for t in self.TWEAKS] if r[0] not in ('tw.probe', 'tw.multiguns')])
+        self.assertIn('set -1', self.run_check('en', 'set:fhav6x-tweaks:1', 'rows'))   # the only part here: nothing goes on
         self.known(all='1')                             # on from an older version: it says so, and can be turned off
         out = self.run_check('en', 'rows')
         self.assertEqual(self.rows(out)['fhav6x-tweaks']['health'], '1:All tweaks: Old data: turn it off.')
