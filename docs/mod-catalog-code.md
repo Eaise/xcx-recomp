@@ -38,6 +38,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_source.c` | builds the rows, carries out switches |
 | `mod_catalog_seen.c` | which mods the player knows, and at which version: for NEW and UPDATED |
 | `mod_catalog_card.c` | reads a `mod.json` for the catalog: card, scope, co-op, dependencies, credits |
+| `mod_catalog_docs.c` | README and CHANGELOG, as a safe subset of Markdown |
 | `mod_catalog_category.c` | the categories: which ids there are |
 | `mod_catalog_query.c` | filter, sort, search |
 | `mod_catalog_deps.c`, `mod_catalog_version.c` | what needs what, version ranges, the plan behind the box that asks |
@@ -52,6 +53,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 |---|---|
 | `catalog_window.cpp` | the window, the filters, the grid, the box that asks, and the banner on F1 > Mods |
 | `catalog_page.cpp`, `catalog_page_parts.h` | a mod's page, and what the files that draw it share |
+| `catalog_readme.cpp` | the README on the Overview tab and the changelog on Versions |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
 | `catalog_kit.cpp` | the shared pieces: cards, chips, lists, boxes, the pattern of a card without a cover |
@@ -71,6 +73,8 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 - **Write player state with `plat_file_write_atomic`**, so a crash leaves the old file or the new one.
 - **Pictures come from strangers.** `mod_catalog_media.c` checks a file's kind, size and dimensions before the decoder
   (`third_party/stb`) sees it.
+- **So do READMEs.** `mod_catalog_docs.c` makes blocks of text out of them, with a limit on everything it counts. Nothing in one is
+  opened, fetched or run, and its pictures go through the same check.
 - **Model code stays plain C**, buildable without the game. That is what lets the tests run in seconds.
 
 ## Where state is kept
@@ -80,6 +84,7 @@ Beside `xcx.exe`:
 | What | Path |
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
+| The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
 
 Which mods are on is in the `mods` folder's `enabled.txt` (script mods) and `romfs-enabled.txt` (game-file mods, in load order).
@@ -125,6 +130,13 @@ compiles and shows the wrong words. `Default` goes by a mod's own state, never b
 
 The `TAB_…` list before `PAGE_TABS` in `ui/catalog_page_parts.h`, `page_tabs`, and the buttons in `page_keys` and the footer. Put what
 the tab knows in a plain C file, where a test can reach it.
+
+### A block for a mod's README
+
+1. `mod_catalog_docs.h` and `.c`: the marker, and a check that falls back to plain text when the Markdown under it has the wrong
+   shape.
+2. `ui/catalog_readme.cpp`: a `lay_…` function, called from `lay_doc`.
+3. [mod-page.md](mod-page.md). The block has to read well on GitHub too, where its marker is a hidden comment.
 
 ## Checking a change
 

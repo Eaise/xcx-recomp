@@ -3,6 +3,7 @@
 // the tutorial, and hints that need more room than there is. What is on screen is read from the texts ImGui draws (the test builds imgui_draw.cpp with a call of
 // ui_spy in ImDrawList::AddText). Prints "ok <n>" or a "FAIL <check>" per failure.
 #include "../runtime/ui/catalog_page.cpp"
+#include "../runtime/ui/catalog_readme.cpp"
 extern "C" {
 #include "input_glyphs.h"
 #include "tutorials.h"
@@ -54,6 +55,9 @@ static uint64_t gen = 1;
 static ModNotes notes;
 static std::string lang = "en";
 static std::map<std::string, int64_t> pictures;   // the mod's folder: a picture's path and its size
+static std::string readme, changelog, changelog_zh;
+static int opened;           // how often a document was opened
+static int64_t file_time;    // their date
 extern "C" {
 uint64_t cat_generation(void) { return gen; }
 int cat_count(void) { return row_count; }
@@ -83,8 +87,21 @@ const CatSetting *cat_setting(int i) { return i >= 0 && i < part_count ? &parts[
 static std::string card;   // the mod's mod.json, for its credits
 static int card_reads, sheets_asked;
 static int64_t card_time;
-int plat_file_stat(const char *, int64_t *size, int64_t *mtime_ns) { return *size = (int64_t)card.size(), *mtime_ns = card_time, 1; }
-int cat_source_file(int, const char *name, char *out, size_t cap) { return !strcmp(name, "mod.json") && card.size() ? snprintf(out, cap, "%s", name), 1 : 0; }
+static std::string *document(const char *name) {
+    std::string *d = !strcmp(name, "README.md") ? &readme : !strcmp(name, "CHANGELOG.md") ? &changelog : !strcmp(name, "CHANGELOG.zh-Hans.md") ? &changelog_zh : NULL;
+    return d && d->size() ? d : NULL;
+}
+int plat_file_stat(const char *p, int64_t *size, int64_t *mtime_ns) {
+    const std::string *d = document(p);
+    return *size = (int64_t)(d ? *d : card).size(), *mtime_ns = d ? file_time : card_time, 1;
+}
+int cat_source_file(int, const char *name, char *out, size_t cap) { return (!strcmp(name, "mod.json") && card.size()) || document(name) ? snprintf(out, cap, "%s", name), 1 : 0; }
+int plat_exe_path(char *, size_t) { return 0; }
+void plat_file_close(PlatFile *) {}
+int plat_file_id(PlatFile *f, PlatFileId *id) { return id->size = ((std::string *)f)->size(), 1; }
+PlatFile *plat_file_open(const char *p) { return opened++, (PlatFile *)document(p); }
+int64_t plat_file_pread(PlatFile *f, void *buf, uint32_t n, uint64_t off) { return (int64_t)((std::string *)f)->copy((char *)buf, n, off); }
+int plat_file_write_atomic(const char *, const void *, size_t) { return 1; }
 const char *cfg_value(const char *) { return lang.c_str(); }
 unsigned cfg_version(void) {   // a new one with each language, so the menu reads it again
     static std::string was;
@@ -198,7 +215,7 @@ static CatRow *start(const char *id, unsigned flags) {
     snprintf(r->id, sizeof r->id, "%s", id), snprintf(r->name, sizeof r->name, "The Mod");
     r->flags = flags, r->source = CAT_SRC_IMPORTED, r->on = 1, r->hue = -1;
     memset(&notes, 0, sizeof notes);
-    pictures.clear(), asked.clear(), card.clear(), status.clear();
+    pictures.clear(), asked.clear(), card.clear(), status.clear(), readme.clear(), changelog.clear(), changelog_zh.clear();
     return r;
 }
 static void click(float x, float y) {
@@ -255,13 +272,17 @@ static void pictures_past_a_limit() {
     CatRow *r = start("over", CAT_F_DATA);
     snprintf(r->cover, sizeof r->cover, "cover.jpg"), r->shot_count = 2;
     snprintf(r->shots[0], sizeof r->shots[0], "one.jpg"), snprintf(r->shots[1], sizeof r->shots[1], "two.jpg");
-    pictures = {{"cover.jpg", 300 * KB + 1}, {"one.jpg", 500 * KB}, {"two.jpg", 612 * KB}};
+    readme = "# Over\n\n![a](big.jpg)\n\n![b](fits.jpg)\n\n![c](one.jpg)\n", changelog = "# 1.0\n\n![d](log.jpg)\n";
+    pictures = {{"cover.jpg", 300 * KB + 1}, {"one.jpg", 500 * KB}, {"two.jpg", 612 * KB}, {"big.jpg", 1229 * KB}, {"fits.jpg", 500 * KB},
+                {"log.jpg", 501 * KB}};
     open();
     check(says("For the mod's author: cover.jpg: cover is 301 KB, over the 300 KB limit: skipped"), "the cover's line");
     check(says("For the mod's author: two.jpg: picture is 612 KB, over the 500 KB limit: skipped"), "a gallery picture's line");
-    check(times("For the mod's author") == 2, "and none for the one that fits");
-    check(!asked.count("cover.jpg") && !asked.count("two.jpg"), "neither of them is asked for");
-    check(asked.count("one.jpg"), "the one at the limit is");
+    check(says("For the mod's author: big.jpg: picture is 1.3 MB, over the 500 KB limit: skipped"), "a README picture's line");
+    check(says("For the mod's author: log.jpg: picture is 501 KB, over the 500 KB limit: skipped"), "a changelog picture's line");
+    check(times("For the mod's author") == 4, "and none for the ones that fit");
+    check(!asked.count("cover.jpg") && !asked.count("two.jpg") && !asked.count("big.jpg"), "none of them is asked for");
+    check(asked.count("one.jpg") && asked.count("fits.jpg"), "the ones at the limit are");
     r->source = CAT_SRC_LIBRARY, gen++;
     frames(3);
     check(!seen("For the mod's author"), "a library mod's page says nothing of it");
@@ -278,6 +299,18 @@ static void pictures_past_a_limit() {
     pictures["c.jpg"] = 96 * KB + 1, asked.clear();
     open();
     check(says("g7.jpg: past the mod's 4 MB of pictures: skipped") && !asked.count("g7.jpg"), "a byte more: the last one is left out");
+
+    r = start("total-readme", CAT_F_DATA);
+    r->shot_count = 8;
+    for (int i = 0; i < 8; i++) {
+        snprintf(r->shots[i], sizeof r->shots[i], "g%d.jpg", i);
+        pictures[r->shots[i]] = i == 7 ? 96 * KB : 500 * KB;   // 3596 KB
+    }
+    readme = "# Total\n\n![a](g0.jpg)\n\n![b](last.jpg)\n\n![b](last.jpg)\n\n![c](past.jpg)\n\n![d](g1.jpg)\n";
+    pictures["last.jpg"] = 500 * KB, pictures["past.jpg"] = 1;   // 4 MB, then a byte more
+    open();
+    check(times("For the mod's author") == 1 && says("past.jpg: past the mod's 4 MB of pictures: skipped"), "each file counts once, up to 4 MB");
+    check(asked.count("last.jpg") && asked.count("g1.jpg") && !asked.count("past.jpg"), "only the one past it is left out");
     start("quiet", CAT_F_DATA);
 }
 
@@ -614,6 +647,181 @@ static void the_version_that_is_here() {
     check(times("The Mod") >= 2 && !seen("v2.1"), "it names no version: its name");
 }
 
+// The changelog: a version's lines are indented under its heading, the version that is here is marked, and a change is news until it is read.
+static void a_changelog_by_version() {
+    CatRow *r = start("log", CAT_F_DATA | CAT_F_BUILTIN);
+    snprintf(r->version, sizeof r->version, "1");
+    changelog = "## 1\n\n- The first\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    changelog = "## 1.1\n\nNewer\n\n### Fixed\n\n- a thing\n\n## 1.0.0\n\n- Initial release\n", gen++;
+    snprintf(r->version, sizeof r->version, "1.0.0");
+    g_tab = TAB_OVERVIEW;
+    frames(3);
+    check(catalog_readme_dot(), "it changed: news");
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("v1.1") && seen("v1.0.0") && seen("Initial release"), "each version's heading reads the same way");
+    check(!catalog_readme_dot(), "read: no news");
+    check(g_docs.installed_head == 4 && times("Active") == 1 && !seen("On this PC"), "the installed one is marked");
+    r->applies = CAT_APPLIES_RESTART;
+    const auto pill = [&](int on, unsigned pending, const char *says, const char *what) {
+        r->on = on, r->flags = (r->flags & ~(unsigned)CAT_F_PENDING) | pending, gen++;
+        frames(3);
+        check(times(says) == 1 && times("Active") + times("Installed") == 1, what);
+    };
+    pill(0, 0, "Installed", "off: not called active");
+    pill(1, CAT_F_PENDING, "Installed", "on from the next start: not yet");
+    pill(0, CAT_F_PENDING, "Active", "off from the next start: still in use");
+    pill(1, 0, "Active", "and as before");
+    float head = -1, line = -1, small = -1, item = -1;
+    for (const Piece &p : g_lay_changelog.pieces) {
+        const std::string t(g_changelog.text + p.at, p.len);
+        if (t == "v1.1") head = p.x;
+        if (t == "Newer") line = p.x;
+        if (t == "Fixed") small = p.x;
+        if (t.find("Initial") == 0) item = p.x;
+    }
+    check(head == 0 && line > head && small == line && item > line, "its lines stand under it, indented");
+    snprintf(r->version, sizeof r->version, "2"), changelog += "\n", gen++;
+    g_tab = TAB_OVERVIEW;
+    frames(3);
+    check(catalog_readme_dot(), "a later version is news");
+}
+
+// The menu language's own changelog reads as the English one does: versions, the installed mark, the indent.
+static void a_changelog_in_the_menu_language() {
+    lang = "zh-Hans";
+    CatRow *r = start("translated", CAT_F_DATA | CAT_F_BUILTIN);
+    snprintf(r->version, sizeof r->version, "1.0.0");
+    changelog = "## 1.0.0\n\n- Initial release\n", changelog_zh = "## 1.1\n\n- Later\n\n## 1.0.0\n\n- Translated\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("v1.0.0") && seen("Translated") && !seen("Initial release"), "the menu language's file");
+    check(g_docs.installed_head == 2 && seen(menu_text(UI_CAT_P_ACTIVE_PILL)), "its installed version is marked");
+    float head = -1, item = -1;
+    for (const Piece &p : g_lay_changelog.pieces) {
+        const std::string t(g_changelog.text + p.at, p.len);
+        if (t == "v1.0.0") head = p.x;
+        if (t == "Translated") item = p.x;
+    }
+    check(head == 0 && item > px(22, 1) * 0.5f, "its lines are indented");
+    lang = "en";
+}
+
+// What was read is the mod's changelog, not one language of it: another menu language is no news, a change is, in each.
+static void a_language_change_is_no_news() {
+    start("speaks", CAT_F_DATA);
+    changelog = "## 1.0.0\n\n- Initial release\n", changelog_zh = "## 1.0.0\n\n- Translated\n";
+    open();
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("Initial release") && !catalog_readme_dot(), "read in English");
+    g_tab = TAB_OVERVIEW, lang = "zh-Hans", gen++;
+    frames(3);
+    check(!catalog_readme_dot(), "nothing new in another language");
+    changelog = "## 1.1\n\n- Later\n\n## 1.0.0\n\n- Initial release\n", gen++;
+    frames(3);
+    check(catalog_readme_dot(), "a new version is news in that language too");
+    g_tab = TAB_CHANGELOG;
+    frames(3);
+    check(seen("Translated") && !catalog_readme_dot(), "read there");
+    g_tab = TAB_OVERVIEW, lang = "en", gen++;
+    frames(3);
+    check(!catalog_readme_dot(), "and so read in English");
+    changelog.clear(), changelog_zh = "## 1\n\n- One\n", lang = "zh-Hans", gen++;
+    frames(3);
+    check(catalog_readme_dot(), "only a translated file: that one counts");
+    lang = "en";
+}
+
+// The Versions tab with a changelog that doesn't name the version that is here, or none.
+static void versions_without_a_named_one() {
+    CatRow *r = start("unnamed", CAT_F_DATA);
+    snprintf(r->version, sizeof r->version, "1.4");
+    changelog = "# Changes\n\nNo version is named here.\n";
+    open();
+    g_tab = TAB_CHANGELOG, frames(3);
+    check(seen("v1.4") && seen("Active") && seen("No version is named here."), "the version that is here stands over the changelog");
+    changelog.clear(), gen++, frames(3);
+    check(seen("v1.4") && seen("This mod has no changelog."), "none: said");
+    r->flags |= CAT_F_AVAILABLE, changelog = "## 1.4\n\n- x\n", gen++, frames(3);
+    check(seen("Its changelog comes with it once it is installed.") && times("Active") == 0, "a mod that isn't here has no folder to read");
+}
+
+// The files are read again when one of them changed, also by hand while the page is open, and not each time the rows are built.
+static void files_read_when_they_change() {
+    start("edited", CAT_F_DATA);
+    readme = "# One\n\nFirst.\n";
+    open();
+    const int before = opened;
+    for (int i = 0; i < 5; i++) gen++, frames(3);
+    check(opened == before && seen("First."), "the rows built again, the files as they were: nothing is read");
+    readme = "# One\n\nSecond, by hand.\n", gen++, frames(3);
+    check(seen("Second,") && !seen("First."), "an edit shows with the next rows");
+    readme[7] = 'T', file_time++, gen++, frames(3);
+    check(seen("Tecond,"), "one of the same length too");
+    const int read = opened;
+    changelog = "## 1\n\n- x\n", gen++, frames(3);
+    check(opened > read, "a changelog that came");
+    readme.clear(), gen++, frames(3);
+    check(!seen("Tecond,"), "a README that went");
+}
+
+// UP / DOWN go from section to section of a long README, and the footer says so.
+static void sections_of_a_readme() {
+    start("long-readme", CAT_F_DATA);
+    for (int i = 0; i < 6; i++) readme += "## Part " + std::to_string(i) + "\n\nline\n\nline\n\nline\n\nline\n\nline\n\nline\n\nline\n\n";
+    height = 600;
+    open();
+    check(seen("Sections"), "the hint");
+    float at[4] = {body_y()};
+    for (int i = 1; i < 4; i++) press(DOWN), frames(60), at[i] = body_y();
+    check(at[1] > at[0] && at[2] > at[1] && at[3] > at[2], "DOWN: the next ones");
+    check(fabsf((at[3] - at[2]) - (at[2] - at[1])) <= 2, "a section each");
+    press(UP), frames(60);
+    check(fabsf(body_y() - at[2]) <= 1, "UP: back to the one before");
+    check(g_scroll_to < 0, "it arrived");
+    const Drawn *part = find_text("line");
+    ImGui::GetIO().AddMousePosEvent(part->x + 5, part->y + 5), frames(2);
+    ImGui::GetIO().AddMouseWheelEvent(0, -1), frames(60);
+    check(body_y() > at[2] + 20, "the wheel scrolls on from there");
+    ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX), frames(2);
+    for (int i = 0; i < 8 && g_at == AT_BODY; i++) press(UP), frames(60);
+    check(g_at == AT_TABS, "from the top to the tabs");
+    readme = "# Short\n\nline\n", gen++, open();
+    check(!seen("Sections"), "a short one has nothing to jump to");
+    height = 2000;
+}
+
+// The Overview's works-with cards open the partner's page; the right pane no longer lists them, nor where the mod is kept.
+static void works_with_cards() {
+    CatRow *r = start("the-mod", CAT_F_DATA);
+    readme = "# The Mod\n\nText.\n\n## Works with\n\n<!-- works-with: core -->\nIt does more with it.\n\n<!-- works-with: lamp -->\nAnd with this.\n";
+    for (int i = 1; i < 3; i++) {
+        rows[i] = *r;
+        snprintf(rows[i].id, sizeof rows[i].id, "%s", i == 1 ? "core" : "lamp"), snprintf(rows[i].name, sizeof rows[i].name, "%s", i == 1 ? "Core" : "Lamp");
+    }
+    row_count = 3;
+    open();
+    check(times("Core") == 2 && !seen("Works with Core") && !seen("Kept in"), "once (its bold name is two draws), in the Overview");
+    check(g_stops.size() == 2, "two cards to stop at");
+    press(DOWN), press(A);
+    check(g_row == 1, "the pad: the first one's page");
+    open(), press(ImGuiKey_DownArrow), press(ImGuiKey_DownArrow), press(ImGuiKey_Enter);
+    check(g_row == 2, "the keyboard: the second's");
+    open();
+    for (const Drawn &d : drawn)
+        if (d.text == "Core") ImGui::GetIO().AddMousePosEvent(d.x + 5, d.y + 5);
+    frames(2), ImGui::GetIO().AddMouseButtonEvent(0, true), frames(2), ImGui::GetIO().AddMouseButtonEvent(0, false), frames(3);
+    check(g_row == 1, "the mouse");
+    ImGui::GetIO().AddMousePosEvent(-1000, -1000), frames(2);
+    row_count = 1, gen++, open();
+    check(g_stops.empty(), "a mod the catalog doesn't have is no link");
+}
+
 // A button of the window stands over the page: only UP past the tabs and the action bar goes there, and a key that is the page's
 // never presses it too.
 static void a_button_over_the_page() {
@@ -894,6 +1102,13 @@ int main(void) {
     a_long_state_takes_two_rows();
     performance_only_when_measured();
     the_version_that_is_here();
+    a_changelog_by_version();
+    a_changelog_in_the_menu_language();
+    a_language_change_is_no_news();
+    versions_without_a_named_one();
+    files_read_when_they_change();
+    sections_of_a_readme();
+    works_with_cards();
     a_button_over_the_page();
     a_box_over_the_page();
     the_cursor_goes_everywhere();

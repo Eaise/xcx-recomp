@@ -634,7 +634,15 @@ typedef enum {
     UI_CAT_P_PIC_OF_CAP,   // mod page layout: the gallery: which picture and its caption
     UI_CAT_P_VIDEO,   // mod page layout: the badge on the video's thumbnail
     UI_CAT_P_VIDEO_LINE,   // mod page layout: the gallery: the video link (%s)
+    UI_CAT_P_DOC_CUT,   // mod page layout: Overview / Changelog: the file is longer than the page shows
+    UI_CAT_P_CALLOUT_TIP,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_NOTE,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_WARNING,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_WHY_KICKER,   // mod page layout: Overview: the small label over the signer of a README's "why" card (drawn upper case)
     UI_CAT_P_WORKS_MISSING,    // mod page layout: Overview: a works-with partner that is not installed (its state chip)
+    UI_CAT_P_WORKS_OPTIONAL,   // mod page layout: Overview: the line under a works-with partner: never needed
+    UI_CAT_P_NO_CHANGELOG,   // mod page layout: Versions: a mod with no CHANGELOG.md
+    UI_CAT_P_CHANGELOG_AVAIL,   // mod page layout: Versions: a mod not installed yet
     UI_CAT_P_ACTIVE_PILL,   // mod page layout: Versions: the pill on the version that is used
     UI_CAT_P_MADE_BY,   // mod page layout: Credits: the authors
     UI_CAT_P_NO_AUTHOR,   // mod page layout: Credits: a mod that names nobody at all
@@ -649,6 +657,7 @@ typedef enum {
     UI_CAT_P_HINT_FULL,   // mod page layout: footer: a gallery picture full screen
     UI_CAT_P_HINT_OPEN,   // mod page layout: footer: open a linked mod's page
     UI_CAT_P_HINT_CLOSE,   // mod page layout: footer: close the full-screen picture
+    UI_CAT_P_HINT_SECTIONS,   // mod page layout: footer: jump between a README's sections
     UI_CAT_P_AUTHOR_MODS,     // mod page: the byline's count of the author's mods in the catalog (%d; many)
     UI_CAT_P_AUTHOR_MODS_ONE, // ... the one form
     UI_CAT_P_HINT_MORE_BY,    // mod page: footer: the grid with only this author's mods (%s the author)

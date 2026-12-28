@@ -5,6 +5,8 @@
 #include <math.h>
 #include <stdint.h>
 
+#include <vector>
+
 #include "imgui.h"
 
 #include "ui/catalog_kit.h"
@@ -44,6 +46,13 @@ extern bool g_right;         // the right pane has the pad's focus
 extern bool g_pad;           // this frame: the device used last is a pad (the caps the page's lines name)
 extern float g_scroll_to;    // the body's scroll it moves to, -1 none
 
+// What A can take in a document, as the D-pad stops at it: a works-with card (its block).
+enum { STOP_NONE = -1 };
+struct Stop { float y, h; int id; };
+extern std::vector<Stop> g_stops;   // this frame's, by their place in the scrolling body
+extern int g_stop;                  // the one under the cursor
+struct Head { float y; int block; int level; };   // a document's heading: its top, for the section jumps
+
 bool popup_open(void);
 bool pressed(ImGuiKey pad, ImGuiKey key, bool repeat = false);
 void cursor_to(int at);
@@ -66,12 +75,18 @@ float b_header(ImDrawList *dl, ImVec2 o, float width, char *title, int hue, floa
 
 // ---- the body of a tab
 void body_scroll(float step_h);   // the left stick scrolls it
-void section_keys(float view);    // the D-pad scrolls it, and goes to the tabs from its top
+// The D-pad goes to the document's next heading (heads, n of them from top) or stop, else scrolls; from the top, to the tabs.
+void section_keys(float view, const Head *heads = NULL, int n = 0, float top = 0);
 void overview_card(const CatRow *r, float scale, bool keys = true);   // the Overview from the card alone
 
 // ---- the version that is here
 UiTextId version_pill(const CatRow *r);   // the word on its pill: in use, or only installed
 ImU32 pill_plate(UiTextId pill);          // ... and the color under it
+
+// ---- its files
+// Moves when what the page read from the mod's folder may be out of date: another row, or its mod.json, README or
+// CHANGELOG changed, or a page opened. What is read from the folder keys on it.
+uint64_t files_no(int row, const CatRow *r);
 
 // ---- its pictures
 // Picture i's absolute path (0 the cover, 1.. the gallery; "" none), its size and whether it fits in the mod's

@@ -489,10 +489,12 @@ static int fonts_up(float scale) {
         b.AddText(ui_text_in("en", kCjk[i].name));
         if (!strcmp(code, lang)) {
             for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(code, (UiTextId)id));
-            // our mods whose words are in their folder: the description, the settings page and what they show in the game
+            // our mods whose words are in their folder: the description, the settings page, what they show in the game, their page
             const char *mods = romfs_mods_dir();
-            char files[3][32] = {"library.ini", "mod.json"};
+            char files[5][48] = {"library.ini", "mod.json"};
             snprintf(files[2], sizeof files[2], "text/%s.json", code);
+            snprintf(files[3], sizeof files[3], "README.%s.md", code);
+            snprintf(files[4], sizeof files[4], "CHANGELOG.%s.md", code);
             const char *mod;
             for (int k = 0; mods && (mod = builtin_mods_moved_at(k)); k++)
                 for (const char *file : files) {
