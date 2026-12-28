@@ -422,6 +422,7 @@ typedef enum {
     UI_CAT_NEED_OFF,          // %s: the needed mod
     UI_CAT_NEED_CANT_RUN,     // %s: the needed mod
     UI_CAT_CONFLICT,          // %s: the other mod
+    UI_CAT_CONFLICT_BOTH,     // %s, %s: two mods that would both turn on
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
@@ -438,6 +439,38 @@ typedef enum {
     UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
     UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
     UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
+    // The Mod Catalog's window (runtime/ui/catalog_window.cpp, catalog_kit.cpp): menu text
+    UI_CAT_TITLE,
+    UI_CAT_NEW,               // the tag of a mod that came since the first visit and was not looked at
+    UI_CAT_UPDATED,           // ... of one updated since the player looked at it
+    UI_CAT_PAGE_NEXT_START, UI_CAT_BADGE_NEXT_LOAD,   // on a card: its switch waits for the next start, the next load
+    UI_CAT_BADGE_NEEDS,       // on a card, %d: how many mods it needs
+    UI_CAT_GRID_AWAY,         // on a card the filter no longer lists (just switched), until the filter changes
+    UI_CAT_CHIP_ALL, UI_CAT_CHIP_ON, UI_CAT_CHIP_OFF, UI_CAT_CHIP_SETTINGS, UI_CAT_CHIP_ATTENTION, UI_CAT_CHIP_NEW,
+    UI_CAT_CATEGORY, UI_CAT_AUTHOR, UI_CAT_SOURCE, UI_CAT_SORT,   // the pick lists ("Category: %s")
+    UI_CAT_ANY, UI_CAT_ANYONE, UI_CAT_SOURCE_ANY,   // ... and their "any"
+    UI_CAT_SORT_DEFAULT, UI_CAT_SORT_NAME, UI_CAT_SORT_RECENT, UI_CAT_SORT_AUTHOR, UI_CAT_SORT_CATEGORY, UI_CAT_SORT_ATTENTION,
+    UI_CAT_SEARCH_HINT,       // in the empty search box
+    UI_CAT_SEARCH_PROMPT,     // over the menu's text entry
+    UI_CAT_SHOWN,             // %d of %d: the cards shown, all of them
+    UI_CAT_SETTINGS_HITS, UI_CAT_MODS_HITS,   // the heads over a search's settings and its cards, %d: how many
+    UI_CAT_HIT_IN,            // %s, %s: the mod, its setting
+    UI_CAT_HITS_MORE,         // %d: settings hits past those shown
+    UI_CAT_AND_MORE,          // %d: mods past those a line of the box that asks has room for
+    UI_CAT_NO_MATCH, UI_CAT_CLEAR,
+    UI_CAT_OURS_MISSING,      // over the cards while a mod that comes with the game has no folder (docs/mod-folders.md)
+    UI_CAT_HINT_TOGGLE, UI_CAT_HINT_SEARCH, UI_CAT_HINT_BACK,   // the footer's words
+    UI_CAT_PICK,              // ... for A while a pick list is open, and on a setting the search found
+    UI_CAT_CHANGE_CATEGORY, UI_CAT_CHANGE_AUTHOR, UI_CAT_CHANGE_SOURCE, UI_CAT_CHANGE_SORT,   // ... on a closed pick list
+    UI_CAT_FILTER,            // ... on a filter chip
+    UI_CAT_CONFIRM_ON, UI_CAT_CONFIRM_OFF, UI_CAT_ALSO_ON, UI_CAT_ALSO_OFF,   // the confirm (%s: the mod)
+    UI_CAT_BLOCKED,           // %s: the mod; the reason follows
+    UI_CAT_NEXT_LOAD, UI_CAT_NEXT_START,
+    UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
+    UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
+    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
+    UI_CAT_PAD_OPEN,          // the banner on F1 > Mods
+    UI_CAT_PAD_COUNTS, UI_CAT_PAD_COUNTS_ONE,   // %d, %d: the mods here, those on (ui_plural.h)
     // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
     UI_CAT_NOTE_JSON_EMPTY,
     UI_CAT_NOTE_JSON_TOP,

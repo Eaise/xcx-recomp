@@ -59,4 +59,9 @@ float cap_width(const char *t, float scale, bool round);
 // A button in the menu's look (Continue, Quit, a prompt's answers): a nav item like ImGui::Button.
 bool button(const char *label, ImVec2 size, float scale);
 
+// Whether a line may break between the characters prev and c (code points) because one of them is Chinese, Japanese or Korean
+// (ImGui's own wrap breaks at spaces only): not before closing punctuation or after an opening bracket. A space is a break of
+// its own (not counted here).
+bool cjk_break(unsigned prev, unsigned c);
+
 }   // namespace look
