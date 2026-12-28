@@ -865,7 +865,7 @@ static void rows_color(void) {
     moved |= opt_slider("XCX_COLOR_CONTRAST", UI_MENU_COLOR_CONTRAST, 70, 150, UI_MENU_COLOR_CONTRAST_DESC, 5, "%.0f %%");
     moved |= opt_slider("XCX_COLOR_SATURATION", UI_MENU_COLOR_SATURATION, 50, 200, UI_MENU_COLOR_SATURATION_DESC, 5,
                         "%.0f %%");
-    moved |= opt_slider("XCX_COLOR_GAMMA", UI_MENU_COLOR_GAMMA, 0.8f, 1.2f, UI_MENU_COLOR_GAMMA_DESC, 0.02f, "%.2f");
+    moved |= opt_slider("XCX_COLOR_GAMMA", UI_MENU_COLOR_GAMMA, 0.8f, 1.2f, UI_MENU_COLOR_GAMMA_DESC, 0.01f, "%.2f");
     if (moved && strcmp(cfg_value("XCX_COLOR_PRESET"), "custom")) {
         cfg_set("XCX_COLOR_PRESET", "custom");
         opt_save_soon();
