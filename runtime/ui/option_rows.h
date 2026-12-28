@@ -63,6 +63,8 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
 // A row that runs an action: true on A or a click. id: unique on the page and not a setting ("##copy_info"); value:
 // shown on the right ("" none).
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");
+// The same with the caller's own label and description, shown as they are.
+bool opt_button_text(const char *id, const char *label, const char *desc, const char *value);
 // An on / off row over a list the caller builds, not a setting (a cheat, a mod). id: unique on the page, not a setting;
 // label and desc are shown as they are. Returns true when the player flipped it; the caller keeps the state.
 // opt_disable_next greys it out as any row.

@@ -8,6 +8,8 @@ static float scroll_to = -1, scrolled;
 extern "C" {
 void rt_log(const char *, ...) {}
 int cat_restart_pending(int *rows, int cap) { if (waiting && cap) rows[0] = 0; return waiting; }
+static int new_order;
+int cat_load_order_waits(void) { return new_order; }
 int cat_restart_state(void) { return state_now; }
 int cat_restart_now(void) { return CAT_RESTART_STARTED; }
 int cat_restart_after_save(void) { return CAT_RESTART_WAIT_SAVE; }
@@ -33,9 +35,9 @@ static bool button(const char *id, bool cursor) {
     return pressed;
 }
 namespace kit {
-bool box_begin(const char *, float, float) { return false; }
+bool box_begin(const char *, float, float, ImU32) { return false; }
 void box_end(void) {}
-bool choice(const char *, float, bool, float) { return false; }
+bool choice(const char *, float, bool, float, bool) { return false; }
 void centered(const char *, ImU32) {}
 void rule(float) {}
 bool cancelled(void) { return false; }
@@ -133,6 +135,14 @@ int main(void) {
     catalog_restart_request(), frame();
     CHECK(GImGui->OpenPopupStack.Size == 1); // in the world: the bar's question
     ImGui::ClosePopupToLevel(0, false), frames(3);
+
+    waiting = 0, state_now = CAT_RESTART_IDLE, bar_button = 0, frames(3);
+    CHECK(!bar_button);                      // nothing waits: no bar
+    new_order = 1, frames(60);
+    CHECK(bar_button);                       // the load order alone waits too
+    catalog_restart_request(), frame();
+    CHECK(GImGui->OpenPopupStack.Size == 1);
+    ImGui::ClosePopupToLevel(0, false), new_order = 0, frames(60);
 
     page_open = false, waiting = 1, frames(3);   // asked for in the catalog, then the page opens: it stays where it is
     state_now = CAT_RESTART_WAIT_SAVE, frames(3);

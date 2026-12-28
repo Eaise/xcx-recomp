@@ -36,6 +36,12 @@ class ModCatalogLuaTextTest(unittest.TestCase):
 
 
 class ModCatalogLuaSourceTest(unittest.TestCase):
+    def test_the_mods_tab_has_no_lua_section(self):
+        """F1 > Mods leads to the catalog; a script's settings are on its mod's page alone."""
+        src = (ROOT / 'runtime/ui/mods_page.cpp').read_text(encoding='utf-8')
+        for gone in ('UI_MODS_LUA)', 'UI_MODS_NO_LUA', 'rt_mods_ui_submit', 'rt_mods_ui_intent', 'mod_ui_interaction(1)'):
+            self.assertNotIn(gone, src, gone)
+
     def test_the_settings_tab_takes_lua_input(self):
         src = (ROOT / 'runtime/ui/catalog_settings.cpp').read_text(encoding='utf-8')
         for needed in ('mod_ui_interaction(1)', 'rt_mods_ui_submit', 'rt_mods_ui_intent', 'UI_CAT_LUA_RETRY', 'UI_CAT_LUA_ACTIONS_NOTE',

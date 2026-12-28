@@ -335,8 +335,7 @@
 # Save folder. Default: the profile folder next to xcx.exe, else the one the build was made with. A relative path is
 # relative to the folder of xcx.exe; --profile on the command line overrides this.
 # profile_dir =
-# When the game-file mods change while the game runs, merge their data tables for the next start right away, in the
-# background, instead of waiting for Merge now in the Mods tab (docs/bdat-merge.md). Changes take effect at once.
+# No longer does anything: the Mod Catalog always merges changed mods for the next start while it is open (docs/bdat-merge.md).
 # Default: 0.
 # bdat_merge_auto = 0
 

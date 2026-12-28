@@ -147,16 +147,12 @@ int romfs_mods_restore_list(void);
 // the game reads those tables only once, so it needs a restart.
 int romfs_mods_tables_changed(void);
 // Merges the data tables the game read at start-up from the mods as they are now, on a thread of its own, so the next
-// start finds them made (bdat_merge_prepare; the F1 Mods tab's Merge now). 1 when it started; 0 when one is running
+// start finds them made (bdat_merge_prepare); romfs_mods_next does it when it is time. 1 when it started; 0 when one is running
 // or the game has read no data table yet.
 int romfs_mods_premerge(void);
 // 0: no merge made ahead for the mods as they are now; 1: one running; 2: made for them (what it said:
 // bdat_merge_next_status, bdat_merge_next_mod_tag).
 int romfs_mods_premerge_state(void);
-// The Mods tab's "merge automatically" (xcx.ini bdat_merge_auto): with it on, a list that stays changed for
-// AUTO_MS (romfs_mods.c) is merged ahead as by romfs_mods_premerge, without Merge now. Set saves xcx.ini.
-int romfs_mods_auto_merge(void);
-void romfs_mods_set_auto_merge(int on);
 // For the mod catalog, what the next start's data tables will be: as this run's (SAME: bdat_merge_overlaps holds), made
 // ahead (MADE: bdat_merge_next_overlaps), or not known yet (CHECKING). A change of the list, a mod's files or a next-start
 // setting leads to one merge ahead once nothing has changed for a moment, on a thread of its own, below normal priority.

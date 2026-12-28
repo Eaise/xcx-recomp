@@ -3,7 +3,7 @@
 // romfs_mod_file; the Mods tab looking at the files is romfs_mods_check_files. Placement files (gimmick/...) are
 // claimed only when the combine (a stub here) serves one, or a mod has the file whole. Checks that mod files are looked at
 // only after a list change and when the Mods tab asks (never on the game's own timer), that one look serves every
-// row, that bdat_merge_auto and the catalog's romfs_mods_next wait until the files have stayed put, and that a merge made
+// row, that the catalog's romfs_mods_next waits until the files have stayed put, and that a merge made
 // ahead isn't made again and again. Then the rules between file patches and whole copies (the test's mods hold f/...; a above b), the other parts'
 // claims on the archive's lookups (twenty parts, any number; asked when no mod has a file, and when no mod has any file
 // at all), the world raster's paint files, and which avatar_beard_hooks_built is linked (ROMFS_CHECK_BEARD_HOOKS=1:
@@ -183,7 +183,7 @@ BdatSetting *mod_state_setting_values(const char *folder, int *n) {
 }
 static uint32_t pages_version;
 uint32_t mod_data_pages_version(void) { return pages_version; }
-static int prepared;   // merges made ahead (bdat_merge_auto, Merge now, or romfs_mods_next)
+static int prepared;   // merges made ahead (romfs_mods_next)
 static int prepare_slow;   // each takes a while
 static char prepare_said[600];   // the last one's mods, "<id>=<its whole copy, below the mods folder> " each, and the setting
 int bdat_merge_prepare(const char *mount, const char *key, const BdatModFiles *mods, int n) {
@@ -202,8 +202,7 @@ int bdat_merge_prepare(const char *mount, const char *key, const BdatModFiles *m
 }
 void bdat_merge_next_clear(void) {}
 
-static int auto_on;
-int cfg_bool(const char *name) { return !strcmp(name, "XCX_BDAT_MERGE_AUTO") && auto_on; }
+int cfg_bool(const char *name) { (void)name; return 0; }
 void cfg_set(const char *name, const char *value) { (void)name; (void)value; }
 int cfg_save(void) { return 1; }
 static const char *mounted = "rom";   // "": the game has not mounted its RomFS yet
@@ -370,6 +369,26 @@ static void many_mods(void) {
     verify(!status_has("left out"), "and mod-status.txt no longer names it");
     verify(romfs_mods_set("m200", 1) == 1 && romfs_mods_priority(ids, 2 * MOST) == ALL && !strcmp(ids[199], "m200"),
            "turned on again: back in its place");
+    // moved to a place, in one write: the others keep their order, comments their lines
+    {
+        static const char start[] = "# top\nm001\nm002\n# between\ngone\nm003\nm004\n";   // "gone": no folder in mods/
+        put("romfs-enabled.txt", start);
+        verify(romfs_mods_move_to("m003", 0) == 1 && list_has("# top\nm003\nm001\n# between\nm002\ngone\nm004\n"), "moved to the top");
+        verify(strstr(logged, "romfs mods: m003 moved from place 4 to 1 in the priority list from the menu\n") != NULL, "the log says from where to where");
+        verify(romfs_mods_move_to("m003", 3) == 1 && list_has(start), "and back: the list is as it was, the mod that isn't installed too");
+        verify(romfs_mods_move_to("m001", 4) == 1 && list_has("# top\nm002\ngone\n# between\nm003\nm004\nm001\n"), "moved to the end");
+        verify(romfs_mods_priority(ids, 2 * MOST) == 5 && !strcmp(ids[1], "gone") && !strcmp(ids[4], "m001"), "the places are those the page lists");
+        verify(romfs_mods_move_to("m001", 4) == -1 && romfs_mods_move_to("m001", 99) == -1 && romfs_mods_move_to("m002", -3) == -1,
+               "there already, or past an end it stands at: nothing written");
+        verify(romfs_mods_move_to("m005", 0) == -1 && list_has("# top\nm002\ngone\n# between\nm003\nm004\nm001\n"),
+               "a mod that is not listed any more: nothing written");
+        put("romfs-enabled.txt", "m001\nm002\nm001\nm003\nm004\n");
+        verify(romfs_mods_move_to("m001", 3) == 1 && romfs_mods_priority(ids, 2 * MOST) == 4 && !strcmp(ids[0], "m002") &&
+                   !strcmp(ids[1], "m003") && !strcmp(ids[2], "m004") && !strcmp(ids[3], "m001"),
+               "a mod listed twice lands where it was put");
+        put("romfs-enabled.txt", "m001\n");
+        verify(romfs_mods_move_to("m001", 1) == -1, "one mod: nowhere to go");
+    }
     // moved up past one: that one is the 257th now
     put("romfs-enabled.txt", text);
     verify(romfs_mods_move("m257", 1) == 1, "the 257th moved up");
@@ -424,63 +443,7 @@ int main(void) {
     verify(romfs_mods_tables_changed() == 1, "the Mods tab's look sees the update");
     verify(romfs_mod_changed("a") == 1 && romfs_mod_changed("b") == 0, "and which mod it was, from that one look");
 
-    // bdat_merge_auto: not while the file may still be changing, then once, and not again
-    auto_on = 1;
-    game_reads();
-    verify(prepared == 0, "no merge ahead right after a change");
-    // a list change seen by the game's own check: its look stores a changed_at newer than that check's start, which
-    // must not count as a wait long passed (a few Up/Down clicks are one change)
-    put("romfs-enabled.txt", "b\na\n");
-    game_reads();
-    wait_merge();
-    put("romfs-enabled.txt", "a\nb\n");
-    game_reads();
-    wait_merge();
-    verify(prepared == 0, "no merge ahead right after a list change");
-    plat_sleep_ms(AUTO_MS + 100);
-    game_reads();
-    wait_merge();
-    verify(prepared == 1 && romfs_mods_premerge_state() == 2, "merged ahead once the files stayed put");
-    for (int i = 0; i < 3; i++) {
-        plat_sleep_ms(CHECK_MS);
-        game_reads();
-        romfs_mods_check_files();
-        wait_merge();
-    }
-    verify(prepared == 1, "a merge made ahead isn't made again while nothing changes");
-
-    // Merge now after a file changed that nothing looked at since: the merge's own look counts, so the automatic
-    // merge doesn't take the older look for a change and merge again at every check
-    put("b/romfs/bdat/x.bdat", "b's copy, updated");
-    romfs_mods_premerge();
-    wait_merge();
-    for (int i = 0; i < 4; i++) {
-        plat_sleep_ms(CHECK_MS);
-        game_reads();
-        wait_merge();
-    }
-    verify(prepared == 2, "a merge made ahead from files newer than the last look isn't made again and again");
-    verify(romfs_mod_changed("b") == 1, "and the merge's look shows that b was updated");
-
-    // a file still being written: each look that sees it changed restarts the wait
-    put("a/romfs/bdat/x.bdat", "a's copy, being written");
-    romfs_mods_check_files();
-    verify(romfs_mods_premerge_state() == 0, "the merge made ahead no longer matches");
-    // Past AUTO_MS since the first change (a sleep never ends early), so only the second change's look can hold the
-    // merge back; the game reads right after it, which leaves a loaded machine all of AUTO_MS before that check fails.
-    plat_sleep_ms(AUTO_MS + 200);
-    put("a/romfs/bdat/x.bdat", "a's copy, being written, more of it");
-    romfs_mods_check_files();
-    game_reads();
-    wait_merge();
-    verify(prepared == 2, "no merge while the file was still changing a moment ago");
-    plat_sleep_ms(AUTO_MS);
-    game_reads();
-    wait_merge();
-    verify(prepared == 3, "merged once it stayed put");
-
     // what the next start's tables will be, for the mod catalog (romfs_mods_next)
-    auto_on = 0;   // the catalog asks for itself, with bdat_merge_auto off too
     put("a/romfs/bdat/x.bdat", "a's copy as at the start?");
     game_reads();
     wait_merge();
@@ -637,7 +600,6 @@ int main(void) {
 
     // the world raster (docs/region-paint.md): both mods' paint files of the same name are kept, each its own; a mod
     // with only paint files has the raster; the raster goes to the merge with each mod's whole copy and paint files
-    auto_on = 0;
     // a patch of the raster while nothing is painted (no paint files, one whole copy at most): a file patch as any
     put("a/romfs/zone/zone0001.atr.xpatch", "a's patch of the raster");
     romfs_mods_reload();
@@ -959,6 +921,13 @@ int main(void) {
     put("a/romfs/zone/chart/notes.txt", "");
     put("b/romfs/zone/chart/a.json", "{}");
     romfs_mods_restore_list();   // the list as the game started with it
+    {   // each mod's place in that list
+        char ids[4][65];
+        const int on = romfs_mods_priority(ids, 4);
+        int same = on > 0;
+        for (int k = 0; k < on; k++) same &= romfs_mods_start_rank(ids[k]) == k;
+        verify(same, "the places in the list the game started with");
+    }
     romfs_mods_reload();
     game_reads();
     {

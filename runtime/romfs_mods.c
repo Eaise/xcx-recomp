@@ -58,7 +58,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bdat_merge.h"
-#include "cfg.h"
 #include "fs.h"
 #include "host.h"
 #include "map_overlay.h"
@@ -79,7 +78,6 @@ _Static_assert(MOD_CAP <= BDAT_MODS_MAX, "a file is merged from every enabled mo
 #define SIG_CAP (MOD_CAP * 76)  // table_inputs: per mod "<id>#<8 hex>,"; 19 KB, so on the heap
 #define LINE_CAP 512           // lines of romfs-enabled.txt the menu's switches keep
 #define LINE_LEN 1024          // and the longest one, comments included (longer: the list isn't rewritten)
-#define AUTO_MS 1500           // with bdat_merge_auto, how long a changed list stays put before it is merged ahead
 #define NEXT_MS 700            // romfs_mods_next: how long a change stays put before its merge starts (quick ones are one)
 
 // key: lowercase game path without a leading '/'. host: the top mod's copy. For a data table or a JSON table that
@@ -594,9 +592,8 @@ static void rebuild(const char *list) {
 }
 
 // Reads romfs-enabled.txt again when CHECK_MS passed, and rebuilds when it changed. One thread checks at a time;
-// the others go on with the current map. look (the Mods tab's refresh): also look at the mod files, before the
-// automatic merge below decides, so a file that changed since the last look restarts its wait first instead of being
-// merged half written when the looks were more than AUTO_MS apart.
+// the others go on with the current map. look (the Mods tab's refresh): also look at the mod files.
+// Nothing is merged here: the game's own reads come this way, in play too (romfs_mods_next does it, for the catalog).
 static void check(int look) {
     uint64_t now = plat_now_ms();
     int timed = now >= __atomic_load_n(&next_check_ms, __ATOMIC_RELAXED);
@@ -642,15 +639,6 @@ static void check(int look) {
         }
     }
     if (look && !looked_here) refresh_sigs();
-    // bdat_merge_auto: once the mods have stayed put a moment (a few Up/Down clicks are one change, a file being copied
-    // is still changing), the data tables are merged ahead whenever the game read them otherwise than they'd be made
-    // now (another list, or a mod's files updated) and no merge for this list is made or running. stale_now and
-    // ahead_state compare what was last looked at (refresh_sigs): no file is touched here. The time is taken again:
-    // a look above stores a newer changed_at than now, and now - changed_at would wrap around to a long wait passed.
-    if (plat_now_ms() - __atomic_load_n(&changed_at, __ATOMIC_RELAXED) >= AUTO_MS &&
-        !__atomic_load_n(&ahead_busy, __ATOMIC_ACQUIRE) &&
-        cfg_bool("XCX_BDAT_MERGE_AUTO") && stale_now() && ahead_state() == 0 && romfs_mods_premerge())
-        rt_log("romfs mods: the mods changed; merging their data tables ahead for the next start");
     plat_mutex_unlock(&check_lock);
 }
 
@@ -867,7 +855,7 @@ static int set_sig(const char *key, const char *sig, uint64_t ns) {
 
 // Looks at every mod file of every data table the game read, once for all of them: the paths copied under the map's
 // lock, the files looked at after it is released, so a slow disk never holds up the game's lookups. A change from
-// what was seen last restarts bdat_merge_auto's wait, so a file still being written isn't merged half done.
+// what was seen last restarts romfs_mods_next's wait, so a file still being written isn't merged half done.
 static void refresh_sigs(void) {
     plat_mutex_lock_shared(&lock);
     int n = nstarted;
@@ -2019,13 +2007,6 @@ int romfs_mods_premerge_state(void) {
     if (__atomic_load_n(&ahead_busy, __ATOMIC_ACQUIRE)) return 1;
     maybe_reload();
     return ahead_state();
-}
-
-int romfs_mods_auto_merge(void) { return cfg_bool("XCX_BDAT_MERGE_AUTO"); }
-
-void romfs_mods_set_auto_merge(int on) {
-    cfg_set("XCX_BDAT_MERGE_AUTO", on ? "1" : "0");
-    cfg_save();
 }
 
 int romfs_mods_next(void) {

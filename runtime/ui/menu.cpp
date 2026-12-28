@@ -30,6 +30,7 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
 #include "ui/catalog_covers.h"
 #include "ui/catalog_window.h"
@@ -4879,7 +4880,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         if (g_style_game) ImGui::GetStyle() = g_game_scaled;   // the Menu style is the menu's own
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
-        else if (!catalog_window_draw(scale)) {   // the mod catalog over F1
+        else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
+        } else if (!catalog_window_draw(scale)) {   // the mod catalog over F1
             layout_menu(t->width, t->height, scale);
             char version[96];
             menu_version(version, sizeof version);
