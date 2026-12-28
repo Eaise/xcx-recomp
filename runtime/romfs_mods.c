@@ -1667,7 +1667,7 @@ int romfs_mods_set(const char *id, int on) {
         plat_mutex_lock(&check_lock);   // another thread's look, which may have read the list before: over first
         plat_mutex_unlock(&check_lock);
         // Another thread may get in between: its look is over too when this returns. It reads the new list, unless it had
-        // found before the change that none was due: then once more. A few times at most: without a mods folder none answers.
+        // found before the change that none was due: then once more. A few times at most: others may go on asking.
         for (int i = 0; i < 4 && (!i || __atomic_load_n(&asked, __ATOMIC_ACQUIRE) != __atomic_load_n(&answered, __ATOMIC_ACQUIRE)); i++) {
             maybe_reload();
             plat_mutex_lock(&check_lock);

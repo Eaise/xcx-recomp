@@ -4897,6 +4897,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
+    bool catalog = false;   // the mod catalog is up: a window over the whole game
     if (text) {
         plat_mutex_lock(&text_lock);
         int answer = layout_text(t->width, t->height, scale, pad);
@@ -4916,7 +4917,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         else if (g_pads.load()) layout_pads(t->width, t->height);
         // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
         // is the mod catalog, which otherwise draws in F1's place while it is shown
-        else if (upd_ui_alone() || !catalog_window_draw(scale)) {
+        else if (upd_ui_alone() || !(catalog = catalog_window_draw(scale))) {
             if (upd_ui_alone()) mod_ui_interaction(0);
             else layout_menu(t->width, t->height, scale);
             char version[96];
@@ -4931,7 +4932,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         ImGui::GetStyle() = g_base_scaled;
     }
     spoils_panel_draw((int)t->width, (int)t->height, open);
-    mod_boxes_draw(t);
+    if (!catalog) mod_boxes_draw(t);   // behind the catalog a box would show through it
     mod_toast_draw(t);
     key_note_draw(t, frame);
     perf_draw(t, scale);
