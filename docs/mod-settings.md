@@ -288,8 +288,8 @@ settings schema version", and `host.settings.get` finds no field for a `mod.json
 
 ## Limits
 
-Up to 64 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
-Lua mod that runs (16 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
+Up to 1024 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
+Lua mod that runs (64 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
 `text`, 4096 JSON values in all. A `mod.json` is read up to 1 MB and 32 levels deep (a Lua table: 8 levels); a
 `mod.json` without `settings` is never refused for its size or for JSON this reader can't follow.
 

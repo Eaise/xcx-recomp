@@ -252,7 +252,7 @@ Per `enemy.defeated`, on the thread that fired it:
 | a chain of defeats as rules (the 2 rules above, without the answer) | 20 ns | 60 ns |
 | one mod of 64 rules, each with 8 conditions and 8 actions | 2.1 us | 5.7 us |
 | 16 such mods | 34 us | 85-92 us |
-| the most a build takes: 32 such mods | 84-90 us | 190-206 us |
+| 32 such mods | 84-90 us | 190-206 us |
 
 | an action queued | 65 ns | 125 ns |
 | 8 actions queued and one frame's drain | 0.6 us | 1.2 us |
