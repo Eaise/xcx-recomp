@@ -202,3 +202,56 @@ int tutorials_from_mod(const char *mod, int add) {
     if (add && !m->added) m->added = 1, tutorials_add(&m->t);
     return 1;
 }
+
+// ---- the pages by themselves, for the mod catalog's own viewer: read from the folder when they are asked for, so the mod
+// may be off, or installed in this run. Nothing here touches what the game's tip window shows. Menu thread only.
+
+typedef struct {
+    char mod[64];
+    uint32_t hash;                              // of mod.json: an update of the mod is read as another list
+    char name[1 + TUTORIAL_PAGES][NAME];
+    FolderTextUse use[1 + TUTORIAL_PAGES];
+    FolderTexts texts;                          // folder_text.c keeps it current, so it lives on
+} ViewTexts;
+
+int tutorial_view(const char *mod, TutorialView *v) {
+    enum { KEPT = 64 };
+    static ViewTexts *kept[KEPT];
+    static int nkept;
+    Declared d = {0};
+    char dir[PLAT_PATH_MAX];
+    const char *root = romfs_mods_dir();
+    memset(v, 0, sizeof *v);
+    const int w = root && mod && *mod ? snprintf(dir, sizeof dir, "%s/%s", root, mod) : -1;
+    if (w < 0 || (size_t)w >= sizeof dir || !read_manifest(dir, &d) || !d.there) return 0;
+    if (d.npages > TUTORIAL_PAGES) d.npages = TUTORIAL_PAGES;
+    ViewTexts *t = NULL;
+    for (int i = 0; i < nkept && !t; i++)
+        if (kept[i]->hash == d.hash && !strcmp(kept[i]->mod, mod)) t = kept[i];
+    if (!t) {
+        if (nkept == KEPT || strlen(mod) >= sizeof t->mod || !(t = calloc(1, sizeof *t))) return 0;
+        snprintf(t->mod, sizeof t->mod, "%s", mod);
+        t->hash = d.hash;
+        memcpy(t->name[0], d.title, NAME);
+        for (int i = 0; i < d.npages; i++) memcpy(t->name[i + 1], d.page[i].text, NAME);
+        for (int i = 0; i <= d.npages; i++) t->use[i].name = t->name[i][0] ? t->name[i] : NULL;
+        t->texts = (FolderTexts){t->mod, FOLDER_TEXT_MENU, t->use, d.npages + 1, NULL};   // the catalog is in the menu's language
+        folder_texts_load(&t->texts);
+        kept[nkept++] = t;
+    }
+    v->texts = &t->texts;
+    for (int i = 0; i < d.npages; i++) {
+        v->text[v->npages] = i + 1;
+        if (!tutorial_view_text(v, v->npages)) continue;   // no such text: the page is left out, as in the game's window
+        if (picture_name_ok(d.page[i].picture)) memcpy(v->picture[v->npages], d.page[i].picture, sizeof v->picture[0]);
+        v->npages++;
+    }
+    return v->npages;
+}
+
+const char *tutorial_view_text(const TutorialView *v, int page) {
+    const FolderTexts *t = (const FolderTexts *)v->texts;
+    const int i = page < 0 ? 0 : v->text[page];
+    const char *name = t->use[i].name, *s = name ? folder_text(t, i) : NULL;
+    return s && s != name && *s ? s : NULL;   // the name itself: there is no such text
+}

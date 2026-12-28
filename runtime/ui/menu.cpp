@@ -250,9 +250,13 @@ static const struct { int bit; ImGuiKey key; } pad_keys[] = {
     {B_Y, ImGuiKey_GamepadFaceLeft}, {B_L, ImGuiKey_GamepadL1}, {B_R, ImGuiKey_GamepadR1},
     {B_ZL, ImGuiKey_GamepadL2}, {B_ZR, ImGuiKey_GamepadR2}, {B_LEFT, ImGuiKey_GamepadDpadLeft},
     {B_UP, ImGuiKey_GamepadDpadUp}, {B_RIGHT, ImGuiKey_GamepadDpadRight}, {B_DOWN, ImGuiKey_GamepadDpadDown},
+    {B_MINUS, ImGuiKey_GamepadBack},   // View / -: the mod page's More by (ImGui's own navigation leaves it alone)
+    {B_STICK_L, ImGuiKey_GamepadL3}, {B_STICK_R, ImGuiKey_GamepadR3},   // the mod page's large picture; ImGui leaves both alone
 };
 static uint64_t pad_prev;   // buttons at the last frame; a button held when the menu opened counts once released
 static int stick_dir = -1;  // the D-pad button the left stick holds, -1 none
+static float stick_x, stick_y;   // the left stick after its dead zone, y up (menu_left_stick)
+extern "C" int menu_left_stick(float *x, float *y) { return *x = stick_x, *y = stick_y, stick_dir >= 0; }
 
 // The left stick moves the cursor as the D-pad does (ImGui's own stick handling only scrolls the page): past half way
 // it holds the D-pad direction of its larger axis, kept until that axis falls under 0.35; ImGui repeats a held one.
@@ -273,6 +277,7 @@ static void pad_events(ImGuiIO &io, int reset) {
     stick_dir = stick_to_dpad(lx, ly);
     if (stick_dir >= 0) b |= 1ull << stick_dir;
     if (reset) {
+        stick_x = stick_y = 0;
         pad_prev = b;
         int source, family, layout;   // the hints start with the device the player last used (Minus + Plus opens it)
         static InputMap map;
@@ -286,6 +291,17 @@ static void pad_events(ImGuiIO &io, int reset) {
         if (b & ~pad_prev & m) g_pad_last = true;
     }
     pad_prev = b;
+    // the right stick, as analog keys: pages that scroll with it read them (the mod page); ImGui's own navigation leaves
+    // them alone. After the dead zone the game uses (input_pad_sticks' shaped axes, up +y).
+    int16_t raw[4];
+    int32_t sh[4];
+    const int sticks = input_pad_sticks(raw, sh);
+    stick_x = sticks ? sh[0] / 32767.0f : 0, stick_y = sticks ? sh[1] / 32767.0f : 0;
+    const float rx = sticks ? sh[2] / 32767.0f : 0, ry = sticks ? sh[3] / 32767.0f : 0;
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickLeft, rx < -0.15f, rx < 0 ? -rx : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickRight, rx > 0.15f, rx > 0 ? rx : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickUp, ry > 0.15f, ry > 0 ? ry : 0);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickDown, ry < -0.15f, ry < 0 ? -ry : 0);
 }
 
 // ---- ImGui and its Vulkan back end (present path)
@@ -417,8 +433,9 @@ static int vk_up(const MenuTarget *t) {
     ii.Device = t->device;
     ii.QueueFamily = t->queue_family;
     ii.Queue = t->queue;
-    // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows
-    ii.DescriptorPoolSize = 16 + spoils_panel_pool_need() + catalog_covers_pool_need();
+    // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows; 32: the font,
+    // the icon sheets and game_font.cpp's 16 button tiles, with room
+    ii.DescriptorPoolSize = 32 + spoils_panel_pool_need() + catalog_covers_pool_need();
     ii.MinImageCount = 2;
     ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than gfx_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;

@@ -15,5 +15,6 @@ int spoils_panel_pool_need(void);
 void spoils_panel_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t queue_family, VkFormat format);
 void spoils_panel_down(VkDevice dev);
 bool spoils_panel_font_old(void);             // the game's names need characters the atlas was made without
+bool spoils_panel_icons(void);                // the game's icon sheets (game_font.h) for another window, also with Battle spoils at Original
 bool spoils_panel_live(void);                 // a list is up, or about to be
 void spoils_panel_draw(int w, int h, bool behind);   // into the picture, w x h; behind the menu while that is open
