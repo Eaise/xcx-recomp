@@ -237,15 +237,16 @@ static int axis_build(FitAxis *a, int src_n, int dst_n) {
         int st = (int)lo;
         if (st > src_n - a->taps) st = src_n - a->taps;
         a->start[i] = st;
-        int sum = 0, big = 0;
+        // Round cumulative coverage. Correcting one tap after rounding all of them can underflow it
+        // when many source pixels contribute to one output pixel.
+        int sum = 0;
         uint16_t *w = a->wt + (size_t)i * a->taps;
         for (int t = 0; t < a->taps; t++) {
-            double ov = (st + t + 1 < hi ? st + t + 1 : hi) - (st + t > lo ? st + t : lo);
-            w[t] = ov > 0 ? (uint16_t)(ov / s * FIT_ONE + 0.5) : 0;
-            sum += w[t];
-            if (w[t] > w[big]) big = t;
+            double edge = st + t + 1;
+            int end = edge <= lo ? 0 : edge >= hi ? FIT_ONE : (int)((edge - lo) / s * FIT_ONE + 0.5);
+            w[t] = (uint16_t)(end - sum);
+            sum = end;
         }
-        w[big] = (uint16_t)(w[big] + FIT_ONE - sum);   // the weights add up to exactly 1
     }
     return 1;
 }

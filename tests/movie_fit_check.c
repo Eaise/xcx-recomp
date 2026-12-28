@@ -47,6 +47,16 @@ int main(void) {
         movie_fit_free(wide);
     }
 
+    FitAxis narrow = {0};
+    if (axis_build(&narrow, 1440, 2)) {
+        for (int i = 0; i < narrow.n; i++) {
+            unsigned total = 0;
+            for (int t = 0; t < narrow.taps; t++) total += narrow.wt[i * narrow.taps + t];
+            CHECK(total == FIT_ONE, "a narrow output preserves the total weight");
+        }
+    } else CHECK(0, "build the narrow filter");
+    axis_free(&narrow);
+
     MovieFit *tall = movie_fit_new(1920, 1080, 1920, 1200);   // taller output: squeeze vertically
     CHECK(tall != NULL, "a taller output gets a fit");
     if (tall) {
