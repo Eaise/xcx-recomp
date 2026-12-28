@@ -49,14 +49,13 @@ At most 64 KiB when it names a `script`, else 1 MB: past that the rules and the 
 | Key | Takes | Without it | When it's wrong |
 |---|---|---|---|
 | `id` | an id, 63 bytes; pick `author.mod` for a new mod | the folder's name | none of the mod's flags, regions and other names are used. In a Lua mod it must be the folder's name. |
-| `name` | text, 96 bytes. The game reads it for a mod with a `script`. Other mods show the name in [`library.ini`](#libraryini), then the folder's, until the Mod Catalog reads it for them. | the folder's name | ignored |
+| `name` | text, 96 bytes. The game reads it for a mod with a `script`. The [Mod Catalog](mod-catalog.md) reads it for every mod; the list in F1 > Mods shows other mods under the name in [`library.ini`](#libraryini), then the folder's. | the folder's name | ignored |
 | `version` | text such as `"1.2.0"`, 31 bytes, without quotes, backslashes or control characters. In a mod with a `script`: `x.y.z` (23 bytes) or one whole number (9 digits). | none; `0.0.0` with a `script` | the same as a wrong `id`, also for a number instead of text; `0.0.0` with a `script` |
 
 ### For the Mod Catalog
 
-The Mod Catalog, one window with a card for every mod, comes later
-([its design](https://github.com/jmars125/xcx-recomp/issues/608)). Until then the game skips these keys, except for `coop`
-in a mod with a `script`, so they can be written now and change nothing. The two right columns say how the card's reader takes them.
+The [Mod Catalog](mod-catalog.md) reads these keys, and [Mod catalog cards](mod-catalog-cards.md) says which of them it shows today.
+The rest of the game skips them, except for `coop` in a mod with a `script`. The two right columns say how the card's reader takes them.
 
 | Key | Takes | Without it | When it's wrong |
 |---|---|---|---|
