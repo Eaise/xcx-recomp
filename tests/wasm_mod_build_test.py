@@ -809,7 +809,7 @@ class Build(unittest.TestCase):
 
     # ---- a page's side
     def page(self, api, what, a=0, b=0, steps=100000):
-        feed = Feed(1, 1, b'chain'.ljust(48, b'\0'), (U * 1)(7), b'big'.ljust(65, b'\0'), (U * 1)(3))
+        feed = Feed(1, 1, 0, b'chain'.ljust(48, b'\0'), (U * 1)(7), b'big'.ljust(65, b'\0'), (U * 1)(3))
         page = Page()
         code = api.screen(what, a, b, feed, steps, page)
         shapes = [page.shapes[i] for i in range(page.n)]
@@ -928,7 +928,7 @@ class Build(unittest.TestCase):
         for draw, code in ((self.shape_calls(line) * 1024, OK), (self.shape_calls(line) * 1025, TOO_MANY_SHAPES), (self.shape_calls(('crumb', 0, 32768)), OK),
                            (self.shape_calls(('crumb', 0, 32768), ('crumb', 0, 1)), TOO_MANY_SHAPES), (self.shape_calls(('crumb', 65535, 2)), BAD_POINTER),
                            (self.shape_calls(('text_width', 65535, 2, 1.0)) + b'\x1a', BAD_POINTER), (self.shape_calls(('show', 0, 1)), WRONG_PLACE),
-                           (self.shape_calls(('box', 0, 1.0, 1.0)), WRONG_PLACE), (LOOP, OUT_OF_STEPS)):
+                           (self.shape_calls(('box', 0, 1.0, 1.0)), WRONG_PLACE), (self.shape_calls(('target',)) + b'\x1a', WRONG_PLACE), (LOOP, OUT_OF_STEPS)):
             api = self.load(module(imports=self.EVERY, screen=(b'', b'', draw)))
             self.assertEqual(api.start_side(SCREEN, 1000), OK)
             got = self.page(api, 2)
