@@ -1,5 +1,6 @@
 // In-game updates, the screens: ui/update_ui.h says what each piece is. The data comes from runtime/update_check.c as
 // snapshots (upd_status); the notes are drawn by ui/notes_md.cpp.
+#include "ui/catalog_window.h"
 #include "ui/page_cursor.h"
 #include "ui/update_ui.h"
 
@@ -18,6 +19,7 @@
 extern "C" {
 #include "cfg.h"
 #include "coop_couch.h"
+#include "mod_id_rule.h"
 #include "platform/platform.h"
 #include "qr_code.h"
 #include "romfs_mods.h"
@@ -146,8 +148,8 @@ void open_status(const char *why) {
 
 bool wn_is_mod(const UpdHighlight &h) { return !strncmp(h.opens, "mod:", 4); }
 
-// The windows an item's "opens:" can name that this build has.
-bool opens_known(const char *window) { return !strcmp(window, "catalog"); }
+// The windows an item's "opens:" can name that this build has: the Mod Catalog, or a mod's page in it.
+bool opens_known(const char *window) { return !strcmp(window, "catalog") || (!strncmp(window, "mod:", 4) && mod_id_valid(window + 4, strlen(window + 4))); }
 
 // The word on an item's button and in the footer's hint.
 UiTextId wn_word(const UpdHighlight &h) { return opens_known(h.opens) ? UI_WN_OPEN : UI_WN_TRY; }
@@ -1445,7 +1447,15 @@ static void to_credits(void) {
     leave_for_f1(kCreditsLink);
 }
 
+static PageCursor g_wn_cur;       // this frame's buttons and the cursor on them (ui/page_cursor.h)
+
 static void try_it(const UpdHighlight &h, int i) {
+    if (wn_is_mod(h)) {   // the mod's page draws over this window, which stays up: B there shows it again, the cursor on i
+        rt_log("update: what's new: open %s", h.opens);
+        g_wn_cur.at = i;
+        catalog_window_open_mod(h.opens + 4);
+        return;
+    }
     if (opens_known(h.opens)) {
         rt_log("update: what's new: open %s", h.opens);
         g_wn_catalog = true;
@@ -1501,7 +1511,6 @@ static const UpdHighlight &wn_item(const UpdWhatsNew &wn, int i) {
     return i < UPD_WN_CARDS ? wn.highlight[i] : wn.also[i - UPD_WN_CARDS];
 }
 
-static PageCursor g_wn_cur;       // this frame's buttons and the cursor on them (ui/page_cursor.h)
 static_assert(kWnItems + 3 <= IM_ARRAYSIZE(PageCursor::btn));   // with the skipped releases' line, Credits and Close
 static float g_wn_page_h[1 + UPD_WN_EARLIER];   // each release's page height as last laid out: a short one gets a small window
 
@@ -1828,6 +1837,11 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
         return;
     }
     const UpdWhatsNew &wn = *wnp;
+    // something else was drawn in its place (a mod's page, a box of the catalog's): it comes back as it was
+    static int last_frame;
+    const int frame = ImGui::GetFrameCount();
+    if (frame > last_frame + 1 && !g_wn_new) g_wn_cursor = g_wn_cur.at, g_wn_new = true;
+    last_frame = frame;
     const bool game = look::on();
     // over the title screen: as dark behind it as over F1, whose own dim (menu.cpp menu_window_place) is not drawn
     if (g_wn_ours) ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));

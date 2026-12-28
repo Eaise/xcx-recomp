@@ -103,7 +103,7 @@ catalog downloads the library's picture once, when its card is first shown, and 
 ![Target Lines' page: its switch on, what it does, four pictures and the compatibility list.](images/mod-catalog-page.webp)
 
 Open a card to see the mod's page. When there are other cards around it, a strip at the top names the mods before and after it, in
-the order of the cards. A page opened from a link on another mod's page, or from a setting that Search found, has no strip. B goes
+the order of the cards. A page opened from a link on another mod's page, from a setting that Search found or from What's new, has no strip. B goes
 back to where you came from: in the grid, to the card of the mod you looked at last.
 
 The line under **On** or **Off** at the top says what the switch does and what else to know, such as that a mod is included and can't

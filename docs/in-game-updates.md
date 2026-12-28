@@ -163,7 +163,9 @@ version, works offline, and works the same when RecompLauncher did the updating.
 - **Highlights** are up to three large cards, then up to twelve smaller items under **Also new**. One that adds a setting
   has **Try it**: it closes the window and puts the F1 menu's cursor on that setting, on whichever tab has it. When no
   tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on. One about the Mod Catalog has
-  **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab.
+  **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab. One about a mod has **Open** too, for
+  the mod's page in the catalog; B there comes straight back to this window. The window itself reads no mods: Open does,
+  and the first time in a run it also fetches the mod library's list, which an installed mod's page doesn't wait for. A mod the catalog doesn't find leads to its cards.
 - **The release's contributors** are named on their own strip under those, in at most three lines (a longer list ends in
   "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
   open there.
@@ -180,7 +182,7 @@ version, works offline, and works the same when RecompLauncher did the updating.
   leads to theirs, until the game is started again.
 - B or Esc closes the window: over the title screen that leads straight back to the title, with no F1 menu in between.
   The title screen's update cards wait until then.
-- After **Try it**, **Open** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
+- After **Try it**, the catalog's **Open** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
   the page where they were; the footer names it (in the Classic style, the line at the bottom left). Another tab, or closing the F1 menu,
   drops that, and B closes the menu as usual.
 - **To open it again**, press Y on a controller or U on the keyboard in the F1 menu, or click the version at its top
@@ -255,7 +257,7 @@ player's folder never uses up their window.
 `changelog/highlights.md`, written by hand for each release, holds the notice, the large cards and the small items, each
 with a title, a text and, for the last two, the setting it adds (`setting: XCX_KEY`, which gives it Try it) or the
 window it opens (`opens: catalog`, `opens: mod:<id>`; a mod's title shows with "Mod:" before it). One that opens
-the catalog has Open. An item for a mod shows without a button until the catalog has a page for each mod.
-`changelog/README.md` ("Highlights") says how. Without the file the window shows the contributors and the changes alone. The game offers Try it only for a key among its own
-settings, so a key a later change renamed or removed gives a card without the button. Setup and the game also take notes
-from before the notice and the small items.
+the catalog or a mod's page has Open. `changelog/README.md` ("Highlights") says how. Without the file the window shows
+the contributors and the changes alone. The game offers Try it only for a key among its own settings, so a key a later
+change renamed or removed gives a card without the button. Setup and the game also take notes from before the notice and
+the small items.

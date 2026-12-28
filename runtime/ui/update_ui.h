@@ -52,7 +52,8 @@ bool upd_ui_launcher(void);       // RecompLauncher started the game: the Game t
 // again (upd_ui_take_close). From F1 the update and status windows have a button for it, and under RecompLauncher the
 // plate opens it. A highlight that adds a setting is a button: Try it closes the window and F1 goes to that row
 // (upd_ui_take_try, the setting's key). One that names a window (opens: catalog) has Open: F1 goes to its Mods tab and the
-// Mod Catalog opens over it (upd_ui_take_catalog). The contributors' strip links to the Credits tab (upd_ui_take_credits).
+// Mod Catalog opens over it (upd_ui_take_catalog). One that names a mod
+// (opens: mod:<id>) has Open too: the mod's page draws over What's new, which stays up. The contributors' strip links to the Credits tab (upd_ui_take_credits).
 void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad);
 bool upd_ui_alone(void);              // the title screen's own What's new is up: draw no F1 behind it
 bool upd_ui_take_open(void);          // F1 should open for What's new (polled while F1 is closed)

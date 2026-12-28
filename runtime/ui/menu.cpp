@@ -5794,9 +5794,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         } else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
             boxed = true;
         }
-        // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
-        // is the mod catalog, which otherwise draws in F1's place while it is shown
-        else if (upd_ui_alone() || !(catalog = catalog_window_draw(scale))) {
+        // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't
+        // drawn. The mod catalog draws in the place of both while it is shown: a mod's page opened from What's new too
+        else if ((upd_ui_alone() && !catalog_window_shown()) || !(catalog = catalog_window_draw(scale))) {
             if (upd_ui_alone()) mod_ui_interaction(0);
             else {
                 if (was_boxed && g_tab_request < 0) g_focus_page = g_tab;   // F1's window appears anew: its first row takes the cursor
