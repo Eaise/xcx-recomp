@@ -1,7 +1,7 @@
 """The F1 Mods tab's library install, runtime/mod_zip.c mod_zip_unpack_romfs, through tests/mod_zip_check.c on zips
 built here: game files below the romfs folder go to romfs/, the mod's own files (MOD_ROOT: mod.json, cheats/, minimap/,
-mapscreen/, collectopedia/, variants/, card/) from the folder that holds the romfs folder go beside it in the game's
-spelling, as Setup's planner (installer/mod_layout.py) places them; a zip with several romfs folders keeps none; root files
+mapscreen/, collectopedia/, variants/, card/, its page's README.md, CHANGELOG.md and pictures/) from the folder that
+holds the romfs folder go beside it in the game's spelling, as Setup's planner (installer/mod_layout.py) places them; a zip with several romfs folders keeps none; root files
 alone are a mod only with their mod.json;
 the same file twice in any case, unsafe names (by Setup's own rule, installer/archive.py safe_name), another game's
 title id, paths too deep and links refuse the zip. The cases that install plain names are checked against
@@ -131,6 +131,22 @@ class ModZip(unittest.TestCase):
                       {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json',
                        'card/cover.webp': 'Mod/card/cover.webp', 'card/shots/1.png': 'Mod/Card/shots/1.png'})
 
+    def test_page_files_beside_romfs(self):
+        """a mod's page (docs/mod-page.md): README.md, CHANGELOG.md, each per language in the menu's spelling, and
+        pictures/; a README in another folder, or named after something that is no language code, is not the page"""
+        self.installs(['Mod/romfs/bdat/a.bdat', 'Mod/mod.json', 'Mod/readme.MD', 'Mod/README.fr.md',
+                       'Mod/README.zh-hans.md', 'Mod/readme.PT-br.md', 'Mod/CHANGELOG.md', 'Mod/Changelog.FR.md',
+                       'Mod/pictures/1.png', 'Mod/Pictures/more/2.jpg', 'README.md', 'Mod/docs/README.md',
+                       'Mod/README.txt', 'Mod/README.example.md', 'Mod/README..md', 'Mod/README.r.md',
+                       'Mod/README.fr-.md', 'Mod/README.fr-abc.md', 'Mod/README.r1.md', 'Mod/README.md.bak',
+                       'Mod/CHANGELOG.old-one.md', 'Mod/pictures2/a.png'],
+                      {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json',
+                       'README.md': 'Mod/readme.MD', 'README.fr.md': 'Mod/README.fr.md',
+                       'README.zh-Hans.md': 'Mod/README.zh-hans.md', 'README.pt-BR.md': 'Mod/readme.PT-br.md',
+                       'CHANGELOG.md': 'Mod/CHANGELOG.md', 'CHANGELOG.fr.md': 'Mod/Changelog.FR.md',
+                       'pictures/1.png': 'Mod/pictures/1.png', 'pictures/more/2.jpg': 'Mod/Pictures/more/2.jpg'})
+        self.refuses(['romfs/bdat/a.bdat', 'README.fr.md', 'readme.FR.md'], 'the zip has the same file twice')
+
     def test_nested_folder_any_case(self):
         # the mod's folder is the parent of the romfs folder; the entries get the game's spelling, the rest stays
         self.installs(['Region Mod/v2/romfs/bdat/a.bdat', 'Region Mod/v2/Mod.JSON', 'Region Mod/v2/Cheats/Sub/X.txt',
@@ -193,6 +209,7 @@ class ModZip(unittest.TestCase):
         self.installs(['read me.txt', 'Top/Mod/Mod.json', 'top/mod/Cheats/a.txt', 'Top/Mod/README.de.md', 'Top/shot.png',
                        'Top/Mod/LICENSE', 'Top/Mod/minimap/a.json', 'Top/Mod/empty/'],
                       {'mod.json': 'Top/Mod/Mod.json', 'cheats/a.txt': 'top/mod/Cheats/a.txt',
+                       'README.de.md': 'Top/Mod/README.de.md',
                        'minimap/a.json': 'Top/Mod/minimap/a.json'})
         self.refuses(['mod.json', 'cheats/a.txt', 'Cheats/A.txt'], 'the zip has the same file twice')
 
@@ -244,7 +261,7 @@ class ModZip(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), 'error: the zip has an unsafe entry')
 
     def test_zip_without_root_files_unchanged(self):
-        self.installs(['Mod/romfs/chr/np/a.wimdo', 'Mod/readme.md'],
+        self.installs(['Mod/romfs/chr/np/a.wimdo', 'Mod/readme.txt'],
                       {'romfs/chr/np/a.wimdo': 'Mod/romfs/chr/np/a.wimdo'})
 
 

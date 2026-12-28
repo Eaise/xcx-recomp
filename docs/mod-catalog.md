@@ -39,6 +39,8 @@ Square and Y is Triangle.
 | Search | Y | Ctrl+F or /, or click the search box |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
+| On a page: from section to section of a long text | up / down on the D-pad | Up / Down |
+| On a page: scroll the text | left stick | mouse wheel, PgUp / PgDn |
 | On a page: the next picture, and the picture large | right stick, and press it | click it |
 | On a page: Show me how | Y | H |
 | On a page: remove the mod | hold Y | Del |
@@ -99,13 +101,14 @@ back to where you came from: in the grid, to the card of the mod you looked at l
 The line under **On** or **Off** at the top says what the switch does and what else to know, such as that a mod is included and can't
 be removed. **Install**, **Update** and **Remove** are there too: [Installing mods](mod-catalog/installing.md) has the details. Below it are the tabs:
 
-- **Overview**: what the mod does, and what it adds to the game.
+- **Overview**: what the mod does, in its author's words. For a mod without a README, its main points and what it adds to the game.
 - **Settings**: everything you can change. Changes are saved as you make them. The settings are grayed while the mod is
   off: press X, or use the switch at the top of the page, to turn it on. Some mods have more buttons at the bottom: **Show me
   how** (below), and **Forget this save's data**, which drops what the mod kept in the save you have loaded.
 - **Parts**, in the place of Settings when a mod from the library comes in parts: a switch for each part you have. While the
   cursor is on one, X switches that part; anywhere else X and the switch at the top are for the whole mod.
-- **Versions**: the version you have, marked **Active** (**Installed** while the mod is off).
+- **Versions**: what changed in each version, with the one you have marked **Active** (**Installed** while the mod is off). A dot on the tab
+  says that the changes are new since you last looked.
 - **Credits**: who made it, who helped, and its links.
 
 The panel on the right shows the mod's pictures, whether it is healthy, which mods it needs or clashes with, whether co-op partners
@@ -174,4 +177,4 @@ English.
 ## For mod authors
 
 [The mod author guide](mods/README.md) shows how to make a mod, and [Mod catalog cards](mod-catalog-cards.md) how to give it a
-card.
+card. [A mod's page](mod-page.md) shows everything its README and changelog can use.

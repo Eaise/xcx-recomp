@@ -354,22 +354,24 @@ def has_cheats(folder):
 
 
 def lift_root_files(old, final):
-    """Moves what the game reads from a mod's own folder (mod_layout.MOD_ROOT: mod.json, cheats/, minimap/, mapscreen/,
-    collectopedia/) from old, the folder that holds the mod's romfs folder, to final, the mod's folder (old itself: a
-    name in another case gets the game's spelling), where nothing of that name is yet. Names match in any case (the
-    exact spelling first, else the first in sorted order). Runs before the romfs folder moves (and, for a folder named
-    after the mod, before it is renamed), so a failed move (an OSError) leaves the romfs folder where the next listing
-    finds it again and retries."""
+    """Moves what the game reads from a mod's own folder (mod_layout.MOD_ROOT: mod.json, cheats/, card/ and the rest)
+    from old, the folder that holds the mod's romfs folder, to final, the mod's folder (old itself: a name in another
+    case gets the game's spelling), where nothing of that name is yet. Names match in any case (the exact spelling
+    first, else the first in sorted order). Runs before the romfs folder moves (and, for a folder named after the mod,
+    before it is renamed), so a failed move (an OSError) leaves the romfs folder where the next listing finds it again
+    and retries."""
     names = sorted(p.name for p in old.iterdir())
     for entry in mod_layout.MOD_ROOT:
-        want = entry.rstrip('/')
-        name = want if want in names else next((n for n in names if n.lower() == want), None)
-        if name is None:
-            continue
-        src, dst = old / name, final / want
-        kind_ok = src.is_dir() if entry.endswith('/') else src.is_file()
-        if kind_ok and not is_link(src) and not (dst.exists() or dst.is_symlink()):
-            os.replace(src, dst)
+        found = {}   # spelling in the mod's folder -> name here; several for an entry with a language in it
+        for name in names:
+            want = mod_layout.root_name(entry, name)
+            if want and (want not in found or name == want):
+                found[want] = name
+        for want, name in found.items():
+            src, dst = old / name, final / want
+            kind_ok = src.is_dir() if entry.endswith('/') else src.is_file()
+            if kind_ok and not is_link(src) and not (dst.exists() or dst.is_symlink()):
+                os.replace(src, dst)
 
 
 def normalise(root):
