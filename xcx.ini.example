@@ -25,6 +25,9 @@
 # to the largest fitting size of the same shape). Wide sizes such as 3440x1440 and 5120x1440 widen the 3D view.
 # The game resolution and interface fit take effect after restarting.
 # output_res = 1920x1080
+# Cutscene movies when the game resolution is not 16:9: keep (default) shrinks the picture inside black bars, stretch
+# fills the whole picture. Takes effect from the next movie.
+# movie_aspect = keep
 # Keep the interface in proportion above 16:9. Set to 0 for a stretched interface. This does not change
 # the field of view. Use picture_fit = keep to preserve the frame when the window has a different shape.
 # ui_fit = 1
