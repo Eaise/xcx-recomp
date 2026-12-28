@@ -937,7 +937,7 @@ static void gold_chests(const char *path) {
     WANT(b.queued == a.queued && val("gold-chests", "defeats") == 6, "silver and bronze: %u notices, %u", b.queued - a.queued, val("gold-chests", "defeats"));
     fire(MOD_EV_CHEST_DROPPED, 1, 1, 0), fire(MOD_EV_CHEST_DROPPED, 1, 1, 0);   // two of one enemy: told once
     mod_actions_stats(&b);
-    WANT(b.queued - a.queued == 1 && !strcmp(queue[(qtail - 1) % MOD_ACT_QUEUE].text, "A gold chest, after 6 defeats") && !val("gold-chests", "defeats"),
+    WANT(b.queued - a.queued == 1 && !strcmp(queue[(qtail - 1) % MOD_ACT_QUEUE].text, "A gold chest. Defeats it took: 6") && !val("gold-chests", "defeats"),
          "gold: %u notices, %s", b.queued - a.queued, queue[(qtail - 1) % MOD_ACT_QUEUE].text);
     mods_on(0, NULL, NULL);
 }

@@ -76,11 +76,11 @@ void field_spoils_seen(void) { see(&spoils); }
 int field_spoils_up(void) { return lately(&spoils); }
 
 // The game reported a defeated enemy (w1 = its CHR_EnList row). Its kind is the family, or the row for an enemy the game
-// counts under none. In a session the report also comes for the other players' defeats, which the game does not count; with
-// none on, every defeat is this player's, one nobody struck too (a fall).
+// counts under none. In a session the report also comes for the other players' defeats, which the game does not count, nor one
+// whose striker is gone or that nobody struck (a fall): none of these is this player's. With no session on every defeat is.
 void rt_field_defeat(Cpu *c) {
     int counted;
-    const uint32_t enemy = (uint32_t)c->x[1], family = game_watch_family_take(&counted);   // noted just before (game_watch.c)
+    const uint32_t enemy = (uint32_t)c->x[1], family = game_watch_family_take(&counted);   // noted when it was counted (game_watch.c)
     const uint32_t fam = family >= 512 && family < 1024 ? family : 0;
     const uint32_t ev[4] = {enemy, fam, fam ? fam : 0x10000u | enemy, counted || !session_answers_on()};
     mod_event_fire(MOD_EV_ENEMY_DEFEATED, ev, 4);

@@ -67,7 +67,7 @@ MOD_IMPORT(bar) void bar(float x, float y, float w, float h, float share, uint32
 MOD_IMPORT(state) uint32_t state(void *to, uint32_t len);
 // script: hands draw at most 256 bytes, which state gives it; more stops the script
 MOD_IMPORT(show) void show(const void *from, uint32_t len);
-// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat another player made in co-op
+// event_get's fields: which event of its kind this is, when it happened (ms, compare by subtracting); a defeat's row, family and kind; a zone and the one before; a chest's rank (1 gold, 2 silver, 3 bronze), with the row of the enemy that left it; own: 1, or 0 for a defeat the game doesn't count for this player in co-op (another player's, or nobody's)
 enum { EVENT_SEQ = 0, EVENT_TIME = 1, EVENT_ROW = 2, EVENT_FAMILY = 3, EVENT_KIND = 4, EVENT_ZONE = 5, EVENT_FROM = 6, EVENT_RANK = 7, EVENT_OWN = 8 };
 // box's anchor: under the mini-map, below the boxes of other mods
 enum { UNDER_MINIMAP = 0 };

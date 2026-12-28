@@ -66,6 +66,7 @@ int rt_battle_spoils_open(Cpu *c);
 int rt_battle_spoils_busy(Cpu *c);
 int rt_battle_spoils_hud(Cpu *c);
 void rt_watch_family(Cpu *c);                // game_watch.c: the game counts a defeat for the enemy's family (x0)
+void rt_watch_dying(uint64_t part);          // game_watch.c: the enemy (its battle part) whose defeat is reported next
 void rt_field_defeat(Cpu *c);                 // game_field.c: the game reported a defeated enemy (w1 = its row)
 void rt_field_chest(uint32_t enemy, uint32_t rank);   // game_field.c: a defeated enemy (its row) leaves a chest of that rank
 void rt_watch_jump(Cpu *c);                  // game_watch.c: the game asks for a map jump (x0 = the request)

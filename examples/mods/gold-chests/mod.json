@@ -8,7 +8,7 @@
       "defeats": {"keep": "save"}
     },
     "texts": {
-      "gold": {"en": "A gold chest, after {n} defeats", "fr": "Un coffre en or, après {n} victoires"}
+      "gold": {"en": "A gold chest. Defeats it took: {n}", "fr": "Un coffre en or. Victoires qu'il a fallu : {n}"}
     },
     "rules": [
       {"on": "enemy.defeated", "if": ["event.own == 1"], "do": ["add defeats 1"]},

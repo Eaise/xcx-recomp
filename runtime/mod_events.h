@@ -18,7 +18,7 @@ typedef enum {
     MOD_EV_ENEMY_DEFEATED = 1,   // "enemy.defeated": a[0] = the enemy's CHR_EnList row (row), a[1] = its family (the
                                  // play statistic id 512-1023 the game counts it under; 0: none) (family), a[2] = its
                                  // kind: the family, or 0x10000 + the row without one (kind), a[3] = 1, or 0 for a
-                                 // defeat another player made in a session (own). The game thread, at the
+                                 // defeat the game doesn't count for this player in a session (own). The game thread, at the
                                  // game's own defeat report (recomp/field.py; the family from game_watch.c), every defeat the squad tasks hear of.
     MOD_EV_SAVE_LOADED,          // "save.loaded": a[0] = mod_state_save_loads() for it. The present thread, once the world is
                                  // up with that save's mod state (a New Game counts as a load).

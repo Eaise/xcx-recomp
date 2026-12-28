@@ -3,10 +3,10 @@
 //
 // Three entry hooks of its own (recomp/field.py), on the game thread:
 // - main+0x1d45f0, the game counting a defeat toward the enemy's family for its achievements (x0 = the enemy; its u16 at
-//   +0x3d66 is the family's play statistic id, 512..705: all suids share one). It runs just before the defeat report
-//   (main+0x17dad0, game_field.c rt_field_defeat), which takes the family for enemy.defeated. The game calls it for any
-//   enemy, one without a family too, but leaves it out when the defeat is another player's: its three callers ask the one
-//   who struck (bit 6 of the byte at +0xd0: somebody another game plays).
+//   +0x3d66 is the family's play statistic id, 512..705: all suids share one). The defeat report (main+0x17dad0, game_field.c
+//   rt_field_defeat) takes the family for enemy.defeated; a hook ahead of it (main+0x1a4248) says which enemy it is
+//   about. The game counts any enemy, one without a family too, but not a defeat that is another player's: its three
+//   callers ask the one who struck (bit 6 of the byte at +0xd0: somebody another game plays).
 // - main+0x12f960 and main+0x130340, the game's two map jumps (x0 = the request): every door, story or mission warp and
 //   fast travel ends in one of them (main+0x130258 picks between them; the fast travel and some scripts call them
 //   directly).
@@ -35,20 +35,32 @@ int game_watch_running(void) {
 }
 
 // ---- The family of the defeat being reported
-// main+0x1d45f0 counts a defeat in the family statistics just before the game reports that defeat (main+0x17dad0), on
-// the same game thread, so the report takes the family the count noted. A count with no report after it is not known;
-// if one happened, the next report would take its family.
-static uint32_t gw_family;
-static int gw_counted;
+// main+0x1d45f0 counts a defeat in the family statistics as the blow lands; the game reports the defeat (main+0x17dad0) when it
+// handles that enemy's death, on the same game thread. Several counts can come before the first report, so each is kept by the
+// enemy's battle part until that enemy is reported. One that is never reported goes with a save load, or when GW_COUNTS newer
+// ones came; before that only an enemy in the same place in memory could take it.
+enum { GW_COUNTS = 32 };
+static struct { uint64_t part; uint32_t family; } gw_counts[GW_COUNTS];
+static unsigned gw_next;
+static uint64_t gw_dying;
 void rt_watch_family(Cpu *c) {
-    gw_counted = 1;
-    gw_family = c->x[0] ? *(volatile uint16_t *)(c->x[0] + GW_FAMILY_AT) : 0;   // a load; noted whether or not anyone runs
+    static uint32_t of_loads;
+    const uint32_t loads = gw_loads();
+    if (of_loads != loads) of_loads = loads, memset(gw_counts, 0, sizeof gw_counts);
+    const uint64_t part = c->x[0];
+    if (!part) return;
+    unsigned i = 0;
+    while (i < GW_COUNTS && gw_counts[i].part != part) i++;
+    if (i == GW_COUNTS) i = gw_next++ % GW_COUNTS;
+    gw_counts[i].part = part, gw_counts[i].family = *(volatile uint16_t *)(part + GW_FAMILY_AT);   // loads; noted whether or not anyone runs
 }
+void rt_watch_dying(uint64_t part) { gw_dying = part; }
 uint32_t game_watch_family_take(int *counted) {
-    const uint32_t f = gw_family;
-    *counted = gw_counted;
-    gw_family = 0, gw_counted = 0;
-    return f;
+    const uint64_t part = gw_dying;
+    gw_dying = 0, *counted = 0;
+    for (int i = 0; part && i < GW_COUNTS; i++)
+        if (gw_counts[i].part == part) return gw_counts[i].part = 0, *counted = 1, gw_counts[i].family;
+    return 0;
 }
 
 // ---- Fast travel and party wipe

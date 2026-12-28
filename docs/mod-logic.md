@@ -26,7 +26,7 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
 
 | Event | Fields |
 |---|---|
-| `enemy.defeated` | `row` (the enemy's row), `family`, `kind` (the family, or a number of its own for an enemy without one), `own` (0 when another player made it) |
+| `enemy.defeated` | `row` (the enemy's row), `family`, `kind` (the family, or a number of its own for an enemy without one), `own` (0 when the game doesn't count it for this player) |
 | `chest.dropped` | `row` (the enemy that left it), `rank` (1 gold, 2 silver, 3 bronze) |
 | `save.loaded` | |
 | `zone.entered` | `zone`, `from` (0 for the first zone after a load) |
@@ -38,8 +38,9 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
 - `enemy.defeated` comes from the game's own defeat report, the one its squad tasks hear, so every defeat counts the
   same way whoever landed the blow. `family` is the enemy's family as the game counts it for its statistics (0 for an
   enemy it counts under none); `kind` is `family` when there is one, so a mod can tell a run of the same kind of enemy.
-  `own` is 1, and 0 only in a co-op session, for a defeat that another player made: the game itself doesn't count those in
-  this player's statistics, and leaves their `family` 0. A streak that a partner shouldn't break asks `event.own == 1`.
+  `own` is 1 for a defeat of this player's party. It is 0 only in a co-op session, when the game doesn't count the defeat in
+  this player's statistics: another player made it, or nobody did (a fall). The `family` of such a defeat is 0. A streak that
+  a partner shouldn't break asks `event.own == 1`.
 - `chest.dropped` fires for each chest a defeated enemy leaves, as the game rolls its rank: after that enemy's
   `enemy.defeated`, before the chest is opened. An enemy can leave several, or none.
 - `chest.dropped` and `own` came after the rest: a mod that uses either names the capability `chest-events` in
