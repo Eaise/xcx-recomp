@@ -11,7 +11,7 @@
 //   update there, M listed but not installed from here (manual), W a newer version on its own page, S<bytes> its download's
 //   size, H<version> the installed copy's version, last)
 // Commands, in order:
-//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number) before the first look
+//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
 //   rules-off:<id>                   the mod's rules were left out
@@ -37,6 +37,7 @@
 //   page:<id>                        the player knows the mod, as the window says of one they switch (cat_row_seen): "page <1 the rows changed>"
 //   saved:<id>                       waits until the record of known mods on the disk has the mod: "saved <0|1>"
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   pageput:<id>:<field>:<n>         mod_data_page_set alone, without pageset's waits for a regular refresh: "pageput <set>"
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -354,9 +355,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|fyi=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->fyi);
+               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->fyi);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
         const CatSetting *c = cat_setting(i);
@@ -406,7 +407,8 @@ static int run_one(char *a) {
         *st = *diag = 0;
         snprintf(v.id, sizeof v.id, "%s", id);
         snprintf(v.name, sizeof v.name, "%s", id);
-        v.status = atoi(st + 1);
+        v.at_start = st[1] == 'a';
+        v.status = atoi(st + 1 + v.at_start);
         snprintf(v.diagnostic, sizeof v.diagnostic, "%s", diag + 1);
         mod_ui_publish(&v);
         return 0;
@@ -569,6 +571,14 @@ static int run_one(char *a) {
         const int ok = mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1);
         if (!next_set(cat_generation())) return 1;
         printf("pageset %d soon=%d\n", ok, plat_now_ms() - from < 2000);
+    } else if (!strncmp(a, "pageput:", 8)) {
+        char *c = strchr(a + 8, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        const uint64_t gen = cat_generation();
+        printf("pageput %d\n", mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1));
+        if (!next_set(gen)) return 1;
+        settle();
     } else if (!strncmp(a, "idle:", 5)) {
         const uint64_t gen = cat_generation(), ms = strtoull(a + 5, NULL, 10);
         plat_sleep_ms(3500);

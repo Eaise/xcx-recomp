@@ -8,6 +8,7 @@ Builds tests/mod_catalog_source_check.c as tests/mod_catalog_card_test.py does.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -322,6 +323,79 @@ class ModCatalogAvailTest(unittest.TestCase):
         first, last = out.split('row sky-pack|')[1:]
         first, last = (self.rows('row sky-pack|' + o)['sky-pack'] for o in (first, last))
         self.assertEqual([('P' in r['flags'], r['on']) for r in (first, last)], [(False, '1'), (True, '1')])
+
+    # ---- what waits for the next start (CatRow.waits: 1 its switch, 2 a setting read at start, 4 an update)
+    PAGE = {'version': 2, 'id': 'options', 'title': 'Page', 'fields': [
+        {'id': 'speed', 'label': 'Speed', 'type': 'bool', 'default': False, 'applies': 'next-start'},
+        {'id': 'glow', 'label': 'Glow', 'type': 'bool', 'default': False}]}
+
+    def waits(self, out, mod):
+        """The row's waits at each listing of out."""
+        return [int(re.search(r'\|waits=(\d+)\|', l)[1]) for l in out.splitlines() if l.startswith(f'row {mod}|')]
+
+    def test_an_updated_mod_that_runs_waits(self):
+        out = self.run_check('en', 'rows', 'update:potato:1', 'rows', 'switch:potato:0', 'rows', 'switch:potato:1', 'rows')
+        # off, nothing of the update matters: only the switch waits; on again, the update still does
+        self.assertEqual(self.waits(out, 'potato'), [0, 4, 1, 4])
+
+    def test_an_update_taken_back_waits_for_nothing(self):
+        (self.mods / 'potato' / 'library.ini').write_text('version=0.9\n', encoding='utf-8', newline='\n')
+        out = self.run_check('en', 'rows', 'update:potato:1', 'rows', 'update:potato:0.9', 'rows')
+        self.assertEqual(self.waits(out, 'potato'), [0, 4, 0])
+
+    def test_a_mod_updated_while_off_waits_for_nothing(self):
+        out = self.run_check('en', 'rows', 'update:by-hand:2', 'rows', 'switch:by-hand:1', 'rows')
+        self.assertEqual(self.waits(out, 'by-hand'), [0, 0, 1])
+
+    def test_a_folded_rows_parts_wait(self):
+        out = self.run_check('en', 'rows', 'update:sky.rain:2', 'rows', 'update:sky.night:2', 'rows')
+        self.assertEqual(self.waits(out, 'sky-pack'), [0, 0, 4])   # rain is off, night is on
+        # one part off and another on: the entry's own switch reads the same, both parts wait
+        self.write_lib([[*r[:2], '1', *r[3:]] if r[0] == 'pack.a' else r for r in LIB])
+        out = self.run_check('en', 'rows', 'switch:pack.a:0', 'switch:pack.b:1', 'rows')
+        self.assertEqual(self.waits(out, 'other-pack'), [0, 1])
+
+    def lua_mod(self, on, over='0'):
+        self.write_lib(LIB + [['cam', 'lua', on, '0', over, '', 'Cam', 'Someone', '1', '', '', '', 'folder', '', '', '', '']])
+        (self.mods / 'cam').mkdir()
+
+    def test_a_script_mods_update(self):
+        self.lua_mod('1')
+        # one that runs and can start and stop in play: the new copy comes in at once
+        out = self.run_check('en', 'lua:cam:1:', 'rows', 'update:cam:2', 'rows')
+        self.assertEqual(self.waits(out, 'cam'), [0, 0])
+        # one with a part that is read at start waits: loaded, stopped by a fault, refused at this start
+        for status in (1, 4, 3):
+            out = self.run_check('en', f'lua:cam:a{status}:why', 'rows', f'update:cam:{status + 10}', 'rows')
+            # refused: another start with the same files changes nothing; with the update it may
+            self.assertEqual(self.waits(out, 'cam'), [0, 4], status)
+
+    def test_a_script_mod_that_never_loaded(self):
+        self.lua_mod('0')
+        out = self.run_check('en', 'lua:cam:2:', 'rows', 'update:cam:2', 'rows', 'switch:cam:1', 'rows')
+        self.assertEqual(self.waits(out, 'cam'), [0, 0, 1])
+
+    def test_a_script_mod_past_the_limit_waits_for_nothing(self):
+        self.lua_mod('1', over='1')   # the next start doesn't run it either
+        out = self.run_check('en', 'lua:cam:2:', 'rows', 'update:cam:2', 'rows')
+        self.assertEqual(self.waits(out, 'cam'), [0, 0])
+
+    def test_a_setting_read_at_start_waits(self):
+        for mod, applies in (('potato', None), ('classic.one', 'load'), ('classic.one', 'area'), ('classic.one', 'live')):
+            data = {'settings': self.PAGE}
+            if applies:
+                data['applies'] = applies
+            (self.mods / mod / 'mod.json').write_text(json.dumps(data), encoding='utf-8')
+            out = self.run_check('en', 'rows', f'pageput:{mod}:glow:1', 'rows', f'pageput:{mod}:speed:1', 'rows',
+                                 f'pageput:{mod}:speed:0', 'rows', f'pageput:{mod}:glow:0')   # the next pass starts from the defaults
+            self.assertEqual(out.count('pageput 1'), 4)
+            self.assertEqual(self.waits(out, mod), [0, 0, 2, 0], (mod, applies))   # put back: nothing waits
+
+    def test_a_switch_that_waits_for_a_load_needs_no_start(self):
+        (self.mods / 'classic.one' / 'mod.json').write_text('{"applies": "load"}', encoding='utf-8')
+        out = self.run_check('en', 'rows', 'switch:classic.one:0', 'rows')
+        self.assertEqual(self.waits(out, 'classic.one'), [0, 0])
+        self.assertIn('P', self.rows(out)['classic.one']['flags'])   # its badge still says Next load
 
     # ---- sources
     def test_sources(self):

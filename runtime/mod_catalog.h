@@ -169,7 +169,15 @@ typedef struct {
     int saves_safe;               // mod.json "saves_need" with "which": "none": saves keep working without the mod (the page's Save safe)
     // What the mod costs in frame time, as we measured it: on a PC, and on a Steam Deck. "" = not measured; our own mods only.
     char perf[CAT_LINE], perf_deck[CAT_LINE];
+    unsigned waits;               // what of this row waits for the next start, CAT_WAITS_*; 0 = nothing
 } CatRow;
+
+// CatRow.waits: a change that only the next start of the game brings, whatever the row's own "applies" says.
+enum {
+    CAT_WAITS_SWITCH = 1u << 0,    // turned on or off
+    CAT_WAITS_SETTING = 1u << 1,   // a setting that is read at start
+    CAT_WAITS_UPDATE = 1u << 2,    // its files were replaced while it runs: the version from before runs until then
+};
 
 // 1 when the row lists category k (a CatCategory) among its categories; a row with no bits counts under its primary one.
 int cat_row_in(const CatRow *r, int k);

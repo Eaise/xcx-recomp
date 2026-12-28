@@ -5,6 +5,10 @@
 #define XCX_MOD_UI_TESTING
 #include "../runtime/ui/mods_page.cpp"
 static bool banner;   // the mod catalog's banner over the list: here only where a check asks for it, as a button (the real one: tests/mod_catalog_grid_test.py)
+bool catalog_restart_bar(float,bool) {return false;}   // ui/catalog_restart.cpp
+void catalog_restart_request(void) {}
+extern "C" int cat_restart_state(void) {return 0;}
+extern "C" int cat_restart_pending(int *,int) {return 0;}
 bool catalog_launch_pad(float,bool focus_first) {
     if(!banner)return false;
     ImGui::Button("Banner");

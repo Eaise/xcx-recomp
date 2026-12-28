@@ -346,7 +346,9 @@ first, since anything since the last save would be lost. The new copy gets the o
 variable `XCX_RESTART_AFTER` (`rt_restart_game`, `runtime/main.c`) and, before it claims memory, files or the window,
 waits up to two minutes for that process to close, then removes the variable so nothing it starts inherits it. If the
 old game hasn't closed by then, the new copy says so in a message box and doesn't start, so two games never run on one
-save. A second press while the window closes starts nothing more.
+save. A second press while the window closes starts nothing more. On Windows the new copy starts under the program
+that started the game, so a launcher or Steam goes on seeing it. On Linux there is no second process: once the window
+has closed, the same process runs the program again (`plat_restart`, `runtime/platform/platform.h`).
 
 To find these changes, mod files are looked at only when the list changes, when the library updates a mod, when a
 merge is made ahead, and while the Mods tab is open (one look for all its rows, once a second, four times a second while

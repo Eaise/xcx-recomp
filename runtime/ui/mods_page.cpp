@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 extern "C" {
+#include "mod_catalog_restart.h"   // cat_restart_state, cat_restart_pending
 #include "mods.h"
 #include "mod_settings.h"
 #include "mod_in_play.h"
@@ -27,6 +28,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #include "test_hooks.h"
 #include "imgui_internal.h"   // SetFocusID, NavMoveRequestCancel
 #include "ui/catalog_window.h"   // catalog_launch_pad
+#include "ui/catalog_restart.h"
 #include "ui/option_rows.h"   // opt_section: the menu's section heading
 #ifdef XCX_MOD_UI_TESTING
 struct ModsWidget {ImGuiID id;ImGuiWindow *window;ImVec2 low,high;char mod[65],field[65];bool disabled;};
@@ -493,10 +495,12 @@ static void mod_priority(const ModLibView &v,bool idle) {
             if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",menu_text(UI_MODS_UNDO_DESC));
             ImGui::SameLine();
         }
-        ImGui::BeginDisabled(ahead==1||rt_restart_started());
+        // a mod that waits has the restart bar at the page's top, which asks and says how it goes; the load order alone hasn't
+        ImGui::BeginDisabled(ahead==1||rt_restart_started()||cat_restart_state()==CAT_RESTART_WAIT_SAVE);
         if(ImGui::Button(menu_text(UI_MODS_RESTART))){
             restart_failed=false;
-            if(romfs_game_in_world())ImGui::OpenPopup("##restart");   // in the world: ask first
+            if(cat_restart_pending(NULL,0))catalog_restart_request();
+            else if(romfs_game_in_world())ImGui::OpenPopup("##restart");   // in the world: ask first
             else if(!rt_restart_game())restart_failed=true;
         }
         ImGui::EndDisabled();
@@ -939,6 +943,7 @@ void mods_page(float scale,float bottom,bool focus_first) {
     bool first_try=focus_first;
     if(ImGui::BeginChild("##mods_page",ImVec2(0,ImGui::GetContentRegionAvail().y-bottom),ImGuiChildFlags_NavFlattened)) {
         if(focus_first)ImGui::SetScrollY(0);   // the page's top, as the other tabs
+        catalog_restart_bar(scale,true);
         if(catalog_launch_pad(scale,focus_first))focus_first=false;   // the banner that opens the catalog first
         // Lua mod author mode (docs/lua-mods.md): said at the top, where nobody misses it
         if(rt_mods_author_on()){ImGui::PushTextWrapPos(0);ImGui::TextColored(ImVec4(1.0f,0.85f,0.4f,1),"%s",menu_text(UI_MODS_AUTHOR_MODE));ImGui::PopTextWrapPos();}

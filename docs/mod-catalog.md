@@ -108,6 +108,14 @@ Mods that change the game's files or data tables wait for the next start of the 
 the others with a script switch at once ([Lua mods](lua-mods.md) says which). The cards of those that wait say **Next start**
 until then, and putting the change back takes that off again.
 
+When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts mods you turned on or
+off, mods that were updated while they ran, and settings that are read when the game starts. The same bar is at the top of
+F1 > **Mods**. At the title screen the game restarts at once. With a save loaded, you choose:
+
+- **Restart after the next save**: keep playing, and the game restarts as soon as you save or it autosaves. The bar then
+  offers **Don't restart** in case you change your mind.
+- **Restart without saving**: anything since your last save is lost.
+
 At most 64 script mods and 256 mods that change game files can be on at once. The catalog says so when one more doesn't fit.
 
 If the catalog says that some of the mods that come with XCX Recomp are missing, run XCX Setup to put them back.

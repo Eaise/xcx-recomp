@@ -73,8 +73,9 @@ typedef struct { ModLibView lib; ModSnapshot snap; } View;
 static View *built_view, *seen_view;   // the worker's: what build reads, and what sources_generation compares
 static CatRow *part_rows;              // the worker's: an entry's parts while build_group folds them (CAT_MODS_MAX)
 
-// ---- this run's memory: on/off at the first look (for what waits), mod.json and mod.ini read before (warnings once)
-typedef struct { char id[65]; int on; uint64_t json_hash, ini_hash; } Seen;
+// ---- this run's memory: on/off and the copy in the folder at the first look (for what waits), mod.json and mod.ini read
+// before (warnings once)
+typedef struct { char id[65]; int on, copy_read; uint64_t copy, json_hash, ini_hash; } Seen;
 static Seen seen[CAT_MODS_MAX * 2];
 static int seen_count;
 static char seen_file[1024];      // cat_source_seen_file (tests); "" = beside xcx.exe
@@ -270,8 +271,10 @@ static void field_text(const char *mod, const char *lang, const char *key, const
     if (!lang || !mod_ui_text(mod, lang, key, out, cap)) snprintf(out, cap, "%s", fallback ? fallback : "");
 }
 
-static void add_settings(Set *s, int row, const ModView *v, const char *lang) {
-    int en = !strcmp(lang, "en");
+// Returns 1 when a setting that is read at start no longer says what this run started with.
+static int add_settings(Set *s, int row, const ModView *v, const char *lang) {
+    int en = !strcmp(lang, "en"), waits = 0;
+    for (int f = 0; f < v->field_count; f++) waits |= v->fields[f].next_start && v->fields[f].value != v->fields[f].start_value;
     for (int f = 0; f < v->field_count && s->setting_count < CAT_SETTINGS_MAX; f++) {
         const ModField *x = &v->fields[f];
         CatSetting *c = &s->settings[s->setting_count++];
@@ -306,6 +309,7 @@ static void add_settings(Set *s, int row, const ModView *v, const char *lang) {
             else if (x->type == MOD_BOOL || x->type == MOD_INTEGER) snprintf(dst, CAT_NAME, "%c:%d", x->type == MOD_BOOL ? 'b' : 'i', v);
         }
     }
+    return waits;
 }
 
 // ---- one row
@@ -336,6 +340,21 @@ static void lib_origin(CatRow *r, const ModLibRow *lib, int available) {
 }
 
 static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *lang, char en_tagline[CAT_LINE]);
+
+// 1 when the mod's folder holds another copy than at the first look. The library writes library.ini with every install and
+// update, so its bytes tell copies apart: the same version put back is the first copy again, whatever its file times say.
+// A folder without one now (an update moves it into place) counts as unchanged.
+static int copy_changed(const char *dir, Seen *first) {
+    char path[4300];
+    uint64_t size = 0;
+    snprintf(path, sizeof path, "%s/library.ini", dir);
+    char *ini = read_small(path, 65536, &size);
+    const uint64_t copy = ini ? fnv(ini, (size_t)size) : 0;   // fnv is never 0
+    free(ini);
+    if (!first) return 0;
+    if (!first->copy_read) first->copy_read = 1, first->copy = copy;
+    return copy && copy != first->copy;
+}
 
 // 1 when one of the capabilities in names ("a, b") is nothing the player can turn on: the mod needs a newer version of the game.
 static int needs_newer(const char *names) {
@@ -465,8 +484,9 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lua) running = lua->status == MOD_LOADED || lua->status == MOD_STARTING || lua->status == MOD_FAULTED;
     else if (first) running = first->on;
     // A script this start refused, or one past the limit, is on and not running, and the next start does the same with the
-    // same files: that is no change of its switch (its health says what is wrong).
-    const int refused = r->on && lua && lua->status == MOD_INCOMPATIBLE;
+    // same files: that is no change of its switch (its health says what is wrong). It was asked for at this start, though,
+    // so another copy of it does change what the next start does.
+    const int refused = r->on && lua && lua->status == MOD_INCOMPATIBLE, updated = copy_changed(dir, first);
     char why[ROMFS_MOD_WHY] = "";
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
     // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
@@ -474,6 +494,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
     if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
     else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !lib->over_limit) r->flags |= CAT_F_PENDING;
+    if (r->applies == CAT_APPLIES_RESTART) {
+        if (r->flags & CAT_F_PENDING) r->waits |= CAT_WAITS_SWITCH;
+        // off, or off at this start: nothing of the old copy runs once the switch has been applied
+        else if (r->on && updated && !lib->over_limit) r->waits |= CAT_WAITS_UPDATE;
+    }
 
     // health the runtime knows (dependencies come once every row is there)
     if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
@@ -510,10 +535,13 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
 
     // its settings page: mod.json's (any mod) or the one its script registered
     ModView *page = malloc(sizeof *page);
-    int at = s->setting_count;
-    if (page && mod_data_page(r->id, page) == 1) add_settings(s, s->count, page, lang);
-    else if (lua && lua->field_count) add_settings(s, s->count, lua, lang);
+    int at = s->setting_count, changed_setting = 0;
+    if (page && mod_data_page(r->id, page) == 1) changed_setting = add_settings(s, s->count, page, lang);
+    else if (lua && lua->field_count) changed_setting = add_settings(s, s->count, lua, lang);
     free(page);
+    // Whatever the mod's own "applies" says, a setting read at start waits for the start. A mod whose switch needs one too
+    // has nothing that reads it while it is off or before that start: its switch is what waits then, if anything.
+    if (changed_setting && (r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
     r->setting_count = s->setting_count - at;
     if (r->setting_count) r->flags |= CAT_F_SETTINGS;
     s->count++;
@@ -700,6 +728,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
         g->on |= p->on;
         g->saves_safe &= p->saves_safe;
+        g->waits |= p->waits;
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;
         if (cat_row_in(p, CAT_CATEGORY_CHEATS)) g->cats |= 1u << CAT_CATEGORY_CHEATS;
