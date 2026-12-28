@@ -20,9 +20,13 @@ holds a str anywhere is a string column. The invented story:
   the previous thousand.
 - members: MNU_MemberChange rows for pc 1 to 22; pc 1, 2, 3, 5, 7, 11, 12, 14 and 19 are listed by a 1-bit flag
   2000 + pc (MEMBER_PCS), the rest by nothing; pc 3 follows the story (4021..9020) and pc 2 is shown from 5000.
+- gear: nobody joins with any (DEF_PcList is zeros).
 - Skells: preset 51 (the License's) is frame 7, level 30, fuel 3000; Important Items 103 is the License.
 - affinity: level n starts at 7 * n points.
 - tips: BCB34762 row 186 (the online tip) has seen-byte index 7.
+- map: place 1 (flag 2401) is in zone 4, place 2 (2402) in zone 5, place 3 has no flag; each of New LA's hex tables has
+  two hexes, 2410 to 2421.
+- member marks: member pc has the 2-bit flag 2500 + pc; row 30 is of another kind.
 """
 import hashlib
 import json
@@ -35,10 +39,17 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'tools' / 'savegen'))
 from bdat_fixture import Table, write_file  # noqa: E402
 import gamefiles  # noqa: E402
+import world  # noqa: E402
+
+SEEN = world.SEEN_SITE, world.SEEN_FROM     # the real ones; the made-up tables have no such site
+world.SEEN_FROM = 1 << 30
 from gamefiles import Tables, murmur3, xxh64  # noqa: E402
 import fields  # noqa: E402
 import gameconst as K  # noqa: E402
 import grants  # noqa: E402
+import held  # noqa: E402
+import places  # noqa: E402
+import relations  # noqa: E402
 
 HEX_DIGITS = set('0123456789abcdefABCDEF')
 
@@ -57,13 +68,15 @@ def cell(v, is_str):
 
 
 def build(name, columns, rows):
-    """A bdat_fixture.Table of one spec table: dense rows from the lowest id, unspecified cells 0."""
+    """A bdat_fixture.Table of one spec table: dense rows from the lowest id, unspecified cells 0, a column with a
+    negative number signed."""
     ids = sorted(rows)
     strs = {c for r in rows.values() for c, v in r.items() if isinstance(v, str)}
+    signed = {c for r in rows.values() for c, v in r.items() if isinstance(v, int) and v < 0}
     unknown = {c for r in rows.values() for c in r} - set(columns)
     if unknown:
         raise KeyError('%s has no column %s' % (name, ', '.join(sorted(unknown))))
-    cols = [(name_hash(c), 7 if c in strs else 3) for c in columns]
+    cols = [(name_hash(c), 7 if c in strs else 6 if c in signed else 3) for c in columns]
     out = []
     for i in range(ids[0], ids[-1] + 1):
         r = rows.get(i, {})
@@ -83,6 +96,18 @@ def tables(spec):
     return Tables(data=bdat_bytes(spec))
 
 
+def with_chart(spec):
+    """The spec with the tables and columns of the Affinity Chart (relations.py) it does not have, empty."""
+    out = {n: ([*columns], rows) for n, (columns, rows) in spec.items()}
+    for name, columns in (('npc_relatelist', ['flagname', *relations.PEOPLE]),
+                          ('npc_union', [relations.UNION_NAME]), ('FLD_questlist', relations.PLAYS),
+                          ('FLD_EventPopList', ['name', 'gameCondId']),
+                          ('FLD_BladeGuidePopList', ['name', 'gameCondId'])):
+        have = out.setdefault(name, ([], {1: {}}))[0]
+        have += [c for c in columns if c not in have]
+    return out
+
+
 ALIGN = 16
 
 
@@ -91,7 +116,7 @@ def fake_game(folder, spec, files=None):
     The archive holds bdat/common.bdat (the spec) and `files` ({path: bytes}), each stored as it is (a file that does
     not start with xbc1 is returned unchanged by Archive.read). Returns the folder as a str."""
     folder = Path(folder)
-    entries = {'bdat/common.bdat': bdat_bytes(spec)}
+    entries = {'bdat/common.bdat': bdat_bytes(with_chart(spec))}
     entries.update({k.lstrip('/'): v for k, v in (files or {}).items()})
     arh = bytearray(struct.pack('<4sIII', b'sts\0', len(entries), ALIGN, 0))
     ard = bytearray()
@@ -118,6 +143,8 @@ QUEST_COLS = ['prt_quest_id', 'next_quest_a', 'GameCondition', 'category', K.REC
 COND_COLS = ['condType%d' % i for i in range(1, 4)] + ['cond%d' % i for i in range(1, 4)]
 MEMBER_PCS = (1, 2, 3, 5, 7, 11, 12, 14, 19)
 LAO_RANGE = (4021, 9020)     # pc 3 follows the story value here (inside the story ends of chapters 4 and 9)
+# DEF_PcList: the column of each item type a member joins with
+START_COLS = {6: '48D89D65', 7: '600A3E79', 1: 'CA2C1323', 2: '210EA692', 3: '8C5AF281', 4: 'D2D5A9C0', 5: 'C25D95D5'}
 SHOWN_FROM = 5000            # pc 2's icon_cond: a story range from here
 
 
@@ -165,6 +192,18 @@ def spec():
     for pc in range(1, 23):
         members.setdefault(pc, {})['pc_id'] = pc     # the rest of the roster: no conditions
     return {
+        'DEF_PcList': (list(START_COLS.values()), {pc: {} for pc in range(1, 23)}),
+        'WPN_PcList': (['A'], {1: {}}),
+        'AMR_PcList': (['A'], {1: {}}),
+        places.LOCATIONS: (['flg', places.KIND, places.MENU_ROW],
+                           {i: {'flg': f, places.KIND: 1, places.MENU_ROW: 10 + i}
+                            for i, f in ((1, 2401), (2, 2402), (3, 0))}),
+        held.MARK_TABLE: ([held.MARK_KIND, held.MARK_MEMBER, held.MARK_FLAG], {
+            **{pc: {held.MARK_KIND: 3, held.MARK_MEMBER: pc, held.MARK_FLAG: 2500 + pc} for pc in range(1, 23)},
+            30: {held.MARK_KIND: 1, held.MARK_MEMBER: 5, held.MARK_FLAG: 2530}}),
+        places.LOCATION_MENU: ([places.MENU_ZONE], {10 + i: {places.MENU_ZONE: 3 + i} for i in (1, 2, 3)}),
+        **{t: (['flg_open'], {i: {'flg_open': 2409 + 2 * n + i} for i in (1, 2)})
+           for n, t in enumerate(places.NEW_LA_HEXES)},
         'FLD_questlist': (QUEST_COLS, quest),
         'FLD_GameCondition': (COND_COLS, cond),
         'FLD_ConditionList_Scenario': (['S_FLG_MIN', 'S_FLG_MAX'], scenario),

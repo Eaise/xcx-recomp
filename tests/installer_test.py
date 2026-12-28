@@ -81,7 +81,7 @@ class Bed:
         layout = Layout(root=Path('.'), dev=True, release=release, python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'),
                         deps=Path('deps'), runtime=Path('rt'), runtime_lib=Path('lib'), ninja=Path('ninja'),
-                        hactool=Path('hactool'), xlate=Path('xlate'))
+                        xlate=Path('xlate'))
         options = SimpleNamespace(inputs=inputs or {}, fail=dict(fail or {}), verify_ok=verify_ok or {}, ran=[],
                                   verified=[], forced=[], lang='en-US')
         out = io.StringIO()
@@ -284,7 +284,7 @@ class FfxTest(unittest.TestCase):
     def run_ffx(self, windows=True, devices=('AMD Radeon RX 9070 XT',), game_running=False, **opts):
         layout = Layout(root=self.root, dev=True, release='1.0', python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'), deps=Path('deps'), runtime=Path('rt'),
-                        runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'))
+                        runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'))
         options = SimpleNamespace(**{'fsr4': True, **opts})
         out = io.StringIO()
         ctx = runner.Context(layout, self.dest, self.temp, Reporter(out=out), options, state=state.load(self.dest))
@@ -701,7 +701,7 @@ class Fsr3Test(unittest.TestCase):
         paths = {'fsr3_lib': self.lib, 'ffx_license': self.lic} if release else {}
         layout = Layout(root=Path('.'), dev=True, release='1.0', python=Path('python'), tools=Path('tools'),
                         recomp=Path('recomp'), llvm=Path('llvm'), deps=Path('deps'), runtime=Path('rt'),
-                        runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'),
+                        runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'),
                         **paths)
         out = io.StringIO()
         ctx = runner.Context(layout, self.dest, self.temp, Reporter(out=out), SimpleNamespace(),
@@ -951,32 +951,6 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(sorted(i for i in used if i not in catalog), [])
 
 
-class KeysTest(unittest.TestCase):
-    """#158: a title.keys picked for prod.keys is named as such. The keys here are made up."""
-
-    def inputs_error(self, text):
-        from installer import steps
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
-            for name in ('base.nsp', 'update.nsp'):
-                (d / name).write_bytes(b'')
-            (d / 'keys.txt').write_text(text, encoding='utf-8')
-            options = SimpleNamespace(base=d / 'base.nsp', update=d / 'update.nsp', keys=d / 'keys.txt')
-            with self.assertRaises(runner.InstallError) as e:
-                steps.Check().inputs(SimpleNamespace(options=options))
-            return e.exception.args[0]
-
-    def test_title_keys_is_named(self):
-        title = ''.join(f'{i:032x} = {i * 7:032X}\n' for i in range(1, 4))
-        self.assertEqual(self.inputs_error(title), 'check.keys_title_keys')
-        self.assertEqual(self.inputs_error('\ufeff' + title.replace('\n', '\r\n')), 'check.keys_title_keys')
-
-    def test_other_keys_without_header_key(self):
-        self.assertEqual(self.inputs_error('key_area_key_application_00 = ' + '0' * 32 + '\n'),
-                         'check.keys_no_header_key')
-        self.assertEqual(self.inputs_error(''), 'check.keys_no_header_key')
-
-
 class IdleTest(unittest.TestCase):
     """Why a step ends as skipped (Step.idle)."""
 
@@ -1115,6 +1089,7 @@ class FirstInstallFolderTest(unittest.TestCase):
         from installer.steps import EARLY_FOLDERS
         folders = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))['folders']
         paths = [entry['path'] for entries in folders.values() for entry in entries]
+        paths.remove('{install}/game')   # the install folder itself
         self.assertTrue(paths)
         self.assertEqual([p for p in paths if p.removeprefix('{install}/game/') not in EARLY_FOLDERS], [])
 
@@ -1216,7 +1191,8 @@ class CliTest(unittest.TestCase):
         import re
         root = Path(__file__).resolve().parent.parent
         args = json.loads((root / 'recomplauncher.json').read_text(encoding='utf-8'))['prepare']['args']
-        known = set(re.findall(r"add_argument\('(--[a-z0-9-]+)'", (root / 'installer' / 'cli.py').read_text()))
+        known = set(re.findall(r"'(--[a-z0-9-]+)'", ' '.join(
+            re.findall(r"add_argument\(('--[^)]*)", (root / 'installer' / 'cli.py').read_text()))))
         options = [a.split('=')[0] for a in args if a.startswith('--')]
         self.assertEqual([o for o in options if o not in known], [])
         self.assertIn('--fsr4', options)
@@ -1226,6 +1202,16 @@ class CliTest(unittest.TestCase):
         prepare = json.loads((root / 'recomplauncher.json').read_text(encoding='utf-8'))['prepare']
         self.assertEqual(prepare['done'], ['{install}/game/' + state.DONE])
         self.assertIn('{install}/game', prepare['args'])
+
+    def test_launcher_can_update_without_the_players_copy(self):
+        # RecompLauncher runs the setup again from the install folder when the player's copy is gone or no longer a kind
+        # Setup takes: it needs keeps_copy, folders.game, and every argument with {input:base} in one piece to drop it
+        manifest = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        prepare, inputs = manifest['prepare'], [i['id'] for i in manifest['inputs']]
+        self.assertIs(prepare['keeps_copy'], True)
+        self.assertEqual(manifest['folders']['game'], [{'path': '{install}/game'}])
+        self.assertEqual(inputs, ['base', 'dlss'])
+        self.assertEqual([a for a in prepare['args'] if '{input:' in a], ['--base={input:base}', '--dlss-file={input:dlss}'])
 
     def test_launcher_upscaler_choices_are_values_the_game_takes(self):
         # recomplauncher.json's Upscaling setting writes upscaler with no section, so it edits the line wherever the game
@@ -1259,11 +1245,20 @@ class RecentTest(unittest.TestCase):
         self.addCleanup(patch.stop)
         self.dest = self.tmp / 'XCX'
         self.dest.mkdir()
-        self.src = {}
+        self.src = {'base': str(self.game('extracted game'))}
+        self.old = {}   # what earlier releases recorded: no longer inputs
         for name in ('base', 'update', 'dlc', 'keys'):
             f = self.tmp / f'{name}.bin'
             f.write_text('x', encoding='utf-8')
-            self.src[name] = str(f)
+            self.old[name] = str(f)
+
+    def game(self, name):
+        """A folder that looks like an extracted game."""
+        folder = self.tmp / name
+        (folder / 'exefs').mkdir(parents=True)
+        (folder / 'exefs' / 'main').write_bytes(b'x')
+        (folder / 'romfs.bin').write_bytes(b'x')
+        return folder
 
     def installed(self, paths=None):
         data = state.empty('test')
@@ -1308,17 +1303,21 @@ class RecentTest(unittest.TestCase):
         self.assertEqual(recent.load(), {'dest': str(self.dest), **self.src})
         self.assertFalse(self.file.with_name('setup.json.tmp').exists())
 
-    def test_keys_contents_never_stored(self):
+    def test_an_earlier_releases_inputs_are_not_filled_in_and_not_kept(self):
         from installer import recent
-        Path(self.src['keys']).write_text('header_key = 00112233' + chr(10), encoding='utf-8')
+        self.installed(self.old)
+        self.file.parent.mkdir(parents=True)
+        self.file.write_text(json.dumps({'format': 1, 'dest': str(self.dest), 'style': 'game', **self.old}), encoding='utf-8')
+        self.assertEqual(recent.load(), {'dest': str(self.dest)})
         recent.save(str(self.dest), self.src)
-        self.assertNotIn('00112233', self.file.read_text(encoding='utf-8'))
+        self.assertEqual(json.loads(self.file.read_text(encoding='utf-8')),
+                         {'format': 1, 'dest': str(self.dest), 'style': 'game', **self.src})
 
     def test_empty_field_keeps_saved_value(self):
         from installer import recent
         self.installed()
         recent.save(str(self.dest), self.src)
-        recent.save(str(self.dest), {'base': '', 'update': '  ', 'dlc': '', 'keys': self.src['keys']})
+        recent.save(str(self.dest), {'base': ' '})
         self.assertEqual(recent.load()['base'], self.src['base'])
 
     def test_gone_paths_stay_empty(self):
@@ -1326,33 +1325,25 @@ class RecentTest(unittest.TestCase):
         from installer import recent
         self.installed()
         recent.save(str(self.dest), self.src)
-        os.remove(self.src['update'])
-        loaded = recent.load()
-        self.assertNotIn('update', loaded)
-        self.assertEqual(loaded['base'], self.src['base'])
+        os.remove(Path(self.src['base']) / 'romfs.bin')
+        self.assertEqual(recent.load(), {'dest': str(self.dest)})
 
     def test_folder_without_state_is_not_filled(self):
         from installer import recent
         recent.save(str(self.dest), self.src)
-        loaded = recent.load()
-        self.assertNotIn('dest', loaded)
-        self.assertEqual(loaded['keys'], self.src['keys'])   # the paths of a run that stopped before its first save
+        self.assertEqual(recent.load(), self.src)   # the path of a run that stopped before its first save
 
     def test_folder_record_wins(self):
         from installer import recent
-        other = self.tmp / 'other-update.nsp'
-        other.write_text('y', encoding='utf-8')
-        self.installed({'update': str(other), 'dlc': [str(self.tmp / 'gone.nsp'), self.src['dlc']]})
+        other = str(self.game('other'))
+        self.installed({'base': other})
         recent.save(str(self.dest), self.src)
-        loaded = recent.load()
-        self.assertEqual(loaded['update'], str(other))
-        self.assertEqual(loaded['dlc'], self.src['dlc'])
-        self.assertEqual(loaded['base'], self.src['base'])   # not in the folder's record: from the per-user file
+        self.assertEqual(recent.load()['base'], other)
 
     def test_from_folder(self):
         from installer import recent
-        self.installed({'base': self.src['base'], 'keys': str(self.tmp / 'moved.keys')})
-        self.assertEqual(recent.from_folder(str(self.dest)), {'base': self.src['base']})
+        self.installed(self.src)
+        self.assertEqual(recent.from_folder(str(self.dest)), self.src)
         self.assertEqual(recent.from_folder(str(self.tmp / 'nothing')), {})
 
     def test_recorded_shaders(self):   # a rerun of the window keeps the folder's shader choice (gui fill_from_folder)
@@ -1645,31 +1636,6 @@ class RecentTest(unittest.TestCase):
         self.assertEqual([(e['id'], e['step']) for e in errors], [('compile.exe_in_use', 'check')])
         self.assertEqual({p.name: p.read_bytes() for p in bed.dest.iterdir()}, before)   # still complete, as it was
 
-    def test_the_extraction_copies_nothing_when_xcx_builder_is_there(self):
-        """The space check asks for both Program NCAs only for hactool; a merge that falls back to it shows its phases."""
-        from unittest import mock
-        from installer import steps
-        files = {n: self.tmp / n for n in ('base', 'update', 'keys')}
-        for f in files.values():
-            f.write_bytes(b'')
-        seen = []
-        reporter = SimpleNamespace(progress=lambda step, phase, done=None, total=None, unit=None, force=False:
-                                   seen.append((phase, total)))
-        ctx = SimpleNamespace(options=SimpleNamespace(**files), layout=SimpleNamespace(hactool='hactool'),
-                              dest=self.tmp, temp=self.tmp, reporter=reporter)
-        with mock.patch.object(steps, 'load_keys', return_value={'header_key': b''}), \
-                mock.patch.object(steps.Check, 'open_input', return_value=7), \
-                mock.patch.object(steps.extract, 'find_builder', side_effect=['xcx-builder', None]):
-            self.assertEqual([steps.Check().inputs(ctx), steps.Check().inputs(ctx)], [0, 14])
-
-        def merge(*_args, phase, progress):
-            for name in ('builder', 'copy', 'merge', 'index'):
-                phase(name)
-        with mock.patch.object(steps.extract, 'merge_update_romfs', merge), \
-                mock.patch.object(steps.extract, 'merge_space', return_value=14):
-            steps.Extract().merge(ctx, 'base', 'update', 'keys', self.tmp / 'romfs', {'romfs': {'size': 9}})
-        self.assertEqual(seen, [('merge', None), ('copy', 14), ('merge', 9), ('index', None)])
-
     def test_game_check_lets_a_run_with_nothing_to_change_go_on(self):
         from unittest import mock
         from installer import steps
@@ -1756,15 +1722,15 @@ class RecentTest(unittest.TestCase):
 
     def test_merge_paths(self):
         from installer import recent
-        given = SimpleNamespace(game=None, base=Path(self.src['base']), update=Path(self.src['update']),
-                                dlc=[Path(self.src['dlc'])], keys=Path(self.src['keys']))
-        paths = recent.merge_paths(None, given)
-        self.assertEqual(paths, {**self.src, 'dlc': [self.src['dlc']]})
-        # an update given only --dest keeps them; a file that does not exist is not recorded
-        only_dest = SimpleNamespace(game=None, base=None, update=self.tmp / 'gone.nsp', dlc=None, keys=None)
-        self.assertEqual(recent.merge_paths(paths, only_dest), paths)
-        folder = SimpleNamespace(game=self.tmp, base=None, update=None, dlc=None, keys=None)
-        self.assertEqual(recent.merge_paths(paths, folder)['base'], str(self.tmp))
+        other = str(self.game('other'))
+        run = lambda previous, game=None: recent.merge_paths(previous, SimpleNamespace(game=game))
+        self.assertEqual(run(None, Path(other)), {'base': other})
+        self.assertEqual(run(self.src), self.src)                         # only --dest: the recorded one
+        self.assertEqual(run(self.src, Path(other)), {'base': other})
+        self.assertEqual(run(self.src, self.tmp / 'gone'), self.src)
+        self.assertEqual(run(self.old, Path(self.old['base'])), {})       # an earlier release's files
+        away = {'base': str(self.tmp / 'unplugged' / 'game')}
+        self.assertEqual(run(away), away)                                 # its drive may come back
 
 
 if __name__ == '__main__':

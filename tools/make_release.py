@@ -14,7 +14,7 @@ cached in toolchain/release-dl/ and checked against the sha256 in PINS; a mismat
     runtime/   libxcxrt.a and libxcxrt-v2.a (build_game.py --make-runtime-lib with llvm/, --cpu x86-64-v3 and -v2), the
                runtime headers, romfs.c, patches.c and mod_menu_adapter.c (compiled per install),
                deps/ (headers and import libraries of SDL3, Opus, libvpx, Vulkan and VMA)
-    bin/       xcx_xlate.exe (+ .id), hactool.exe, xcx-unpack.exe (tools/build_unpack.py), SDL3.dll (upstream),
+    bin/       xcx_xlate.exe (+ .id), xcx-unpack.exe (tools/build_unpack.py), SDL3.dll (upstream),
                libopus-0.dll, ninja.exe
     recomp/, tools/, data/, installer/, licenses/, THIRD_PARTY_NOTICES.md, xcx.ini.example, docs/mods/, public API references and examples/mods/
     VERSION    the repository's VERSION plus the commit, 0.1.0+973c626 (VERSION alone outside a git checkout); the
@@ -26,7 +26,7 @@ release, or the TotK Recomp release whose bin/totk_xlate.exe is the same transla
 unpacking them; runtime/, the sources and the launcher are still built from this checkout.
 
 Assembling the folder reads no game files, so it runs on a CI runner (.github/workflows/release.yml), after
-tools/build_hactool.py and tools/build_xlate.py: libxcxrt.a takes the module layout from tools/runtime-layout.
+tools/build_xlate.py: libxcxrt.a takes the module layout from tools/runtime-layout.
 
 --prove compiles generated/upd and links build/release-check/xcx.exe with nothing but the folder's python/, llvm/,
 runtime/ and bin/ (PATH holds the Windows system directory and those), then runs the four probes there. It needs a
@@ -41,6 +41,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -107,9 +108,9 @@ LLVM_SKIP_DIRS = {'aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32'
 LLVM_SKIP_SUFFIXES = {'.idl', '.tlb'}
 
 # tools/ files the installer steps run (and what they import), copied from the repo.
-TOOLS_FILES = ['build_game.py', 'cfg_rows.py', 'build_shaders.py', 'check_content.py', 'extract.py', 'package_select.py', 'romfs_index.py', 'mod_support.py', 'cheats.py',
+TOOLS_FILES = ['build_game.py', 'cfg_rows.py', 'build_shaders.py', 'check_content.py', 'game_check.py', 'romfs_index.py', 'mod_support.py', 'cheats.py',
                'prepare_shaders.py', 'shader_census.py', 'shader_list.py']   # the setup's shader seed (installer/steps.py Prepare)
-TOOLS_DIRS = ['vendor/macnativegames', 'data']   # data/: expected hashes
+TOOLS_DIRS = ['data']   # data/: expected hashes
 RUNTIME_LAYOUT = ROOT / 'tools' / 'runtime-layout'   # build_game.py --gen of libxcxrt.a
 # The runtime libraries a release ships, by build_game.py --cpu: the installer picks by the host's x86-64 level
 RUNTIME_LIBS = (('x86-64-v3', 'libxcxrt.a'), ('x86-64-v2', 'libxcxrt-v2.a'))
@@ -222,9 +223,9 @@ def dir_size(p):
 
 
 def mng_license():
-    """MacNativeGames' licence: from refs/ when it is checked out, else the copy beside its vendored extractors."""
+    """MacNativeGames' licence: from refs/ when it is checked out, else the copy in tools/vendor."""
     ref = MAIN_ROOT / 'refs' / 'MacNativeGames' / 'LICENSE'
-    return ref if ref.is_file() else ROOT / 'tools' / 'vendor' / 'macnativegames' / 'LICENSE'
+    return ref if ref.is_file() else ROOT / 'tools' / 'vendor' / 'MacNativeGames-LICENSE'
 
 
 def check_runtime_layout(gen):
@@ -289,14 +290,14 @@ def build_python(out):
     run(['uv', 'pip', 'install', '--target', py / 'Lib' / 'site-packages', '--python', sys.executable,
          '--python-platform', 'windows', '--python-version', '3.14', '--only-binary', ':all:',
          '-r', ROOT / 'tools' / 'requirements-installer.txt'], env=env)
-    shutil.rmtree(py / 'Lib' / 'site-packages' / 'bin', ignore_errors=True)   # numpy/cffi console scripts
+    shutil.rmtree(py / 'Lib' / 'site-packages' / 'bin', ignore_errors=True)   # numpy's console scripts
     tk = tcltk_files()
     for dll in ('_tkinter.pyd', 'tcl90.dll', 'tcl9tk90.dll', 'zlib1.dll'):
         shutil.copy2(tk / 'DLLs' / dll, py / dll)
     copy_tree(tk / 'Lib' / 'tkinter', py / 'tkinter', lambda r: r.startswith('__pycache__'))
     copy_tree(tk / 'tcl', py / 'tcl', lambda r: r.endswith(('.lib', '.sh')) or r.startswith('nmake'))
     check = subprocess.run([str(py / 'python.exe'), '-I', '-c',
-                            'import tkinter, numpy, lz4.block, cryptography, cffi, pycparser; '
+                            'import tkinter, numpy, lz4.block; '
                             'print("python ok: Tcl", tkinter.Tcl().eval("info patchlevel"), "numpy", numpy.__version__)'],
                            env=clean_env(py), capture_output=True, text=True)
     if check.returncode:
@@ -333,8 +334,6 @@ def build_bin(out):
     b.mkdir(parents=True, exist_ok=True)
     for f in ('xcx_xlate.exe', 'xcx_xlate.id'):
         shutil.copy2(MAIN_ROOT / 'build' / 'xlate' / f, b / f)
-    shutil.copy2(MAIN_ROOT / 'toolchain' / 'hactool' / 'hactool.exe', b / 'hactool.exe')
-    copy_builder(out, 'xcx-builder.exe')
     dll = unpack('sdl3-dll') / 'SDL3.dll'
     if sha256_file(dll) != SDL3_DLL_SHA256:
         sys.exit(f'{dll}: not the pinned SDL3.dll')
@@ -365,23 +364,6 @@ def build_deps(out):
     shutil.copy2(zstd / 'lib' / 'libzstd.a', d / 'lib')
 
 
-def copy_builder(out, exe):
-    """bin/xcx-builder and the licences of its crates, as tools/build_builder.py left them, from this checkout or the main
-    one; only when they were built from this tree's sources."""
-    import build_builder
-    for root in dict.fromkeys((ROOT, MAIN_ROOT)):
-        built = root / 'toolchain' / 'builder'
-        stamp = built / 'identity.txt'
-        if stamp.is_file() and stamp.read_text(encoding='utf-8').strip() == build_builder.identity() \
-                and (built / exe).is_file() and (built / 'LICENSES.txt').is_file():
-            shutil.copy2(built / exe, out / 'bin' / exe)
-            (out / 'bin' / exe).chmod(0o755)
-            (out / 'licenses').mkdir(exist_ok=True)
-            shutil.copy2(built / 'LICENSES.txt', out / 'licenses' / 'xcx-builder-LICENSES.txt')
-            return
-    sys.exit(f'{exe} is missing or older than tools/xcx_builder: run python tools/build_builder.py first')
-
-
 def collect_licenses(out):
     lic = out / 'licenses'
     lic.mkdir(parents=True, exist_ok=True)
@@ -393,7 +375,6 @@ def collect_licenses(out):
         (unpack('sdl3-dll') / 'LICENSE.txt', 'SDL3-LICENSE.txt'),
         (unpack('zstd') / 'ucrt64' / 'share' / 'licenses' / 'zstd' / 'LICENSE', 'zstd-LICENSE.txt'),
         (ROOT / 'runtime' / 'shaders' / 'ffx' / 'LICENSE.txt', 'FidelityFX-FSR-LICENSE.txt'),
-        (MAIN_ROOT / 'toolchain' / 'hactool' / 'LICENSE', 'hactool-LICENSE.txt'),
         (mng_license(), 'MacNativeGames-LICENSE.txt'),
     ]
     for src, name in pairs:
@@ -405,14 +386,18 @@ def collect_licenses(out):
         shutil.copy2(out / 'llvm' / name, lic / 'llvm-mingw-LICENSE.txt')
 
 
+# What earlier releases carried for reading packed game files, by path under python/ and licenses/
+OLD_PIECES = re.compile(r'(^|/)(_?cffi|pycparser|cryptography)[^/]*(/|$)|^(hactool|xcx-builder)-LICENSE')
+
+
 def take_prebuilt(out, src):
     """python/, llvm/, runtime/deps/, bin/ and licenses/ copied from the unpacked release src. The translator is renamed
     to xcx_xlate when src is the TotK Recomp release."""
     for d in ('python', 'llvm', 'licenses'):
-        copy_tree(src / d, out / d, lambda r: '__pycache__' in r)
+        copy_tree(src / d, out / d, lambda r: '__pycache__' in r or OLD_PIECES.search(r))
     copy_tree(src / 'runtime' / 'deps', out / 'runtime' / 'deps')
     (out / 'bin').mkdir(parents=True, exist_ok=True)
-    for name in ('hactool.exe', 'ninja.exe', 'SDL3.dll', 'libopus-0.dll'):
+    for name in ('ninja.exe', 'SDL3.dll', 'libopus-0.dll'):
         shutil.copy2(src / 'bin' / name, out / 'bin' / name)
     stem = 'xcx_xlate' if (src / 'bin' / 'xcx_xlate.exe').is_file() else 'totk_xlate'
     for ext in ('.exe', '.id'):
@@ -703,7 +688,6 @@ def main():
     out.mkdir(parents=True)
     if args.src:
         llvm = take_prebuilt(out, args.src.resolve())
-        copy_builder(out, 'xcx-builder.exe')   # an earlier release may have none, or an older one
     else:
         build_python(out)
         llvm = build_llvm(out)

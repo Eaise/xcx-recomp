@@ -135,7 +135,7 @@ jobs:
           fi
 
   # The steps of release.yml's windows and linux jobs; keep them in step with it. Unlike a release, these restore the
-  # unpacked Linux toolchain and the built hactool, xcx_xlate and Tcl/Tk from caches (keys: tools/ci_cache_keys.py).
+  # unpacked Linux toolchain and the built xcx_xlate and Tcl/Tk from caches (keys: tools/ci_cache_keys.py).
   windows:
     if: github.event_name != 'push' || github.ref != 'refs/heads/master' || github.repository == 'jmars125/xcx-recomp'
     runs-on: windows-2025
@@ -154,15 +154,9 @@ jobs:
         with:
           path: toolchain/release-dl
           key: dl-${{ runner.os }}-${{ steps.keys.outputs.dl-windows }}
-      # hactool and the translator, keyed on their sources (tools/build_hactool.py identity(), tools/build_xlate.py
-      # identity()) and the month: MSYS2's gcc, the .NET SDK and the runner's Visual Studio linker are not pinned, so a
-      # cached build is made again with today's at least monthly. A hit skips installing gcc (hactool) or the .NET SDK
-      # (xcx_xlate); only these builds use them.
-      - id: hactool
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: toolchain/hactool
-          key: hactool-${{ runner.os }}-${{ steps.keys.outputs.hactool-windows }}
+      # The translator, keyed on its sources (tools/build_xlate.py identity()) and the month: the .NET SDK and the runner's
+      # Visual Studio linker are not pinned, so a cached build is made again with today's at least monthly. A hit skips
+      # installing the .NET SDK, which only this build uses.
       - id: xlate
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -171,25 +165,12 @@ jobs:
             build/xlate/xcx_xlate.id
           key: xlate-${{ runner.os }}-${{ steps.keys.outputs.xlate-windows }}
       - uses: ./.github/actions/software-vulkan
-      # A core update (pacman, bash, msys2-runtime) makes the first -Syu close MSYS2 before it installs anything, so
-      # update twice, then install. A bare -Sy before -S is a partial upgrade.
-      - name: MSYS2 gcc and make for hactool
-        if: steps.hactool.outputs.cache-hit != 'true'
-        run: |
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Syu --noconfirm"
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Syu --noconfirm"
-          C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed make mingw-w64-ucrt-x86_64-gcc"
-      - if: steps.hactool.outputs.cache-hit != 'true'
-        run: python tools/build_hactool.py
       - if: steps.xlate.outputs.cache-hit != 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
       - if: steps.xlate.outputs.cache-hit != 'true'
         run: python tools/build_xlate.py
-      - run: python tools/build_builder.py
-      - run: python -m pip install -r tools/requirements-installer.txt   # for the next line
-      - run: python tests/xcx_builder_test.py -v   # the xcx-builder this package ships
       - run: python tools/make_release.py --out build/release/XCX-Setup --zip build/release/${{ env.PACKAGE }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -228,16 +209,9 @@ jobs:
             toolchain/release-work/llvm-linux
             toolchain/release-work/sniper
           key: llvm-linux-${{ runner.os }}-${{ steps.keys.outputs.llvm-linux }}
-      # hactool, xcx_xlate and Tcl/Tk as built against that LLVM and sysroot, with their .built stamps
+      # xcx_xlate and Tcl/Tk as built against that LLVM and sysroot, with their .built stamps
       # (make_release_linux.py tool_stamp). The translator's key also names the month, as on Windows. A hit on it skips
       # the .NET SDK, which only the translator's build uses.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            toolchain/release-work/hactool-linux/hactool
-            toolchain/release-work/hactool-linux/LICENSE
-            toolchain/release-work/hactool-linux/.built
-          key: hactool-linux-${{ runner.os }}-${{ steps.keys.outputs.hactool-linux }}
       - id: xlate
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -254,9 +228,6 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
-      - run: python tools/build_builder.py
-      - run: python -m pip install -r tools/requirements-installer.txt   # for the next line
-      - run: python tests/xcx_builder_test.py -v   # the xcx-builder this package ships
       - uses: ./.github/actions/software-vulkan
       # glslang-tools compiles the shaders of libffx_fsr3_vk.so (tools/fsr3lib/build.py), spirv-tools checks each of them
       - run: sudo apt-get install -y make pkg-config glslang-tools spirv-tools

@@ -355,6 +355,316 @@ static int check_edges(int fz) {
     return fails ? 1 : 0;
 }
 
+static int gcd_int(int a, int b) {
+    while (b != 0) {
+        int t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+static int is_finite_d(double x) {
+    return x == x && (x - x) == 0.0;
+}
+
+// Strict IEEE-754 sqrt for test oracle / error measurement: propagates NaN and negative inputs (never masks to 0).
+static double test_sqrt_strict(double x) {
+    double r;
+#if defined(__AVX__)
+    __asm__("vsqrtsd %1, %1, %0" : "=x"(r) : "x"(x));
+#elif defined(__SSE2__)
+    __asm__("sqrtsd %1, %0" : "=x"(r) : "x"(x));
+#else
+    if (!(x >= 0.0)) return 0.0 / 0.0;
+    if (x == 0.0) return 0.0;
+    r = x > 1.0 ? x : 1.0;
+    for (int i = 0; i < 64; i++) {
+        double next = 0.5 * (r + x / r);
+        if (next == r) break;
+        r = next;
+    }
+#endif
+    return r;
+}
+
+static void nlerp_step_2d(double *ux, double *uy, float g) {
+    double nx = *ux + (double)g * (1.0 - *ux);
+    double ny = *uy + (double)g * (0.0 - *uy);
+    double norm2 = nx * nx + ny * ny;
+    double inv = 1.0 / test_sqrt_strict(norm2);
+    *ux = nx * inv;
+    *uy = ny * inv;
+}
+
+static int check_nlerp(int fz) {
+    int fails = 0;
+    const uint32_t nan_payload = 0x7fc12345u;
+    const uint32_t neg_zero = 0x80000000u;
+    const uint32_t pos_zero = 0x00000000u;
+    const uint32_t pos_inf = 0x7f800000u;
+    const uint32_t neg_inf = 0xff800000u;
+
+    // 1. 0-ULP passthrough at scale == 1.0f (including subnormals under FZ=1, <=0, >=1, inf, NaN)
+    uint32_t pass_vals[] = {
+        pos_zero, neg_zero, 0x00000001u, 0x007fffffu, 0x3dcccccd, 0x3f000000u, 0x3f666666u,
+        0x3f800000u, 0x3fc00000u, 0xbf000000u, 0xbf800000u, pos_inf, neg_inf, nan_payload,
+    };
+    float chords_pass[] = {0.0f, 1.0f, 2.0f, 3.0f, -1.0f, u2f(nan_payload)};
+    for (size_t i = 0; i < sizeof(pass_vals) / sizeof(pass_vals[0]); i++) {
+        for (size_t j = 0; j < sizeof(chords_pass) / sizeof(chords_pass[0]); j++) {
+            fails += check_bit("nlerp s=1", f2u(rt_nlerp_gain(u2f(pass_vals[i]), chords_pass[j], 1.0f)), pass_vals[i]);
+        }
+    }
+
+    // 2. Out-of-range g preservation
+    uint32_t oor_vals[] = {pos_zero, neg_zero, 0xbf000000u, 0x3f800000u, 0x3fc00000u, pos_inf, neg_inf, nan_payload};
+    float scales_edge[] = {0.25f, 0.5f, 2.0f, 0.0f, -1.0f, u2f(pos_inf), u2f(neg_inf), u2f(nan_payload)};
+    for (size_t i = 0; i < sizeof(oor_vals) / sizeof(oor_vals[0]); i++) {
+        for (size_t j = 0; j < sizeof(scales_edge) / sizeof(scales_edge[0]); j++) {
+            fails += check_bit("nlerp oor", f2u(rt_nlerp_gain(u2f(oor_vals[i]), 1.4f, scales_edge[j])), oor_vals[i]);
+        }
+    }
+
+    // 3. Scale edge cases inside g in (0, 0.35], including antipodal d == 2.0f
+    float d_edges[] = {0.0f, 1.0f, 2.0f, 2.005f};
+    for (size_t j = 0; j < sizeof(d_edges) / sizeof(d_edges[0]); j++) {
+        float d = d_edges[j];
+        fails += check_bit("nlerp s=0", f2u(rt_nlerp_gain(0.1f, d, 0.0f)), pos_zero);
+        fails += check_bit("nlerp s=-2", f2u(rt_nlerp_gain(0.1f, d, -2.0f)), pos_zero);
+        fails += check_bit("nlerp s=-inf", f2u(rt_nlerp_gain(0.1f, d, u2f(neg_inf))), pos_zero);
+        fails += check_bit("nlerp s=+inf", f2u(rt_nlerp_gain(0.1f, d, u2f(pos_inf))), 0x3f800000u);
+        fails += check_bit("nlerp s=nan", f2u(rt_nlerp_gain(0.1f, d, u2f(nan_payload))), nan_payload);
+    }
+
+    // 4. Positive subnormal g recovers normal float32 at scale == 2.0f even under MXCSR.DAZ = 1
+    fails += check_bit("nlerp subnormal g s=2",
+                       f2u(rt_nlerp_gain(u2f(0x007fffffu), 1.5f, 2.0f)),
+                       f2u(rt_ema_gain(u2f(0x007fffffu), 2.0f)));
+
+    // 5. Small-chord limit matches rt_ema_gain within 1 ULP; antipodal clamp d in (2.0, 2.01] matches d == 2.0
+    float g_small[] = {0.03f, 0.10f, 0.20f, 0.35f};
+    float s_small[] = {0.25f, 0.5f, 2.0f, 5.0f};
+    for (size_t i = 0; i < sizeof(g_small) / sizeof(g_small[0]); i++) {
+        for (size_t j = 0; j < sizeof(s_small) / sizeof(s_small[0]); j++) {
+            uint32_t u_ema = f2u(rt_ema_gain(g_small[i], s_small[j]));
+            uint32_t u_d0 = f2u(rt_nlerp_gain(g_small[i], 0.0f, s_small[j]));
+            uint32_t u_dn0 = f2u(rt_nlerp_gain(g_small[i], u2f(neg_zero), s_small[j]));
+            uint32_t diff0 = u_d0 > u_ema ? u_d0 - u_ema : u_ema - u_d0;
+            if (diff0 > 1u || u_dn0 != u_d0) {
+                fprintf(stderr, "FAIL nlerp d=0 g=%g s=%g: got=%08x ema=%08x dn0=%08x\n",
+                        g_small[i], s_small[j], u_d0, u_ema, u_dn0);
+                fails++;
+            }
+            uint32_t u_d2 = f2u(rt_nlerp_gain(g_small[i], 2.0f, s_small[j]));
+            uint32_t u_d2c = f2u(rt_nlerp_gain(g_small[i], 2.005f, s_small[j]));
+            fails += check_bit("nlerp d=2.005 clamp", u_d2c, u_d2);
+        }
+    }
+
+    // 6. Out-of-domain chords and gains fall back bit-for-bit to rt_ema_gain (including d == 2.0f)
+    float bad_chords[] = {-0.01f, 2.02f, 5.0f, u2f(pos_inf), u2f(neg_inf), u2f(nan_payload)};
+    for (size_t i = 0; i < sizeof(bad_chords) / sizeof(bad_chords[0]); i++) {
+        fails += check_bit("nlerp bad chord",
+                           f2u(rt_nlerp_gain(0.1f, bad_chords[i], 0.25f)),
+                           f2u(rt_ema_gain(0.1f, 0.25f)));
+    }
+    float hi_gains[] = {0.36f, 0.5f, 0.8f};
+    for (size_t i = 0; i < sizeof(hi_gains) / sizeof(hi_gains[0]); i++) {
+        fails += check_bit("nlerp hi gain fallback d=1.5",
+                           f2u(rt_nlerp_gain(hi_gains[i], 1.5f, 0.25f)),
+                           f2u(rt_ema_gain(hi_gains[i], 0.25f)));
+        fails += check_bit("nlerp hi gain fallback d=2.0",
+                           f2u(rt_nlerp_gain(hi_gains[i], 2.0f, 0.25f)),
+                           f2u(rt_ema_gain(hi_gains[i], 0.25f)));
+    }
+    // High-g / near-180 two-step accuracy (regression for rt_pm_log_series range reduction)
+    fails += check_bit("nlerp s=2 exact g=0.3494 d=1.9984",
+                       f2u(rt_nlerp_gain(0.349399984f, 1.99839997f, 2.0f)),
+                       0x3ee19762u);
+
+    // 7. Monotonically non-decreasing float32 output across scales in the cubic domain + antipodal non-zero check
+    float mono_scales[] = {0.05f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 2.5f, 5.0f, 20.0f, 24.0f, 100.0f, u2f(pos_inf)};
+    float mono_ds[] = {0.0f, 0.5f, 1.4f, 1.95f, 2.0f};
+    float mono_gs[] = {0.03f, 0.10f, 0.20f, 0.35f};
+    for (size_t gi = 0; gi < sizeof(mono_gs) / sizeof(mono_gs[0]); gi++) {
+        for (size_t di = 0; di < sizeof(mono_ds) / sizeof(mono_ds[0]); di++) {
+            float prev = 0.0f;
+            for (size_t si = 0; si < sizeof(mono_scales) / sizeof(mono_scales[0]); si++) {
+                float s = mono_scales[si];
+                float v = rt_nlerp_gain(mono_gs[gi], mono_ds[di], s);
+                if (!(v >= prev && v > 0.0f && v <= 1.0f)) {
+                    fprintf(stderr, "FAIL nlerp mono g=%g d=%g s=%g v=%g prev=%g\n",
+                            mono_gs[gi], mono_ds[di], s, v, prev);
+                    fails++;
+                }
+                // Antipodal u = (-1, 0), t = (1, 0): |u + v*(t - u)| = |1 - 2*v| stays well above 1e-6f
+                if (mono_ds[di] == 2.0f) {
+                    float rem = 1.0f - 2.0f * v;
+                    if (rem < 0.0f) rem = -rem;
+                    if (rem < 1.5e-5f) {
+                        fprintf(stderr, "FAIL nlerp antipodal near-zero vector g=%g s=%g v=%08x rem=%g\n",
+                                mono_gs[gi], s, f2u(v), rem);
+                        fails++;
+                    }
+                }
+                prev = v;
+            }
+        }
+    }
+
+    // 8. 2-step identity at scale == 2.0f and multi-step 30 vs high-FPS angular accuracy (0.1..179.99 deg)
+    // Unit vectors parameterized by chord d = 2*sin(theta/2): ux = 1 - d^2/2, uy = sqrt(1 - ux^2) (no <math.h>).
+    float test_ds[] = {0.00175f, 0.261f, 0.765f, 1.4142135f, 1.7320508f, 1.9318517f, 1.9828897f, 1.9980964f, 1.9999985f};
+    float test_gs[] = {0.03f, 0.07f, 0.10f, 0.13f, 0.20f};
+    int fps_list[] = {60, 73, 90, 120, 144, 240};
+    const double rad_per_deg = 3.14159265358979323846 / 180.0;
+    double max_err_13 = 0.0, max_err_20 = 0.0, max_err_s2 = 0.0;
+
+    for (size_t gi = 0; gi < sizeof(test_gs) / sizeof(test_gs[0]); gi++) {
+        float g = test_gs[gi];
+        for (size_t di = 0; di < sizeof(test_ds) / sizeof(test_ds[0]); di++) {
+            double d0 = (double)test_ds[di];
+            double ux0 = 1.0 - 0.5 * d0 * d0;
+            double uy0 = test_sqrt_strict(1.0 - ux0 * ux0);
+
+            // scale == 2.0 2-step identity
+            double rx = ux0, ry = uy0, sx = ux0, sy = uy0;
+            nlerp_step_2d(&rx, &ry, g);
+            nlerp_step_2d(&rx, &ry, g);
+            float gs2 = rt_nlerp_gain(g, (float)d0, 2.0f);
+            nlerp_step_2d(&sx, &sy, gs2);
+            double sq_s2 = (sx - rx) * (sx - rx) + (sy - ry) * (sy - ry);
+            double err_s2_deg = test_sqrt_strict(sq_s2) / rad_per_deg;
+            if (!is_finite_d(sx) || !is_finite_d(sy) || !is_finite_d(sq_s2) || !is_finite_d(err_s2_deg)) {
+                fprintf(stderr, "FAIL nlerp s=2 non-finite g=%g d0=%g gs2=%g\n", g, d0, gs2);
+                fails++;
+            } else if (err_s2_deg > max_err_s2) {
+                max_err_s2 = err_s2_deg;
+            }
+
+            for (size_t fi = 0; fi < sizeof(fps_list) / sizeof(fps_list[0]); fi++) {
+                int fps = fps_list[fi];
+                int g_div = gcd_int(fps, 30);
+                int ref_steps = 30 / g_div;
+                int hi_steps = fps / g_div;
+                int chunks = 24 / ref_steps;
+                if (chunks < 1) chunks = 1;
+                float s = 30.0f / (float)fps;
+
+                double ux_ref = ux0, uy_ref = uy0;
+                double ux_hi = ux0, uy_hi = uy0;
+                for (int ch = 0; ch < chunks; ch++) {
+                    for (int r = 0; r < ref_steps; r++) nlerp_step_2d(&ux_ref, &uy_ref, g);
+                    for (int h = 0; h < hi_steps; h++) {
+                        double dx = 1.0 - ux_hi;
+                        double dy = -uy_hi;
+                        float d_cur = (float)test_sqrt_strict(dx * dx + dy * dy);
+                        nlerp_step_2d(&ux_hi, &uy_hi, rt_nlerp_gain(g, d_cur, s));
+                    }
+                    double sq_err = (ux_hi - ux_ref) * (ux_hi - ux_ref) + (uy_hi - uy_ref) * (uy_hi - uy_ref);
+                    double err_deg = test_sqrt_strict(sq_err) / rad_per_deg;
+                    if (!is_finite_d(ux_hi) || !is_finite_d(uy_hi) || !is_finite_d(sq_err) || !is_finite_d(err_deg)) {
+                        fprintf(stderr, "FAIL nlerp non-finite g=%g d0=%g fps=%d\n", g, d0, fps);
+                        fails++;
+                    } else {
+                        if (g <= 0.13f && err_deg > max_err_13) max_err_13 = err_deg;
+                        if (err_deg > max_err_20) max_err_20 = err_deg;
+                    }
+                }
+            }
+        }
+    }
+    // 8b. Multi-second temporal convergence at 179.95 deg and 179.99 deg (including non-integer ratios 73, 144 fps)
+    {
+        double near_eps_deg[] = {0.05, 0.01};
+        float near_gs[] = {0.10f, 0.13f};
+        int near_fps[] = {60, 73, 120, 144, 240};
+        for (size_t ei = 0; ei < sizeof(near_eps_deg) / sizeof(near_eps_deg[0]); ei++) {
+            double eps = near_eps_deg[ei] * rad_per_deg;
+            double uy0 = eps - (eps * eps * eps) / 6.0;
+            double ux0 = -test_sqrt_strict(1.0 - uy0 * uy0);
+            for (size_t gi = 0; gi < sizeof(near_gs) / sizeof(near_gs[0]); gi++) {
+                float g = near_gs[gi];
+                for (size_t fi = 0; fi < sizeof(near_fps) / sizeof(near_fps[0]); fi++) {
+                    int fps = near_fps[fi];
+                    int g_div = gcd_int(fps, 30);
+                    int ref_steps = 30 / g_div;
+                    int hi_steps = fps / g_div;
+                    int chunks = (72 + ref_steps - 1) / ref_steps;
+                    float s = 30.0f / (float)fps;
+                    double ux_ref = ux0, uy_ref = uy0, ux_hi = ux0, uy_hi = uy0;
+                    for (int ch = 0; ch < chunks; ch++) {
+                        for (int r = 0; r < ref_steps; r++) nlerp_step_2d(&ux_ref, &uy_ref, g);
+                        for (int h = 0; h < hi_steps; h++) {
+                            double dx = 1.0 - ux_hi, dy = -uy_hi;
+                            float d_cur = (float)test_sqrt_strict(dx * dx + dy * dy);
+                            nlerp_step_2d(&ux_hi, &uy_hi, rt_nlerp_gain(g, d_cur, s));
+                        }
+                        double sq_err = (ux_hi - ux_ref) * (ux_hi - ux_ref) + (uy_hi - uy_ref) * (uy_hi - uy_ref);
+                        double err_deg = test_sqrt_strict(sq_err) / rad_per_deg;
+                        if (!(err_deg < 0.015)) {
+                            fprintf(stderr, "FAIL nlerp near-anti eps=%g g=%g fps=%d ch=%d err=%.6f deg\n",
+                                    near_eps_deg[ei], g, fps, ch, err_deg);
+                            fails++;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (max_err_s2 > 0.001) {
+        fprintf(stderr, "FAIL nlerp s=2 err=%.6f deg > 0.001\n", max_err_s2);
+        fails++;
+    }
+    if (max_err_13 > 0.002) {
+        fprintf(stderr, "FAIL nlerp g<=0.13 err=%.6f deg > 0.002\n", max_err_13);
+        fails++;
+    }
+    if (max_err_20 > 0.02) {
+        fprintf(stderr, "FAIL nlerp g<=0.20 err=%.6f deg > 0.02\n", max_err_20);
+        fails++;
+    }
+
+    // 9. FP_SETS state isolation (s2 = nlerp_gain(s2, s0, p+0x4c), matching main+0xa9c44)
+    Cpu c_raw;
+    memset(&c_raw, 0, sizeof c_raw);
+    Cpu *const c = rt_cpu_rebase(&c_raw);
+    c->nzcv = 0x60000000ull;
+    c->fpsr = 0x0000000Au;
+    u128 canary = ((u128)0xDEADBEEFCAFEBABEull << 64) | 0x1122334400000000ull;
+    c->v[0] = canary | f2u(1.9318517f);
+    c->v[2] = canary | f2u(0.10f);
+    c->v[4] = canary | 0x5678u;
+    uint32_t slot = f2u(0.25f);
+#ifdef RT_VLOCALS
+    const unsigned VMASK = (1u << 0) | (1u << 2);
+    u128 vr[32];
+    unsigned vd_ = 0, *const vdp = &vd_;
+    char *vb_ = (char *)c->v + 128;
+    __asm__("" : "+r"(vb_));
+    VSYNC_IN(0); VSYNC_IN(2);
+#endif
+    FP_SETS(2, rt_nlerp_gain(VSF32(2), VSF32(0), rt_patch_load_f32((uint64_t)(uintptr_t)&slot)));
+#ifdef RT_VLOCALS
+    VSYNC_OUT_D(0); VSYNC_OUT_D(2);
+#endif
+    if ((c->v[2] >> 32) != 0) {
+        fprintf(stderr, "FAIL nlerp FP_SETS did not clear upper 96 bits\n");
+        fails++;
+    }
+    if (c->v[0] != (canary | f2u(1.9318517f)) || c->v[4] != (canary | 0x5678u) ||
+        c->nzcv != 0x60000000ull || c->fpsr != 0x0000000Au) {
+        fprintf(stderr, "FAIL nlerp modified unrelated state\n");
+        fails++;
+    }
+    fails += check_bit("nlerp FP_SETS result", (uint32_t)c->v[2], f2u(rt_nlerp_gain(0.10f, 1.9318517f, 0.25f)));
+
+    printf("nlerp fz=%d: max_err(s=2)=%.6f deg, max_err(g<=0.13)=%.6f deg, max_err(g<=0.20)=%.6f deg, fails=%d\n",
+           fz, max_err_s2, max_err_13, max_err_20, fails);
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) {
         fprintf(stderr, "usage: %s <0|1 ftz_daz> <oracle_file> <expected_count>\n", argv[0]);
@@ -365,5 +675,6 @@ int main(int argc, char **argv) {
     if (set_ftz_daz(fz)) return 1;
     int rc = check_oracle(argv[2], fz, expected);
     rc |= check_edges(fz);
+    rc |= check_nlerp(fz);
     return rc;
 }

@@ -3,7 +3,7 @@
 Adapted from MacNativeGames games/totk/scripts/prepare_romfs_backend.py @ b75be8cf (MIT, Copyright (c) 2026
 MacNativeGames contributors).
 
-Input: <romfs>/index.json ({status, romfs_size, romfs_sha256, files: [{path, offset, size}]}) as tools/extract.py
+Input: <romfs>/index.json ({status, romfs_size, romfs_sha256, files: [{path, offset, size}]}) as tools/import_game.py
 writes it, and <romfs>/romfs.bin, whose size must match. Output, both in the build directory (never in the repo):
 
     romfs-index.bin   XCXRFS1 layout: header <8sQQ (magic, count, strings offset), count 24-byte rows <QQII (offset,
