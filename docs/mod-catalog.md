@@ -14,6 +14,8 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 The list of mods under that button is still there, with everything it does: installing, updating, removing and each mod's
 settings. [Installing a mod](installing-a-mod.md) goes through it step by step.
 
+Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
+
 ## Controls
 
 The letters are the ones on an Xbox or a Nintendo controller. On a PlayStation controller, A is Cross, B is Circle, X is

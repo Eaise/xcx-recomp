@@ -522,9 +522,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                     "to finish. Takes effect at once.",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "Streamlined",
     [UI_MENU_TARGET_LINES] = "Target Lines",
-    [UI_MENU_MOVED] = "now in F1 > Mods",
-    [UI_MENU_MOVED_DESC] = "This is a mod now. Its switch and its settings are in the Mods tab, and your old choice went along. "
-                           "Select this row to open the tab. If the mod isn't listed there, run XCX Setup again.",
+    [UI_MENU_MOVED] = "now in the Mod Catalog",
+    [UI_MENU_MOVED_DESC] = "%s is a mod now. Its switch and its settings are on its page in the Mod Catalog, which you also "
+                           "find in F1 > Mods. Select this row to open the page.",
 
     [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
     [UI_MENU_SPEAKER_SETUP] = "Speaker setup",
@@ -1530,8 +1530,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_RESULTS_DESC] = "战斗结束时显示什么、何时显示。精简会先显示获得的经验值一秒，然后打开战利品窗口，关闭窗口后再显示等级提升、战技和技能的通知。原始为游戏自带：窗口会盖住经验值，或者等所有通知播完才出现。立即生效。",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "精简",
     [UI_MENU_TARGET_LINES] = "目标连线",
-    [UI_MENU_MOVED] = "现已移至 F1 > 模组",
-    [UI_MENU_MOVED_DESC] = "此功能现已改为模组。它的开关和设置都在“模组”标签页中，你之前的选择已保留。选择此行即可打开该标签页。如果那里没有列出该模组，请重新运行 XCX Setup。",
+    [UI_MENU_MOVED] = "现已移至模组目录",
+    [UI_MENU_MOVED_DESC] = "%s现已改为模组。它的开关和设置都在模组目录中它的页面上，也可以从 F1 > 模组 进入。选择此行即可打开该页面。",
     [UI_MENU_SIM_ONLINE_GROUP] = "在线",
     [UI_MENU_SIM_ONLINE] = "在线模式",
     [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）使用联机插件；此处显示“即将推出”时，按模拟运行。从“关”切换或在标题画面更改时立即生效；其他情况稍后生效（行下方会注明）。",

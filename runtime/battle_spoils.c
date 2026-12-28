@@ -164,7 +164,7 @@ static float line_weight(const Line *l) {
     return card > w ? card : w;
 }
 
-// A line's time before the whole list is fitted. The Sold tag comes in over 0.4 s: such a line is never up for less than STEP_MS.
+// A line's time before the whole list is fitted. The Sold tag comes in over 0.4 s: such a line gets STEP_MS or more here.
 static float line_ms(const Line *l, float time) {
     float ms = line_weight(l) * STEP_MS * time;
     return l->sold && ms < STEP_MS ? STEP_MS : ms;

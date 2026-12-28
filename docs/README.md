@@ -39,8 +39,8 @@ them on and off without leaving the game. When a mod needs another one, the cata
 ### [Target Lines](target-lines.md)
 
 In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an arc from each fighter to its target,
-colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Mods
-tab.
+colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the Mod
+Catalog.
 
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
 

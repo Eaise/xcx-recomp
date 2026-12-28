@@ -63,6 +63,11 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
 // A row that runs an action: true on A or a click. id: unique on the page and not a setting ("##copy_info"); value:
 // shown on the right ("" none).
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");
+// A notice where a row used to be: name, then quietly where it went, with no plate until the cursor or the mouse is on it. True on
+// A, Enter or a click, which goes there. The texts are the caller's own.
+bool opt_moved(const char *id, const char *name, const char *where, const char *desc);
+// The cursor is on such a notice, drawn since the last call: the footer says Open instead of Change.
+bool opt_on_moved(void);
 // An on / off row over a list the caller builds, not a setting (a cheat, a mod). id: unique on the page, not a setting;
 // label and desc are shown as they are. Returns true when the player flipped it; the caller keeps the state.
 // opt_disable_next greys it out as any row.

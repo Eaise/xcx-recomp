@@ -3,8 +3,8 @@
 // whose switch changes other mods too. Menu thread only (ui/menu.cpp menu_overlay_frame).
 #pragma once
 
-// Opens the window, with no filter and no search. from: where it was opened, so B on a page opened from What's New goes back there.
-enum CatalogFrom { CATALOG_FROM_MODS = 0, CATALOG_FROM_NEWS };
+// Opens the window, with no filter and no search. from: where it was opened, so B on a page opened from What's New or F1 > Game goes back there.
+enum CatalogFrom { CATALOG_FROM_MODS = 0, CATALOG_FROM_NEWS, CATALOG_FROM_GAME };
 void catalog_window_show(CatalogFrom from = CATALOG_FROM_MODS);
 // What's New's button for a mod: opens the window on this mod's page, installed or not, on or off. B there closes the window, and
 // what was under it shows again. False, and nothing opens, for an id the catalog doesn't list.
@@ -24,3 +24,6 @@ void catalog_window_text_poll(void);
 // The banner that opens the window, at the top of F1 > Mods (ui/mods_page.cpp mods_page). focus_first: the tab's first focus
 // goes to it; returns true when it took it.
 bool catalog_launch_pad(float scale, bool focus_first);
+// On F1 > Game, where features that are mods now had their rows: a notice for each of these mods that is installed (ui/option_rows.h
+// opt_moved), which opens its page. B on the page comes back to that row.
+void catalog_moved_rows(const char *const *ids, int n);

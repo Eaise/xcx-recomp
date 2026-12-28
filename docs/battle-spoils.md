@@ -23,7 +23,7 @@ On the mod's page, tab **Settings**. A change counts from the next loot; the def
 
 | Setting | Choices | What it does |
 |---|---|---|
-| Time per item | Brief, **Normal**, Long | how long the panel stays on each item: 0.6, 1 or 1.75 times the times below, and at most 12, 20 or 35 seconds for the whole list. An item with copies sold stays at least 0.8 seconds, long enough to read what they gave |
+| Time per item | Brief, **Normal**, Long | how long the panel stays on each item: 0.6, 1 or 1.75 times the times below, and at most 12, 20 or 35 seconds for the whole list. An item with copies sold stays at least 0.8 seconds, long enough to read what they gave, unless a long list is shortened to fit |
 | Items listed | None, No materials, **All** | *No materials* leaves out crafting materials, and a fight that gave nothing else shows no panel; *None* never shows it |
 | Gear cards | Off, Prime and up, **All gear** | which highlighted gear gets its card. Gear without one goes by like any other item, and equal pieces that only differ in their traits share a line |
 
