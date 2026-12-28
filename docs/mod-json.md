@@ -62,7 +62,7 @@ in a mod with a `script`, so they can be written now and change nothing. The two
 |---|---|---|---|
 | `card` | an object, [below](#card) | a plain card | that part is left off |
 | `scope` | `"all"`, `"save"` | `"all"` | the default |
-| `coop` | `"shared"`, `"local"` | unknown, counted as shared | the default; a mod with a `script` isn't started |
+| `coop` | `"shared"`, `"local"`; `"never"` is accepted, but this version doesn't keep the mod out of co-op yet | unknown, counted as shared | the default; a mod with a `script` isn't started |
 | `applies` | `"live"`, `"area"`, `"load"`, `"restart"` | `"live"` | the default |
 | `depends` | up to 16 mods: the name of the mod's folder, or `{"id", "version"}` with that name in `id` | none | an entry without a usable `id` is left out; one whose `version` can't be used stays and counts as not met |
 | `conflicts` | the same | none | an entry without a usable `id` is left out, and so is one for the mod itself; one whose `version` can't be used matches every version |
@@ -146,7 +146,7 @@ after the `=`. Any mistake rejects the mod.
 | `language` | `lua55-basic-v1` | rejected |
 | `version` | three numbers, such as `1.0.0` | rejected |
 | `name` | 1 to 96 bytes | the id |
-| `coop` | `shared`, `local` | `shared` |
+| `coop` | `shared`, `local`, `never` (as in `mod.json`) | `shared` |
 | `requires` | the folder names of up to 16 other Lua mods, with commas and no spaces | none |
 
 `requires` means something else here than in `mod.json`: these are mods, not capabilities.
@@ -177,7 +177,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
 | `text/`, `tutorial/`, `art/` | words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
-| `card/` | the card's pictures | not yet |
+| `card/` | the card's pictures | yes |
 | `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things
@@ -186,8 +186,9 @@ The game writes these in `mods` or beside it. They are the player's, so leave th
 
 | File | Holds |
 |---|---|
-| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 32 |
+| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 256 |
 | `mods/enabled.txt` | Lua mods that are on, at most 64 |
+| `mods/.previous/` | folders of mods the player had put there or changed, which an install replaced after a question |
 | `mods/mod-status.txt` | mods that aren't applied, and why |
 | `mods/capabilities.txt` | what this build has, for `requires` |
 | `mod-settings/<folder>.ini` | the player's settings for a mod |

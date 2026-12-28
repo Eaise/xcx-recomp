@@ -174,8 +174,9 @@ Show your mod in the game. A cover is small on screen, so one clear subject beat
 and words in the picture don't translate: put them in a caption. Leave controller buttons out of the pictures, since a
 player's controller and bindings may differ.
 
-**Installing from a zip:** XCX Setup doesn't take a `card/` folder from a zip yet, only `mod.json` and
-[a few folders](mod-json.md#other-files-and-folders). For now, pictures arrive only when the mod's folder is copied into `mods/` by hand.
+**Installing from a zip:** the game and XCX Setup take `mod.json`, `card/` and
+[a few more folders](mod-json.md#other-files-and-folders) from beside the zip's `romfs/` folder. A picture in a folder
+with a name of your own is lost.
 
 ## Translations
 

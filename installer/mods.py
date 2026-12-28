@@ -60,10 +60,10 @@ from .layout import is_release, mod_folders_of
 from .mod_folders import is_link, valid_id
 
 LIBRARY = 'https://raw.githubusercontent.com/jmars125/xcx-recomp-mods/main/'
-# The library publishes two lists. index.json (format 2) holds only what every released manager installs: Lua mods and
-# game-file mods downloaded as one zip; releases up to 0.1.21 and the game's own library list (runtime/mod_library.c)
-# read it. index-3.json (format 3) holds every entry, also those downloaded from their own page ("download":
-# "manual"), in parts, or as RAR ("archive": "rar"); this manager reads it. An index given by --mods-index may be
+# The library publishes three lists. index.json (format 2) holds only what every released manager installs: Lua mods and
+# game-file mods downloaded as one zip; releases up to 0.1.21 read it. index-3.json (format 3) also holds those
+# downloaded from their own page ("download": "manual"), in parts, or as RAR ("archive": "rar"); this manager reads it.
+# The game's own library list (runtime/mod_library.c) reads index-4.json, and the other two without it. An index given by --mods-index may be
 # either format.
 INDEX_FILE = 'index-3.json'
 INDEX_FALLBACK = 'index.json'    # read when the library has no index-3.json yet (it lists Lua and zip entries only)

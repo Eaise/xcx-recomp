@@ -57,7 +57,7 @@ static const char *lang = "en-US";
 const char *ov_language(void) { return lang; }
 // The mods folder for left_out_test: the enabled mods and their mod.json, by folder.
 static uint32_t generation;
-static struct { const char *folder, *json; } folder_json[40];
+static struct { const char *folder, *json; } folder_json[ROMFS_MODS_MAX + 8];
 static int nfolders;
 uint32_t romfs_mods_generation(void) { return generation; }
 int romfs_mods_enabled(char (*ids)[65], int cap) {
@@ -957,7 +957,7 @@ static void many(void) {
         snprintf(owner, sizeof owner, "mod%02d", m);
         const int ok = load(owner, "{\"values\": {\"n\": {}}, \"rules\": [{\"on\": \"save.loaded\", \"do\": [\"add n 1\"]}]}", err);
         if (m < MOD_RULES_MODS) WANT(ok, "%s: %s", owner, err);
-        else WANT(!ok && strstr(err, "more than 32 mods with rules") && nlogics == MOD_RULES_MODS, "past the limit: %s", err);
+        else WANT(!ok && strstr(err, "more than 264 mods with rules") && nlogics == MOD_RULES_MODS, "past the limit: %s", err);
     }
     for (int m = 0; m < MOD_RULES_MODS; m++) {
         char owner[16];

@@ -326,12 +326,29 @@ class ModPageTest(unittest.TestCase):
         out = self.pages('get:oddpage')
         self.assertTrue(out[-1].startswith('get -1'), out)
 
-    def test_pages_past_the_limit_are_refused(self):
-        for i in range(65):
-            self.mod(f'm{i:02}', PAGE)
-        out = [x for x in self.pages(*[f'get:m{i:02}' for i in range(65)]) if not x.startswith('log ')]
-        self.assertTrue(all(x.startswith('get 1') for x in out[:64]), out[:64])
-        self.assertEqual(out[64], 'get -1 this build shows the pages of 64 mods at most')
+    def test_many_pages(self):
+        # as many as game-file mods can be on: the last one's stored choice is read, not its default
+        names = [f'm{i:03}' for i in range(256)]
+        for name in names:
+            self.mod(name, PAGE)
+        for n in (65, 256):
+            last = names[n - 1]
+            out = self.pages(*[f'get:{x}' for x in names[:n]], f'value:{last}:speed', f'set:{last}:speed:5',
+                             f'value:{last}:speed', f'value:{names[0]}:speed')
+            self.assertEqual([x for x in out[:n] if not x.startswith('get 1 ')], [])
+            self.assertEqual([x.split()[1:4:2] for x in out[n:n + 1] + out[n + 2:]], [['1', '3'], ['1', '5'], ['1', '3']])
+            # the next start, the last mod asked first and then after all the others
+            self.assertEqual(self.pages(f'value:{last}:speed')[0].split()[3], '5')
+            self.assertEqual(self.pages(*[f'get:{x}' for x in names[:n]], f'value:{last}:speed')[-1].split()[3], '5')
+
+    def test_mods_past_the_limit_are_logged(self):
+        # 1024 mods looked at (no folder, so no page), then one with a page
+        self.mod('late', PAGE)
+        many = ['many:1024']
+        out = self.pages(*many, 'value:late:speed', 'value:late:speed')
+        self.assertEqual([x.split()[:2] for x in out if x.startswith('value')], [['value', '0']] * 2)
+        self.assertEqual(len([x for x in out if 'more than 1024 mods' in x]), 1, out)
+        self.assertEqual(self.pages('many:1023', 'value:late:speed')[-1].split()[1], '1')
 
     def test_a_removed_setting_that_comes_back(self):
         # version 2 of the mod has no "speed"; a change made there keeps its value for version 3, which has it again

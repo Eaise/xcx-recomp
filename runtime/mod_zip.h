@@ -24,23 +24,56 @@ static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tabl
                                        "mapscreen/",  // its map screen tiles (minimap_tiles.c)
                                        "collectopedia/",   // collectible pictures, region banners (collect_sheets.c)
                                        "variants/",    // file sets its settings page picks (romfs_mods.c, mod_state.c)
+                                       "card/",       // its card's pictures (mod_catalog_card.c)
                                        // docs/mod-folders.md: a feature's texts (folder_text.c), tutorial pictures
                                        // (tutorials_mod.c) and artwork
                                        "text/", "tutorial/", "art/"};
+
+static inline char mod_root_low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+static inline int mod_root_same(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (mod_root_low(a[i]) != mod_root_low(b[i])) return 0;
+    return 1;
+}
+
+// A language code of n bytes as the menu spells it (ui_text.c, menu_lang), into out: two or three letters, then maybe
+// '-' and a region of two letters or a script of four ("RU" -> "ru", "ZH-hans" -> "zh-Hans", "pt-br" -> "pt-BR").
+// 0 when it is not one, so README.example.md is not a page.
+static inline int mod_root_lang(const char *s, size_t n, char out[9]) {
+    size_t dash = 0;
+    while (dash < n && s[dash] != '-') dash++;
+    size_t rest = dash < n ? n - dash - 1 : 0;
+    if (dash < 2 || dash > 3 || (dash < n && rest != 2 && rest != 4)) return 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = mod_root_low(s[i]);
+        if (i != dash && (c < 'a' || c > 'z')) return 0;
+        out[i] = i > dash && (rest == 2 || i == dash + 1) ? (char)(c - 32) : c;
+    }
+    out[n] = 0;
+    return 1;
+}
 
 // Whether name (one part of a path) is the MOD_ROOT entry, in any case; its spelling in the mod's folder, without a
 // folder's '/', into out (MOD_ROOT_NAME bytes).
 #define MOD_ROOT_NAME 32
 static inline int mod_root_name(const char *entry, const char *name, char *out) {
-    size_t len = strlen(entry);
-    if (entry[len - 1] == '/') len--;
-    if (strlen(name) != len) return 0;
-    for (size_t i = 0; i < len; i++) {
-        char c = name[i];
-        if ((c >= 'A' && c <= 'Z' ? c + 32 : c) != entry[i]) return 0;   // the entries are lowercase
+    const char *star = strchr(entry, '*');
+    size_t len = strlen(entry), n = strlen(name);
+    if (!star) {
+        if (entry[len - 1] == '/') len--;
+        if (n != len || !mod_root_same(name, entry, n)) return 0;
+        memcpy(out, entry, n);
+        out[n] = 0;
+        return 1;
     }
-    memcpy(out, entry, len);
-    out[len] = 0;
+    size_t head = (size_t)(star - entry), tail = len - head - 1;
+    char lang[9];
+    if (n <= head + tail || n - head - tail > 8 || !mod_root_same(name, entry, head) ||
+        !mod_root_same(name + n - tail, star + 1, tail) || !mod_root_lang(name + head, n - head - tail, lang))
+        return 0;
+    memcpy(out, entry, head);
+    memcpy(out + head, lang, n - head - tail);
+    memcpy(out + n - tail, star + 1, tail + 1);
     return 1;
 }
 

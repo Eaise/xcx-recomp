@@ -178,7 +178,8 @@ done:
 }
 #else
 // curl into the file at path (opened by the caller only to create it); the progress comes from the file's size. -q
-// first: the player's ~/.curlrc must not change the output, the status or the exit code. With job, curl dumps the
+// first: the player's ~/.curlrc must not change the output, the status or the exit code. --globoff: a link with [1-3] or
+// {a,b} in it is one address, as on Windows, not a pattern for several. With job, curl dumps the
 // answer's headers next to the file (-D) and keeps a 4xx answer (no -f), so the status and rate limit come from that
 // dump; the dump is removed before curl starts, so a dump read afterwards is always this run's.
 static const char *fetch_curl(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx,
@@ -197,7 +198,7 @@ static const char *fetch_curl(const char *url, const char *path, uint64_t max, F
     argv[n++] = "curl";
     argv[n++] = "-q";
     argv[n++] = job ? "-sSL" : "-fsSL";
-    char *common[] = {"--proto", "=https", "--proto-redir", "=https", "--max-filesize", maxs,
+    char *common[] = {"--globoff", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", maxs,
                       "--connect-timeout", "15", "--speed-limit", "1", "--speed-time", "30",   // a stalled transfer ends
                       "-A", "XCX-Recomp-mods", "-o", (char *)path};
     for (size_t i = 0; i < sizeof common / sizeof *common; i++) argv[n++] = common[i];
@@ -210,7 +211,7 @@ static const char *fetch_curl(const char *url, const char *path, uint64_t max, F
     int status = 0;
     if (posix_spawnp(&pid, "curl", NULL, NULL, argv, environ)) {
         if (job) job->local = true;
-        err = "curl, which downloads mods on Linux, is missing";
+        err = MOD_FETCH_NO_CURL;
         goto done;
     }
     for (;;) {
@@ -224,7 +225,16 @@ static const char *fetch_curl(const char *url, const char *path, uint64_t max, F
             goto done;
         }
         struct stat st;
-        if (progress && !stat(path, &st)) progress((uint64_t)st.st_size, 0, ctx);
+        if (!stat(path, &st)) {
+            // curl holds --max-filesize against the length the server names; only newer ones count what arrives
+            if ((uint64_t)st.st_size > max) {
+                kill(pid, SIGTERM);
+                waitpid(pid, &status, 0);
+                err = MOD_FETCH_TOO_BIG;
+                goto done;
+            }
+            if (progress) progress((uint64_t)st.st_size, 0, ctx);
+        }
         plat_sleep_ms(200);
     }
     if (job) {
@@ -249,6 +259,9 @@ static const char *fetch_curl(const char *url, const char *path, uint64_t max, F
             : "the download failed";
     } else if (job && job->status != 200) {
         err = status_error(job->status);
+    } else {   // one that ended between two looks
+        struct stat st;
+        if (!stat(path, &st) && (uint64_t)st.st_size > max) err = MOD_FETCH_TOO_BIG;
     }
 done:
     if (hdr_path) {
