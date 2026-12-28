@@ -391,7 +391,7 @@ static void fake_start(void) {
             fake_ev[j] = fake_ev[j - 1], fake_ev[j - 1] = t;
         }
     // without it SDL drops presses and stick moves (not releases) while none of its windows has the focus
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_OVERRIDE);
     if (!fake_attach()) return;
     fake_state = 1;
     rt_log("input: XCX_FAKE_PAD %s: virtual gamepad, %d stick lines; XCX_INPUT_SCRIPT moves its sticks and presses its "
@@ -653,6 +653,14 @@ static void binds_refresh(void) {
     if (input_map.key_layout != was) rt_log("input: key layout %s", input_key_layout_name(input_map.key_layout));
 }
 
+// Split-screen and scripted controllers must keep working when another window takes focus.
+// Restore the player's policy when the shared controller assignment ends.
+static int background_pad;
+static void apply_pad_background(void) {
+    int allow = background_pad || fake_state == 1 || chosen[0][0] || chosen[1][0];
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, allow ? "1" : "0", SDL_HINT_OVERRIDE);
+}
+
 static void start(void) {
     binds_refresh();
     const char *e = cfg_get("XCX_INPUT");
@@ -669,8 +677,9 @@ static void start(void) {
     int under_steam = (gid && *gid) || (ogid && *ogid);
 #endif
     const char *bg = cfg_value("XCX_PAD_BACKGROUND");
-    if (input_pad_background_pick(bg, under_steam)) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    else
+    background_pad = input_pad_background_pick(bg, under_steam);
+    apply_pad_background();
+    if (!background_pad)
         rt_log("input: the gamepad pauses while the window has no focus (%s)",
                strcmp(bg, "0") ? "Steam started the game; pad_background = 1 keeps it" : "pad_background = 0");
     if (!SDL_Init(SDL_INIT_GAMEPAD)) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
@@ -851,8 +860,7 @@ void input_pad_choose(const char *mine, const char *other) {
         snprintf(chosen[0], sizeof chosen[0], "%s", mine);
         snprintf(chosen[1], sizeof chosen[1], "%s", other);
         rt_log("input: this game's controller: %s", mine[0] ? mine : "the first one");
-        // the two games share the screen, and only one of them has the focus
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        apply_pad_background();
         if (pad && fake_state != 1) pad_drop("let go: the controllers were chosen again");
         next_scan = 0;
         plat_cas32(&g_menu, 2, 0);   // the press that made the choice is not the game's: wait for its release
