@@ -38,15 +38,19 @@ int game_watch_running(void) {
 // main+0x1d45f0 counts a defeat in the family statistics as the blow lands; the game reports the defeat (main+0x17dad0) when it
 // handles that enemy's death, on the same game thread. Several counts can come before the first report, so each is kept by the
 // enemy's battle part until that enemy is reported. One that is never reported goes with a save load, or when GW_COUNTS newer
-// ones came; before that only an enemy in the same place in memory could take it.
+// ones came; before that only an enemy in the same place in memory could take it. (The loads seen also go up once a while into
+// a New Game: a defeat counted before that and reported after it has no family.)
 enum { GW_COUNTS = 32 };
 static struct { uint64_t part; uint32_t family; } gw_counts[GW_COUNTS];
 static unsigned gw_next;
 static uint64_t gw_dying;
-void rt_watch_family(Cpu *c) {
+static void gw_counts_of_this_load(void) {
     static uint32_t of_loads;
     const uint32_t loads = gw_loads();
     if (of_loads != loads) of_loads = loads, memset(gw_counts, 0, sizeof gw_counts);
+}
+void rt_watch_family(Cpu *c) {
+    gw_counts_of_this_load();
     const uint64_t part = c->x[0];
     if (!part) return;
     unsigned i = 0;
@@ -58,6 +62,7 @@ void rt_watch_dying(uint64_t part) { gw_dying = part; }
 uint32_t game_watch_family_take(int *counted) {
     const uint64_t part = gw_dying;
     gw_dying = 0, *counted = 0;
+    gw_counts_of_this_load();
     for (int i = 0; part && i < GW_COUNTS; i++)
         if (gw_counts[i].part == part) return gw_counts[i].part = 0, *counted = 1, gw_counts[i].family;
     return 0;

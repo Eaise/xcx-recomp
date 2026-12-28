@@ -115,7 +115,9 @@ int main(void) {
         WANT(REPORT(2) == 612 && counted, "the third");
         COUNT(0);   // never reported
         WANT(REPORT(1) == 0 && !counted, "a count without a report went to another enemy");
-        loads++, COUNT(1);
+        loads++;
+        WANT(REPORT(0) == 0 && !counted, "a count from before a load, reported right after it");
+        COUNT(0), loads++, COUNT(1);
         WANT(REPORT(0) == 0 && !counted && REPORT(1) == 611, "a count from before a load");
         for (int i = 0; i < GW_COUNTS + 2; i++) COUNT(i), COUNT(i);
         WANT(REPORT(0) == 0 && REPORT(1) == 0 && REPORT(2) == 612 && REPORT(GW_COUNTS + 1) == 610 + GW_COUNTS + 1, "the newest are kept");

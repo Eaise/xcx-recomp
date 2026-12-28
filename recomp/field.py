@@ -7,7 +7,7 @@ Six entry hooks and two inside functions:
 - main+0x1d45f0, the game counting a defeat toward the enemy's family (x0 = the enemy; the family's play statistic id
   is its u16 at +0x3d66, as the game passes it on to the statistics): the game watch (runtime/game_watch.c) notes the
   family by that object for the enemy's report.
-- main+0x1a4248 (after), where the game handles an enemy's death and is about to report the defeat, main+0x17dad0's only way in: x0
+- main+0x1a4248 (after), where the game handles an enemy's death and is about to report the defeat to main+0x17dad0: x0
   is that enemy, its battle part (the object above) at +0x200. The game watch takes from it whose count the report is.
 - main+0x12f960 and main+0x130340, the game's two map jumps (x0 = the request): every door, story or mission warp and
   fast travel ends in one of them (main+0x130258 picks between them, the fast travel and some scripts call them
