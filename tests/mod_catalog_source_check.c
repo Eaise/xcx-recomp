@@ -14,6 +14,7 @@
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
+//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done
 //   rules-off:<id>                   the mod's rules were left out
 //   nohooks                          a game build without the 2.0.0 hooks (rt_target_lines_available: 0)
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
@@ -223,6 +224,11 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
     snprintf(why, cap, "%s", unmet_why);
     return unmet_is;
 }
+static int parts = -1;
+int romfs_mods_making(const char *id, RomfsMaking *out) {
+    *out = (RomfsMaking){.busy = 1, .done = parts, .total = 7, .seconds = 60};
+    return parts >= 0 && !strcmp(id, unmet_id);
+}
 uint32_t romfs_mods_generation(void) { return 1; }
 // rules-off:<id>: the mod's rules were left out (mod_rules.c)
 static char rules_off[65];
@@ -262,6 +268,7 @@ const char *menu_text(UiTextId id) {
     case UI_MENU_OFF: return fr ? "Désactivé" : "Off";
     case UI_MODS_NEEDS: return "On, not loaded: needs %s";
     case UI_MODS_BUILDING: return "being made ready";
+    case UI_MODS_MAKING: return "made: %d of %d";
     case UI_MODS_READY: return "from the next start";
     case UI_MODS_UNBUILT: return "On, not loaded. %s";
     case UI_MODS_STATE_LUA_LIMIT: return "On, but not running: only 64 script mods run at once";
@@ -394,6 +401,10 @@ static int run_one(char *a) {
     }
     if (!strncmp(a, "rules-off:", 10)) {
         snprintf(rules_off, sizeof rules_off, "%s", a + 10);
+        return 0;
+    }
+    if (!strncmp(a, "parts:", 6)) {
+        parts = atoi(a + 6);
         return 0;
     }
     if (!strncmp(a, "unmet-is:", 9)) {   // from now on, with a new set

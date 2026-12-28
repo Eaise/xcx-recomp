@@ -289,6 +289,9 @@ class ModCatalogCardTest(unittest.TestCase):
                 r = got(UNBUILT)
                 self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
                 self.assertEqual(r['health'], '2:On, not loaded. ' + WHY)
+        # files the game makes: how many parts are done
+        r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:3')))['json-lua']
+        self.assertEqual((r['making'], r['fyi'], r['health']), ('1', 'made: 3 of 7', '0:'))
         # one script too many: the row says that, and that the rest of the mod waits for the next start
         over = [[*r[:4], '1', *r[5:]] if r[0] == 'json-lua' else r for r in lib]
         (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in over) + '\n', encoding='utf-8', newline='\n')
