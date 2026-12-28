@@ -60,7 +60,7 @@ typedef struct WasmPage {
     int n, close;           // close: the mod asked for its end in the last call
 } WasmPage;
 
-// What a draw or a page may read by name (mod_draw.c): copies the game made, good until the next feed.
+// What a draw or a page may read by name, and the target, for a draw alone: copies the game made (mod_feed.h, mod_draw.c), good until the next feed.
 typedef struct WasmModFeed {
     uint32_t nvalues, nsettings;
     uint32_t target;   // the family of the enemy the player has targeted, 0 none

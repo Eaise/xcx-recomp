@@ -68,7 +68,7 @@ All numbers are pixels of a 1280 x 720 page, which the game puts in the middle o
 | Call | |
 |---|---|
 | `piece(PIECE_..., title, x, y, w, h)` | a part of the game's look: `WINDOW`, `POPUP`, `CURSOR`, `GRAB` (the cursor while something is moved), `BOX`, `CHECKED`, `TICK`, `PADLOCK`, `BUTTON` (the title names it: `"{button.l}"`) |
-| `text(s, x, y, size, angle, color, flags)` | one line; `CENTER`, `RIGHT` and `MIDDLE` say what `x` and `y` are |
+| `text(s, x, y, size, angle, color, flags)` | one line; `CENTER`, `RIGHT` and `MIDDLE` say what `x` and `y` are. `NUMERALS` is for a box alone: a page leaves such a text out |
 | `text_fit(s, x, y, size, w, color, flags)` | one line, cut with dots where it is wider than `w`; gives the width it took |
 | `para(s, x, y, size, w, line, color)` | lines broken at `w`, `line` pixels apart; gives the height |
 | `text_width(s, size)` | how wide a text is |

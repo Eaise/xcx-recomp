@@ -109,7 +109,7 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
 - **Places** are pixels of a 1280 x 720 picture from the box's top left corner; the game fits them to the window. A box is at most 320 x 180, and what is drawn may
   reach 32 pixels past it. The boxes of several mods lie under each other in the order of the Mods tab, as far as the screen has room: 258 pixels in all, 10 of them between two. A box without room is left out, with a line in the log.
 - **Texts** are UTF-8 of at most 64 bytes, and `{name}` is the mod's text of that name from `"texts"` in the player's language.
-- **Numbers** drawn with the style `NUMERALS` are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: Latin and
+- **Numbers** drawn with the style `NUMERALS`, which a [page](mod-screens.md) does not have, are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: Latin and
   Cyrillic letters it lacks come from the ordinary font, a text with any other character it lacks (Chinese, Japanese, Korean, arrows) is drawn wholly in the
   ordinary one, and so is every text when the game's file can't be read.
 - **The player's target.** `target` is the family of the enemy the player has targeted, on foot or in a Skell, as `event.family` in the rules and `EVENT_FAMILY` in a
