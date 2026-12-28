@@ -110,13 +110,15 @@ class ModState(unittest.TestCase):
 
     def test_the_folders_we_ship(self):
         """Each folder of tools/data/builtin-mods, on: its features are, and nothing in its mod.json is refused."""
+        # what a build of game version 2.0.0 has (runtime/boot.c); a mod that requires anything else is left out and fails here
+        has = [f'cap {x} 1' for x in ('game-events', 'mod-rules', 'creator-hairstyles', 'creator-facial-hair')]
         for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
             mod, features = f.parent.name, json.loads(f.read_text(encoding='utf-8')).get('features', [])
             with self.subTest(mod):
                 (self.mods / mod).mkdir()
                 shutil.copy(f, self.mods / mod)
                 self.enable(mod)
-                out = self.run_script(*[f'feature {x}' for x in features], f'needs {mod}')
+                out = self.run_script(*has, *[f'feature {x}' for x in features], f'needs {mod}')
                 self.assertEqual([line for line in out if line.startswith('feature ')], [f'feature 1 {mod}'] * len(features), out)
                 self.assertIn('needs 0 -', out)
                 self.assertFalse([line for line in out if mod in line and any(w in line for w in ('refused', 'ignored', 'unknown', 'not used'))], out)
