@@ -3,13 +3,16 @@
 #include <stdarg.h>
 #define MOD_TUTORIALS_TESTING
 #include "../runtime/cpu.h"
-static void hold_field(Cpu *c, int hold);
+static void hold_player(Cpu *c, int hold);
+static void hold_groups(Cpu *c, int hold);
 static int player_held(void);
 #include "../runtime/mod_tutorials.c"
 
-static int fails, warp_ok = 1, fights, free_hud = 1, showing, held, opened, only_listed, not_ready, game_holds;
+static int fails, warp_ok = 1, fights, free_hud = 1, showing, held, opened, only_listed, not_ready, game_holds, groups_now, session;
 static int player_held(void) { return game_holds; }
-static void hold_field(Cpu *c, int hold) { (void)c, held += hold ? 1 : -1; }
+static void hold_player(Cpu *c, int hold) { (void)c, held += hold ? 1 : -1; }
+static void hold_groups(Cpu *c, int hold) { (void)c, groups_now += hold ? 1 : -1; }
+int session_answers_on(void) { return session; }
 static uint32_t gen = 1, switches = 1, loads;
 static uint64_t now_ms = 1000;
 static const char *on[8] = {"ours", "rules", "none", "starts"}, *root;
@@ -146,6 +149,16 @@ int main(int argc, char **argv) {
     on[0] = NULL, gen++, loads = 11, nseen = 0, play(6000);
     WANT(opened == 3 && !held && !nseen, "no mod on");
     on[0] = "ours", on[1] = "rules", on[2] = "none", on[3] = "starts", gen++, opened = 5;
+    // alone the groups stand still with the player; in a session the player does alone, also when it begins or ends with the window up
+    for (int k = 0; k < 4; k++) {   // bit 0: a session when it opens, bit 1: when it closes
+        loads = 20 + (uint32_t)k, nseen = 0, opened = 0, session = k & 1, play(32), mod_tutorials_ask("rules"), play(4000);
+        WANT(opened == 1 && held == 1 && groups_now == !session, "session %d: player %d, groups %d", session, held, groups_now);
+        session = k >> 1, play(500);
+        WANT(held == 1 && groups_now == !k, "session %d to %d: player %d, groups %d", k & 1, k >> 1, held, groups_now);
+        showing = 0, play(1000);
+        WANT(!held && !groups_now, "closed, session %d to %d: player %d, groups %d", k & 1, k >> 1, held, groups_now);
+    }
+    session = 0, opened = 5;
     // the player wants no tip windows
     loads = 12, nseen = 0, only_listed = 1, play(6000);
     WANT(opened == 5 && !held && nseen == 1, "only listed");

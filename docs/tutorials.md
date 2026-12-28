@@ -110,7 +110,7 @@ What opens it is one of these:
   pages from the next start; one that couldn't be used is read again when its `mod.json` changes. The same goes for a second folder of the same mod: in one run the first one's
   tutorial counts.
 - `"id"` isn't used here: the mod's own id is what a save keeps, so never change that.
-- In co-op each player sees their own, as with a toast.
+- In co-op each player sees their own, as with a toast. Only the reader stands still then: the enemies move on, for everyone.
 - `mod-tutorials` in `"requires"` leaves the mod out on a build without this, with the reason. A mod for which the tutorial is only
   an extra can leave it away if nothing asks for it but a script that checks `host.has('host.action.tutorial')`.
 

@@ -1,7 +1,7 @@
 // Tutorials of the player's mods (mod_tutorials.h).
 //
 // A mod asks from a fight, a menu or a load; the window opens on the game's frame hook once the field has been the player's
-// for CALM_MS, and the field stands still while it is up. Who asked is kept
+// for CALM_MS, and the field stands still while it is up; in a co-op session only the player does. Who asked is kept
 // until a save loads: whether that save has seen a tutorial is the save's to say (tutorial_seen).
 #include "mod_tutorials.h"
 #include "battle_actors.h"
@@ -33,11 +33,11 @@ static int player_held(void) {
     const uint64_t player = LD64(MAIN + PLAYER_OBJ);
     return player && LD8(player + PLAYER_HOLDS) & PLAYER_ALL;
 }
-static void hold_field(Cpu *c, int hold) {
+static void hold_player(Cpu *c, int hold) {
     const uint64_t player = LD64(MAIN + PLAYER_OBJ);
     if (player) rt_call(c, MAIN + PAUSE_PLAYER, 3, player, (uint64_t)PLAYER_ALL, (uint64_t)hold);
-    rt_call(c, MAIN + PAUSE_GROUPS, 2, (uint64_t)GROUPS, (uint64_t)hold);
 }
+static void hold_groups(Cpu *c, int hold) { rt_call(c, MAIN + PAUSE_GROUPS, 2, (uint64_t)GROUPS, (uint64_t)hold); }
 #endif
 
 enum { CALM_MS = 1500, RELEASE_MS = 250 };   // RELEASE: the press that closed the window is over before the field gets it
@@ -133,17 +133,26 @@ static int field_is_free(Cpu *c) {
 }
 
 static int up;   // our window is open, or closed for less than RELEASE_MS
+static int groups_held;
+// The groups stand still while a player alone reads. In a session one game runs the enemies of all: held there, the others
+// would find none to fight. So they are let go when a session begins with the window up, and not held again when it ends.
+static void groups(Cpu *c, int hold) {
+    if (hold == groups_held) return;
+    groups_held = hold;
+    hold_groups(c, hold);
+}
 static void frame(Cpu *c) {
     static uint64_t since;   // waiting: free since; up: closed since
     const uint64_t now = kern_now_ns() / 1000000;
     if (up) {
+        if (session_answers_on()) groups(c, 0);
         if (rt_world_loaded() && tutorial_showing(c)) {
             since = 0;
             return;
         }
         if (!since) since = now;
         if (rt_world_loaded() && now - since < RELEASE_MS) return;
-        hold_field(c, 0);
+        hold_player(c, 0), groups(c, 0);
         rt_log("mod tutorials: closed");
         up = 0, since = 0;
         return;
@@ -163,7 +172,7 @@ static void frame(Cpu *c) {
     else if (!since) since = now;
     else if (now - since >= CALM_MS) {
         since = 0;
-        if (tutorial_first(c, id)) hold_field(c, 1), up = 1;
+        if (tutorial_first(c, id)) hold_player(c, 1), groups(c, !session_answers_on()), up = 1;
         // neither opened nor listed: the save's marks aren't in for a moment (it is being saved, or after a fast travel), so later
         if (up || tutorial_seen(id)) done(owner);
     }
