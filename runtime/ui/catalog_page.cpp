@@ -765,7 +765,7 @@ static void performance(const CatRow *r, float scale) {
 
 // ---- the action bar
 
-enum { BTN_NONE, BTN_INSTALL, BTN_UPDATE, BTN_RESTART, BTN_OPEN };
+enum { BTN_NONE, BTN_INSTALL, BTN_UPDATE, BTN_RESTART, BTN_OPEN, BTN_AGAIN };
 
 struct Bar {
     int sw;                 // the switch: 0 none (not installed), 1 on, 2 off, 3 waits (amber), 4 can't turn on (grey)
@@ -932,6 +932,11 @@ static Bar bar_of(const CatRow *r) {
         snprintf(b.head, sizeof b.head, "%s", t);
         if (b.cap && on_part()) b.cap = NULL, snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_PN_WHOLE_LINE));   // X is the part's
     }
+    if (!pending && r->on && (r->again || r->making)) {   // what the game makes for it: how far that is, or why it failed and Try again
+        snprintf(b.line, sizeof b.line, "%s", r->again ? r->health_why : r->fyi);
+        b.cap = NULL, b.line_col = r->again ? kBadText : kSub;
+        if (r->again) b.button = BTN_AGAIN;
+    }
     if (!pending && cat_waits_line(r, t, sizeof t)) {   // an update that came, or a setting read at start
         snprintf(b.line, sizeof b.line, "%s", t);   // through t: without a wait it empties what it is given
         b.cap = NULL, b.line_col = kPendText;
@@ -1059,7 +1064,7 @@ static bool bar_btn(const char *id, ImVec2 a, ImVec2 b, const char *label, const
 }
 
 static const char *button_label(int button) {
-    return menu_text(button == BTN_INSTALL ? UI_MODS_INSTALL : button == BTN_UPDATE ? UI_MODS_UPDATE : button == BTN_OPEN ? UI_CAT_JOB_OPEN_PAGE : UI_MODS_RESTART);
+    return menu_text(button == BTN_INSTALL ? UI_MODS_INSTALL : button == BTN_UPDATE ? UI_MODS_UPDATE : button == BTN_OPEN ? UI_CAT_JOB_OPEN_PAGE : button == BTN_AGAIN ? UI_MODS_AGAIN : UI_MODS_RESTART);
 }
 
 static void open_page(const CatRow *r) {
@@ -1077,6 +1082,9 @@ static void do_button(int row, const CatRow *r, int button, void (*toggle)(int))
         catalog_queue_update(row);
     } else if (button == BTN_OPEN) {
         open_page(r);
+    } else if (button == BTN_AGAIN) {
+        rt_log("catalog: try again for %s", r->id);
+        if (cat_again(row) < 0) rt_log("catalog: %s was not asked for again", r->id);
     } else if (button == BTN_RESTART) {
         rt_log("catalog: restart now from %s's page", r->id);
         catalog_restart_request();

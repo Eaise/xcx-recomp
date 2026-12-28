@@ -526,7 +526,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
     if (lua && r->on && lua->status == MOD_INCOMPATIBLE && !building && !unbuilt && !ready) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
     if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
-    r->making = building;
+    r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
     RomfsMaking make;
     if (building && romfs_mods_making(r->id, &make)) snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);

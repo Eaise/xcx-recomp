@@ -17,17 +17,17 @@ doesn't bring them: it names a builder, and the game makes the files on the play
 
 ## What the player sees
 
-1. **Turned on:** the mod's row on the Mods tab says that the game is making the files, and how many parts are done. The game runs on. The mod is left out
+1. **Turned on:** the mod's page in the Mod Catalog says that the game is making the files, and how many parts are done. The game runs on. The mod is left out
    until the files are whole, as a mod with a `.wasm` is ([wasm-mods.md](wasm-mods.md#on-the-players-pc)).
-2. **Done:** the row says that the mod is ready and is used from the next start.
-3. **Failed:** the mod stays off and the row says why, with a **Try again** button. A builder that ended with an error isn't started again by itself, at the
+2. **Done:** the page says that the mod is ready and is used from the next start.
+3. **Failed:** the game leaves the mod out and its page says why, with a **Try again** button. A builder that ended with an error isn't started again by itself, at the
    next start either: the same files would most likely fail the same way. One that was ended with the game or by the system is tried again. What the player can put right, such as a full disk or XCX Setup's files that are
    gone, is tried again at each start.
 4. **Turned off:** a builder at work stops, and what it had made so far goes. Files that are done are kept, so turning the mod on again takes no wait.
 5. **Removed:** the files are deleted, unless another installed mod names the same builder. A mod that comes with the game can be turned off but not
    removed, so its files stay (about 5 MB for `facial-hair`); `mods-built/` can be deleted by hand while the game is closed.
 
-![The Mods tab while the game makes the files of Facial Hair Styles, 1 of 7 done.](images/mod-builds-making.webp)
+![The mod's page while the game makes the files of Facial Hair Styles, 1 of 7 done.](images/mod-builds-making.webp)
 
 ## How it runs
 

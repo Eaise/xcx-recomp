@@ -294,16 +294,22 @@ class ModCatalogCardTest(unittest.TestCase):
                 got = lambda n: self.rows(self.run_check('en', 'rows', extra=(*view, f'unmet:json-lua:{WHY}', f'unmet-is:{n}')))['json-lua']
                 r = got(BUILDING)
                 self.assertEqual((r['health'], r['making'], 'P' in r['flags']), ('0:', '1', False), (manifest, view))
+                self.assertEqual(r['again'], '0')
                 self.assertEqual(r['fyi'], 'being made ready')
                 r = got(READY)
                 self.assertEqual((r['health'], r['making'], r['applies'], 'P' in r['flags']), ('0:', '0', '3', True), (manifest, view))
                 self.assertEqual(r['fyi'], 'from the next start')
                 r = got(UNBUILT)
                 self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
-                self.assertEqual(r['health'], '2:On, not loaded. ' + WHY)
+                self.assertEqual((r['health'], r['again']), ('2:On, not loaded. ' + WHY, '1'))
         # files the game makes: how many parts are done
         r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:3')))['json-lua']
         self.assertEqual((r['making'], r['fyi'], r['health']), ('1', 'made: 3 of 7', '0:'))
+        # Try again asks for it once more, only where it could not be made
+        out = self.run_check('en', 'again:json-lua', 'on', extra=('unmet:json-lua:x', f'unmet-is:{UNBUILT}')).splitlines()
+        self.assertIn('again 0 0', out)
+        self.assertIn('json-lua', [x for x in out if x.startswith('on')][0].split())
+        self.assertIn('again -1 0', self.run_check('en', 'again:json-lua', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}')).splitlines())
         # one script too many: the row says that, and that the rest of the mod waits for the next start
         over = [[*r[:4], '1', *r[5:]] if r[0] == 'json-lua' else r for r in lib]
         (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in over) + '\n', encoding='utf-8', newline='\n')

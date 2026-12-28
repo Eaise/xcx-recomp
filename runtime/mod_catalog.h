@@ -141,7 +141,8 @@ typedef struct {
     int parts;                    // parts the mod groups (library.ini group), 0 = none
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
-    int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
+    int making;                   // on, and left out only until the game has made its library or files; fyi says so
+    int again;                    // on, and its library or files could not be made; health_why says why, cat_again tries once more
     char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
                                   // changes as another mod (mod_catalog_attention.h); "" when none
     char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between (while none is installed, of all the list offers)
@@ -252,6 +253,8 @@ int cat_picture_path(int row, const char *rel, char *out, size_t cap);
 // Turning an Available row on (CAT_F_AVAILABLE) starts its install from the library: the row stays Available until the
 // install lands, then comes back installed and off.
 int cat_set_on(int row, int on);
+// Asks once more for what could not be made (CatRow.again): 0, or -1 when there is nothing to ask for or the source refused.
+int cat_again(int row);
 // The same for one part of a folded row (CAT_F_PARTS): part is its setting (cat_setting). The other parts stay as they are.
 int cat_set_on_part(int part, int on);
 

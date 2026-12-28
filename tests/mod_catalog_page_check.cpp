@@ -84,6 +84,8 @@ int mod_language_line(const ModLanguages *l, char *out, size_t cap) { return l->
 static std::string status;   // the mod's line about the loaded save
 int mod_status_line(const char *, char *out, size_t cap) { return snprintf(out, cap, "%s", status.c_str()); }
 int cat_set_on(int, int) { return 0; }
+static int asked_again;
+int cat_again(int) { return asked_again++, 0; }
 int cat_set_on_part(int, int) { return 0; }
 static CatSetting parts[8];   // the parts of rows[0] that are here
 static int part_count;
@@ -602,6 +604,22 @@ static void the_switch_has_its_line() {
     frames(3);
     press(ImGuiKey_GamepadFaceUp);
     check(seen("Not installed") && toggles == 3, "one that isn't here has no switch: X asks to install it");
+}
+
+// Files the game makes for a mod: the bar says how far they are, and has Try again when they could not be made.
+static void what_the_game_makes() {
+    CatRow *r = start("made", CAT_F_DATA | CAT_F_BUILTIN);
+    r->making = 1, snprintf(r->fyi, sizeof r->fyi, "3 of 7 done");
+    open();
+    check(times("3 of 7 done") == 2 && !seen("Try again"), "being made: how far, in the bar and under Compatibility");
+    r->making = 0, r->fyi[0] = 0, r->again = 1, r->health = CAT_HEALTH_BLOCKED, snprintf(r->health_why, sizeof r->health_why, "The disk is full"), gen++;
+    frames(3);
+    check(seen("The disk is full") && seen("Try again"), "it could not be made: why, and the button");
+    asked_again = 0;
+    press(ImGuiKey_GamepadFaceDown);
+    check(asked_again == 1, "A asks for it once more");
+    r->on = 0, r->again = 0, gen++, frames(3);
+    check(!seen("Try again"), "not while the mod is off");
 }
 
 static void a_refusal_is_a_line() {
@@ -1853,6 +1871,7 @@ int main(void) {
     credits_and_links();
     chips_say_where_it_is_from();
     the_switch_has_its_line();
+    what_the_game_makes();
     a_refusal_is_a_line();
     the_right_pane_is_in_reach();
     who_needs_it_is_no_line();

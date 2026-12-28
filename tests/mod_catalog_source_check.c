@@ -50,6 +50,7 @@
 //   page:<id>                        the player knows the mod, as the window says of one they switch (cat_row_seen): "page <1 the rows changed>"
 //   saved:<id>                       waits until the record of known mods on the disk has the mod: "saved <0|1>"
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   again:<id>                       cat_again: "again <result> <CatRow.again after it>"
 //   part:<row>:<key>:<0|1>           cat_set_on_part: "part <result>"
 //   left                             "left out <cat_left_out>", "listed <ids>"
 //   names:<id>[,<id>...]             "named <id> <1|0> <cat_mod_name>", and "part <id> <key>" for a part
@@ -463,9 +464,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|unsure=%d|fyi=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|again=%d|unsure=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->unsure, r->fyi);
+               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->again, r->unsure, r->fyi);
         if (r->cheat_parts[0]) printf("cheats %s|%s\n", r->id, r->cheat_parts);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
@@ -673,6 +674,9 @@ static int run_one(char *a) {
         const uint64_t gen = cat_generation();
         if (!set_enabled(a + 7, atoi(c + 1)) || !next_set(gen)) return 1;
         settle();
+    } else if (!strncmp(a, "again:", 6)) {
+        const int row = cat_find(a + 6), r = cat_again(row);
+        printf("again %d %d\n", r, row >= 0 && cat_row(row)->again);
     } else if (!strncmp(a, "set:", 4)) {
         char *c = strchr(a + 4, ':');
         if (!c) return 2;
