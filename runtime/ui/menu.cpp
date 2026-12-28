@@ -4897,15 +4897,22 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         plat_mutex_unlock(&text_lock);
     } else if (open) {
         if (g_style_game) ImGui::GetStyle() = g_game_scaled;   // the Menu style is the menu's own
+        static bool boxed;   // the last frame drew the box about a mod folder in F1's place
+        const bool was_boxed = boxed;
+        boxed = false;
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
         else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
+            boxed = true;
         }
         // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
         // is the mod catalog, which otherwise draws in F1's place while it is shown
         else if (upd_ui_alone() || !catalog_window_draw(scale)) {
             if (upd_ui_alone()) mod_ui_interaction(0);
-            else layout_menu(t->width, t->height, scale);
+            else {
+                if (was_boxed && g_tab_request < 0) g_focus_page = g_tab;   // F1's window appears anew: its first row takes the cursor
+                layout_menu(t->width, t->height, scale);
+            }
             char version[96];
             menu_version(version, sizeof version);
             upd_ui_window(version, t->width, t->height, scale, g_pad_last);   // the update window over F1, while up
