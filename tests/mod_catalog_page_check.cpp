@@ -1272,10 +1272,11 @@ static void a_clash_is_accepted() {
     check(GImGui->NavCursorVisible && seen("Choose"), "DOWN from the tabs is on the button");
     press(A);
     check(accepted == 1 && seen(menu_text(UI_CAT_CLASH_UNDO)), "A accepts it");
+    check(GImGui->NavCursorVisible && seen("Choose"), "the cursor is on the button in its place");
+    press(A);
+    check(accepted == 0 && GImGui->NavCursorVisible, "A again: Undo");
     press(UP);
     check(g_at == AT_TABS, "UP: the tabs");
-    press(DOWN), press(A);
-    check(accepted == 0, "Undo");
     memset(&clash, 0, sizeof clash);
 
     // nothing to stand on, then the tabs: a button that appears takes no cursor

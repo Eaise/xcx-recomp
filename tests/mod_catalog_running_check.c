@@ -40,6 +40,9 @@ uint32_t romfs_mods_generation(void) { return gen; }
 int romfs_mods_list_changed(void) { return list_changed; }
 int romfs_mod_changed(const char *id) { return mods[at(id)].changed; }
 const char *romfs_mods_dir(void) { return "M"; }
+// mod_catalog_paths.c asks these for a picture; no test here does
+int cat_source_file(int row, const char *rel, char *out, size_t cap) { return (void)row, (void)rel, (void)out, (void)cap, 0; }
+int cat_remote_path(const char *id, const char *rel, char *out, size_t cap) { return (void)id, (void)rel, (void)out, (void)cap, 0; }
 int romfs_mods_unmet(const char *id, char *why, size_t cap) {
     if (why && cap) *why = 0;
     return mods[at(id)].unmet;
