@@ -92,7 +92,8 @@ the Mods tab says that the game is making it ready, then that it is used from th
 a mod that came in halfway could have some of its tables and not the others. After a game update that changes how libraries are made, a mod needs
 that second start again.
 
-**With what.** `wasm2c` and Clang from XCX Setup, no others (`runtime/wasm_setup.c`). The game looks where `"setup"` in `xcx-install.json` says, then in the
+**With what.** `wasm2c` and Clang from XCX Setup, no others (`runtime/wasm_setup.c`). The game looks where `"setup"` in `xcx-install.json` says (Setup
+writes itself there when it builds the game or starts it with Play), then in the
 folder above the game, in the game's folder and in `update/`. A Setup without `wasm2c` is too old for this, and the mod's row says so.
 
 **What is kept.** The library and its note are in `mods-built/` beside the game, the newest 100 (and 100 of other users'). A version of the game that makes them another way makes its own, and so does

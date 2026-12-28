@@ -94,6 +94,7 @@ These tools run on the developer's or player's machine during the build. They ar
 | Vulkan Memory Allocator 3.4.0 (MSYS2 package), header | https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator | MIT | `runtime/deps/` |
 | Ninja 1.13.2 (`ninja-win.zip`) | https://github.com/ninja-build/ninja/releases/tag/v1.13.2 | Apache-2.0 | `bin/ninja.exe` |
 | `xcx_xlate.exe` (Ryujinx shader translator, NativeAOT build of `tools/xlate/`, see the Ryujinx row above) | built by `tools/build_xlate.py` | MIT | `bin/xcx_xlate.exe` |
+| wasm2c of WABT 1.0.42 with its PicoSHA2 (see the WABT rows above), built by `tools/build_wasm2c.py` with the folder's clang | https://github.com/WebAssembly/wabt | Apache-2.0; PicoSHA2 MIT | `bin/wasm2c.exe` |
 | MacNativeGames shader variant list | https://github.com/ly05010419/MacNativeGames @ `b75be8cfa704df3701e86130c8ced268e79d6b11` (`games/totk/assets/shader_list.tsv`), Copyright (c) 2026 MacNativeGames contributors | MIT | `data/shader_list.tsv` |
 
 ## Distributed in the Linux release (AppImage)
@@ -113,5 +114,6 @@ folder's `licenses/` and in each component's own folder.
 | Zstandard 1.5.7, built from the release tarball into a static `libzstd.a` with the folder's clang and sysroot | https://github.com/facebook/zstd/releases/tag/v1.5.7 | BSD-3-Clause | `runtime/deps/` |
 | Ninja 1.13.2 (`ninja-linux.zip`) | https://github.com/ninja-build/ninja/releases/tag/v1.13.2 | Apache-2.0 | `bin/ninja` |
 | `xcx_xlate` (NativeAOT linux-x64 build of `tools/xlate/`, linked with the folder's clang, lld and sysroot) | built by `tools/build_xlate.py --llvm --sysroot` | MIT | `bin/xcx_xlate` |
+| wasm2c of WABT 1.0.42 with its PicoSHA2 (see the WABT rows above), built by `tools/build_wasm2c.py` with the folder's clang and sysroot | https://github.com/WebAssembly/wabt | Apache-2.0; PicoSHA2 MIT | `bin/wasm2c` |
 | AppImage type-2 runtime (static; includes libfuse and squashfuse), the AppImage's first part; appimagetool packs the folder and is not distributed | https://github.com/AppImage/type2-runtime | MIT; libfuse LGPL-2.1; squashfuse BSD-2-Clause | the AppImage header |
 | MacNativeGames shader variant list | as in the installer release row above | MIT | `data/shader_list.tsv` |

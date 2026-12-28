@@ -1067,7 +1067,7 @@ static void normalise_one(const char *name, int kind) {
     if (plat_fs_kind(path) == PLAT_FS_FILE) {
         if (mod_id_device(name, strlen(name))) device_note(name);
         else if (!valid_id(name))
-            note(MODLIB_NOTE_NAME, "\"%s\" in the mods folder is not read: a Lua mod's folder name may have only lowercase letters, "
+            note(MODLIB_NOTE_NAME, "\"%s\" in the mods folder is not read: a script mod's folder name may have only lowercase letters, "
                     "digits, '.', '_' and '-'.%s", name, NULL);
         return;
     }
