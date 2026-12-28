@@ -104,7 +104,6 @@ typedef enum {
     UI_MENU_DAWN_DUSK, UI_MENU_DAWN_DUSK_DESC, UI_MENU_DAWN_DUSK_SMOOTHED, UI_MENU_DAWN_DUSK_EXTENDED,
     UI_MENU_DARK_NIGHTS, UI_MENU_DARK_NIGHTS_DESC, UI_MENU_DARK_NIGHTS_DARKER, UI_MENU_DARK_NIGHTS_DARKEST,
     UI_MENU_BATTLE_GROUP, UI_MENU_BATTLE_RESULTS, UI_MENU_BATTLE_RESULTS_DESC, UI_MENU_BATTLE_RESULTS_STREAMLINED,
-    UI_MENU_BATTLE_SPOILS, UI_MENU_BATTLE_SPOILS_DESC, UI_MENU_BATTLE_SPOILS_STREAMLINED,
     UI_MENU_TARGET_LINES,
     UI_MENU_MOVED, UI_MENU_MOVED_DESC,   // where the row of a feature that is a mod now was
 
@@ -279,6 +278,10 @@ typedef enum {
     // The Mods tab's game-file mods (runtime/ui/mods_page.cpp)
     UI_MODS_STATUS_NO_SAVE,   // a status line's text at the title (runtime/mod_status.h)
     UI_MODS_STATUS_RULES_LEFT_OUT,        // a mod.json's "logic" has an error (runtime/mod_rules.c, left_out_lines)
+    UI_MODS_STATUS_NOT_DRAWN,             // its drawing is off or was stopped (mod_draw.c)
+    UI_MODS_STATUS_NO_ROW,                // its mod.json asks for a row in the game's menu that it can't have (mod_screen.c)
+    UI_MODS_STATUS_PAGE_STOPPED,          // its page was stopped (mod_screen.c)
+    UI_MODS_PAGE_STOPPED,                 // the same as a notice, with the mod's id
     UI_MODS_STATUS_RULES_LEFT_OUT_RULE,   // the same, in its rule %d
     UI_MODS_LOADING, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
@@ -737,6 +740,9 @@ typedef enum {
     UI_CAT_CHECK_WASM_REQUIRES,
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DRAW_NAME,             // %s: as written
+    UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
     UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,
@@ -845,7 +851,15 @@ typedef enum {
     UI_CAT_P_PIC_OF_CAP,   // mod page layout: the gallery: which picture and its caption
     UI_CAT_P_VIDEO,   // mod page layout: the badge on the video's thumbnail
     UI_CAT_P_VIDEO_LINE,   // mod page layout: the gallery: the video link (%s)
+    UI_CAT_P_DOC_CUT,   // mod page layout: Overview / Changelog: the file is longer than the page shows
+    UI_CAT_P_CALLOUT_TIP,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_NOTE,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_CALLOUT_WARNING,   // mod page layout: Overview: a README's > [!TIP] / [!NOTE] / [!WARNING] label
+    UI_CAT_P_WHY_KICKER,   // mod page layout: Overview: the small label over the signer of a README's "why" card (drawn upper case)
     UI_CAT_P_WORKS_MISSING,    // mod page layout: Overview: a works-with partner that is not installed (its state chip)
+    UI_CAT_P_WORKS_OPTIONAL,   // mod page layout: Overview: the line under a works-with partner: never needed
+    UI_CAT_P_NO_CHANGELOG,   // mod page layout: Versions: a mod with no CHANGELOG.md
+    UI_CAT_P_CHANGELOG_AVAIL,   // mod page layout: Versions: a mod not installed yet
     UI_CAT_P_ACTIVE_PILL,   // mod page layout: Versions: the pill on the version that is used
     UI_CAT_P_MADE_BY,   // mod page layout: Credits: the authors
     UI_CAT_P_NO_AUTHOR,   // mod page layout: Credits: a mod that names nobody at all
@@ -860,6 +874,7 @@ typedef enum {
     UI_CAT_P_HINT_FULL,   // mod page layout: footer: a gallery picture full screen
     UI_CAT_P_HINT_OPEN,   // mod page layout: footer: open a linked mod's page
     UI_CAT_P_HINT_CLOSE,   // mod page layout: footer: close the full-screen picture
+    UI_CAT_P_HINT_SECTIONS,   // mod page layout: footer: jump between a README's sections
     UI_CAT_P_AUTHOR_MODS,     // mod page: the byline's count of the author's mods in the catalog (%d; many)
     UI_CAT_P_AUTHOR_MODS_ONE, // ... the one form
     UI_CAT_P_HINT_MORE_BY,    // mod page: footer: the grid with only this author's mods (%s the author)

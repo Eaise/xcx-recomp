@@ -39,8 +39,8 @@ them on and off without leaving the game. When a mod needs another one, the cata
 ### [Target Lines](target-lines.md)
 
 In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an arc from each fighter to its target,
-colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Mods
-tab.
+colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the Mod
+Catalog.
 
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
 
@@ -58,7 +58,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Day and night](day-and-night.md) | how long a day lasts, dawn and dusk, how dark the night gets |
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
-| [Battle spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
+| [Battle Spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |
 | [Battle music](battle-music.md) | keeping the field music playing through ordinary fights, and the fight's music through Overdrive |
 | [Surround sound](surround-sound.md) | stereo or 5.1 speakers |
@@ -116,10 +116,13 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Enemy Index stages](enemy-index-stages.md) | Enemy Index entries that fill in as you defeat an enemy, as in the original release |
 | [mod.json, field by field](mod-json.md) | every key of every file a mod can have, with its limits |
 | [Mod catalog cards](mod-catalog-cards.md) | the optional `mod.json` keys that say what your mod is: pitch, pictures, what it needs and clashes with |
+| [A mod's page in the catalog](mod-page.md) | what a mod's README, changelog and credits show on its page, and the README's own blocks |
 | [Mod state](mod-state.md) | how a mod remembers events, discoveries and collectibles in your save |
+| [Party AI Positioning](squad-positioning.md) | squad members who walk to a foe's back or side first, and how a mod adds arts to the list |
 | [Answered flags and options](mod-flag-answers.md) | flags a built-in feature answers or hears, and the numbers a mod gives a feature in `mod.json` |
 | [Settings pages](mod-settings.md) | a settings page for your mod in the mod catalog, from `mod.json` or Lua: sections, descriptions, translations; conditions in your tables that follow a setting without a restart; variants and table values picked by a setting |
-| [WebAssembly mods](wasm-mods.md) | a mod's script in C or another language that compiles to WebAssembly: its functions, calls and limits, and making it ready |
+| [WebAssembly mods](wasm-mods.md) | a mod's script, or the box it draws on the field, in C or another language that compiles to WebAssembly: its functions, calls and limits, and making it ready |
+| [Pages in the game's menu](mod-screens.md) | a full page of your mod that opens from the game's own menu: lists, windows and texts in the game's look, with the controller |
 | [Mod logic](mod-logic.md) | game events and actions: a Lua mod that reacts to defeats, loads and areas without slowing the game |
 | [Collectopedia pictures](collectopedia-pictures.md) | giving each new collectible its own picture |
 | [Mod status lines](mod-status.md) | a short line under a mod's row in the Mods tab about the save you have loaded |
@@ -139,7 +142,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Maxwell and NVN behavior](maxwell.md) | quirks of the Switch GPU that a port has to match |
 | [Game data tables](game-data-tables.md) | finding values in the game's data files |
 | [Main menu rows](menu-rows.md) | changing what the in-game main menu shows and does |
-| [Tutorials of the recomp's features](tutorials.md) | explaining a feature in the game's own tip window |
+| [Tutorials](tutorials.md) | explaining a feature, or a mod of your own, in the game's own tip window |
 | [Creator's 8-row list](creator-layout.md) | making room for an eighth row in the creator's category list |
 | [Simulated online design](sim-online/design.md) | how simulated online plugs into the game |
 

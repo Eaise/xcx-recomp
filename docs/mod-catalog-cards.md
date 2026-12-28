@@ -184,9 +184,17 @@ Show your mod in the game. A cover is small on screen, so one clear subject beat
 and words in the picture don't translate: put them in a caption. Leave controller buttons out of the pictures, since a
 player's controller and bindings may differ.
 
-**Installing from a zip:** the game and XCX Setup take `mod.json`, `card/` and
+**Installing from a zip:** the game and XCX Setup take `mod.json`, `README.md`, `CHANGELOG.md`
+and their translations, `card/`, `pictures/` and
 [a few more folders](mod-json.md#other-files-and-folders) from beside the zip's `romfs/` folder. A picture in a folder
 with a name of your own is lost.
+
+## The mod's page
+
+Opening a card shows the mod's page. Its Overview comes from your `README.md`, its Versions tab from `CHANGELOG.md` and its
+Credits from `"credits"` in `mod.json`:
+[A mod's page in the catalog](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-page.md) has the Markdown it
+reads, the blocks of its own and the credits.
 
 ## Translations
 
@@ -204,7 +212,8 @@ These three keys go at the top of `mod.json`, beside `id`, not inside `card`.
 | `coop` | `shared`, `local`, `never` | `shared`: everyone in a co-op session needs the same version. `local`: only changes your own screen (camera, visuals, menus) and never blocks a session. Left out, it is unknown and counts as `shared`. `never`: the mod isn't for co-op at all (below). Co-op is still in the works. |
 | `applies` | `live` (the default), `area`, `load`, `restart` | When turning the mod on or off takes effect: at once, at the next area, at the next load of a save, or at the next start of the game. |
 
-Say `restart` for a mod with a script: the game reads scripts when it starts. This `applies` is not the one on a
+For a mod with a script, say `live` when its script starts and stops while the game runs, and `restart` when it waits for
+the next start: [Lua mods](lua-mods.md) says which. The game goes by the mod's files, not by this key. This `applies` is not the one on a
 settings field, which takes `live` or `next-start`.
 
 ### A mod that isn't for co-op

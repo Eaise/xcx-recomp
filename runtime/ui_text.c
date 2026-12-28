@@ -30,6 +30,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_LOADING] = "Reading the mod library...",
     [UI_MODS_STATUS_NO_SAVE] = "No save loaded",
     [UI_MODS_STATUS_RULES_LEFT_OUT] = "Its rules are off: its mod.json has an error (the log says where)",
+    [UI_MODS_STATUS_NOT_DRAWN] = "Its box is off (the log says why)",
+    [UI_MODS_STATUS_NO_ROW] = "Its row in the game's menu is off (the log says why)",
+    [UI_MODS_STATUS_PAGE_STOPPED] = "Its page was closed after a fault (the log says which)",
+    [UI_MODS_PAGE_STOPPED] = "%s: its page closed after a fault",
     [UI_MODS_STATUS_RULES_LEFT_OUT_RULE] = "Its rules are off: rule %d in its mod.json has an error (the log says what)",
     [UI_MODS_INSTALL] = "Install",
     [UI_MODS_UPDATE] = "Update",
@@ -493,14 +497,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                     "it. Original is the game's own: the window covers the EXP, or waits for every notice "
                                     "to finish. Takes effect at once.",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "Streamlined",
-    [UI_MENU_BATTLE_SPOILS] = "Battle spoils",
-    [UI_MENU_BATTLE_SPOILS_DESC] = "Streamlined takes everything without showing the Battle Spoils window and lists what "
-                                   "was taken in a short panel. Copies past a full stack are sold, as in the game. Takes effect at once.",
-    [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "Streamlined",
     [UI_MENU_TARGET_LINES] = "Target Lines",
-    [UI_MENU_MOVED] = "now in F1 > Mods",
-    [UI_MENU_MOVED_DESC] = "This is a mod now. Its switch and its settings are in the Mods tab, and your old choice went along. "
-                           "Select this row to open the tab. If the mod isn't listed there, run XCX Setup again.",
+    [UI_MENU_MOVED] = "now in the Mod Catalog",
+    [UI_MENU_MOVED_DESC] = "%s is a mod now. Its switch and its settings are on its page in the Mod Catalog, which you also "
+                           "find in F1 > Mods. Select this row to open the page.",
 
     [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
     [UI_MENU_SPEAKER_SETUP] = "Speaker setup",
@@ -1264,6 +1264,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = "A .wasm script needs \"wasm-mods\" in \"requires\".",
     [UI_CAT_CHECK_WASM_API] = "A .wasm script always has \"api\" 2. Write 2 or leave it out.",
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" can't be what draws: \"draw\" takes a file name of a-z, 0-9, _ and - that ends in .wasm.",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "A mod with \"draw\" needs \"wasm-draw\" in \"requires\".",
+    [UI_CAT_CHECK_MENU] = "The game can't take this \"menu\": %s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's card, settings page, flags and rules.",
     [UI_CAT_LEFT_OUT] = "Some of its changes are left out (%s).",
     [UI_CAT_CLASH_FYI_SAME] = "Makes some of the same changes as %s: nothing to do.",
@@ -1428,7 +1431,15 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_P_PIC_OF_CAP] = "%d of %d: %s",
     [UI_CAT_P_VIDEO] = "Video",
     [UI_CAT_P_VIDEO_LINE] = "Video: %s (open it in your browser; the game plays no video)",
+    [UI_CAT_P_DOC_CUT] = "The rest of this file is longer than the page shows.",
+    [UI_CAT_P_CALLOUT_TIP] = "Tip",
+    [UI_CAT_P_CALLOUT_NOTE] = "Note",
+    [UI_CAT_P_CALLOUT_WARNING] = "Warning",
+    [UI_CAT_P_WHY_KICKER] = "Why I made it",
     [UI_CAT_P_WORKS_MISSING] = "Not installed",
+    [UI_CAT_P_WORKS_OPTIONAL] = "Optional: this mod works the same without it",
+    [UI_CAT_P_NO_CHANGELOG] = "This mod has no changelog.",
+    [UI_CAT_P_CHANGELOG_AVAIL] = "Its changelog comes with it once it is installed.",
     [UI_CAT_P_ACTIVE_PILL] = "Active",
     [UI_CAT_P_MADE_BY] = "Made by",
     [UI_CAT_P_NO_AUTHOR] = "This mod doesn't say who made it.",
@@ -1443,6 +1454,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_P_HINT_FULL] = "Enlarge",
     [UI_CAT_P_HINT_OPEN] = "Open",
     [UI_CAT_P_HINT_CLOSE] = "Close",
+    [UI_CAT_P_HINT_SECTIONS] = "Sections",
     [UI_CAT_P_AUTHOR_MODS] = "%d mods in the catalog",
     [UI_CAT_P_AUTHOR_MODS_ONE] = "%d mod in the catalog",
     [UI_CAT_P_HINT_MORE_BY] = "More by %s",
@@ -1692,12 +1704,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_RESULTS] = "战斗结算",
     [UI_MENU_BATTLE_RESULTS_DESC] = "战斗结束时显示什么、何时显示。精简会先显示获得的经验值一秒，然后打开战利品窗口，关闭窗口后再显示等级提升、战技和技能的通知。原始为游戏自带：窗口会盖住经验值，或者等所有通知播完才出现。立即生效。",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "精简",
-    [UI_MENU_BATTLE_SPOILS] = "战利品",
-    [UI_MENU_BATTLE_SPOILS_DESC] = "精简会直接拿取全部战利品，不显示战利品窗口，并在一个小面板中简短列出拿到的物品。超出堆叠上限的部分会像游戏中一样卖出。立即生效。",
-    [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "精简",
     [UI_MENU_TARGET_LINES] = "目标连线",
-    [UI_MENU_MOVED] = "现已移至 F1 > 模组",
-    [UI_MENU_MOVED_DESC] = "此功能现已改为模组。它的开关和设置都在“模组”标签页中，你之前的选择已保留。选择此行即可打开该标签页。如果那里没有列出该模组，请重新运行 XCX Setup。",
+    [UI_MENU_MOVED] = "现已移至模组目录",
+    [UI_MENU_MOVED_DESC] = "%s现已改为模组。它的开关和设置都在模组目录中它的页面上，也可以从 F1 > 模组 进入。选择此行即可打开该页面。",
     [UI_MENU_SIM_ONLINE_GROUP] = "在线",
     [UI_MENU_SIM_ONLINE] = "在线模式",
     [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）使用联机插件；此处显示“即将推出”时，按模拟运行。从“关”切换或在标题画面更改时立即生效；其他情况稍后生效（行下方会注明）。",
@@ -2649,6 +2658,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_REQUIRES] = ".wasm 脚本需要在 \"requires\" 中写上 \"wasm-mods\"。",
     [UI_CAT_CHECK_WASM_API] = ".wasm 脚本的 \"api\" 始终为 2。请写 2 或删除此项。",
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
+    [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" 不能用于绘制：\"draw\" 的文件名只能用 a-z、0-9、_ 和 -，并以 .wasm 结尾。",
+    [UI_CAT_CHECK_DRAW_REQUIRES] = "带有 \"draw\" 的模组需要在 \"requires\" 中写上 \"wasm-draw\"。",
+    [UI_CAT_CHECK_MENU] = "游戏无法使用此 \"menu\"：%s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的卡片、设置页、标志和规则都不会生效。",
     [UI_CAT_LEFT_OUT] = "部分更改未被采用（%s）。",
     [UI_CAT_CLASH_FYI_SAME] = "与“%s”做了部分相同的更改：无需处理。",
@@ -2813,7 +2825,15 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_P_PIC_OF_CAP] = "第 %d 张，共 %d 张：%s",
     [UI_CAT_P_VIDEO] = "视频",
     [UI_CAT_P_VIDEO_LINE] = "视频：%s（请在浏览器中打开；游戏内不播放视频）",
+    [UI_CAT_P_DOC_CUT] = "文件的其余部分超出了页面可显示的长度。",
+    [UI_CAT_P_CALLOUT_TIP] = "提示",
+    [UI_CAT_P_CALLOUT_NOTE] = "注意",
+    [UI_CAT_P_CALLOUT_WARNING] = "警告",
+    [UI_CAT_P_WHY_KICKER] = "我为什么做这个",
     [UI_CAT_P_WORKS_MISSING] = "未安装",
+    [UI_CAT_P_WORKS_OPTIONAL] = "可选：没有它，此模组也照常运行",
+    [UI_CAT_P_NO_CHANGELOG] = "此模组没有更新记录。",
+    [UI_CAT_P_CHANGELOG_AVAIL] = "安装后即可查看更新记录。",
     [UI_CAT_P_ACTIVE_PILL] = "使用中",
     [UI_CAT_P_MADE_BY] = "制作",
     [UI_CAT_P_NO_AUTHOR] = "此模组没有注明作者。",
@@ -2828,6 +2848,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_P_HINT_FULL] = "放大",
     [UI_CAT_P_HINT_OPEN] = "打开",
     [UI_CAT_P_HINT_CLOSE] = "关闭",
+    [UI_CAT_P_HINT_SECTIONS] = "章节",
     [UI_CAT_P_AUTHOR_MODS] = "目录中有 %d 个模组",
     [UI_CAT_P_AUTHOR_MODS_ONE] = "目录中有 %d 个模组",
     [UI_CAT_P_HINT_MORE_BY] = "%s 的更多模组",
@@ -2898,7 +2919,8 @@ int ui_text_defined(const char *lang, UiTextId id) {
 
 const char *ui_text_in(const char *lang, UiTextId id) {
     if ((unsigned)id >= UI_TEXT_COUNT) return "";
-    return ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    const char *text = ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    return text ? text : "";   // a text that only some languages have (UI_CAT_BUNDLE_PART_*)
 }
 
 const char *ui_text(UiTextId id) { return ui_text_in(ui_text_lang(ov_language()), id); }
