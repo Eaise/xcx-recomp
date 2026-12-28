@@ -5,9 +5,8 @@ which other mods it needs, and when a change to it takes effect. This page is th
 [mod.json, field by field](mod-json.md) lists every other key.
 
 > **Status.** The [Mod Catalog](mod-catalog.md) shows a mod's name, tagline, cover, categories and author on its card, searches
-> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. No screen shows the
-> rest yet, such as the gallery, the links and the credits: they are for a page of the mod's own, which comes later
-> ([the design](https://github.com/jmars125/xcx-recomp/issues/608)). To see how the game reads yours, start it with
+> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. The page behind the card
+> shows the rest, such as the points, the gallery, the links and the credits. No screen draws the `icon` yet. To see how the game reads yours, start it with
 > `XCX_CATALOG_DUMP=1`: the log then has a line for every mod, with what is wrong in its card ([Testing](testing.md)).
 
 ## A minimal card

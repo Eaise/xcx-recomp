@@ -69,6 +69,10 @@ void body_scroll(float step_h);   // the left stick scrolls it
 void section_keys(float view);    // the D-pad scrolls it, and goes to the tabs from its top
 void overview_card(const CatRow *r, float scale, bool keys = true);   // the Overview from the card alone
 
+// ---- the version that is here
+UiTextId version_pill(const CatRow *r);   // the word on its pill: in use, or only installed
+ImU32 pill_plate(UiTextId pill);          // ... and the color under it
+
 // ---- its pictures
 // Picture i's absolute path (0 the cover, 1.. the gallery; "" none), its size and whether it fits in the mod's
 // CAT_MEDIA_MOD_BYTES. Worked out when the page shows another mod or the rows are built again, not each frame (file

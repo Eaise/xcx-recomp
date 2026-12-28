@@ -236,6 +236,7 @@ TESTS = [
      "as one row, where each mod came from"),
     (['tests/mod_catalog_text_test.py', '-v'], BOTH, [], "the text helpers the catalog's files share: whole characters, names, JSON"),
     (['tests/mod_language_test.py', '-v'], BOTH, [], "the line for a mod whose text is of one language only"),
+    (['tests/mod_catalog_page_test.py', '-v'], BOTH, [], "a mod's page, its tutorial and the footer's hints, drawn without a game"),
     (['tests/mod_page_card_test.py', '-v'], BOTH, [], "what a mod's page shows of its mod.json: credits, frame cost, Save safe; its picture budget"),
     (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
     (['tests/mod_catalog_grid_test.py', '-v'], BOTH, [], "the mod catalog's window: switching, the box that asks, filters, search, the banner"),
