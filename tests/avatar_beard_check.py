@@ -25,7 +25,7 @@ MODES = ('main', 'full', 'skip', 'header', 'toolong', 'window', 'field', 'newgam
          'switch-other', 'switch-edit', 'switch-new', 'switch-base', 'switch-same', 'switch-female', 'switch-femaleon',
          'switch-unwritten', 'switch-stale', 'switch-loader',
          'switch-pick', 'switch-grid',
-         'switch-gridother')
+         'switch-gridother', 'switch-undo', 'switch-undorow', 'switch-reopen')
 IOERR_MODES = ('ioerr',)
 
 

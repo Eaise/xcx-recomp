@@ -1932,6 +1932,36 @@ static void check_switch(const char *which) {
         worn_is("picked before the update", 2, 3);
         Want more[] = {cb[0], cb[1], {kb, 2, 3, SW_STYLES}};
         file_is("picked before the update", more, 3);
+    } else if (!strcmp(which, "undo") || !strcmp(which, "undorow")) {   // an edit while off, undone once on: by a slider, or a row without the loader
+        int row = which[4] != 0;
+        switch_off();
+        ui[UI_RECORD + RECORD_SLIDER]++;
+        if (!row) loaded();
+        switch_on();
+        worn_is("A edited while off", 1, 3);
+        settle();
+        file_is("A edited while off", bca, 3);
+        ui[UI_RECORD + RECORD_SLIDER]++;   // one step further away, then back
+        if (row) tick();
+        else loaded();
+        uint64_t further = rec_key();
+        ui[UI_RECORD + RECORD_SLIDER] -= 2;
+        if (row) tick();
+        else loaded();
+        worn_is("the edit undone", 4, 7);
+        settle();
+        Want more[] = {bca[0], bca[1], {further, 1, 3, SW_STYLES}, bca[2]};
+        file_is("the edit undone", more, 4);
+    } else if (!strcmp(which, "reopen")) {   // the creator closed while off, and opened again at A: its loader runs first, at the first tab
+        switch_off();
+        named = 1;
+        set_tab(1);
+        loaded();
+        set_tab(5);
+        tick();
+        worn_is("opened again", 4, 7);
+        settle();
+        file_is("opened again", bca, 3);
     } else {
         CHECK(0, "unknown scenario %s", which);
     }

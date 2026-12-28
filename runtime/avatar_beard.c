@@ -475,6 +475,8 @@ static __thread uint64_t cur_ctl;        // the controller whose facial-hair loo
                                          // the creator's avatar only while the creator is up (creator_ui).
 
 static int was_off;                      // the feature was off at an update or a load, and nothing followed the creator since
+static int guessed;                      // the feature came on at a look without a line: st is what the face wears by itself, not
+                                         // a pick, and never goes over the line of a look the player's next edits lead to
 
 static uint32_t face_of(uint64_t ui) { return LD32(ui + CREATOR_UI_FACE); }
 static uint32_t eff(int i) { return hov[i] >= 0 ? (uint32_t)hov[i] : st[i]; }   // what the avatar draws: the cursor's, else the pick
@@ -533,6 +535,7 @@ static void forget(void) {
     have_rec = 0;
     preset_pending = 1;
     last_key = own_key = ui_key = 0;
+    guessed = 0;
 }
 
 // A Mustache or Beard grid has the focus: the creator's record may hold the preview of the item under the cursor.
@@ -549,12 +552,13 @@ static int switched_on(uint64_t ui, uint64_t rec) {
     was_off = 0;
     hov[0] = hov[1] = -1;
     shown[0] = shown[1] = ~0u;   // the game may have set the head's components while the feature was off
-    if (LD16(ui + UI_TAB) < 3 || face_of(ui) >= MALE_FACES) {
+    const int same = have_rec && face_of(ui) < MALE_FACES && record_key(rec) == last_key;   // also in a creator opened again
+    ui_key = 0;   // the update notes the record's look afresh: no edit is read from before
+    if (!same && (LD16(ui + UI_TAB) < 3 || face_of(ui) >= MALE_FACES)) {
         forget();
         return 0;
     }
-    ui_key = 0;   // the update notes the record's look afresh: no edit is read from before
-    return !have_rec || record_key(rec) != last_key;
+    return !same;
 }
 
 static void apply_record(uint64_t ui, uint64_t rec, int saved);
@@ -564,6 +568,7 @@ void avatar_beard_pick(uint64_t ui, int upper, uint32_t index) {
     if (switched_on(ui, ui + UI_RECORD)) apply_record(ui, ui + UI_RECORD, 1);
     int i = upper ? 0 : 1;
     st[i] = index <= n_style[i] ? index : 0;
+    guessed = 0;
     rt_log("avatar beard: %s item %u picked", upper ? "Mustache" : "Beard", st[i]);
     uint64_t key = record_key(ui + UI_RECORD);
     plat_mutex_lock(&side_lock);
@@ -581,9 +586,11 @@ void avatar_beard_loaded(uint64_t ui, uint64_t rec) {
     apply_record(ui, rec, switched_on(ui, rec));
 }
 
-// The picks that go with the record rec, of a male face. saved: it is a saved avatar whatever came before it.
+// The picks that go with the record rec, of a male face. saved: it is a saved avatar whatever came before it, for a look
+// found when the feature comes on.
 static void apply_record(uint64_t ui, uint64_t rec, int saved) {
     uint32_t face = face_of(ui);
+    const int found = saved;
     plat_mutex_lock(&side_lock);
     uint8_t cur[RECORD_LOOK_BYTES];
     for (int i = 0; i < RECORD_LOOK_BYTES; i++) cur[i] = (uint8_t)LD8(rec + RECORD_LOOK + i);
@@ -603,7 +610,7 @@ static void apply_record(uint64_t ui, uint64_t rec, int saved) {
     saved |= tab == TAB_AVATAR_DATA;
     int preset = !saved && (tab < 3 || !have_rec || preset_pending);
     int hovering = hov[0] >= 0 || hov[1] >= 0;
-    int fresh = saved || !have_rec || (diff > EDIT_BYTES && !hovering);
+    int fresh = saved || !have_rec || (diff > EDIT_BYTES && !hovering) || (guessed && !hovering && side_find(key) >= 0);
     int k = fresh && !preset ? side_find(key) : -1;
     uint8_t known[2] = {0, 0};
     int stale = 0;   // the saved avatar's picks are from another list of styles: kept, and nothing is worn
@@ -627,6 +634,7 @@ static void apply_record(uint64_t ui, uint64_t rec, int saved) {
     if (saved || (fresh && diff > EDIT_BYTES && tab >= 3)) preset_pending = 0;
     int keep = fresh && !preset && !saved && k < 0 && have_rec;
     uint64_t prev = last_key;
+    if (fresh && !keep) guessed = found && k < 0;
     if (fresh) {
         for (int i = 0; i < 2; i++) st[i] = k >= 0 ? known[i] : keep ? st[i] : 0;
         if (keep) side_put(key, st[0], st[1], 0, 0);
@@ -861,8 +869,13 @@ static void edited(uint64_t ui, uint32_t tab) {
     ui_key = key;
     if (!prev || key == prev || key == last_key || !have_rec || tab == TAB_AVATAR_DATA) return;
     plat_mutex_lock(&side_lock);
-    side_put(key, st[0], st[1], prev, 0);
+    const int known = guessed && side_find(key) >= 0;
+    if (!known) side_put(key, st[0], st[1], prev, 0);
     plat_mutex_unlock(&side_lock);
+    if (known) {   // the edit led back to a look with picks of its own
+        apply_record(ui, ui + UI_RECORD, 1);
+        return;
+    }
     for (int i = 0; i < RECORD_LOOK_BYTES; i++) last_look[i] = (uint8_t)LD8(ui + UI_RECORD + RECORD_LOOK + i);
     last_key = key;
     if (verbose()) rt_log("avatar beard: record %016llx edited -> Mustache %u, Beard %u", (unsigned long long)key, st[0], st[1]);
