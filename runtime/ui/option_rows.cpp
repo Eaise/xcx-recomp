@@ -24,6 +24,7 @@ extern "C" {
 #include "ui_text.h"
 // host.h pulls in cpu.h, which is C only: the one function needed from it, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int menu_pad_last(void);   // ui/menu.h, which needs Vulkan's headers
 }
 
 // The accent (arrows, the selection) and the gray of rows that cannot change: the menu's own, or with the Menu style
@@ -596,6 +597,71 @@ bool opt_button_text(const char *id, const char *label, const char *desc, const 
     const int step = row(id, UI_MENU_ON, UI_MENU_ON, v);
     g_own_label = g_own_desc = NULL;
     return step == 2;
+}
+
+static bool g_on_moved;
+bool opt_on_moved(void) {
+    const bool on = g_on_moved;
+    g_on_moved = false;
+    return on;
+}
+
+bool opt_moved(const char *id, const char *name, const char *where, const char *desc) {
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float fs = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x, h = floorf(fs * 1.6f), pad = 16 * g_scale;
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+    const bool pressed = ImGui::InvisibleButton("##row", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    ImGui::PopStyleColor();
+    const bool to_key = g_focus_key[0] && !strcmp(id, g_focus_key);
+    if (to_key) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        ImGui::SetNavCursorVisible(true);
+        ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+        g_focus_key[0] = 0;
+    }
+    key_row_scroll(to_key);
+    const bool hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
+    g_row_current = hov || foc;
+    g_own_desc = desc;
+    if (foc) desc_set(g_focus, UI_MENU_ON, id, NULL, NULL), g_cursor_row = g_rows, g_cursor_id = ImGui::GetItemID();
+    if (hov) desc_set(g_hover, UI_MENU_ON, id, NULL, NULL);
+    g_own_desc = NULL;
+    g_on_moved |= foc;
+    g_rows++;
+
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImFont *font = ImGui::GetFont();
+    const ImVec2 pe(p.x + w, p.y + h);
+    if (hov || foc) {
+        if (look::on()) look::row_plate(dl, p, pe, roundf(8 * g_scale), g_scale, foc, hov);
+        else {
+            dl->AddRectFilled(p, pe, IM_COL32(255, 255, 255, 22), 9 * g_scale);
+            dl->AddRect(p, pe, accent(), 9 * g_scale, 0, 2.0f);
+        }
+    }
+    const float cy = p.y + h * 0.5f, x = p.x + pad;
+    float right = pe.x - pad;
+    if (hov || foc) {   // the button that opens it
+        const bool on_pad = menu_pad_last() != 0;
+        const char *cap = on_pad ? "A" : "Enter";
+        right -= look::cap_width(cap, g_scale, on_pad);
+        look::cap(dl, right, cy, cap, g_scale, on_pad);
+        right -= 10 * g_scale;
+    }
+    // smaller than a setting, on one line; both shrink together where a language needs more room
+    char gap[] = "   ";
+    float ns = fs * 0.92f, ws = fs * 0.80f;
+    const float nw = font->CalcTextSizeA(ns, FLT_MAX, 0, name).x + font->CalcTextSizeA(ns, FLT_MAX, 0, gap).x,
+                ww = font->CalcTextSizeA(ws, FLT_MAX, 0, where).x;
+    const float k = fminf(1.0f, fmaxf(0.6f, (right - x) / (nw + ww)));
+    ns *= k, ws *= k;
+    dl->PushClipRect(p, ImVec2(right, pe.y), true);
+    dl->AddText(font, ns, ImVec2(x, roundf(cy - ns * 0.5f)), hov || foc ? look::kText : look::on() ? look::kTabText : IM_COL32(195, 212, 222, 255), name);
+    dl->AddText(font, ws, ImVec2(x + nw * k, roundf(cy - ws * 0.5f)), hov || foc ? accent() : kDim, where);
+    dl->PopClipRect();
+    ImGui::PopID();
+    return pressed;
 }
 
 void opt_group(UiTextId title) { opt_group_raw(menu_text(title)); }

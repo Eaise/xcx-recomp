@@ -93,7 +93,6 @@ const char *vk_upscale_started(void);   // vk_upscale.c: the temporal upscaler c
 UiTextId vk_upscale_why(const char *chosen);   // vk_upscale.c: why chosen is not running, UI_TEXT_COUNT when nothing to say
 int rt_day_length_state(void);
 int rt_battle_results_available(void);
-int rt_battle_spoils_available(void);
 int rt_battle_music_available(void);
 extern int vk_mirror_on;   // vk_memory.c: pools used as buffers get a device-local mirror (discrete GPU, or XCX_MEMORY=mirror|verify)
 extern const char rt_game_name[];   // the game version shown, "2.0.0" (tools/build_game.py)
@@ -1159,8 +1158,9 @@ static void tab_graphics(float scale) {
 }
 
 // Game: Menu style (this menu's look), Cheats, the text languages (the game's and this menu's; the voices are on the
-// Sound tab), the in-game clock's Day and night rows, Battle (Battle results, Battle spoils), and the Online group
-// (simulated online).
+// Sound tab), the in-game clock's Day and night rows, Battle (Battle results), and the Online group
+// (simulated online). Our mods have no settings here: each has its page in the mod catalog, and one whose row was in a
+// release has a notice in that place, which opens the page (catalog_moved_rows).
 static void tab_game(float scale) {
     opt_begin("##game", scale);
     static const char *const style_values[] = {"game", "classic"};   // this menu's look (ui/menu_look.h)
@@ -1182,12 +1182,8 @@ static void tab_game(float scale) {
     static const char *const br_values[] = {"original", "streamlined"};
     const char *br_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_RESULTS_STREAMLINED)};
     opt_choice_list("XCX_BATTLE_RESULTS", UI_MENU_BATTLE_RESULTS, br_values, br_names, 2, UI_MENU_BATTLE_RESULTS_DESC);
-    if (!rt_battle_spoils_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    const char *bs_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_SPOILS_STREAMLINED)};
-    opt_choice_list("XCX_BATTLE_SPOILS", UI_MENU_BATTLE_SPOILS, br_values, bs_names, 2, UI_MENU_BATTLE_SPOILS_DESC);
-    // Target Lines had its row here and is a mod now (docs/target-lines.md): a notice in that place, which opens the Mods tab
-    if (!rt_target_lines_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    if (opt_button("##moved_target_lines", UI_MENU_TARGET_LINES, UI_MENU_MOVED_DESC, menu_text(UI_MENU_MOVED))) g_tab_request = TAB_MODS;
+    static const char *const moved[] = {"target-lines"};   // released with a row here (0.2.0); a mod whose row never was has no notice
+    catalog_moved_rows(moved, sizeof moved / sizeof *moved);
     {   // sim_online.c: the 2.0.0 update's online play with no server; greyed with its note on other game builds
         opt_group(UI_MENU_SIM_ONLINE_GROUP);
         // Online mode: Off / Simulated / Co-op / Hybrid, all four always listed. Without a
@@ -3036,7 +3032,7 @@ static void hint_line(float x, float cy, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     bool pad = g_pad_last;
     const struct { const char *pad1, *pad2, *key1, *key2; bool face; UiTextId word; } hints[] = {
-        {"A", NULL, "Enter", NULL, true, UI_MENU_HINT_CHANGE},
+        {"A", NULL, "Enter", NULL, true, opt_on_moved() ? UI_CAT_HINT_OPEN : UI_MENU_HINT_CHANGE},
         {"B", NULL, "Esc", NULL, true, UI_MENU_HINT_BACK},
         {"L", "R", "Q", "E", false, UI_MENU_HINT_TABS},
     };

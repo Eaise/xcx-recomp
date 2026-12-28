@@ -39,8 +39,8 @@ them on and off without leaving the game. When a mod needs another one, the cata
 ### [Target Lines](target-lines.md)
 
 In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an arc from each fighter to its target,
-colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Mods
-tab.
+colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the Mod
+Catalog.
 
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
 
@@ -58,7 +58,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Day and night](day-and-night.md) | how long a day lasts, dawn and dusk, how dark the night gets |
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
-| [Battle spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
+| [Battle Spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |
 | [Battle music](battle-music.md) | keeping the field music playing through ordinary fights, and the fight's music through Overdrive |
 | [Surround sound](surround-sound.md) | stereo or 5.1 speakers |

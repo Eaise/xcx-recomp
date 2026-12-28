@@ -27,6 +27,8 @@ F1 > **Mods** is where you start:
   with all of them.
 - **Mods folder**: where it is, and a button to look for mods you copied in.
 
+Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
+
 ## Controls
 
 The letters are the ones on an Xbox or a Nintendo controller. On a PlayStation controller, A is Cross, B is Circle, X is

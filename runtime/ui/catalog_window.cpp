@@ -32,6 +32,7 @@
 #include "ui/catalog_restart.h"
 #include "ui/menu_look.h"
 #include "ui/mods_page.h"
+#include "ui/option_rows.h"
 
 extern "C" {
 #include "mod_catalog_job.h"      // cat_row_site
@@ -64,6 +65,8 @@ static int g_cursor_card = -1;         // the card under the cursor this frame (
 static int g_ctl_word;                 // the footer's A word while the cursor is on a control above the grid (a UiTextId, 0 none)
 static bool g_no_match;                // it shows no card and no setting hit (its footer drops X On / Off)
 static int g_back_to_pad;              // frames left for the launch pad's banner to take the cursor back (window closed)
+static char g_moved[CAT_ID + 8];       // the notice of F1 > Game that opened a page (catalog_moved_rows), which takes the cursor back
+static int g_moved_until;              // tried up to this frame: the F1 window coming back starts with its own focus
 static bool g_search_entry;            // the menu's text entry is up for the search (a pad)
 static bool g_search_focus;            // the search box takes the keyboard next frame
 static bool g_typing_last;             // a text field had the keyboard at the end of the last frame
@@ -1087,7 +1090,8 @@ void catalog_window_show(bool attention, CatalogFrom from) {
     g_page_back = BACK_GRID, g_page_in_order = false, g_page_depth = 0, g_page_last[0] = 0;
     kit::set_cover_source(cover_of);
     kit::set_state_source(card_state);
-    rt_log("catalog: window opened from %s%s", from == CATALOG_FROM_NEWS ? "What's New" : "F1 > Mods", attention ? " (needs attention)" : "");
+    rt_log("catalog: window opened from %s%s", from == CATALOG_FROM_NEWS ? "What's New" : from == CATALOG_FROM_GAME ? "F1 > Game" : "F1 > Mods",
+           attention ? " (needs attention)" : "");
 }
 
 bool catalog_window_lists_mod(const char *id) {
@@ -1109,7 +1113,7 @@ void catalog_window_more_by(const char *author) {
     g_filter = CatFilter{0, -1, "", "", 0};
     snprintf(g_filter.author, sizeof g_filter.author, "%s", author ? author : "");
     rt_log("catalog: more by %s", g_filter.author);
-    g_from = CATALOG_FROM_MODS;   // the cards are up now: B on a page goes back to them, not to What's New
+    if (g_from == CATALOG_FROM_NEWS) g_from = CATALOG_FROM_MODS;   // the cards are up now: B on a page goes back to them, not to What's New
     catalog_page_close();
 }
 
@@ -1117,7 +1121,7 @@ void catalog_window_more_by(const char *author) {
 void catalog_window_hide(void) {
     if (g_shown) rt_log("catalog: window closed with the menu");
     window_closed();
-    g_back_to_pad = 0;
+    g_back_to_pad = 0, g_moved_until = 0;
     g_pad_row_frames = 0;
     g_page_depth = 0, g_page_last[0] = 0;
     catalog_page_close();
@@ -1242,22 +1246,48 @@ bool catalog_window_draw(float scale) {
         catalog_page_close();
         g_page_last[0] = 0;
         window_closed();
-        if (g_from == CATALOG_FROM_MODS && r && r->on && !(r->flags & CAT_F_AVAILABLE)) {   // the cursor on its row again
+        if (g_from == CATALOG_FROM_GAME) g_moved_until = ImGui::GetFrameCount() + 8;   // its notice
+        else if (g_from == CATALOG_FROM_MODS && r && r->on && !(r->flags & CAT_F_AVAILABLE)) {   // the cursor on its row again
             snprintf(g_pad_row, sizeof g_pad_row, "%s", r->id);
             g_pad_row_frames = 8;
         } else if (g_from == CATALOG_FROM_MODS) g_back_to_pad = 8;   // its row is gone (turned off on the page): the banner
-        rt_log("catalog: window closed from a page, back to %s", g_from == CATALOG_FROM_NEWS ? "What's New" : "F1 > Mods");
+        rt_log("catalog: window closed from a page, back to %s",
+               g_from == CATALOG_FROM_NEWS ? "What's New" : g_from == CATALOG_FROM_GAME ? "F1 > Game" : "F1 > Mods");
     } else if (back && catalog_page_shown()) {
         g_focus = catalog_page_row();   // the grid's cursor on that mod's card
         catalog_page_close();
         g_page_last[0] = 0;
     } else if (back) {
         window_closed();
-        g_back_to_pad = 8;   // tried each frame until it holds: the F1 window coming back starts with its own focus
+        // tried each frame until it holds: the F1 window coming back starts with its own focus
+        if (g_from == CATALOG_FROM_GAME) g_moved_until = ImGui::GetFrameCount() + 8;
+        else g_back_to_pad = 8;
         rt_log("catalog: window closed");
     }
     if (g_shown) keep_keys();   // after the page, which gives its keys back when it closes
     return true;
+}
+
+// ---- F1 > Game's notices of features that are mods now
+
+void catalog_moved_rows(const char *const *ids, int n) {
+    cat_source_install();
+    cat_refresh();
+    if (ImGui::GetFrameCount() <= g_moved_until) opt_focus_key(g_moved);   // by the frame, as F1 may be out of sight meanwhile (What's New alone)
+    for (int i = 0; i < n; i++) {
+        // the mods aren't read yet (the first look in a run): the notice's room, so the rows under it don't move when it comes
+        if (!cat_generation()) ImGui::Dummy(ImVec2(1, floorf(ImGui::GetFontSize() * 1.6f)));
+        const int row = cat_find(ids[i]);
+        const CatRow *r = cat_row(row);
+        if (!r || (r->flags & CAT_F_AVAILABLE)) continue;   // the library's row of a mod that is not installed
+        char id[sizeof g_moved], desc[640];
+        snprintf(id, sizeof id, "##mv_%s", r->id);
+        snprintf(desc, sizeof desc, menu_text(UI_MENU_MOVED_DESC), r->name);
+        if (!opt_moved(id, r->name, menu_text(UI_MENU_MOVED), desc)) continue;
+        snprintf(g_moved, sizeof g_moved, "%s", id);
+        catalog_window_show(false, CATALOG_FROM_GAME);
+        open_page(row, BACK_DOOR);
+    }
 }
 
 // ---- the launch pad on F1 > Mods
@@ -1330,7 +1360,7 @@ static bool pad_ready(const int *on_rows, int n_on) {
 }
 
 bool catalog_launch_pad(float scale, bool focus_first) {
-    cat_source_install();   // the first look at F1 > Mods: until then the list costs nothing
+    cat_source_install();   // the first look at F1 > Mods or F1 > Game: until then the list costs nothing
     cat_refresh();
     watch_leaving();
     kit::set_cover_source(cover_of);
