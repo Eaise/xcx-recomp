@@ -52,9 +52,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import archive, mod_layout
+from . import archive, mod_folders, mod_layout
+from . import state as statefile
 from .game_paths import GamePaths
 from .events import GAME_EXE
+from .layout import is_release, mod_folders_of
+from .mod_folders import is_link, valid_id
 
 LIBRARY = 'https://raw.githubusercontent.com/jmars125/xcx-recomp-mods/main/'
 # The library publishes two lists. index.json (format 2) holds only what every released manager installs: Lua mods and
@@ -81,21 +84,14 @@ class ModError(Exception):
         self.id, self.params = id, params
 
 
-def valid_id(mid):
-    """A mod id: a lowercase letter, then letters, digits and . _ -, at most 64, and no dot at the end (Windows drops
-    it, so 'a.' would be the folder of mod 'a'). runtime/mod_library.c, valid_id, is the same."""
-    return (isinstance(mid, str) and 0 < len(mid) <= 64 and 'a' <= mid[0] <= 'z' and not mid.endswith('.')
-            and all('a' <= ch <= 'z' or '0' <= ch <= '9' or ch in '._-' for ch in mid))
-
-
 def slug(text):
     """A mod id made from a folder or file name: ASCII letters and digits lowercased, anything else a '-', 'mod-' in
-    front when it does not start with a letter, at most 64 characters. runtime/mod_library.c, slug, is the same."""
+    front when it does not start with a letter or is a device's name, at most 64 characters. runtime/mod_library.c, slug, is the same."""
     s = ''.join(ch if ch.isascii() and (ch.isalnum() or ch in '._') else '-' for ch in text.lower())
     while '--' in s:
         s = s.replace('--', '-')
     s = s.strip('-._')
-    s = s if s and 'a' <= s[0] <= 'z' else f'mod-{s}'.rstrip('-')
+    s = s if s and 'a' <= s[0] <= 'z' and not mod_folders.device_name(s) else f'mod-{s}'.rstrip('-')
     return s[:64].rstrip('-._')
 
 
@@ -264,10 +260,12 @@ def other_game(rel_parts):
     return next((p for p in rel_parts if is_title_id(p) and p.lower() != TITLE_ID), None)
 
 
-def free_id(root, base, folder=None):
-    """base, or base-2, base-3 ...: the first name not taken in root. folder itself does not count, so on a file
-    system that ignores case "Uncensor" becomes "uncensor"."""
+def free_id(root, base, folder=None, ours=()):
+    """base, or base-2, base-3 ...: the first name not taken in root and not one of ours. folder itself does not count, so
+    on a file system that ignores case "Uncensor" becomes "uncensor"."""
     def taken(mid):
+        if mid in ours:
+            return True
         p = root / mid
         if folder is not None and p.exists() and os.path.samefile(p, folder):
             return False
@@ -296,12 +294,6 @@ CHEAT_PLACES = ('cheats', 'atmosphere/contents/0100453019AA8000/cheats', 'conten
 def has_cheats(folder):
     """Whether a folder of the mods folder holds cheat files: the game reads it for the Cheats tab, not as a mod."""
     return any((folder / where).is_dir() for where in CHEAT_PLACES)
-
-
-def is_link(path):
-    """A symbolic link, or on Windows a junction: lift_root_files moves neither, as runtime/mod_library.c reads both
-    as PLAT_FS_LINK (there any reparse point is one, a cloud placeholder file too)."""
-    return path.is_symlink() or getattr(path, 'is_junction', lambda: False)()
 
 
 def lift_root_files(old, final):
@@ -344,7 +336,7 @@ def normalise(root):
         if valid_id(name) and (top / 'mod.ini').is_file():
             continue
         if (top / 'mod.ini').is_file():
-            notes.append(('mods.skip_lua_name', {'folder': name}))
+            notes.append((f"mods.skip_{'device' if mod_folders.device_name(name.lower()) else 'lua'}_name", {'folder': name}))
             continue
         if name.lower() == 'romfs':
             romfs = top
@@ -354,11 +346,15 @@ def normalise(root):
                 if has_cheats(top):   # a folder of cheats only is the Cheats tab's (runtime/cheats.c)
                     continue
                 if script_mod(top):   # a script mod described by its mod.json: left where it is
-                    if not valid_id(name):
+                    if mod_folders.device_name(name.lower()):
+                        notes.append(('mods.skip_device_name', {'folder': name}))
+                    elif not valid_id(name):
                         notes.append(('mods.skip_lua_name', {'folder': name}))
                     continue
                 if data_only(top):   # a mod of data or rules alone: the same
-                    if not valid_id(name):
+                    if mod_folders.device_name(name.lower()):
+                        notes.append(('mods.skip_device_name', {'folder': name}))
+                    elif not valid_id(name):
                         notes.append(('mods.skip_data_name', {'folder': name}))
                     continue
                 notes.append(('mods.skip_no_romfs', {'folder': name}))
@@ -375,7 +371,8 @@ def normalise(root):
         if valid_id(name) and rel == (name, 'romfs') and not is_loader(romfs):
             continue   # already mods/<id>/romfs
         generic = name.lower() in WRAPPERS or is_title_id(name)
-        mid = free_id(root, 'romfs-mod') if generic else name if valid_id(name) else free_id(root, slug(name), top)
+        mid = free_id(root, 'romfs-mod') if generic else name if valid_id(name) else free_id(
+            root, slug(name), top, ours=carried_ids())   # never ours, also while our folder is missing
         final = root / mid
         try:
             if name.lower() == 'romfs':          # the folder is the mod's romfs
@@ -660,19 +657,41 @@ def last_status(root):
 BUILTIN_RECORD = 'builtin-mods.txt'
 
 
+def carried_ids():
+    """The ids of our own mods this Setup installs (installer/mod_folders.py), whether their folders are there or not."""
+    setup = Path(__file__).resolve().parent.parent
+    return set(mod_folders.ids(mod_folders_of(setup, not is_release(setup))))
+
+
 def builtin_ids(root):
-    """The ids of the mods that come with the build: the game lists the ones it installed in mods/builtin-mods.txt at
-    every start (runtime/builtin_mods.c), so it is the build that says, not a line a copied folder could keep."""
+    """The ids of the mods in root that come with the build. Those Setup installs (installer/mod_folders.py): the ones
+    this Setup carries or the install's record names, while the folder is ours; a copy under another id is an ordinary
+    mod. And those the game itself installs, which it lists in mods/builtin-mods.txt at every start
+    (runtime/builtin_mods.c); Setup never writes that file, as an older build deletes the folders of ids in it that it
+    doesn't have."""
+    root = Path(root)
     try:
-        text = (Path(root) / BUILTIN_RECORD).read_text(encoding='utf-8', errors='replace')
+        text = (root / BUILTIN_RECORD).read_text(encoding='utf-8', errors='replace')
     except OSError:
-        return set()
-    return {s for s in (line.strip() for line in text.splitlines()) if s and not s.startswith('#') and valid_id(s)}
+        text = ''
+    out = {s for s in (line.strip() for line in text.splitlines()) if s and not s.startswith('#') and valid_id(s)}
+    ours = carried_ids()
+    try:
+        record = ((statefile.load(root.parent) or {}).get('steps') or {}).get('mods')
+        ours |= {i for i in (record.get('folders') or ()) if valid_id(i)} if isinstance(record, dict) else set()
+    except statefile.StateError:
+        pass
+    return out | {i for i in ours if mod_folders.is_ours(root / i)}
+
+
+def reserved_ids(root):
+    """The ids nothing may be installed under: builtin_ids, and those this Setup carries also while their folder is missing or is
+    somebody else's mod (which stays an ordinary one: is_builtin). Setup puts ours back there."""
+    return builtin_ids(root) | carried_ids()
 
 
 def is_builtin(dest, mid):
-    """A mod that comes with the build (runtime/builtin_mods.c): it can't be downloaded again, so it can be turned off
-    but not removed."""
+    """A mod that comes with the build: it can't be downloaded again, so it can be turned off but not removed."""
     return bool(valid_id(mid) and mid in builtin_ids(mods_dir(dest)))
 
 
@@ -949,6 +968,8 @@ def read_info(folder):
 
 def place(root, mid, staged):
     """Moves a staged mod folder to mods/<id>, in place of an older copy."""
+    if mid in reserved_ids(root):   # ours: Setup's next run would only find a stranger there
+        raise ModError('mods.id_builtin', mod=mid)
     final = root / mid
     old = root / f'.old-{mid}'
     if old.exists():
@@ -1080,11 +1101,14 @@ def add_archive(dest, path, mid=None, name=None, plan=None, layout=None):
     and name come from the file name when not given."""
     path = Path(path)
     shown = name or archive_name(path)
+    root = mods_dir(dest)
     if not mid:
         mid = slug(shown)
+        taken = reserved_ids(root)
+        if mid in taken:   # named like one of our mods
+            mid = free_id(root, mid, ours=taken)
     if not valid_id(mid):
         raise ModError('mods.bad_id', id=mid)
-    root = mods_dir(dest)
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root, prefix='.install-') as tmp:
         staged = Path(tmp) / mid

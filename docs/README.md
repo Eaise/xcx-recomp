@@ -31,10 +31,10 @@ Simulated online is built to work alongside it, so you'll be able to play among 
 
 ## Notable features
 
-### [Target lines](target-lines.md)
+### [Target Lines](target-lines.md)
 
-In a crowded fight it's hard to tell who's attacking whom. Target lines draw an arc from each fighter to its target,
-colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Game
+In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an arc from each fighter to its target,
+colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the F1 menu's Mods
 tab.
 
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
@@ -54,7 +54,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
 | [Battle spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
-| [Target lines](target-lines.md) | arcs from each fighter to its target |
+| [Target Lines](target-lines.md) | arcs from each fighter to its target |
 | [Battle music](battle-music.md) | keeping the field music playing through ordinary fights, and the fight's music through Overdrive |
 | [Surround sound](surround-sound.md) | stereo or 5.1 speakers |
 | [Cheats](cheats.md) | the Cheats tab, with the built-in cheats and any your mods add |
@@ -121,6 +121,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Merging data tables](bdat-merge.md) | what happens when several mods change the same game data |
 | [File patches](file-patches.md) | changing a game file without shipping a copy of it |
 | [Built-in mods](builtin-mods.md) | the mods that come with XCX Recomp, and how to make one |
+| [Our own mods as folders](mod-folders.md) | what the folder of a mod of ours holds: page, texts, tutorial, artwork |
 
 ## How it works
 

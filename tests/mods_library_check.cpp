@@ -268,6 +268,18 @@ int main() {
     frame();
     verify(!lib_pane_needs[0], "the reason stays after it is gone");
 
+    // the line about game files (the next area, saves): not for a mod of ours that has none
+    ModLibRow &alpha = test_view.rows[0];
+    verify(!strcmp(lib_pane_mod, "alpha") && !strcmp(alpha.id, "alpha") && !strcmp(lib_pane_kind, menu_text(UI_MODS_KIND_ROMFS)),
+           "a game-file mod's pane says when switching applies");
+    alpha.builtin = 1;
+    frame();
+    verify(!strcmp(lib_pane_kind, menu_text(UI_MODS_KIND_ROMFS)), "and so does one of ours with game files");
+    alpha.no_files = 1;
+    frame();
+    verify(!lib_pane_kind[0], "one of ours without game files says nothing about them");
+    alpha.builtin = alpha.no_files = 0;
+
     click(lib_group_low[0], lib_group_high[0]);
     verify(lib_row_count == 9, "a click opens the entry on its six parts");
     verify(has_row("Probe tweak") && has_row("Time attack and support mission tweaks"),

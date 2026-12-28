@@ -1154,7 +1154,8 @@ static char *read_enabled_list(void) {
     return o.b;
 }
 
-static void load_manifests(const char *list) {
+static uint32_t features_version;   // mod_state_features_version
+static void read_manifests(const char *list) {
     for (int i = 0; i < nmods; i++) free(mods[i].options);
     nmods = ndecls = nanswer_names = 0;
     __atomic_store_n(&manifests_ids, mod_ids_generation(), __ATOMIC_RELAXED);
@@ -1165,6 +1166,11 @@ static void load_manifests(const char *list) {
         if (*line != '#') read_manifest(line);
     free(copy);
 }
+static void load_manifests(const char *list) {
+    read_manifests(list);
+    __atomic_add_fetch(&features_version, 1, __ATOMIC_RELEASE);   // after: who sees the new number gets the new answer
+}
+uint32_t mod_state_features_version(void) { return __atomic_load_n(&features_version, __ATOMIC_ACQUIRE); }
 
 static void init_once(void) {
     if (ready) return;

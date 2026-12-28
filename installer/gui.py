@@ -871,13 +871,14 @@ SAMPLE_RUN = [
 
 
 SAMPLE_OK = [SAMPLE_START, {'type': 'plan', 'run': ['check', 'extract'], 'skip': {'lift': 'current', 'compile': 'current',
-                                                                       'prepare': 'current', 'cleanup': 'not_needed'}},
+                                                                       'mods': 'current', 'prepare': 'current', 'cleanup': 'not_needed'}},
              {'type': 'step', 'step': 'check', 'state': 'started'},
              {'type': 'step', 'step': 'check', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'extract', 'state': 'started'},
              {'type': 'step', 'step': 'extract', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'lift', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'compile', 'state': 'skipped', 'reason': 'current'},
+             {'type': 'step', 'step': 'mods', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'prepare', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'dlss', 'state': 'started'},
              {'type': 'step', 'step': 'dlss', 'state': 'skipped', 'reason': 'off'},

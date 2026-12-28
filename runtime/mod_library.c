@@ -21,6 +21,7 @@
 // <id>; remove <id>; ...": steps the library thread runs, in order, once the index was first read (the Mods tab starts
 // that), each logged with its outcome; for tests that cannot click.
 #include "mod_library.h"
+#include "mod_id_rule.h"
 #include "mod_internal.h"
 #include <ctype.h>
 #include <stddef.h>
@@ -69,14 +70,7 @@ static void set_message(int error, const char *fmt, const char *a, const char *b
     plat_mutex_unlock(&lock);
 }
 
-static int valid_id(const char *id) {
-    size_t n = strlen(id);
-    // no dot at the end: Windows drops it, so "a." would be the folder of mod "a"
-    if (!n || n > 64 || !islower((unsigned char)id[0]) || id[n - 1] == '.') return 0;
-    for (size_t i = 0; i < n; i++)
-        if (!islower((unsigned char)id[i]) && !isdigit((unsigned char)id[i]) && !strchr("._-", id[i])) return 0;
-    return 1;
-}
+static int valid_id(const char *id) { return mod_id_valid(id, strlen(id)); }
 
 static int valid_sha(const char *s) {
     if (strlen(s) != 64) return 0;
@@ -519,7 +513,7 @@ static void slug(const char *text, char out[65]) {
     size_t len = strlen(b);
     while (len && strchr("-._", b[len - 1])) b[--len] = 0;
     char t[310];
-    if (len && islower((unsigned char)b[0])) snprintf(t, sizeof t, "%s", b);
+    if (len && islower((unsigned char)b[0]) && !mod_id_device(b, len)) snprintf(t, sizeof t, "%s", b);
     else snprintf(t, sizeof t, len ? "mod-%s" : "mod", b);
     t[64] = 0;
     len = strlen(t);
@@ -593,7 +587,8 @@ static void free_id(const char *base, const char *folder, char out[65]) {
     snprintf(out, 65, "%s", base);
     for (int n = 2; n < 1000; n++) {
         snprintf(path, sizeof path, "%s/%s", root(), out);
-        if (!exists(path) || (folder && !strcasecmp(out, folder))) return;
+        // not an id of ours either, also while our folder is missing: XCX Setup puts it back there
+        if (!builtin_mods_moved(out) && (!exists(path) || (folder && !strcasecmp(out, folder)))) return;
         char suffix[8];
         int sl = snprintf(suffix, sizeof suffix, "-%d", n);
         snprintf(out, 65, "%.*s%s", 64 - sl, base, suffix);
@@ -688,6 +683,10 @@ static int lift_root_files(const char *romfs, const char *final) {
     return 1;
 }
 
+static void device_note(const char *name) {
+    note(1, "\"%s\" in the mods folder is not read: Windows keeps that name for a device. Give the folder another one.%s", name, NULL);
+}
+
 // One entry of the mods folder; see the comment above.
 static void normalise_one(const char *name, int kind) {
     char top[4200], romfs[4200], path[4300], first[260];
@@ -700,10 +699,11 @@ static void normalise_one(const char *name, int kind) {
                  name, NULL);
         return;
     }
-    if (kind != PLAT_FS_DIR) return;
+    if (kind != PLAT_FS_DIR || builtin_mods_waiting(name)) return;   // ours, not the mod yet: as if it weren't there
     snprintf(path, sizeof path, "%s/mod.ini", top);
     if (plat_fs_kind(path) == PLAT_FS_FILE) {
-        if (!valid_id(name))
+        if (mod_id_device(name, strlen(name))) device_note(name);
+        else if (!valid_id(name))
             note(1, "\"%s\" in the mods folder is not read: a Lua mod's folder name may have only lowercase letters, "
                     "digits, '.', '_' and '-'.%s", name, NULL);
         return;
@@ -719,13 +719,15 @@ static void normalise_one(const char *name, int kind) {
         if (!f.count) {
             if (has_cheats(top)) return;   // a folder of cheats only is the Cheats tab's (cheats.c), not a mod
             if (script_mod(top)) {         // a Lua mod described by its mod.json: left where it is
-                if (!valid_id(name))
+                if (mod_id_device(name, strlen(name))) device_note(name);
+                else if (!valid_id(name))
                     note(1, "\"%s\" in the mods folder is not read: a Lua mod's folder name may have only lowercase "
                             "letters, digits, '.', '_' and '-'.%s", name, NULL);
                 return;
             }
             if (data_only(top)) {          // a mod of data or rules alone: the same
-                if (!valid_id(name))
+                if (mod_id_device(name, strlen(name))) device_note(name);
+                else if (!valid_id(name))
                     note(1, "\"%s\" in the mods folder is not read: a mod's folder name may have only lowercase "
                             "letters, digits, '.', '_' and '-'.%s", name, NULL);
                 return;
@@ -827,13 +829,14 @@ typedef struct { ModLibRow *rows; int n, cap, over; } Scan;   // over: mods past
 static int scan_entry(const char *name, int kind, uint64_t size, void *ctx) {
     (void)size;
     Scan *s = ctx;
-    if (kind != PLAT_FS_DIR || !valid_id(name)) return 1;
+    if (kind != PLAT_FS_DIR || !valid_id(name) || builtin_mods_waiting(name)) return 1;
     char dir[4200], path[4300];
     join(dir, sizeof dir, root(), name);
     ModLibRow r = {0};
     snprintf(r.id, sizeof r.id, "%s", name);
     snprintf(path, sizeof path, "%s/romfs", dir);
-    if (plat_fs_kind(path) == PLAT_FS_DIR) strcpy(r.kind, "romfs");
+    const int has_romfs = plat_fs_kind(path) == PLAT_FS_DIR;
+    if (has_romfs) snprintf(r.kind, sizeof r.kind, "romfs");
     snprintf(path, sizeof path, "%s/mod.ini", dir);
     if (!r.kind[0] && plat_fs_kind(path) == PLAT_FS_FILE) strcpy(r.kind, "lua");
     if (!r.kind[0] && script_mod(dir)) strcpy(r.kind, "lua");
@@ -859,7 +862,8 @@ static int scan_entry(const char *name, int kind, uint64_t size, void *ctx) {
         ini_value(ini, "description.zh-Hans", r.description_zh_hans, sizeof r.description_zh_hans);
         free(ini);
     }
-    r.builtin = builtin_mods_ships(name);   // this build ships it, whatever a copy's library.ini says
+    r.no_files = !strcmp(r.kind, "romfs") && !has_romfs;
+    r.builtin = builtin_mods_ours(name);   // this build's own, not a copy or somebody else's mod under its id
     r.installed = 1;
     r.enabled = in_list(!strcmp(r.kind, "romfs") ? "romfs-enabled.txt" : "enabled.txt", name);
     s->rows[s->n++] = r;
@@ -891,6 +895,7 @@ static void rescan(void) {
                 r.enabled = have[k].enabled;
                 r.update = strcmp(have[k].version, r.version) != 0;
                 r.builtin = have[k].builtin;
+                r.no_files = have[k].no_files;
                 if (!r.description[0]) memcpy(r.description, have[k].description, sizeof r.description);
                 memcpy(r.description_zh_hans, have[k].description_zh_hans, sizeof r.description_zh_hans);
                 have[k].id[0] = 0;   // joined
@@ -1378,12 +1383,17 @@ void modlib_authors(ModLibAuthors *out) {
 }
 
 void modlib_install(const char *id) {
-    if (id && valid_id(id)) start(JOB_INSTALL, id);
+    if (!id || !valid_id(id)) return;
+    if (builtin_mods_ships(id)) {   // the id is ours, whosever folder is there now
+        set_message(1, "%s comes with XCX Recomp and is not installed from the library.%s", id, NULL);
+        return;
+    }
+    start(JOB_INSTALL, id);
 }
 
 void modlib_remove(const char *id) {
     if (!id || !valid_id(id)) return;
-    if (builtin_mods_ships(id)) {   // shipped with the build: it can't be downloaded again (the button is grayed)
+    if (builtin_mods_ours(id)) {   // shipped with the build: it can't be downloaded again (the button is grayed)
         rt_log("mods: %s is built in; it can be turned off, not removed", id);
         return;
     }
