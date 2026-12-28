@@ -141,8 +141,8 @@ static void requires_too(const char *id, const char *json, size_t n, ModNotes *o
     if (unmet == 1) refused(json, n, out, MOD_NOTE_REQUIRES, MOD_EFFECT_MOD, "requires", why);
 }
 
-// What is wrong with a .wasm file: 0, or the note's code with, for MOD_NOTE_WASM_FILE, the reason in why.
-static int wasm_wrong(const char *path, char *why, size_t cap) {
+// What is wrong with a .wasm file: 0, or the note's code with, for MOD_NOTE_WASM_FILE, the reason in why. page (or NULL): whether a good one has a page.
+static int wasm_wrong(const char *path, char *why, size_t cap, int *page) {
     const int64_t size = plat_file_size(path);
     if (size < 0) return MOD_NOTE_SCRIPT_MISSING;
     if (size > 1 << 20) return MOD_NOTE_SCRIPT_BIG;   // wasm_check.c's
@@ -150,7 +150,11 @@ static int wasm_wrong(const char *path, char *why, size_t cap) {
     uint8_t *data = size ? plat_file_read(path, &n) : NULL;
     WasmChecked m;
     const int ok = data && wasm_check(data, (size_t)n, &m, why, cap);
-    if (ok) free(m.bytes);
+    if (ok) {
+        for (int i = 0; page && wasm_export_names[i]; i++)
+            if (!strcmp(wasm_export_names[i], "screen_open")) *page = (int)(m.exports >> i & 1);   // with it come the other two (wasm_check.c)
+        free(m.bytes);
+    }
     else if (!data) snprintf(why, cap, "it is empty or can't be read");
     free(data);
     return ok ? 0 : MOD_NOTE_WASM_FILE;
@@ -160,7 +164,7 @@ static int wasm_wrong(const char *path, char *why, size_t cap) {
 static int script_file(const char *dir, const char *name) {
     char path[4400], why[200];
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return MOD_SCRIPT_UNKNOWN;
-    if (strstr(name, ".wasm")) return wasm_wrong(path, why, sizeof why) ? MOD_SCRIPT_UNKNOWN : MOD_SCRIPT_OK;   // mod_notes.c, script_ok: only at the end
+    if (strstr(name, ".wasm")) return wasm_wrong(path, why, sizeof why, NULL) ? MOD_SCRIPT_UNKNOWN : MOD_SCRIPT_OK;   // mod_notes.c, script_ok: only at the end
     const int64_t size = plat_file_size(path);
     if (size < 0) return MOD_SCRIPT_MISSING;
     if (size > 65536) return MOD_SCRIPT_BIG;   // mod_package.c: mod_internal.h's MOD_SOURCE_LIMIT
@@ -185,7 +189,7 @@ static void wasm_too(const char *dir, const char *json, size_t n, const char *at
     const size_t len = from && json_copy(from, in, from == json ? at : "screen", name, sizeof name) ? strlen(name) : 0;
     if (len <= 5 || strcmp(name + len - 5, ".wasm") || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") != len - 5 ||
         snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return;
-    const int code = wasm_wrong(path, why, sizeof why);
+    const int code = wasm_wrong(path, why, sizeof why, NULL);
     if (!code) return;
     ModNote *x = refused(json, n, out, code, MOD_EFFECT_MOD, at, code == MOD_NOTE_WASM_FILE ? why : name);
     if (code == MOD_NOTE_SCRIPT_BIG) reason(x->b, sizeof x->b, "1 MB");
@@ -207,9 +211,13 @@ static void draw_too(const char *dir, const char *json, size_t n, ModNotes *out)
 // "menu": without a row (mod_screen.c read_row) the rest of the mod loads, but its file is asked for all the same (wasm_make.c files_of).
 static void menu_too(const char *dir, const char *json, size_t n, ModNotes *out) {
     ModScreenRow r;
-    char script[64] = "", draw[64] = "";
+    char script[64] = "", draw[64] = "", path[4400], bad[200];
     const char *why;
-    if (!mod_screen_row_read(json, n, &r, &why) && why) refused(json, n, out, MOD_NOTE_MENU, MOD_EFFECT_VALUE, "menu", why);
+    int page = 0;
+    if (!mod_screen_row_read(json, n, &r, &why)) {
+        if (why) refused(json, n, out, MOD_NOTE_MENU, MOD_EFFECT_VALUE, "menu", why);
+    } else if (snprintf(path, sizeof path, "%s/%s", dir, r.file) < (int)sizeof path && !wasm_wrong(path, bad, sizeof bad, &page) && !page)
+        refused(json, n, out, MOD_NOTE_MENU, MOD_EFFECT_VALUE, "menu.screen", "its module has no page (screen_open, screen_input and screen_draw)");   // mod_screen.c load
     json_copy(json, n, "script", script, sizeof script), json_copy(json, n, "draw", draw, sizeof draw);
     if (strcmp(r.file, script) && strcmp(r.file, draw)) wasm_too(dir, json, n, "menu.screen", out);   // one file for more than one: said once
 }

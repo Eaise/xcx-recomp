@@ -204,8 +204,8 @@ never half on. A mod with both a script and a `romfs` folder needs a `mod.json`:
 folder is switched on. A mod whose data needs its script puts `"requires": ["game-events"]` in its `mod.json`, so
 a build without game events leaves its data out too.
 
-**Turned on or off while the game runs**, the script of such a mod starts or stops at once, as its rules, drawing and
-settings do. No other mod notices.
+**Turned on or off while the game runs**, the script of such a mod starts or stops at once, as its rules, drawing,
+page and settings do. No other mod notices.
 
 - On: its script runs from the first line, `init` and `host.started` as at a start. With a save loaded it then hears
   `game.save.loaded` for it, so a mod that sets itself up there needs nothing more.
