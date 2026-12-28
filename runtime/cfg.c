@@ -334,6 +334,13 @@ unsigned cfg_version(void) { return __atomic_load_n(&version, __ATOMIC_ACQUIRE);
 
 int cfg_from_env(const char *name) { return getenv(name) != NULL; }
 
+const char *cfg_file_key_at(int i, const char **value) {
+    int n = __atomic_load_n(&n_entries, __ATOMIC_ACQUIRE);
+    if (i < 0 || i >= n) return NULL;
+    *value = entries[i].removed ? NULL : __atomic_load_n(&entries[i].value, __ATOMIC_ACQUIRE);
+    return entries[i].key;
+}
+
 void cfg_set(const char *name, const char *value) {
     if (strncmp(name, PREFIX, PREFIX_LEN) || !value) return;
     char key[64];

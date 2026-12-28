@@ -7,6 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// t.moved and t.gone are ours with folders XCX Setup installs, t.waits is ours and its feature not moved yet.
+#ifndef T_ON_MOVED   // 1: the build in which XCX Setup installs t.on and t.off
+#define T_ON_MOVED 0
+#endif
+#define OUR_MODS {"t.on", T_ON_MOVED}, {"t.moved", 1}, {"t.gone", 1}, {"t.waits", 0}, {"t.off", T_ON_MOVED},
 #include "../runtime/builtin_mods.c"
 
 static const char *dir;
@@ -48,6 +53,17 @@ int romfs_mods_set(const char *id, int on) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[2], "ours")) {   // <mods folder> ours <id>: moved waiting ships, then every moved id
+        printf("%d %d %d, moved:", builtin_mods_moved(argv[3]), builtin_mods_waiting(argv[3]), builtin_mods_ships(argv[3]));
+        for (int i = 0; builtin_mods_moved_at(i); i++) printf(" %s", builtin_mods_moved_at(i));
+        printf("\n");
+        return 0;
+    }
+    if (argc == 4 && !strcmp(argv[2], "folder")) {   // <mods folder> folder <id>: whether that folder is ours
+        dir = argv[1];
+        printf("%d\n", builtin_mods_ours(argv[3]));
+        return 0;
+    }
     if (argc != 2) return 2;
     dir = argv[1];
     builtin_mods_install();

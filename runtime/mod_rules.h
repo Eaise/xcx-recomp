@@ -37,7 +37,8 @@ extern "C" {
 #endif
 
 enum { MOD_RULES_MAX = 64, MOD_RULE_CONDS = 8, MOD_RULE_ACTS = 8, MOD_RULES_VALUES = 32, MOD_RULES_TEXTS = 16,
-       MOD_RULES_FLAGS = 16, MOD_RULES_TABLES = 8, MOD_RULES_TABLE_ROWS = 32, MOD_RULES_MODS = 32,
+       MOD_RULES_FLAGS = 16, MOD_RULES_TABLES = 8, MOD_RULES_TABLE_ROWS = 32,
+       MOD_RULES_MODS = 264,     // every game-file mod on (ROMFS_MODS_MAX), and 8 to spare
        MOD_RULES_SUM = 24,       // numbers, names and signs in an answer's sum
        MOD_ASK_INPUTS = 4 };     // the most a question's hook hands over
 
@@ -72,6 +73,11 @@ uint32_t mod_rules_mods_generation(void);
 // mods change. A mod whose logic text is unchanged keeps its values; a mod turned off takes its rules with it; a logic
 // with a mistake is left out whole, with the reason in the log and a line under the mod's row in the F1 Mods tab.
 void mod_rules_update(void);
+// Whether the "logic" of the mod in mods/<folder> would load, on or off, without loading it: 1 it would, 0 it has none, -1 it is
+// left out, with the reason in why and the mistake's place in at ("logic.rules[2].do[0]": from 0, as the file's own lists; at most
+// MOD_RULES_AT bytes). Reads the folder's mod.json. Any thread with 256 KB of stack.
+enum { MOD_RULES_AT = 96 };
+int mod_rules_check(const char *folder, char *why, size_t cap, char *at);
 // A value of an owner's rules now; 0 when not found (found tells). Any thread (host.value, runtime/mod_game.c).
 uint32_t mod_rules_value(const char *owner, const char *name, int *found);
 

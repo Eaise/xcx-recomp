@@ -22,10 +22,11 @@ or loose at the top ("bdat/common.bdat"). plan() reads such an archive the way a
 
 Beside its game files a mod may carry files the game reads from the mod's own folder, mods/<id>/ (MOD_ROOT): its
 mod.json (runtime/mod_state.c, mod_manifest_read: the names its data tables use), its cheats/ (runtime/cheats.c,
-load_mod), its minimap/ and mapscreen/ tiles (runtime/minimap_tiles.c) and its collectopedia/ pictures
-(runtime/collect_sheets.c). They sit next to the romfs folder, or in the top folder when there is none, and go to the
-mod's folder as they are (Plan.root_files). An archive with one mod.json and no game files is a mod too, of settings or
-rules (from_data).
+load_mod), its minimap/ and mapscreen/ tiles (runtime/minimap_tiles.c), its collectopedia/ pictures
+(runtime/collect_sheets.c), its card's card/ pictures (docs/mod-catalog-cards.md), and the text/, tutorial/ and art/ of
+a feature whose code is ours (docs/mod-folders.md). They sit next to the romfs folder, or in the top folder when there
+is none, and go to the mod's folder as they are (Plan.root_files). An archive with one mod.json and no game files is a
+mod too, of settings or rules (from_data).
 
 Files that are not game files are left out and named: exefs/ (Switch code, which XCX Recomp does not run), read-me
 files, pictures, archives inside the archive. Files under the chosen top that the game does not have are installed
@@ -37,6 +38,7 @@ there too. Only refuse_script_mod is Setup's alone.
 A script mod, Lua or WebAssembly (refuse_script_mod), is refused: its script runs from the mod's own folder, never from
 the game's files, and a mod that is a program is unpacked into mods/ by hand (docs/lua-mods.md, docs/wasm-mods.md).
 """
+import re
 from dataclasses import dataclass, field
 
 TITLE_ID = '0100453019aa8000'   # Xenoblade Chronicles X: Definitive Edition (installer/mods.py uses it too)
@@ -57,7 +59,13 @@ MOD_ROOT = ('mod.json',    # its names for regions, flags, rewards, rows (runtim
             'minimap/',    # its tiles for the field minimap (runtime/minimap_tiles.c)
             'mapscreen/',  # its tiles for the field map screen (runtime/minimap_tiles.c)
             'collectopedia/',   # its collectibles' pictures and region banners (runtime/collect_sheets.c)
-            'variants/')   # file sets its settings page picks (runtime/romfs_mods.c, runtime/mod_state.c)
+            'variants/',   # file sets its settings page picks (runtime/romfs_mods.c, runtime/mod_state.c)
+            'card/',       # its card's pictures (runtime/mod_catalog_card.c)
+            # docs/mod-folders.md: a feature's texts (runtime/folder_text.c), tutorial pictures (runtime/tutorials_mod.c), artwork
+            'text/', 'tutorial/', 'art/')
+
+# A language code: two or three letters, then maybe '-' and a region of two letters or a script of four
+LANG = re.compile(r'([a-z]{2,3})(?:-(?:([a-z]{2})|([a-z]{4})))?', re.I | re.A)
 
 
 class LayoutError(Exception):
@@ -212,15 +220,34 @@ def in_game(game_path, game):
             or is_file_patch(game_path) and game.in_archive(game_path[:-len(FILE_PATCH_EXT)]))
 
 
+def root_name(entry, name):
+    """name's spelling in the mod's folder when it is the MOD_ROOT entry in any case (without a folder's '/'), else
+    None. A '*' in the entry is a language code, spelled as the game's menu does: 'readme.ZH-hans.md' ->
+    'README.zh-Hans.md'; README.example.md is no page. runtime/mod_zip.h, mod_root_name, is the same."""
+    entry = entry.rstrip('/')
+    head, star, tail = entry.partition('*')
+    low = name.lower()
+    if not star:
+        return entry if low == entry.lower() else None
+    if len(name) <= len(head) + len(tail) or not (low.startswith(head.lower()) and low.endswith(tail.lower())):
+        return None
+    m = LANG.fullmatch(name[len(head):len(name) - len(tail)])
+    if not m:
+        return None
+    lang, region, script = m.groups()
+    return head + lang.lower() + (f'-{region.upper()}' if region else f'-{script.capitalize()}' if script else '') + tail
+
+
 def mod_root_path(rel):
     """The path in a mod's folder for rel, a path below the archive's mod folder, when the game reads it there
     (MOD_ROOT), else None: 'Mod.JSON' -> 'mod.json', 'Cheats/a.txt' -> 'cheats/a.txt'."""
-    low = rel.lower()
+    first, slash, rest = rel.partition('/')
     for entry in MOD_ROOT:
-        if entry.endswith('/') and low.startswith(entry) and len(low) > len(entry):
-            return entry + rel[len(entry):]
-        if low == entry:
-            return entry
+        if entry.endswith('/') != bool(slash and rest):
+            continue
+        name = root_name(entry, first)
+        if name:
+            return name + slash + rest
     return None
 
 

@@ -108,6 +108,19 @@ class ModState(unittest.TestCase):
 
     # ---- the hooks
 
+    def test_the_folders_we_ship(self):
+        """Each folder of tools/data/builtin-mods, on: its features are, and nothing in its mod.json is refused."""
+        for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
+            mod, features = f.parent.name, json.loads(f.read_text(encoding='utf-8')).get('features', [])
+            with self.subTest(mod):
+                (self.mods / mod).mkdir()
+                shutil.copy(f, self.mods / mod)
+                self.enable(mod)
+                out = self.run_script(*[f'feature {x}' for x in features], f'needs {mod}')
+                self.assertEqual([line for line in out if line.startswith('feature ')], [f'feature 1 {mod}'] * len(features), out)
+                self.assertIn('needs 0 -', out)
+                self.assertFalse([line for line in out if mod in line and any(w in line for w in ('refused', 'ignored', 'unknown', 'not used'))], out)
+
     def test_flags_are_answered_from_the_mod_state(self):
         out = self.run_script(f'get 1 {FLAG}', f'set 1 {FLAG} 7', f'get 1 {FLAG}', f'set 1 {FLAG} 9',
                               'get 1 100', 'set 1 100 1', f'get 1 {0xFFFF}', f'get 1 {0xC000 - 1}')
@@ -738,6 +751,28 @@ class ModState(unittest.TestCase):
         (self.mods / 'reef' / 'mod.json').write_bytes(b'\xef\xbb\xbf{"id": "reef", "requires": ["globe"]}')
         out = self.run_script('needs reef', 'cap globe 1', 'needs reef')
         self.assertEqual(self.answers(out, 'needs'), [['1', 'globe'], ['0', '-']])
+
+    def test_a_byte_order_mark_changes_nothing_of_the_manifest(self):
+        manifest = json.dumps({
+            'id': 'marked', 'version': '3', 'features': ['example.extra-rules'], 'options': {'example.extra-rules': {'rate': 40}},
+            'regions': [{'name': 'cove', 'id': 26}], 'flags': [{'name': 'seen', 'type': 1, 'id': FLAG + 20, 'answer': 'always'}],
+            'rewards': [{'name': 'chest', 'index': REWARD + 1}]}).encode()
+        self.mod('folder', {})
+        self.enable('folder')
+        seen = []
+        for mark in (b'', b'\xef\xbb\xbf', b'\xef\xbb\xbf\xef\xbb\xbf'):
+            for d in (self.committed, self.working):   # every session starts without a save
+                shutil.rmtree(d)
+                d.mkdir()
+            (self.mods / 'folder' / 'mod.json').write_bytes(mark + manifest)
+            out = self.run_script(*self.load(), 'feature example.extra-rules', 'option example.extra-rules rate',
+                                  'answers folder', 'idof marked:seen', 'places', 'sets', f'set 1 {FLAG + 20} 6',
+                                  f'reward {REWARD + 1} 0', *self.save())
+            seen.append((out, self.state()['mods']))
+        self.assertEqual(self.answers(seen[0][0], 'feature')[0][0], '1')
+        self.assertIn('marked', seen[0][1])
+        self.assertEqual(seen[1], seen[0])
+        self.assertNotIn('marked', seen[2][1])   # one mark is stepped over, not two
 
     def test_every_missing_name_of_a_longer_list_is_named(self):
         self.reef_requires('globe', 'far-chart', 'moonlight', 'tides')

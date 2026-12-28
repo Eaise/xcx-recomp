@@ -38,6 +38,12 @@ void tutorials_add(const Tutorial *t);
 // At boot, before tutorials_init (boot.c): a 704 x 400 baseline JPEG under a name of its own ([a-z0-9_], 1 to 40 bytes);
 // the bytes must live on.
 void tutorials_picture(const char *name, const unsigned char *jpeg, size_t n);
+// The tutorial a mod's folder declares (mod.json "tutorial", docs/mod-folders.md), its pictures and its texts. At boot,
+// before tutorials_init, for each of our mods whose folder is there, on or off: pictures can't come later. The tutorial
+// itself is added when `add` is 1, or by a later call when the feature comes on. 0 when the folder declares none that can
+// be used (logged). Its owner in the mod state is the mod's id, so saves that have seen it don't show it again. Called by the
+// feature's own init and frame on the game thread, nobody else (runtime/tutorials_mod.c).
+int tutorials_from_mod(const char *mod, int add);
 
 // On the game thread, inside a hook (they call the game). On another build than 2.0.0, and while a save is loading or
 // before one is (the marks are the save's), they do nothing and answer 0.

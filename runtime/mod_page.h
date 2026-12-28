@@ -38,7 +38,9 @@ void mod_page_text_free(ModPageText *t);
 // refusal, returns 0 with the reason in err ("fields[2].options[1]: unknown key \"colour\""); view is then unchanged.
 int mod_page_read(const ModPageDoc *d, int node, int lua, ModView *view, ModPageText **text, char *err, size_t cap);
 
-// A mod.json's page: 1 read (as mod_page_read), 0 the file has no "settings", -1 refused or not JSON (err says why).
+// A mod.json's page: 1 read (as mod_page_read), 0 the file has no "settings", -1 refused or not JSON (err says why;
+// it starts with MOD_PAGE_REFUSED when the file is good JSON and only its page is refused: no other start would read it).
+#define MOD_PAGE_REFUSED "settings: "
 int mod_page_from_json(const char *json, size_t n, ModView *view, ModPageText **text, char *err, size_t cap);
 
 // ---- a page's descriptions and translations by mod id, beside the views (runtime/mod_settings.h): set takes text over

@@ -70,7 +70,7 @@ it as they would a controller press. `tools/input/load_save_fast.txt` gets from 
 fast as the title allows (a press `every` few ticks `until world`).
 
 `XCX_HIDE_UI` (and a plan's `hideui on`) skips the draws into the presented window image, the game's interface (and the
-[Target lines](target-lines.md), which go in with its first draw), except
+[Target Lines](target-lines.md), which go in with its first draw), except
 the frame's first one when it brings the 3D scene in: the game's FXAA and scaling, or at `render_scale` 100 a
 full-screen copy. Both are recognized by their programs (game version 2.0.0). On another version the hidden picture is
 black, unless DLSS writes the window image (DLSS on, `render_scale` not 100, no supersampling).
@@ -664,7 +664,7 @@ function that applies a weather change (a few times per area, not per frame):
 
 | Where | How often | The check |
 |---|---|---|
-| `vk_exec_draw.c`, the draw setup | every replayed draw | `TEST_HOOKS_ON()` once before the draw-hide and hide-UI tests; the scene camera capture (`scene_camera.c`, which the world probe and Target lines ask for) has its own flag, one load per draw while nothing asks |
+| `vk_exec_draw.c`, the draw setup | every replayed draw | `TEST_HOOKS_ON()` once before the draw-hide and hide-UI tests; the scene camera capture (`scene_camera.c`, which the world probe and Target Lines ask for) has its own flag, one load per draw while nothing asks |
 | `nvn_api_cmd.c`, the draw calls | every recorded draw | before the draw-caller tally |
 | `nvn_api_obj.c`, `nvnQueuePresentTexture` | every present | before noting the presented image |
 | `vk_memory.c`, mirror use and selection | each mirrored range | a null pointer check before counting, no map allocated when off |
@@ -676,7 +676,7 @@ function that applies a weather change (a few times per area, not per frame):
 | `main.c`, `rt_log_raw` | every log write | before the plan's `log:` watch queues its complete lines, with no regex work on that thread (nothing is armed unless a plan line waits on a log term) |
 | `romfs_mods.c`, `romfs_mod_declines` | every file the game looks up | before the romfs trace |
 | `ui/mods_page.cpp`, the Mods tab | twice per frame while the tab is open | before the focus trace |
-| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader, the fight lab and the perf stepper start |
+| `boot.c`, start-up | once | before the time and weather pins, the world probe, the draw tools, the debug traces, the dev grant, the save metadata, the main menu reader, the fight lab, the plan line `archive` and the perf stepper start |
 | `boot.c`, the run's end (`--seconds`, a plan's end) | once | before waiting for the save metadata's dumps |
 | `dev_warp.c`, `rt_dev_warp_frame` (2.0.0 game only) | every game frame update | before the dev grant, the fight lab and the plan line `face` |
 | `dev_warp.c`, `rt_dev_console_command` (2.0.0 game only) | the barracks console's first script command, a few times per console opened | the function's first statement; the call itself is one `rt_dev_console_command(c)` at the command's entry |
