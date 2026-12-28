@@ -5,12 +5,13 @@ game, an update, an add-on) as a tree of exefs/ and romfs/ files, each file raw 
 as an extracted game (installer/extracted.py): the ExeFS of the newest update (else the base game's) is written to the
 temp folder and checked by hash, the RomFS is the base game's files with each update's laid over them in version order
 (SPEC.md, Appendix A, "Update layering") and goes through the loose-file check and packing, and each add-on's RomFS
-is written to aoc/<index>/ as the add-on step does with an NSP's.
+is written to aoc/<index>/ (installer/steps.py Dlc).
 
 Format: the specification above; this is our own code. Every offset and size is checked against the file before it is
 used, the table of contents against its SHA-256, and file names are refused when they could leave a folder.
 """
 import hashlib
+import re
 import struct
 from pathlib import Path
 
@@ -26,9 +27,14 @@ NO_DIR = 0xFFFFFFFF
 BASE, UPDATE, ADDON = 0, 1, 2   # package kinds; 3 and 4 are reserved and left unread
 LAST_KIND = 4
 RAW, ZSTD = 0, 1
+DEVICE = re.compile(r'(con|prn|aux|nul|com\d|lpt\d) *(\.|$)', re.IGNORECASE)
+UNWRITABLE = re.compile(r'[<>"|?*\x00-\x1f]')
 ALIGN = 16
 CHUNK = 1 << 22
 MAX_DEPTH = 64
+MAX_TOC = 1 << 28        # far more than any game needs; it is read into memory
+MAX_EXEFS = 1 << 30      # written to the temp folder before anything can tell whether it is the right game
+MAX_PACKAGES = 256       # of this game: each one's tree is walked
 
 
 class NupError(ValueError):
@@ -66,6 +72,9 @@ class Member:
         self.offset, self.stored, self.codec = offset, stored, codec
         self.sha256 = digest   # of the uncompressed content
 
+    def __str__(self):   # in messages, where a loose file shows its path
+        return f'{self.nup}: {self.name}'
+
     def stat(self):
         return Stat(self.size)
 
@@ -84,7 +93,7 @@ class MemberReader:
         self.left_in, self.left_out = member.stored, member.size
         self.decomp = None
         if member.codec == ZSTD and member.size:
-            import compression.zstd as zstd   # Python 3.14; both release packages carry it (installer/nsz.py)
+            import compression.zstd as zstd   # Python 3.14; both release packages carry it
             self.decomp = zstd.ZstdDecompressor()
 
     def __enter__(self):
@@ -134,6 +143,8 @@ def safe_name(raw):
     except UnicodeDecodeError:
         raise NupError('a name is not UTF-8') from None
     require(name not in ('', '.', '..') and not any(c in name for c in '/\\:\0'), f'bad name {name!r}')
+    # Windows opens a device for these and drops a trailing dot or space: the file would not be where it says
+    require(name == name.rstrip('. ') and not DEVICE.match(name), f'bad name {name!r}')
     return name
 
 
@@ -156,10 +167,12 @@ class Package:
             require(blob_offset % ALIGN == 0 and toc_offset + toc_size <= blob_offset <= file_size,
                     'bad table of contents bounds')
             require(count >= 1, 'no packages')
+            require(toc_size <= MAX_TOC, 'its table of contents is too large')
             f.seek(toc_offset)
             toc = f.read(toc_size)
         require(len(toc) == toc_size and hashlib.sha256(toc).digest() == toc_sha,
                 'its table of contents fails its SHA-256')
+        require(toc_size >= TOC_HEAD.size, 'its table of contents is too short')
         magic, toc_count, dirs, files, pool_off, pool_size, _ = TOC_HEAD.unpack_from(toc, 0)
         require(magic == TOC_MAGIC and toc_count == count, 'bad table of contents')
         pos = TOC_HEAD.size
@@ -202,15 +215,21 @@ class Package:
         for name, first, n in self.dirs:
             require(first + n <= len(self.children), f'the folder {name!r} runs past the table')
 
-    def tree(self, index, prefix='', depth=0):
-        """{path: Member} of every file under the folder at index, the paths relative to it with '/'."""
+    def tree(self, index, prefix='', depth=0, seen=None):
+        """{path: Member} of every file under the folder at index, the paths relative to it with '/'. A folder has one
+        place in a tree, and its entries are its own: a small file could otherwise unfold without end."""
+        seen = [set(), 0] if seen is None else seen   # the folders so far, and how many entries they had
         require(depth < MAX_DEPTH, 'folders nested too deep')
+        require(index not in seen[0], 'a folder is listed twice')
+        seen[0].add(index)
         out = {}
         _, first, n = self.dirs[index]
+        seen[1] += n
+        require(seen[1] <= len(self.children), 'folders share their entries')
         for node in self.children[first:first + n]:
             if node < len(self.dirs):
                 name = safe_name(self.dirs[node][0])
-                out.update(self.tree(node, f'{prefix}{name}/', depth + 1))
+                out.update(self.tree(node, f'{prefix}{name}/', depth + 1, seen))
             else:
                 require(node - len(self.dirs) < len(self.files), 'a folder names a file that is not there')
                 raw, size, offset, stored, digest, codec = self.files[node - len(self.dirs)]
@@ -227,6 +246,8 @@ def game(path, app_id):
     pkg = Package(path)
     family = app_id & ~0xFFF   # the base game, its update (+0x800) and its add-on content (+0x1000 + index)
     own = [p for p in pkg.packages if p['title_id'] & ~0xFFF == family or (p['title_id'] - 0x1000) & ~0xFFF == family]
+    require(len(own) <= MAX_PACKAGES, 'too many packages')
+    own.sort(key=lambda p: p['version'])   # of two versions of an add-on the newest counts
     program = [p for p in own if p['kind'] in (BASE, UPDATE) and p['title_id'] & ~0xFFF == family]
     program.sort(key=lambda p: (p['kind'], p['version']))   # base first, then the updates oldest first
     exefs = [p for p in program if p['exefs'] != NO_DIR]
@@ -239,13 +260,18 @@ def game(path, app_id):
     for p in own:
         if p['kind'] == ADDON and p['romfs'] != NO_DIR:
             aoc[f'{p["title_id"]:016X}'] = pkg.tree(p['romfs'])
-    return {'exefs': pkg.tree(exefs[-1]['exefs']), 'romfs': romfs, 'aoc': aoc,
+    code = pkg.tree(exefs[-1]['exefs'])
+    require(sum(m.size for m in code.values()) <= MAX_EXEFS, 'its program is too large')
+    return {'exefs': code, 'romfs': romfs, 'aoc': aoc,
             'versions': [p['version'] for p in program if p['kind'] == UPDATE]}
 
 
 def write_tree(files, out, progress=None):
     """Write {path: Member} under out, folders made as needed. NupError when a file fails its SHA-256: add-on content has
-    no other check."""
+    no other check, and for a name Windows cannot write or takes for another one's, before anything is written."""
+    require(len({path.casefold() for path in files}) == len(files), 'two names differ only in case')
+    for path in files:
+        require(all(len(part.encode()) <= 255 and not UNWRITABLE.search(part) for part in path.split('/')), f'bad name {path!r}')
     total, done = sum(m.size for m in files.values()), 0
     for path, member in sorted(files.items()):
         target = out.joinpath(*path.split('/'))

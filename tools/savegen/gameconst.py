@@ -58,6 +58,7 @@ MEMBER_NAMES = {1: 'Nagi', 2: 'L', 3: 'Lao', 4: 'H.B.', 5: 'Gwin', 6: 'Frye', 7:
 MISSION_INDEX, STEP_INDEX = '14732B85', '917BCBE4'   # the 2-bit state index of a mission row / of a step row
 REC_LEVEL = 'A0594F28'   # FLD_questlist: the recommended level the mission log shows
 NEXT_B, TASK_ID = 'AE1743DF', 'E345F9F2'   # FLD_questlist next_quest_b, task_id
+OFFER_COL = '413A8D90'          # FLD_questlist: a normal mission's offer condition, where GameCondition is empty
 LABEL = 'BF594E5D'       # a step's label; its first four characters name the mission's talk scripts
 # FLD_TargetList zones
 ZONES = {1: 'NLA waters', 2: 'Primordia', 3: 'NLA', 4: 'Noctilum', 5: 'Oblivia', 6: 'Cauldros', 7: 'Sylvalum',
