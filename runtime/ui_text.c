@@ -1050,6 +1050,17 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_API] = "A .wasm script always has \"api\" 2. Write 2 or leave it out.",
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's settings page, flags and rules.",
+    [UI_CAT_SETUP_MORE] = "%s and %d more",
+    [UI_CAT_LANG_LINE] = "Its text shows only when the game's language is %s.",
+    [UI_CAT_LANG_EN] = "English",
+    [UI_CAT_LANG_JA] = "Japanese",
+    [UI_CAT_LANG_FR] = "French",
+    [UI_CAT_LANG_ES] = "Spanish",
+    [UI_CAT_LANG_DE] = "German",
+    [UI_CAT_LANG_IT] = "Italian",
+    [UI_CAT_LANG_ZH_HANS] = "Simplified Chinese",
+    [UI_CAT_LANG_ZH_HANT] = "Traditional Chinese",
+    [UI_CAT_LANG_KO] = "Korean",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -2004,6 +2015,17 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_API] = ".wasm 脚本的 \"api\" 始终为 2。请写 2 或删除此项。",
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的设置页、标志和规则都不会生效。",
+    [UI_CAT_SETUP_MORE] = "%s 等另外 %d 个",
+    [UI_CAT_LANG_LINE] = "只有游戏语言为%s时，才会显示它的文字。",
+    [UI_CAT_LANG_EN] = "英语",
+    [UI_CAT_LANG_JA] = "日语",
+    [UI_CAT_LANG_FR] = "法语",
+    [UI_CAT_LANG_ES] = "西班牙语",
+    [UI_CAT_LANG_DE] = "德语",
+    [UI_CAT_LANG_IT] = "意大利语",
+    [UI_CAT_LANG_ZH_HANS] = "简体中文",
+    [UI_CAT_LANG_ZH_HANT] = "繁体中文",
+    [UI_CAT_LANG_KO] = "韩语",
 };
 
 #include "i18n/de.inc"

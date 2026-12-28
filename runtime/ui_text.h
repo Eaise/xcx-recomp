@@ -518,6 +518,17 @@ typedef enum {
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
+    UI_CAT_SETUP_MORE,         // "%s and %d more": the names, and how many more
+    UI_CAT_LANG_LINE,   // %s: one of the languages below, as it reads in this sentence
+    UI_CAT_LANG_EN,
+    UI_CAT_LANG_JA,
+    UI_CAT_LANG_FR,
+    UI_CAT_LANG_ES,
+    UI_CAT_LANG_DE,
+    UI_CAT_LANG_IT,
+    UI_CAT_LANG_ZH_HANS,
+    UI_CAT_LANG_ZH_HANT,
+    UI_CAT_LANG_KO,
     UI_TEXT_COUNT
 } UiTextId;
 

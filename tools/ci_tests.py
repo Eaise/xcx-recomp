@@ -233,6 +233,8 @@ TESTS = [
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
+    (['tests/mod_catalog_text_test.py', '-v'], BOTH, [], "the text helpers the catalog's files share: whole characters, names, JSON"),
+    (['tests/mod_language_test.py', '-v'], BOTH, [], "the line for a mod whose text is of one language only"),
     (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
