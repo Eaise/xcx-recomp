@@ -98,8 +98,8 @@ In `mod.json`:
 - `title` and `text` are names in `text/`. A page has at most three lines, broken with `\n` (the game's window doesn't wrap),
   and at most 511 bytes.
 - `tab` is `combat`, `field`, `menu` or `system`. 1 to 8 pages. A picture is a baseline JPEG of 704 x 400.
-- `id` is what a save keeps to know the tutorial was shown. It never changes. For a mod that isn't ours it is ignored: the mod's id counts.
-- When the tutorial opens in play is the feature's code, and in a mod that isn't ours its rules, its script or `"opens": "start"`
+- `id` is what a save keeps to know the tutorial was shown. It never changes. For a mod without `features`, ours or anyone's, it is ignored: the mod's id counts.
+- When the tutorial opens in play is the feature's code, and in a mod without `features` its rules, its script or `"opens": "start"`
   ([tutorials.md](tutorials.md#from-any-mod)).
 
 ## When the folder and the code are from different versions
