@@ -331,20 +331,27 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int refused = r->on && lua && lua->status == MOD_INCOMPATIBLE;
     char why[ROMFS_MOD_WHY] = "";
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
-    if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !lib->over_limit) r->flags |= CAT_F_PENDING;
+    // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
+    // restart for; made too late for this run, the mod waits for the next start; one that can't be made waits for nothing.
+    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
+    if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
+    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !lib->over_limit) r->flags |= CAT_F_PENDING;
 
     // health the runtime knows (dependencies come once every row is there)
     if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
-    if (lua && r->on && lua->status == MOD_INCOMPATIBLE) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
-    if (lua && r->on && lua->status == MOD_FAULTED) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
-    if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
+    if (lua && r->on && lua->status == MOD_INCOMPATIBLE && !building && !unbuilt && !ready) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
+    if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
+    r->making = building;
+    if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
+    else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
-        if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_NOT_LOADED), menu_text(UI_CAT_LIBRARY_NEWER));
+        if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_UNBUILT), menu_text(UI_CAT_LIBRARY_NEWER));
         else if (unmet == 1) snprintf(line, sizeof line, menu_text(UI_MODS_NEEDS), why);
         else if (unmet == 2) snprintf(line, sizeof line, "%s", menu_text(UI_MODS_NEEDS_BAD));
         else if (unmet == ROMFS_MOD_NUMBERED) snprintf(line, sizeof line, menu_text(UI_MODS_NUMBERED), why);
         else if (unmet == ROMFS_MOD_VERSION && why[0]) snprintf(line, sizeof line, menu_text(UI_MODS_WRONG_VERSION), why, mod_whole_game_version());
         else if (unmet == ROMFS_MOD_VERSION) snprintf(line, sizeof line, "%s", menu_text(UI_MODS_VERSIONS_BAD));
+        else if (unbuilt) snprintf(line, sizeof line, menu_text(UI_MODS_UNBUILT), why);
         else snprintf(line, sizeof line, "%s", why);
         note(r, CAT_HEALTH_BLOCKED, line);
     }
@@ -540,6 +547,8 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         if (p->applies > g->applies) g->applies = p->applies;
         if (cat_row_in(p, CAT_CATEGORY_CHEATS)) g->cats |= 1u << CAT_CATEGORY_CHEATS;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
+        if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (p->health > g->health) {   // the worst part's reason, with its name
             char name[CAT_NAME];
             part_name(plib[i], name, sizeof name);

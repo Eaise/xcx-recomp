@@ -261,7 +261,9 @@ const char *menu_text(UiTextId id) {
     case UI_MENU_ON: return fr ? "Activé" : "On";
     case UI_MENU_OFF: return fr ? "Désactivé" : "Off";
     case UI_MODS_NEEDS: return "On, not loaded: needs %s";
-    case UI_MODS_NOT_LOADED: return "On, not loaded. %s";
+    case UI_MODS_BUILDING: return "being made ready";
+    case UI_MODS_READY: return "from the next start";
+    case UI_MODS_UNBUILT: return "On, not loaded. %s";
     case UI_MODS_STATE_LUA_LIMIT: return "On, but not running: only 64 script mods run at once";
     // what mods need of each other, as runtime/ui_text.c has it in English
     case UI_CAT_NEED_MISSING: return "Needs %s: not installed";
@@ -333,9 +335,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->unmet);
+               r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->fyi);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
         const CatSetting *c = cat_setting(i);

@@ -267,6 +267,30 @@ class ModCatalogCardTest(unittest.TestCase):
         s = [f for f in self.settings_of(self.run_check('fr', 'rows')) if f[0] == 'pose-kit'][0]
         self.assertEqual((s[4], s[8]), ('', ''))
 
+    def test_a_mod_whose_library_is_made(self):
+        # as after a game update: on, and left out until the game has made the library of its .wasm
+        BUILDING, UNBUILT, READY = 8, 9, 10
+        WHY = 'its script can\'t be used: ' + 'a long reason with all of its words, ' * 7 + 'to the end'
+        lib = [[*r[:2], '1', *r[3:]] if r[0] == 'json-lua' else r for r in LIB]
+        lib = [[*r[:4], '0', *r[5:]] if r[0] == 'lua-camera' else r for r in lib]
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
+        for manifest in ({'script': 'main.wasm', 'api': 2}, {'script': 'main.wasm', 'api': 2, 'rows': {}}):
+            self.write('json-lua/mod.json', json.dumps(manifest))
+            for view in ((), ('lua:json-lua:5:',), ('lua:json-lua:3:its library is missing',), ('lua:json-lua:a2:starts with the game',)):
+                got = lambda n: self.rows(self.run_check('en', 'rows', extra=(*view, f'unmet:json-lua:{WHY}', f'unmet-is:{n}')))['json-lua']
+                r = got(BUILDING)
+                self.assertEqual((r['health'], r['making'], 'P' in r['flags']), ('0:', '1', False), (manifest, view))
+                self.assertEqual(r['fyi'], 'being made ready')
+                r = got(READY)
+                self.assertEqual((r['health'], r['making'], r['applies'], 'P' in r['flags']), ('0:', '0', '3', True), (manifest, view))
+                self.assertEqual(r['fyi'], 'from the next start')
+                r = got(UNBUILT)
+                self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
+                self.assertEqual(r['health'], '2:On, not loaded. ' + WHY)
+        self.write('lua-camera/mod.ini', 'id=lua-camera\napi=2\nlanguage=lua55-basic-v1\nversion=2.0.0\n')   # a package of its own
+        r = self.rows(self.run_check('en', 'rows', extra=('lua:lua-camera:1:', 'unmet:lua-camera:x')))['lua-camera']
+        self.assertEqual(r['health'], '0:')
+
     def test_a_mod_json_over_1_mb_is_named_once(self):
         self.write('pose-kit/mod.json', json.dumps({'card': {'tagline': 'Too much'}, 'x-notes': 'x' * (1 << 20)}))
         out = self.run_check('en', 'rows', 'switch:old-pose:1', 'switch:old-pose:0', 'rows')
