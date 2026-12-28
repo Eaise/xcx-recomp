@@ -415,9 +415,9 @@ class ModCatalogAvailTest(unittest.TestCase):
             if applies:
                 data['applies'] = applies
             (self.mods / mod / 'mod.json').write_text(json.dumps(data), encoding='utf-8')
-            out = self.run_check('en', 'rows', f'pageset:{mod}:glow:1', 'rows', f'pageset:{mod}:speed:1', 'rows',
-                                 f'pageset:{mod}:speed:0', 'rows')
-            self.assertNotIn('pageset 0', out)
+            out = self.run_check('en', 'rows', f'pageput:{mod}:glow:1', 'rows', f'pageput:{mod}:speed:1', 'rows',
+                                 f'pageput:{mod}:speed:0', 'rows', f'pageput:{mod}:glow:0')   # the next pass starts from the defaults
+            self.assertEqual(out.count('pageput 1'), 4)
             self.assertEqual(self.waits(out, mod), [0, 0, 2, 0], (mod, applies))   # put back: nothing waits
 
     def test_a_switch_that_waits_for_a_load_needs_no_start(self):

@@ -47,6 +47,7 @@
 #include "sha256.h"
 #include "bug_report.h"
 #include "creator_layout.h"
+#include "creator_modify.h"
 #include "pii_mask.h"
 #include "plan_log.h"
 #include "state_log.h"
@@ -1416,6 +1417,7 @@ int main(int argc, char **argv) {
     test_hooks_init();   // after the settings and the log: whether any test key is set (test_hooks.h)
     if (TEST_HOOKS_ON() && test_key_set("XCX_TEST_CREATOR_LAYOUT")) creator_layout_want(1);   // docs/creator-layout.md
     wasm_make_init(!mode);   // makes mods with a .wasm ready for this PC; before anything looks at the mods
+    creator_modify_init();   // the creator's Modify row needs the 8-row list while the hairstyles mod is on
     if (!mode) {
         profile_fallback(&cfg);
         cfg.boot = cfg.seconds > 0;   // --seconds starts the game like --boot, with its checkpoints
