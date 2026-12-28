@@ -1,7 +1,7 @@
 # Building from source
 
 Windows 10 or later, an x86-64 CPU with AVX2, and a GPU with Vulkan 1.3 and `VK_EXT_external_memory_host`. Allow about
-60 GB for the work folder. Extraction wants about 55 GB free while it runs and keeps about 35 GB afterwards.
+60 GB for the work folder.
 
 Players who only want to play can use the [installer](installer.md) instead: it builds the game on their machine
 without this toolchain. To build a branch into a game the installer made, none of the toolchain below is needed either:
@@ -18,8 +18,6 @@ Versions are the ones the build was verified with; newer patch releases are fine
 | .NET SDK | 10.0 | winget `Microsoft.DotNet.SDK.10` | the shader translator (`xcx_xlate.exe`) |
 | Vulkan SDK | 1.4.363 | winget `KhronosGroup.VulkanSDK` | validation layers, `vulkaninfo` |
 | uv | 0.13 | standalone installer from astral.sh | the two Python environments |
-| hactool | 1.4.0 @ `1d64a83` | `.venv\Scripts\python tools\build_hactool.py`, see below | NCA and update extraction |
-| Rust | stable, optional | rustup.rs, then `python tools/build_builder.py` | `xcx-builder`, which merges the update without copying the base game first, as hactool needs |
 
 MSYS2 packages, after `pacman -Syuu` (run it twice; the first pass updates the core and exits):
 
@@ -37,25 +35,13 @@ PATH:
 - Another `cmake` or `ninja` earlier on PATH (a 32-bit winlibs MinGW, for example) is picked up by accident. The build
   scripts call Ninja from `C:\msys64\ucrt64\bin` themselves; from a shell, put `C:\msys64\ucrt64\bin` first.
 
-### hactool
-
-`tools/build_hactool.py` fetches SciresM/hactool at `1d64a83` into `toolchain\src\hactool`, applies the two patches in
-`tools/hactool/` and builds a static `toolchain\hactool\hactool.exe` with MSYS2 UCRT64 gcc (a few seconds):
-
-- `portable.patch`: the parts of MacNativeGames' `build_hactool()` that run on Windows, the `MNG_TITLE_KEYS` variable and
-  the two BKTR fixes in `nca.c` for the subsection table padding and the subsection layout of newer cumulative updates;
-- `unicode.patch`: a manifest with `<activeCodePage>UTF-8</activeCodePage>`, so paths under a non-ASCII user profile
-  reach it intact.
-
-hactool reads `-k <prod.keys>`; MSYS2 shells set `HOME`, which hides its default key location, so pass `-k` there.
-
 ## Build
 
 From the repository root, in PowerShell. Every step that depends on the game version takes it as `<ver>`, which defaults
 to `upd` (XCX:DE 2.0.0).
 
-1. Python environments (once). `.venv` runs the lifter and the build; `.venv-py314` runs the extraction scripts, which
-   need the stdlib `compression.zstd` of Python 3.14:
+1. Python environments (once). `.venv` runs the lifter and the build; `.venv-py314` runs the import and shader scripts,
+   which need the stdlib `compression.zstd` of Python 3.14:
 
    ```powershell
    uv venv --python 3.12 .venv
@@ -64,14 +50,14 @@ to `upd` (XCX:DE 2.0.0).
    uv pip install --python .venv-py314/Scripts/python.exe -r tools/requirements-py314.txt
    ```
 
-2. Copy `config.example.toml` to `config.local.toml` and set the paths to your base game, the update and your console's
-   keys file. `config.local.toml` is ignored by git. The tools read the keys file themselves.
+2. Copy `config.example.toml` to `config.local.toml` and set `game` to your game with the 2.0.0 update: a folder with the
+   extracted game, such as a game folder XCX-Setup made, or a `.nup`. `config.local.toml` is ignored by git.
 
-3. Extract and verify. This verifies the 1.0.0 base ExeFS into `build\extracted\v0` and extracts and verifies the 2.0.0
-   update into `build\extracted\upd`, identified by its hash; a hash mismatch stops the run:
+3. Import and verify. This puts the game into `build\extracted\upd`, checked against known hashes; a mismatch stops the
+   run:
 
    ```powershell
-   .venv-py314\Scripts\python tools\extract.py
+   .venv-py314\Scripts\python tools\import_game.py
    ```
 
 4. Shader translator (once; no game files). This publishes `build\xlate\xcx_xlate.exe`:
@@ -135,7 +121,7 @@ writes `xcx-build.json` beside the exe: commit, branch, changed and new source f
 One build at a time per work folder; a second one waits.
 
 - **From a dev checkout**, step 5 for 2.0.0 in one command. It lifts `build\extracted\upd\exefs` (which
-  `tools\extract_xcx.py` writes) into `generated\upd` and builds `build\upd\xcx.exe` with MSYS2's clang, without an
+  `tools\import_game.py` writes) into `generated\upd` and builds `build\upd\xcx.exe` with MSYS2's clang, without an
   execution profile:
 
   ```powershell
@@ -156,6 +142,10 @@ One build at a time per work folder; a second one waits.
   ```powershell
   <XCX-Setup>\python\python.exe tools\dev_build.py --setup <XCX-Setup> --game <game folder> --install
   ```
+
+  Mods of our own that are folders ([mod-folders.md](mod-folders.md)) are not in the exe: `--install` puts them into the
+  game folder's `mods\` with XCX Setup's installer. When that `mods\` is a link into another game folder's (a test folder
+  sharing one), it first becomes a folder of its own, with links to the other mods, so the shared one is never written.
 
   Back up `<game folder>\profile` before installing: with `--game` it is the exe's default profile, the install's
   real save folder, and a branch that breaks saving can damage those saves. Only build branches you trust: the
@@ -200,6 +190,10 @@ The first build is also what the installer spends on every change: it deletes it
 your machines without MSYS2, Python or .NET. `romfs.bin` stays out unless you pass `--with-romfs`; otherwise put it in
 `romfs\` next to the exe or point `XCX_ROMFS` at its folder. Run `xcx.exe --prepare-shaders` once in the copied
 folder. The folder holds code and data derived from your game: for your own machines only.
+
+The game can ask the system for its shared fonts (six `.bfttf` files). `xcx.exe` reads them from `XCX_SHARED_FONTS`, else
+from `shared-fonts\` next to the exe, else from `build\extracted\firmware\shared-fonts`, and stops with a message naming
+the file when the game asks for one that is not there. The packaging copies that last folder when it exists.
 
 ## Profile-guided build
 
@@ -257,7 +251,7 @@ place of `xcx.exe`. `build_game.py` takes clang, lld and Ninja from PATH (or the
 the system SDL3 even when installed in a game folder that has its own `libSDL3.so.0`. Builds with `--deps` or
 `--sysroot` keep the `$ORIGIN` rpath so the portable game finds the SDL3 beside it.
 
-`build_hactool.py` builds `hactool` with make. `tools/prepare_shaders.py` needs no shader list for XCX (the census is
+`tools/prepare_shaders.py` needs no shader list for XCX (the census is
 the seed); when `refs/MacNativeGames` is there, it reads that list at `origin/HEAD`, which must then be the pinned
 commit with its history (the list format changed later).
 
@@ -348,10 +342,10 @@ tag pushed to a fork, or a run started by hand, runs it without a pull request:
   Windows path calls, `open` without `O_CLOEXEC`, `setenv` while the game runs, unbounded string calls, `pacman -Sy`).
 
 The build and test jobs also run on each push to `master` and twice a week, which fills the toolchain caches every
-pull request restores: the downloads, the unpacked Linux LLVM and sniper SDK, and the built hactool, `xcx_xlate` and
+pull request restores: the downloads, the unpacked Linux LLVM and sniper SDK, and the built `xcx_xlate` and
 Linux Tcl/Tk. `tools/ci_cache_keys.py` makes each key from the pins, patches and build scripts of what that cache holds,
 so a change to any of them misses on purpose: a pull request that changes one builds it cold, and the next run on
-`master` saves the new cache. The builds made with compilers that are not pinned (MSYS2's gcc, the .NET SDK) are made
+`master` saves the new cache. The builds made with compilers that are not pinned (the .NET SDK) are made
 again at least monthly. A pull request based on another branch restores only the caches whose keys match `master`'s.
 
 The lifter (`recomp/`) and the CPU headers (`runtime/cpu.h`, `runtime/simd.h`, `runtime/simd_fp.h`) are checked against Unicorn. Every lifter

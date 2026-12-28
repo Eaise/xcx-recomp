@@ -44,6 +44,7 @@ import world  # noqa: E402
 SEEN = world.SEEN_SITE, world.SEEN_FROM     # the real ones; the made-up tables have no such site
 world.SEEN_FROM = 1 << 30
 from gamefiles import Tables, murmur3, xxh64  # noqa: E402
+import cleared  # noqa: E402
 import fields  # noqa: E402
 import gameconst as K  # noqa: E402
 import grants  # noqa: E402
@@ -192,6 +193,9 @@ def spec():
     members[2]['icon_cond'] = 400
     for pc in range(1, 23):
         members.setdefault(pc, {})['pc_id'] = pc     # the rest of the roster: no conditions
+    acts = [K.CHAPTER_ROWS[key] for key in CHAPTER_KEYS if key > 13]
+    rewrite = [((16, 1), 12032), ((1, 41200), 1), ((1, 41202), 1), ((1, 35623), 0), ((1, 40065), 0),
+               *(((2, 100 + row + n), 0) for row in acts for n in (0, 1))]
     return {
         'DEF_PcList': (list(START_COLS.values()), {pc: {} for pc in range(1, 23)}),
         'WPN_PcList': (['A'], {1: {}}),
@@ -218,7 +222,9 @@ def spec():
         'CHR_DlList': ([grants.CHR_LEVEL, grants.CHR_FUEL], {7: {grants.CHR_LEVEL: 30, grants.CHR_FUEL: 3000}}),
         'ITM_PreciousList': (['A'], {K.LICENSE_ITEM: {}}),
         fields.AFF_TABLE: ([fields.AFF_START], {n: {fields.AFF_START: 7 * n} for n in range(51)}),
-        'BCB34762': (['0DEC588C'], {186: {'0DEC588C': 7}}),
+        'BCB34762': (['0DEC588C'], {i: {'0DEC588C': i - 179} for i in range(186, 256)}),
+        cleared.TABLE: ([cleared.WIDTH, 'flag_index', 'value'], {i: dict(zip(
+            (cleared.WIDTH, 'flag_index', 'value'), (*key, value))) for i, (key, value) in enumerate(rewrite, 1)}),
     }
 
 

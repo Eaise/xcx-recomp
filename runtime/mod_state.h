@@ -101,6 +101,9 @@ int mod_state_on(void);   // 0 with XCX_MOD_STATE=0: then nothing below keeps an
 void mod_state_owner(const char *id);
 // 1 when an enabled mod names this feature (the top one by priority), its id into owner.
 int mod_state_feature(const char *feature, char *owner, size_t cap);
+// Changes each time the enabled mods' manifests were read again: an answer of mod_state_feature kept with this number
+// (read before asking) holds while the number stays. One atomic load.
+uint32_t mod_state_features_version(void);
 // An option the top enabled mod naming the feature gives it in mod.json ("options": {"<feature>": {"<key>": 0.85,
 // "<key2>": [600, 800], "<key3>": null}}): its numbers into v (up to cap), how many it holds (1 for a single number,
 // 0 for null or []: the mod turns that part off), or -1 when that mod gives no such option (the feature's default).
@@ -186,6 +189,11 @@ void mod_capability_set(const char *name, int on);
 // The capabilities of the build itself (row-keys), registered at boot (runtime/boot.c) and by xcx.exe --check-mods.
 void mod_capabilities_builtin(void);
 int mod_capability_on(const char *name);
+// The same for telling a player what to do: MOD_CAP_ON, MOD_CAP_OFF (the feature it belongs to can be turned on),
+// MOD_CAP_LACKS (one of the game's own that this game hasn't got, so only a newer one helps) or MOD_CAP_UNKNOWN (no name
+// this game has heard of: one of a later version, where a capability is meant).
+enum { MOD_CAP_OFF, MOD_CAP_ON, MOD_CAP_LACKS, MOD_CAP_UNKNOWN };
+int mod_capability_state(const char *name);
 int mod_capabilities_ready(void);   // 1 once the boot has registered its own (mod_capabilities_publish)
 // Writes mods/capabilities.txt (each name registered, "on" or "off", a line each) for XCX Setup's Mods window, and
 // again at each later registration or switch. Called once at boot, after the boot's own mod_capability_set calls

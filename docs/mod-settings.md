@@ -56,6 +56,10 @@ with "Turn <mod> on to change these"; its values are kept.
 | `description` | optional: a greyed line under the row, also its tooltip. An enum shows the chosen option's description too. |
 | `applies` | optional: `live` (the default) or `next-start`. A next-start field says "Applies at the next start of the game" under its row, and the mod reads the value the page had when the game started until the next start. |
 | `shown_when` | optional: `"<field>=<option>"` or `"<field>=true"` / `"=false"`, naming an earlier enum or bool field. The row shows only while that field holds that value: for choices that only mean something under another one. Its value is kept while it is hidden. |
+| `aliases` | optional: up to 8 other words for this setting, each at most 32 bytes, as `["zoom", "fov"]`. An enum with an option whose id is `aliases` can't have any. The list of mods the game keeps (`runtime/mod_catalog.h`) searches them; nothing in the menu shows them yet. |
+
+Builds from before `aliases` refuse a version 2 page that has it, and one with translated words (`<field>.aliases`, below). If
+your page should work there too, write the words as `x-aliases` and leave the translated ones out.
 
 Ids are lower case letters first, then letters, digits, `_`, `-` or `.`, at most 64 bytes; a version 2 page's ids
 have no `.`, which joins the keys of its texts (below). `title` and `desc` are kept
@@ -71,6 +75,7 @@ from the section ids. Labels and titles are one line of UTF-8 text of at most 96
 | `title`, `desc` | the page's title and description |
 | `<field>`, `<field>.desc` | a field's label and description |
 | `<field>.<option>`, `<field>.<option>.desc` | an option's label and description |
+| `<field>.aliases` | a field's other words, a list as in the field itself: `"fov.aliases": ["champ", "vue"]` under `fr`. For an enum with an option `aliases` it is that option's label. |
 | `<section>`, `<section>.desc` | a section's title and description |
 
 A text missing in the menu's language shows in English. Translated labels may be 192 bytes, descriptions 800 bytes
@@ -82,9 +87,10 @@ A version 2 page with a key this build doesn't know is refused whole, with the k
 fields[1]: unknown key "colour""), so that an older build never shows a page whose meaning it would get wrong. Keys
 starting with `x-` are free for the author's own notes, anywhere on the page. A refused page shows its reason in red
 in the Mods tab and in the log; the mod itself still loads, and `@setting:` options of it are not given.
+[`--check-mod`](mods/06-test-your-mod.md#check-the-files) finds such a key, with its line, without starting the game.
 
 Version 1 pages (the Lua format since the first Lua mods) stay accepted, in `mod.json` too: they have no descriptions,
-sections, translations, `applies` or `shown_when`, and they ignore keys they don't know.
+sections, translations, `applies`, `shown_when` or `aliases`, and they ignore keys they don't know.
 
 A mod whose page matters can require the capability `settings-pages` (`"requires": ["settings-pages"]`,
 `docs/mod-state.md`, "Mods that need a capability"): a build older than settings pages in `mod.json` then
@@ -288,8 +294,8 @@ settings schema version", and `host.settings.get` finds no field for a `mod.json
 
 ## Limits
 
-Up to 64 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
-Lua mod that runs (16 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
+Up to 1024 game-file mods with pages in their mod.json (past that, the page is refused with that reason), and every
+Lua mod that runs (64 at most) may have one. Per page: 8 fields, 4 sections, 8 options per enum, 8 languages in
 `text`, 4096 JSON values in all. A `mod.json` is read up to 1 MB and 32 levels deep (a Lua table: 8 levels); a
 `mod.json` without `settings` is never refused for its size or for JSON this reader can't follow.
 

@@ -10,7 +10,7 @@ The output holds parts of the game's models, so it stays on your machine. Don't 
 
 ## What you need
 
-- The update's RomFS, extracted: the folder with `index.json` and `romfs.bin` that `tools/extract.py` writes (see [building.md](building.md), step 3). Use the update's folder, not the base game's.
+- The update's RomFS, extracted: the folder with `index.json` and `romfs.bin` that `tools/import_game.py` writes (see [building.md](building.md), step 3). Use the update's folder, not the base game's.
 - Python 3.14 or newer. The game's archive is compressed with zstd, which Python 3.14 reads with `compression.zstd`. The tool says so and stops if your Python is older.
 - numpy, in the same Python:
 

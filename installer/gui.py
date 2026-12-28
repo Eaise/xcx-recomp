@@ -1,6 +1,6 @@
 """The installer window: python -m installer.gui
 
-A front end over the CLI (docs/installer.md): it collects the game files, the keys file path, the game language and the
+A front end over the CLI (docs/installer.md): it collects the game, the game language and the
 install folder, runs `python -m installer ...` as a subprocess and shows its JSON events. Decisions live in guilogic.py;
 this file only puts installer/widgets.py's controls on the pages. The window text is in installer/text/en.json under "ui.*" and "launcher.*" ids.
 
@@ -51,7 +51,7 @@ KILL_AFTER = 10   # seconds a canceled run gets to clean up before closing the w
 TONE = {PENDING: theme.DISABLED, RUNNING: theme.TEXT, DONE: theme.GOOD, SKIPPED: theme.DIM, FAILED: theme.CAUTION}
 WIDTH, LINES = 1720, 900          # the window's smallest size in units (installer/theme.py)
 TABS = ('form', 'run', 'mods', 'play')
-FILES = ('base', 'update', 'dlc', 'keys', 'dest')
+FILES = ('base', 'dest')
 
 
 def prepare_tk(layout):
@@ -91,7 +91,7 @@ class App:
         self.closing = None              # when the player closed the window during a run, which is canceled first
         self.run_args = run_args or {}   # extra options: temp and verify for tests, mods_index (--mods-index)
         self.bound = []                  # (widget, option, id, params) of each fixed text (bind_text, rename)
-        self.vars = {n: tk.StringVar() for n in ('base', 'update', 'dlc', 'keys', 'dest')}
+        self.vars = {n: tk.StringVar() for n in FILES}
         self.lang_code = default_game_language(ui_lang)
         self.screen = None
         self.fitted = None               # the (width, height) fit last gave the window
@@ -150,7 +150,7 @@ class App:
         self.show_words()
         self.vars['dest'].trace_add('write', lambda *_: self.fill_from_folder())
         self.vars['dest'].trace_add('write', lambda *_: self.refresh_form())
-        for name in ('base', 'update', 'dlc', 'keys'):
+        for name in ('base',):
             self.vars[name].trace_add('write', lambda *_: self.refresh_form())
         # The remembered install (installer/recent.py) fills the form, and a finished build of this release in it, in
         # --dest or beside Setup (installer/play.py find) opens the Play screen instead
@@ -337,13 +337,12 @@ class App:
         self.group(left, 'ui.files')
         self.form_rows = {}
         for name in FILES:
-            r = self.form_rows[name] = ui.FileRow(left, self.desk, self.vars[name],
-                                                  'ui.keys_private' if name == 'keys' else f'ui.{name}_help')
+            r = self.form_rows[name] = ui.FileRow(left, self.desk, self.vars[name], f'ui.{name}_help')
             self.bind_text(r, 'name', 'ui.' + name)
             self.bind_text(r, 'hint', 'ui.hint_' + name)
             pick = self.pick_dest if name == 'dest' else lambda n=name: self.pick_file(n)
             self.bind_text(r.button('', pick), 'text', 'ui.browse')
-            if name == 'base':   # an extracted game folder instead of the base game file (issue #175)
+            if name == 'base':   # an extracted game folder instead of a .nup (issue #175)
                 self.bind_text(r.button('', self.pick_game_folder), 'text', 'ui.browse_folder')
             r.pack(fill='x', pady=gap)
 
@@ -470,8 +469,7 @@ class App:
     # ---- form -----------------------------------------------------------------------------------------------------
 
     def form(self):
-        return Form(base=self.vars['base'].get(), update=self.vars['update'].get(), dlc=self.vars['dlc'].get(),
-                    keys=self.vars['keys'].get(), lang=self.selected_lang(), dest=self.vars['dest'].get(),
+        return Form(base=self.vars['base'].get(), lang=self.selected_lang(), dest=self.vars['dest'].get(),
                     dlss=self.dlss_row.key, fsr4=self.fsr4_row.key, prepare_shaders=self.shader_row.key,
                     prepare_again=self.again_row.key)
 
@@ -494,7 +492,7 @@ class App:
             self.about_text.pack_configure(pady=(self.look.px(12), 0))
         problems = form.problems()
         for name in FILES:
-            word, tone = self.file_state(name, getattr(form, name).strip(), problems, game or nup, form.dlc.strip())
+            word, tone = self.file_state(name, getattr(form, name).strip(), problems)
             self.form_rows[name].set(state=word, tone=tone)
         self.form_error.set(text='')   # it was about the form as it was
         self.help_text.set(text=self.cat(self.help_id))
@@ -502,27 +500,28 @@ class App:
         self.refresh_tabs()
         self.fit()
 
-    def file_state(self, name, value, problems, whole, dlc):
-        """The word at the end of a file's row, and its colour. whole: the base game is an extracted one or a .nup,
-        which needs no update file, and the keys only for add-on content."""
-        if any(id in problems for id in (f'ui.need_{name}', f'ui.missing_{name}')) or \
-                name == 'base' and 'ui.base_not_extracted' in problems:
+    def file_state(self, name, value, problems):
+        """The word at the end of a file's row, and its colour."""
+        if any(id in problems for id in self.row_problems(name)):
             return self.cat('ui.file_missing'), theme.CAUTION
         if name == 'dest':
             free = free_space(value)
             return (self.cat('ui.free', n=round(free / 1e9)) if free is not None else ''), theme.DIM
-        if whole and (name == 'update' or name == 'keys' and not dlc):
-            return self.cat('ui.file_unneeded'), theme.DIM
         return (self.cat('ui.file_found') if value else ''), theme.GOOD
+
+    @staticmethod
+    def row_problems(name):
+        """The problem ids (Form.problems) that are about a file's row."""
+        return [f'ui.need_{name}', f'ui.missing_{name}',
+                *(('ui.base_not_extracted', 'ui.base_not_supported') if name == 'base' else ())]
 
     def problem_rows(self):
         problems = self.form().problems()
-        return [self.form_rows[n] for n in FILES if f'ui.need_{n}' in problems or f'ui.missing_{n}' in problems
-                or n == 'base' and 'ui.base_not_extracted' in problems]
+        return [self.form_rows[n] for n in FILES if any(id in problems for id in self.row_problems(n))]
 
     def fill_from_folder(self):
-        """An install folder typed or picked fills the empty file fields with the paths it recorded (xcx-install.json
-        "paths") that still name files; a field the player filled stays as it is."""
+        """An install folder typed or picked fills the empty game field with the path it recorded (xcx-install.json
+        "paths") while that still names a game; a field the player filled stays as it is."""
         dest = self.vars['dest'].get().strip()
         if not self.remember or not dest:
             return
@@ -535,12 +534,8 @@ class App:
             self.fill_shaders()
 
     def pick_file(self, name):
-        types = [(self.cat('ui.type_game'), '*.nup *.nsp *.xci *.nsz *.xcz'), (self.cat('ui.type_all'), '*.*')]
-        if name in ('update', 'dlc'):
-            types = [(self.cat('ui.type_nsp'), '*.nsp *.nsz'), (self.cat('ui.type_all'), '*.*')]
-        if name == 'keys':
-            types = [(self.cat('ui.type_keys'), '*.keys'), (self.cat('ui.type_all'), '*.*')]
-        path = filedialog.askopenfilename(title=self.cat('ui.pick_game' if name == 'base' else 'ui.pick_' + name), filetypes=types)
+        types = [(self.cat('ui.type_game'), '*.nup'), (self.cat('ui.type_all'), '*.*')]
+        path = filedialog.askopenfilename(title=self.cat('ui.pick_game'), filetypes=types)
         if path:
             self.vars[name].set(os.path.normpath(path))
 
@@ -876,13 +871,14 @@ SAMPLE_RUN = [
 
 
 SAMPLE_OK = [SAMPLE_START, {'type': 'plan', 'run': ['check', 'extract'], 'skip': {'lift': 'current', 'compile': 'current',
-                                                                       'prepare': 'current', 'cleanup': 'not_needed'}},
+                                                                       'mods': 'current', 'prepare': 'current', 'cleanup': 'not_needed'}},
              {'type': 'step', 'step': 'check', 'state': 'started'},
              {'type': 'step', 'step': 'check', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'extract', 'state': 'started'},
              {'type': 'step', 'step': 'extract', 'state': 'done', 'seconds': 1.0},
              {'type': 'step', 'step': 'lift', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'compile', 'state': 'skipped', 'reason': 'current'},
+             {'type': 'step', 'step': 'mods', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'prepare', 'state': 'skipped', 'reason': 'current'},
              {'type': 'step', 'step': 'dlss', 'state': 'started'},
              {'type': 'step', 'step': 'dlss', 'state': 'skipped', 'reason': 'off'},
@@ -989,9 +985,7 @@ def selftest(layout, shots=None):
 
     def screens(tag):
         app.vars['dest'].set('Z:/selftest/XCX')
-        app.vars['base'].set('Z:/selftest/xcx.nsp')
-        app.vars['update'].set('Z:/selftest/xcx-2.0.0.nsp')
-        app.vars['keys'].set('Z:/selftest/prod.keys')
+        app.vars['base'].set('Z:/selftest/xcx.nup')
         app.model = Model()
         app.show('form')
         app.desk.move_to(app.dlss_row)
@@ -1055,7 +1049,7 @@ def parse(argv=None):
     ap.add_argument('--root', type=Path)
     ap.add_argument('--dest', type=Path, help='install folder')
     ap.add_argument('--play', action='store_true', help='start the game (after the setup, when it is needed)')
-    ap.add_argument('--mods-index', help='mod library index (format 2 or 3), an https URL or a file '
+    ap.add_argument('--mods-index', help='mod library index (format 2, 3 or 4), an https URL or a file '
                                          '(default: the library on GitHub); '
                                          'for trying library entries before they are published')
     own, after = split_args(argv)

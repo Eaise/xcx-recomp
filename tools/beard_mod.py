@@ -15,7 +15,7 @@ every male head that uses these seven files. Install the mod only on a build tha
 2.0.0 game does; one without the hooks ignores the heads (the runtime guard drops them).
 
 Everything is derived from your own game files, read from an extracted RomFS folder (the one with `index.json` and `romfs.bin`, made by
-tools/extract.py). The output holds parts of the game's models: keep it for your own use and out of the repository.
+tools/import_game.py). The output holds parts of the game's models: keep it for your own use and out of the repository.
 
 Needs Python 3.14 or newer (the game's archive uses zstd, which 3.14 has in `compression.zstd`) and numpy:
 
@@ -59,7 +59,7 @@ class Archive:
             self.files = {f['path']: f for f in index['files']}
             self.rom = open(os.path.join(romfs, 'romfs.bin'), 'rb')
         except (OSError, ValueError, KeyError, TypeError) as e:
-            raise SystemExit('%s is not an extracted RomFS folder (it needs index.json and romfs.bin, as tools/extract.py writes them): %s' % (romfs, e))
+            raise SystemExit('%s is not an extracted RomFS folder (it needs index.json and romfs.bin, as tools/import_game.py writes them): %s' % (romfs, e))
         try:
             if 'sts.arh' not in self.files or 'sts.ard' not in self.files:
                 raise SystemExit('%s has no sts.arh and sts.ard, the game\'s data archive' % romfs)

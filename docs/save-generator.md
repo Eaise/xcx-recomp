@@ -85,7 +85,7 @@ its `after` and `mission`, as they replace its `at`; `--no-flight` and `--no-all
 
 | option | recipe key | what |
 |---|---|---|
-| `--after` | `after` | chapter finished: 1-12, 13.1-13.3 (0: none) |
+| `--after` | `after` | chapter finished: 1-12, 13.1-13.3 (0: none); after 13.3 the game is [cleared](#a-cleared-game) |
 | `--at` | `at` | a point inside a chapter instead of `--after` ([below](#points-inside-a-chapter)) |
 | `--members` | `members` | `natural` (default: who the story has recruited by then), `all`, ids or names |
 | `--missions` | `missions` | further missions done, by id; `1415:b` sets the choices at its branches. Not a later chapter's |
@@ -186,8 +186,8 @@ Reading the scripts takes a few seconds, about ten for the last chapters.
 Some values do not come from those scenes, yet nearly every save we have holds them by a given chapter. `held.py`
 lists 43 of them, learned from our own play runs and from public saves, and a state has those of its finished chapters:
 
-- 11 places found, two regions and three opened treasure boxes. What was in the boxes is not granted; the report lists
-  them under `bypassed`.
+- 11 places found, two regions and three opened treasure boxes. What was in the boxes is not granted; the report gives
+  their number under `bypassed`.
 - Eight flags the prologue sets, and two that chapter 7's script sets. Event points of that chapter wait for those two,
   so they come only once it is finished.
 - Three people the player has met by then, with 14 flags between them.
@@ -420,6 +420,18 @@ A recipe is a JSON object in `tools/savegen/recipes` or anywhere else. Its keys 
   for. The rest is the base save's, apart from what the two entries above it and real saves give.
 - **Outside the flag store**: the game clock running, and past chapter 3 the online tip seen and Offline chosen.
 
+## A cleared game
+
+`--after 13.3` gives the save the game itself makes once chapter 13 is over. It never leaves one at that chapter's own
+end: after the last scene it puts the story back to 12023, the end of chapter 12, and sets chapter 13's missions, steps
+and scene switches back, so that it can be played again. Flag 41200 tells such a save from one that has only finished
+chapter 12. The generator does the same from the game's own list, `SYS_ClearRewriteFlags`.
+
+What the chapter gave stays: Al, the scenes seen, the marks of its three acts. The five holofigures and three tips of
+the clear are there too. Five cleared saves of two players have every flag of the game's list at the value it has here,
+except 41202, which none of them has set and the generator leaves out. The money the last scene gives, records and
+achievements are not written. A mission the clear sets back can't be asked for with `--mission` or `--missions` there.
+
 ## Limits
 
 - A state is for testing at that point of the story, not for playing on: the next chapter can ask for more than its
@@ -463,6 +475,7 @@ All are in `tools/savegen/`.
 - `points.py`: the points inside a chapter.
 - `learn.py`: what the story's scenes leave.
 - `held.py`: the values real saves hold that the scenes do not give.
+- `cleared.py`: what the game rewrites once chapter 13 is over.
 - `places.py`: the places on the map, their regions and New LA's hexes.
 - `relations.py`: talks played, people met and the links of the Affinity Chart.
 - `missions.py`: mission names, offers and routes, and a mission in progress.

@@ -10,7 +10,7 @@ typedef struct {
     uint32_t hold_ms;                       // after the fade in, the first line held this long before the reel moves
     float there;                            // 1, less while it goes for the map, a menu, a load ... or comes back
     int lines, batch;   // lines (equal items as one); a number that changes when a fight's loot joins
-    // all taken (with those of enemies just fallen), of them sold (over 99) and the credits for those, key items
+    // all taken (with those of enemies just fallen), of them sold (past a full stack) and the credits for those, key items
     uint32_t items, sold, sold_credits, keys;
 } RtSpoilsView;
 enum { SPOILS_SHOWN = 96 };   // lines on the panel at most (the oldest go first)
