@@ -139,6 +139,18 @@ static const struct { const char *name; const char *text; } kEntities[] = {
     {"&mdash;", "\xe2\x80\x94"}, {"&ndash;", "\xe2\x80\x93"}, {"&hellip;", "\xe2\x80\xa6"}, {"&middot;", "\xc2\xb7"},
 };
 
+// Is what stands between < and > an address, not HTML?
+static int web_link(const char *s, size_t n) {
+    static const char *const starts[] = {"http://", "https://", "mailto:"};
+    for (size_t k = 0; k < n; k++)
+        if (is_space(s[k]) || s[k] == '\n' || s[k] == '\r' || s[k] == '<') return 0;
+    for (int k = 0; k < 3; k++) {
+        const size_t l = strlen(starts[k]);
+        if (n > l && !memcmp(s, starts[k], l)) return 1;
+    }
+    return 0;
+}
+
 // Text with inline marks into the open block's runs. A newline counts as a space; runs of spaces become one.
 static void inline_text(P *p, const char *s, size_t n) {
     uint8_t base = p->style;
@@ -205,6 +217,14 @@ static void inline_text(P *p, const char *s, size_t n) {
         }
         if (c == '<' && i + 1 < n && (is_letter(s[i + 1]) || s[i + 1] == '/' || s[i + 1] == '!')) {   // HTML: dropped
             const long e = tag_end(&found, s, i, n);
+            if (e >= 0 && web_link(s + i + 1, (size_t)e - i - 1)) {   // <https://...>: a link that is its own text
+                const uint8_t was = p->style;
+                set_style(p, (uint8_t)(was | CAT_MD_LINK));
+                put(p, s + i + 1, (size_t)e - i - 1);
+                set_style(p, was);
+                i = (size_t)e + 1;
+                continue;
+            }
             if (e >= 0) {
                 if (e - (long)i >= 3 && (!strncmp(s + i, "<br", 3) || !strncmp(s + i, "<BR", 3))) put(p, " ", 1);
                 i = (size_t)e + 1;
@@ -500,7 +520,7 @@ static void kinds(CatMdDoc *d) {
         }
         if (k->type == CAT_MD_TABLE_HEAD && k->kind == CAT_MD_K_STATS) {   // exactly one row of values, else a table
             const int one = b + 1 < d->block_count && d->blocks[b + 1].type == CAT_MD_TABLE_ROW &&
-                            d->blocks[b + 1].kind == CAT_MD_K_STATS &&
+                            d->blocks[b + 1].kind == CAT_MD_K_STATS && d->blocks[b + 1].cells <= 3 &&
                             !(b + 2 < d->block_count && d->blocks[b + 2].type == CAT_MD_TABLE_ROW && d->blocks[b + 2].kind == CAT_MD_K_STATS);
             if (!one)
                 for (int j = b; j < d->block_count && table_type(d->blocks[j].type) && d->blocks[j].kind == CAT_MD_K_STATS &&
@@ -545,8 +565,8 @@ int cat_md_parse(CatMdDoc *d, const char *md, size_t n) {
         size_t len = nl ? (size_t)(nl - ln) : n - i;
         i += len + (nl ? 1 : 0);
         len = rtrim(ln, len);
-        size_t ind = 0;
-        while (ind < len && (ln[ind] == ' ' || ln[ind] == '\t')) ind += 1;
+        size_t ind = 0, deep = 0;   // the bytes before the text, and how deep they set it (a tab: 4)
+        for (; ind < len && (ln[ind] == ' ' || ln[ind] == '\t'); ind++) deep += ln[ind] == '\t' ? 4 : 1;
         const char *s = ln + ind;
         const size_t sn = len - ind;
         if (fence) {   // fenced code: every line as it is, until the closing fence
@@ -706,10 +726,10 @@ int cat_md_parse(CatMdDoc *d, const char *md, size_t n) {
             }
             if (block(&p, CAT_MD_PICTURE, 0) < 0) break;
             d->blocks[p.open].path_at = d->text_len;
-            d->blocks[p.open].path_len = (uint16_t)pn;
             d->blocks[p.open].focus_x = d->blocks[p.open].focus_y = 50;
             pic = p.open;
             put(&p, s + pa, pn);
+            if (!d->cut) d->blocks[p.open].path_len = (uint16_t)pn;
             put(&p, " ", 1);   // between the path and the caption's run (path_len marks where the path ends)
             p.run_at = p.block_at = d->text_len;
             inline_text(&p, s + ca, cn);
@@ -720,7 +740,7 @@ int cat_md_parse(CatMdDoc *d, const char *md, size_t n) {
         int numbered = 0, number = 0;
         const size_t mk = list_marker(s, sn, &numbered, &number);
         if (mk) {
-            if (block(&p, numbered ? CAT_MD_NUMBERED : CAT_MD_ITEM, ind >= 2 ? 1 : 0) < 0) break;
+            if (block(&p, numbered ? CAT_MD_NUMBERED : CAT_MD_ITEM, deep >= 2 ? 1 : 0) < 0) break;
             d->blocks[p.open].number = (uint16_t)(number > 65535 ? 65535 : number);
             open_type = CAT_MD_ITEM;
             add_line(&p, s + mk, sn - mk);
@@ -843,25 +863,22 @@ int cat_md_version_heading(const CatMdDoc *d, const char *version) {
     if (!version[0]) return -1;
     const size_t vl = strlen(version);
     char t[256];
-    for (int i = 0; i < d->block_count; i++) {
-        const int ty = d->blocks[i].type;
-        if (ty != CAT_MD_H1 && ty != CAT_MD_H2 && ty != CAT_MD_H3) continue;
-        cat_md_plain(d, i, t, sizeof t);
-        for (const char *f = strstr(t, version); f; f = strstr(f + 1, version)) {
-            const char b = f > t ? f[-1] : ' ', a = f[vl];
-            const int left = !(is_alnum(b) || b == '.') || ((b == 'v' || b == 'V') && (f - 1 == t || !is_alnum(f[-2])));
-            const int right = !((a >= '0' && a <= '9') || a == '.' || (a >= 'a' && a <= 'z'));
-            if (left && right) return i;
+    for (int named = 0; named < 2; named++)   // the heading that starts with it, else one that names it and starts with no other
+        for (int i = 0; i < d->block_count; i++) {
+            const int ty = d->blocks[i].type;
+            if (ty != CAT_MD_H1 && ty != CAT_MD_H2 && ty != CAT_MD_H3) continue;
+            cat_md_plain(d, i, t, sizeof t);
+            size_t at, end;
+            const size_t n = version_at_start(t, &at, &end);
+            if (!named && n && is_digit(version[0]) && one_version(t + at, n, version, vl)) return i;
+            if (!named || n) continue;
+            for (const char *f = strstr(t, version); f; f = strstr(f + 1, version)) {
+                const char b = f > t ? f[-1] : ' ', a = f[vl];
+                const int left = !(is_alnum(b) || b == '.') || ((b == 'v' || b == 'V') && (f - 1 == t || !is_alnum(f[-2])));
+                const int right = !((a >= '0' && a <= '9') || a == '.' || (a >= 'a' && a <= 'z'));
+                if (left && right) return i;
+            }
         }
-    }
-    for (int i = 0; is_digit(version[0]) && i < d->block_count; i++) {
-        const int ty = d->blocks[i].type;
-        if (ty != CAT_MD_H1 && ty != CAT_MD_H2 && ty != CAT_MD_H3) continue;
-        cat_md_plain(d, i, t, sizeof t);
-        size_t at, end;
-        const size_t n = version_at_start(t, &at, &end);
-        if (n && one_version(t + at, n, version, vl)) return i;
-    }
     return -1;
 }
 

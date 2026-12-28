@@ -288,6 +288,17 @@ class DocsTest(unittest.TestCase):
         self.assertEqual(blocks[8:10], ['h3 L0 | 0:0:Ends in a question?', 'item L0 | 0:0:a list'])
         self.assertEqual(blocks[10:], ['h3 L1 | 0:0:Deeper?', 'para L0 | 0:0:Text.'])
 
+    def test_a_tab_sets_a_list_item_deeper(self):
+        blocks, _ = self.md('- a\n\t- b\n    - c\n - d\n')
+        self.assertEqual(blocks, ['item L0 | 0:0:a', 'item L1 | 0:0:b', 'item L1 | 0:0:c', 'item L0 | 0:0:d'])
+
+    def test_an_address_in_angle_brackets_shows(self):
+        for address in ('https://example.com/a_b_c', 'http://example.com', 'mailto:a@example.com'):
+            blocks, _ = self.md(f'See <{address}> now.\n')
+            self.assertEqual(blocks, [f'para L0 | 0:0:See  ~ {LINK}:0:{address} ~ 0:0: now.'])
+        blocks, _ = self.md('A <https://> b <https://x y> c <httpsx> d <a href="https://x.org">e</a>\n')   # HTML, or nothing
+        self.assertEqual(blocks, ['para L0 | 0:0:A b c d e'])
+
     # 8 stats, 9 why
     def test_stats(self):
         blocks, _ = self.md('<!-- stats -->\n| Arc modes | A frame (PC) | \u041a\u0430\u0434\u0440 |\n|---|---|---|\n'
@@ -302,6 +313,8 @@ class DocsTest(unittest.TestCase):
         self.assertEqual(blocks, ['head L0 c4 | 0:0:a ~ 0:1:b ~ 0:2:c ~ 0:3:d', 'row L0 c4 | 0:0:1 ~ 0:1:2 ~ 0:2:3 ~ 0:3:4'])
         blocks, _ = self.md('<!-- stats -->\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n')   # two rows of values
         self.assertEqual(blocks, ['head L0 c2 | 0:0:a ~ 0:1:b', 'row L0 c2 | 0:0:1 ~ 0:1:2', 'row L0 c2 | 0:0:3 ~ 0:1:4'])
+        blocks, _ = self.md('<!-- stats -->\n| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |\n')   # more values than fit
+        self.assertEqual(blocks, ['head L0 c2 | 0:0:a ~ 0:1:b', 'row L0 c4 | 0:0:1 ~ 0:1:2 ~ 0:2:3 ~ 0:3:4'])
         blocks, _ = self.md('<!-- stats -->\n| a | b |\n|---|---|\n\nText\n')   # no values
         self.assertEqual(blocks, ['head L0 c2 | 0:0:a ~ 0:1:b', 'para L0 | 0:0:Text'])
         blocks, _ = self.md('<!-- stats -->\n| a | b |\n| 1 | 2 |\n')   # no head row
@@ -393,6 +406,13 @@ class DocsTest(unittest.TestCase):
         f.write_text('## 10\n## 2.0-rc1\n## 1\n', encoding='utf-8')
         for version, at in (('1.0.0', 2), ('v1.0', 2), ('10.0', 0), ('2.0.0-rc1', 1), ('2.0.0', -1)):
             self.assertEqual(self.run_check('version', f, version), [f'version {at}'], version)
+
+        # a heading that starts with it goes before one that only names it, and one of another version never counts
+        f.write_text('## 1.3.0 (replaces 1.2.0)\n## 1.2.0\n## 1.0.0-rc1\n## 1\n## Release 0.9.0\n## 2026.12.01\n', encoding='utf-8')
+        for version, at in (('1.2.0', 1), ('1.0.0', 3), ('1.0.0-rc1', 2), ('0.9.0', 4), ('2026.12.01', 5)):
+            self.assertEqual(self.run_check('version', f, version), [f'version {at}'], version)
+        f.write_text('## 1.3.0 (replaces 1.2.0)\n', encoding='utf-8')
+        self.assertEqual(self.run_check('version', f, '1.2.0'), ['version -1'])
 
     def test_a_changelogs_versions_read_one_way(self):
         f = self.tmp / 'changelog.md'

@@ -985,10 +985,10 @@ void catpage::body_scroll(float step_h) {
         if (by != 0) ImGui::SetScrollY(ImGui::GetScrollY() + by), g_scroll_to = -1, g_stop = STOP_NONE;
     } else rest = 0;
     if (!popup_open()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true)) ImGui::SetScrollY(ImGui::GetScrollY() + step_h * 0.85f), g_scroll_to = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true)) ImGui::SetScrollY(ImGui::GetScrollY() - step_h * 0.85f), g_scroll_to = -1;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true)) ImGui::SetScrollY(ImGui::GetScrollY() + step_h * 0.85f), g_scroll_to = -1, g_stop = STOP_NONE;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true)) ImGui::SetScrollY(ImGui::GetScrollY() - step_h * 0.85f), g_scroll_to = -1, g_stop = STOP_NONE;
     }
-    if (io.MouseWheel != 0) g_scroll_to = -1;
+    if (io.MouseWheel != 0) g_scroll_to = -1, g_stop = STOP_NONE;
     if (g_scroll_to >= 0) {   // ease to the section, a pixel a frame at least: Dear ImGui would round less away, and it would never arrive
         const float now = ImGui::GetScrollY(), left = fminf(g_scroll_to, ImGui::GetScrollMaxY()) - now, by = left * fminf(1.0f, io.DeltaTime * 14.0f);
         if (fabsf(left) <= 1.0f) ImGui::SetScrollY(now + left), g_scroll_to = -1;
@@ -1319,7 +1319,7 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
     if (g_at != AT_BODY) return cursor_keys(row, r, toggle);
     if (!g_right) {
         if (g_stop >= 0 && pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter)) {   // the works-with card under the cursor
-            const int to = catalog_readme_partner(g_stop);
+            const int to = catalog_readme_partner(g_stop, g_tab == TAB_CHANGELOG);
             if (to >= 0) catalog_page_open(to);
         } else if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) g_right = true, g_right_item = 0;
         return;

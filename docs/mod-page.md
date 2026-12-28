@@ -31,11 +31,11 @@ The page reads a safe part of Markdown and draws it in the game's look:
 | paragraphs, `**bold**`, `*italic*`, `` `code` `` | text in those styles |
 | `- item`, `1. item` | lists, two levels deep |
 | `\| a \| b \|` with a `\|---\|` line under the first row | a table with a head row, up to 6 columns |
-| `> text` | a quote box |
+| `> text` | a quote box, its text as one paragraph |
 | fenced code (three backticks) | a code box |
 | `---` | a rule |
 | `![caption](pictures/fight.jpg)` on a line of its own | the picture, 16:9, with the caption under it |
-| `[text](https://...)` | the text only |
+| `[text](https://...)`, `<https://...>` | the text, or the address |
 
 Pictures in a README follow the [card's path rules](mod-catalog-cards.md#pictures): files in your mod's folder, `.png` or `.jpg`, at most 500 KB
 each, 8 per file, and all pictures of a mod at most 4 MB. Nothing is fetched from the web, links are not
@@ -57,8 +57,7 @@ are fine); a comment with nothing to apply to is ignored, and any other comment 
 **Section headers.** On the Overview every `##` heading draws as a section header: the title in spaced capitals,
 centered between two lines that fade in toward it and end in a small diamond in your card's hue. A title too long for
 that is drawn on the left instead, with a short cyan tab before it and a rule fading out after it. Chinese titles are
-drawn as written, without spacing. Once a header scrolls out of view, a slim bar over the text names the section and
-says "2 of 5". GitHub: an ordinary heading.
+drawn as written, without spacing. GitHub: an ordinary heading.
 
 **Stats.** `<!-- stats -->` on the line before a table of two rows: the head row gives the labels, the row under it the
 values, three cells at most. The page draws each value large and white over its label (small, cyan, upper case), with

@@ -44,7 +44,7 @@ extern "C" {
 #define CAT_DOC_BYTES (256 * 1024)   // a README or CHANGELOG is read up to this; the rest is cut, with a closing line
 #define CAT_DOC_BLOCKS 1024
 #define CAT_DOC_RUNS 6144
-#define CAT_DOC_PICTURES 8           // pictures a document may show (more are left out, with a note)
+#define CAT_DOC_PICTURES 8           // pictures a document may show (more are left out)
 #define CAT_DOC_CELLS 6              // table columns shown
 
 enum {
@@ -120,8 +120,8 @@ size_t cat_md_plain(const CatMdDoc *d, int block, char *out, size_t cap);
 // "## [1.2.0] - 2026-12-01") gets CAT_MD_K_VERSION and is written one way, "v1.2.0 - 2026-12-01". A date, a year or a sentence
 // that starts with a number ("## 3 new areas") is no version and stays as written.
 void cat_md_changelog(CatMdDoc *d);
-// The heading of a changelog whose text names version (as a word: "1.2.0", "v1.2.0", "[1.2.0] - 2026-12-01"), else the first that starts
-// with the same version written shorter or longer ("1", "1.0" and "1.0.0" are one), or -1.
+// The heading of a changelog that starts with version ("1.2.0", "v1.2.0", "[1.2.0] - 2026-12-01"; "1", "1.0" and "1.0.0" are one), else
+// the first that names it as a word ("Version 1.2.0") and starts with no other, or -1.
 int cat_md_version_heading(const CatMdDoc *d, const char *version);
 // FNV-1a over n bytes: a changelog's mark for "changed since the player last read it".
 uint32_t cat_doc_hash(const char *s, size_t n);

@@ -164,7 +164,8 @@ static bool read_doc(int row, const char *base, CatMdDoc *d, char (*pics)[1024],
         char rel[CAT_PATH];
         cat_md_path(d, &d->blocks[i], rel, sizeof rel);
         pics[k][0] = 0;
-        cat_picture_path(row, rel, pics[k], sizeof pics[k]);   // in the mod's folder, a picture file
+        // a picture file in the mod's own folder: never the library's (cat_picture_path), a document has nothing fetched
+        if (cat_card_path_ok(rel) && !cat_source_file(row, rel, pics[k], sizeof pics[k])) pics[k][0] = 0;
         snprintf(rels[k++], CAT_PATH, "%s", rel);
     }
     if (d->pictures_dropped)
@@ -344,7 +345,7 @@ static float lay_runs(Lay &l, int bi, int cell, float x0, float w, float y, floa
                 continue;
             }
             if (!space && x > x0 && x + tw > x0 + w) x = x0, y += lh;   // to the next line
-            while (!space && tw > w && t - s > 1) {   // a word wider than the column: as much as fits, then the rest
+            while (!space && tw > w) {   // a word wider than the column: as much as fits, then the rest (its width by subtraction: a word may be the whole file)
                 const char *cut = s;
                 while (cut < t) {
                     int l3 = 0;
@@ -352,11 +353,12 @@ static float lay_runs(Lay &l, int bi, int cell, float x0, float w, float y, floa
                     if (text_w(size, s, cut + l3, run.style) > w - (x - x0) && cut > s) break;
                     cut += l3;
                 }
-                l.L.pieces.push_back(Piece{x, y, text_w(size, s, cut, run.style), size, c, (uint32_t)(s - l.d->text), (uint32_t)(cut - s), run.style});
-                s = cut, x = x0, y += lh;
-                tw = text_w(size, s, t, run.style);
+                if (cut == t) break;   // one character wider than the column
+                const float cw = text_w(size, s, cut, run.style);
+                l.L.pieces.push_back(Piece{x, y, cw, size, c, (uint32_t)(s - l.d->text), (uint32_t)(cut - s), run.style});
+                s = cut, x = x0, y += lh, tw -= cw - ((run.style & CAT_MD_BOLD) ? 1.0f : 0.0f);
             }
-            Piece *last = l.L.pieces.empty() ? NULL : &l.L.pieces.back();
+            Piece *last = any ? &l.L.pieces.back() : NULL;   // of this cell: the one beside it may end where this starts
             if (last && last->y == y && last->style == run.style && last->col == c && last->size == size &&
                 last->at + last->len == (uint32_t)(s - l.d->text) && fabsf(last->x + last->w - x) < 1.5f) {
                 last->len += (uint32_t)(t - s), last->w += tw - ((run.style & CAT_MD_BOLD) ? 1.0f : 0.0f);   // the same run goes on: one piece (its bold pixel once)
@@ -372,11 +374,11 @@ static float lay_runs(Lay &l, int bi, int cell, float x0, float w, float y, floa
     return any ? y + lh : y;
 }
 
-// A table: the head and rows that follow one another from block first; returns the block after it and the y under it.
+// A table: the head and the rows after it from block first on; returns the block after it and the y under it.
 static int lay_table(Lay &l, int first, float x0, float w, float *y, float size) {
     int last = first;
     while (last < l.d->block_count && (l.d->blocks[last].type == CAT_MD_TABLE_HEAD || l.d->blocks[last].type == CAT_MD_TABLE_ROW) &&
-           l.d->blocks[last].kind == l.d->blocks[first].kind) last++;
+           l.d->blocks[last].kind == l.d->blocks[first].kind && (last == first || l.d->blocks[last].type == CAT_MD_TABLE_ROW)) last++;
     int cols = 1;
     float nat[CAT_DOC_CELLS] = {0};
     const float pad = px(10, l.scale);
@@ -395,7 +397,20 @@ static int lay_table(Lay &l, int first, float x0, float w, float *y, float size)
     // as wide as its words want, at least three quarters of the column of the pane, at most all of it
     const float want = fminf(w, fmaxf(total, w * 0.75f));
     float colw[CAT_DOC_CELLS];
-    for (int c = 0; c < cols; c++) colw[c] = floorf(nat[c] * want / total);
+    if (total <= w)
+        for (int c = 0; c < cols; c++) colw[c] = floorf(nat[c] * want / total);
+    else {   // too wide: the columns under an equal share keep their width, the others share what is left
+        float left = w;
+        int open = cols;
+        bool set[CAT_DOC_CELLS] = {false};
+        for (bool more = true; more && open;) {
+            more = false;
+            for (int c = 0; c < cols; c++)
+                if (!set[c] && nat[c] <= left / open) colw[c] = floorf(nat[c]), left -= colw[c], open--, set[c] = more = true;
+        }
+        for (int c = 0; c < cols; c++)
+            if (!set[c]) colw[c] = floorf(left / open);
+    }
     for (int i = first; i < last; i++) {
         const CatMdBlock &b = l.d->blocks[i];
         const bool head = b.type == CAT_MD_TABLE_HEAD;
@@ -929,7 +944,7 @@ static void draw_doc(const Layout &L, const char (*pics)[1024], ImVec2 o, float 
         }
         draw_piece(dl, f, d->text, p, o);
     }
-    if (d->cut) {
+    if (d->cut && L.to == d->block_count) {   // under its last part
         const float y = o.y + L.height - px(22, scale);
         if (y < bottom) dl->AddText(f, roundf(ImGui::GetFontSize() * 0.8f), ImVec2(o.x, y), kSub, menu_text(UI_CAT_P_DOC_CUT));
     }
@@ -1015,11 +1030,12 @@ bool catalog_readme_changelog(float scale) {
 
 int catalog_readme_version_head(void) { return g_docs.installed_head; }
 
-int catalog_readme_partner(int stop) {
-    if (!g_docs.readme || stop < 0 || stop >= g_readme.block_count || g_readme.blocks[stop].kind != CAT_MD_K_WORKS) return -1;
+int catalog_readme_partner(int stop, bool changelog) {
+    const CatMdDoc &d = changelog ? g_changelog : g_readme;
+    if (!(changelog ? g_docs.changelog : g_docs.readme) || stop < 0 || stop >= d.block_count || d.blocks[stop].kind != CAT_MD_K_WORKS) return -1;
     char name[CAT_NAME + 8];
     UiTextId st;
-    const CatRow *o = works_partner(&g_readme, g_readme.blocks[stop], name, sizeof name, &st);
+    const CatRow *o = works_partner(&d, d.blocks[stop], name, sizeof name, &st);
     return o ? cat_find(o->id) : -1;
 }
 

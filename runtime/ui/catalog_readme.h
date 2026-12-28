@@ -15,6 +15,6 @@ bool catalog_readme_changelog(float scale);
 // The changelog changed since the player last read it. One seen for the first time counts as read: a new mod is no news.
 bool catalog_readme_dot(void);
 int catalog_readme_version_head(void);   // the changelog's heading of the version that is here, -1 none
-int catalog_readme_partner(int stop);    // the row a stop of the README (a works-with card) opens, -1 none
+int catalog_readme_partner(int stop, bool changelog);   // the row a stop of the README or the changelog (a works-with card) opens, -1 none
 bool catalog_readme_jumps(void);         // the README is long and in sections: UP / DOWN go from one to the next
 void catalog_readme_skipped(void);       // for the mod's author: the pictures of both files left out for their size, and why

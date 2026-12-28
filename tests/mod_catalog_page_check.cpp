@@ -95,7 +95,7 @@ int plat_file_stat(const char *p, int64_t *size, int64_t *mtime_ns) {
     const std::string *d = document(p);
     return *size = (int64_t)(d ? *d : card).size(), *mtime_ns = d ? file_time : card_time, 1;
 }
-int cat_source_file(int, const char *name, char *out, size_t cap) { return (!strcmp(name, "mod.json") && card.size()) || document(name) ? snprintf(out, cap, "%s", name), 1 : 0; }
+int cat_source_file(int, const char *name, char *out, size_t cap) { return (!strcmp(name, "mod.json") && card.size()) || document(name) || pictures.count(name) ? snprintf(out, cap, "%s", name), 1 : 0; }
 int plat_exe_path(char *, size_t) { return 0; }
 void plat_file_close(PlatFile *) {}
 int plat_file_id(PlatFile *f, PlatFileId *id) { return id->size = ((std::string *)f)->size(), 1; }
@@ -822,6 +822,54 @@ static void works_with_cards() {
     check(g_stops.empty(), "a mod the catalog doesn't have is no link");
 }
 
+// The changelog's works-with card opens its own mod, not the one the README has at the same block; the wheel and Page Down let go of a card.
+static void works_with_in_the_changelog() {
+    CatRow *r = start("the-mod", CAT_F_DATA);
+    std::string rest;
+    for (int i = 0; i < 80; i++) rest += "\n\nline";
+    readme = "## Works with\n\n<!-- works-with: core -->\nMore.\n" + rest, changelog = "## 1.0.0\n\n<!-- works-with: lamp -->\nMore.\n";
+    for (int i = 1; i < 3; i++) {
+        rows[i] = *r;
+        snprintf(rows[i].id, sizeof rows[i].id, "%s", i == 1 ? "core" : "lamp"), snprintf(rows[i].name, sizeof rows[i].name, "%s", i == 1 ? "Core" : "Lamp");
+    }
+    row_count = 3;
+    open();
+    press(DOWN);
+    check(g_stop >= 0, "the card");
+    press(ImGuiKey_PageDown), frames(30);
+    check(g_stop == STOP_NONE, "Page Down leaves it");
+    press(A);
+    check(g_row == 0, "A opens nothing that is out of sight");
+    open(), tab_to(r, TAB_CHANGELOG), frames(4);
+    check(g_stops.size() == 1, "the changelog's card is a stop");
+    press(DOWN), press(DOWN), press(A);
+    check(g_row == 2, "A: the changelog's mod");
+}
+
+// A table wider than the page: a short column keeps its words whole beside a long one, every cell inside its own column.
+static void wide_tables() {
+    start("tables", CAT_F_DATA);
+    std::string words, word(60000, 'w');
+    for (int i = 0; i < 80; i++) words += "words ";
+    readme = "| Setting | What it does |\n|---|---|\n| Opacity | " + words + "|\n\n| Other | Table |\n|---|---|\n| a | b |\n";
+    open();
+    check(seen("Setting") && seen("Opacity") && seen("What it does"), "whole words");
+    const Drawn *a = find_text("Setting"), *b = find_text("Opacity"), *c = find_text("What it does"), *o = find_text("Other"), *t = find_text("Table");
+    check(a && b && c && a->x == b->x && c->x > a->x + 60, "in columns");
+    check(o && t && c && t->x > c->x + 60, "the next table has columns of its own");
+    readme = "| a | b |\n|---|---|\n| " + word + " | \xc3\xa9 |\n", gen++, open();
+    check(!seen("Active") && seen("\xc3\xa9"), "a word as long as a file: broken, and nothing else shows");
+}
+
+// A README cut at its limit whose only section is the turn-off one is drawn in two parts: the line about the rest is the last one's.
+static void a_long_readme_in_two_parts() {
+    start("long", CAT_F_DATA);
+    readme = "Text.\n\n## Turning it off\n\n<!-- turn-off -->\nIt stops.\n";
+    while (readme.size() < 300000) readme += "\nline line line line line line line line line line line line line\n";
+    open();
+    check(seen("Text.") && !seen("The rest of this file"), "not in the middle of the page");
+}
+
 // A button of the window stands over the page: only UP past the tabs and the action bar goes there, and a key that is the page's
 // never presses it too.
 static void a_button_over_the_page() {
@@ -1118,6 +1166,9 @@ int main(void) {
     files_read_when_they_change();
     sections_of_a_readme();
     works_with_cards();
+    works_with_in_the_changelog();
+    wide_tables();
+    a_long_readme_in_two_parts();
     a_button_over_the_page();
     a_box_over_the_page();
     the_cursor_goes_everywhere();
