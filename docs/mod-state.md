@@ -132,8 +132,9 @@ that a player turns off like any other:
   the mod id rule, up to 8). A feature is on while an enabled mod names it. If several do, the one highest in the
   priority list owns it (`mod_state_feature` in `runtime/mod_state.h`). The mod needs no game files. To tune the
   feature, it can change the game tables the feature reads, which the bdat merge combines like any other change
-  ([bdat-merge.md](bdat-merge.md)). Two are `enemy-index-stages`
-  ([enemy-index-stages.md](enemy-index-stages.md)) and `creator-hairstyles` ([character-creator.md](character-creator.md)).
+  ([bdat-merge.md](bdat-merge.md)). The runtime's are `enemy-index-stages`
+  ([enemy-index-stages.md](enemy-index-stages.md)), `creator-hairstyles` ([character-creator.md](character-creator.md))
+  and `creator-facial-hair` ([character-creator-beards.md](character-creator-beards.md)).
 - **Options and answered flags.** A mod can give the features it names numbers in `mod.json` (`"options"`), and the
   feature can answer the mod's flags and hear them being set, so the mod's tables and scripts talk with it through the
   game's own flag calls ([mod-flag-answers.md](mod-flag-answers.md)).
@@ -167,10 +168,12 @@ may lack, or has switched off. Such a mod says so in its `mod.json`:
   `row-remove` (the same, "Removed rows"), `flag-answers` ([mod-flag-answers.md](mod-flag-answers.md)),
   `settings-pages`, `setting-flags` and `setting-variants` ([mod-settings.md](mod-settings.md)), `patch-names`
   ([file-patches.md](file-patches.md), "Numbers of the mod's own flags"), and `wasm-mods` and `wasm-draw` ([wasm-mods.md](wasm-mods.md));
-  and `mod-tutorials` ([tutorials.md](tutorials.md#from-any-mod)), `game-events`, `mod-rules`, `answer-chest-bonus` and `ask-chest-bonus` ([mod-logic.md](mod-logic.md)) and
-  `creator-hairstyles` ([character-creator.md](character-creator.md)), on for the 2.0.0 game only. Capabilities are not
-  other mods: `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs),
-  and a mod id written there is a capability no build has, so the mod is never loaded.
+  and `mod-tutorials` ([tutorials.md](tutorials.md#from-any-mod)), `game-events`, `mod-rules`, `answer-chest-bonus`
+  and `ask-chest-bonus` ([mod-logic.md](mod-logic.md)),
+  `creator-hairstyles` ([character-creator.md](character-creator.md)) and `creator-facial-hair`
+  ([character-creator-beards.md](character-creator-beards.md)), on for the 2.0.0 game only. Capabilities are not other mods:
+  `requires` here names no mod (unlike `requires=` in a Lua mod's `mod.ini`, which lists the mods it needs), and a mod
+  id written there is a capability no build has, so the mod is never loaded.
 - **A mod whose requirement is unknown to this build, or off, is left out as if it were turned off.** Each time
   `runtime/romfs_mods.c` builds its map of the mods' files (a change of the enabled mods, a mod updated in place, or a
   capability switched), it asks each enabled mod once (`mod_requires_unmet`) and keeps the answer; everything else

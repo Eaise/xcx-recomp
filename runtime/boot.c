@@ -535,8 +535,7 @@ void rt_boot(void) {
     rt_dawn_dusk_init();
     builtin_mods_install();   // the mods that come with the build into the mods folder, before any game-file mod is read
     mod_carry_run();   // features that became mods: their old xcx.ini settings, once, before any mod is read (runtime/mod_carry.c)
-    sim_online_init();   // host functions on the patch page before the seal below (sim_online.c)
-    rt_native_ui_route_fixed();   // the Online mode is applied: who owns the squad screen cards is fixed (native_ui_adapter.c)
+    sim_online_init();   // host functions on the patch page before the seal below; the Online mode applied (sim_online.c)
     rt_aniso_init();
     frame_step_init();
     res_init();
@@ -574,6 +573,8 @@ void rt_boot(void) {
     mod_rules_capabilities(dev_warp_available());
     // the runtime's feature for every hairstyle in the character creator, in a build with its hooks (docs/character-creator.md)
     mod_capability_set(AVATAR_HAIR_FEATURE, avatar_beard_hooks_built());
+    // and the one for Mustache and Beard styles (docs/character-creator-beards.md)
+    mod_capability_set(AVATAR_BEARD_FEATURE, avatar_beard_hooks_built());
     // the capabilities registered so far (mod_capability_set), for XCX Setup's Mods window (mods/capabilities.txt)
     mod_capabilities_publish();
     dev_state_start();

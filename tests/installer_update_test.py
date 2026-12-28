@@ -59,7 +59,7 @@ class Fake(runner.Step):
     def run(self, ctx):
         FAKE.ran.append((self.id, ctx.dest.name))
         if self.id == 'check':
-            if ctx.will_run('extract') and not getattr(ctx.options, 'base', None):
+            if ctx.will_run('extract') and not getattr(ctx.options, 'game', None):
                 raise runner.InstallError('check.inputs_needed')
             return {}
         if FAKE.fail == self.id:
@@ -141,7 +141,7 @@ class Bed(unittest.TestCase):
     def layout(self, release):
         return Layout(root=self.base, dev=False, release=release, python=Path('python'), tools=Path('tools'),
                       recomp=Path('recomp'), llvm=Path('llvm'), deps=None, runtime=Path('rt'),
-                      runtime_lib=Path('lib'), ninja=Path('ninja'), hactool=Path('hactool'), xlate=Path('xlate'),
+                      runtime_lib=Path('lib'), ninja=Path('ninja'), xlate=Path('xlate'),
                       temp=self.base / 'temp')
 
     def cli(self, release, *argv):
@@ -502,11 +502,11 @@ class ApplyUpdateTest(Bed):
         state.save(self.game, st)
         args = SimpleNamespace(dlss=False, fsr4=False)
         update.options(args, st)
-        self.assertEqual((args.dlss, args.fsr4, args.prepare_shaders, args.lang, args.base), (True, False, 'off',
+        self.assertEqual((args.dlss, args.fsr4, args.prepare_shaders, args.lang, args.game), (True, False, 'off',
                                                                                              'auto', None))
 
     def test_bad_combinations_are_usage_errors(self):
-        for argv in (('--apply-update', '--rollback'), ('--wait-pid', '5'), ('--apply-update', '--keys', 'k'),
+        for argv in (('--apply-update', '--rollback'), ('--wait-pid', '5'), ('--apply-update', '--game', 'k'),
                      ('--apply-update', '--play'), ('--apply-update', '--lang', 'de'),
                      ('--apply-update', '--prepare-shaders=off'), ('--rollback', '--wait-pid', 'x'),
                      ('--rollback', '--wait-pid', '0')):

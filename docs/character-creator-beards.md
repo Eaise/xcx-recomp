@@ -2,11 +2,11 @@
 
 What the Mustache and Beard rows of the creator's Hair tab do with the facial hair head mod installed, how the game draws and stores facial hair, and what the hooks cost. The head mod itself is in [facial-hair-mod.md](facial-hair-mod.md); hairstyles and the creator's UI object are in [character-creator.md](character-creator.md). All addresses are offsets in the 2.0.0 `main`.
 
-The hooks (`recomp/avatar_beard.py`, `runtime/avatar_beard.c`, `runtime/avatar_beard_fit.c`) are in every build lifted from the 2.0.0 `main`, and do nothing until the facial hair head mod is installed. They cover the creator and, in the field, the player's own avatar on foot and in a Skell's cockpit ("The field"). Party members, hired avatars and a cutscene's copy of the avatar show the game's own facial hair, with the mod's numbered styles off.
+The hooks (`recomp/avatar_beard.py`, `runtime/avatar_beard.c`, `runtime/avatar_beard_fit.c`) are in every build lifted from the 2.0.0 `main`, and do nothing until the facial hair head mod is on ("Turning it on" below). They cover the creator and, in the field, the player's own avatar on foot and in a Skell's cockpit ("The field"). Party members, hired avatars and a cutscene's copy of the avatar show the game's own facial hair, with the mod's numbered styles off.
 
 ## What the player gets
 
-With the mod installed and enabled, every male face (0 to 6) has both rows, and the Mustache grid holds none plus one item per mustache style, the Beard grid none plus one item per beard style. The counts are the `upper` and `lower` lines of the mod's `facial-hair-styles.txt`, limited to 4 and 8 (the most `tools/beard_mod.py` builds). Style n is the same shape on every face ([facial-hair-mod.md](facial-hair-mod.md), "The style list").
+With the mod on, every male face (0 to 6) has both rows, and the Mustache grid holds none plus one item per mustache style, the Beard grid none plus one item per beard style. The counts are the `upper` and `lower` lines of the mod's `facial-hair-styles.txt`, limited to 4 and 8 (the most `tools/beard_mod.py` builds). Style n is the same shape on every face ([facial-hair-mod.md](facial-hair-mod.md), "The style list").
 
 - The cursor on an item shows that style on the avatar; A picks it and the game's check mark moves to it. B, another category, another tab and opening the grid again keep the pick, and the grid opens with the cursor on it.
 - Icons: every item of the two grids, and the Mustache and Beard rows of the category list, show a picture of their style, or of the bare face for none, on the face being edited ("The pictures"). When there are no pictures (another style list), the style items show the game's own icon of the face's second item.
@@ -25,7 +25,7 @@ The mod adds numbered components `higeU<n>` and `higeD<n>` to the seven male hea
 
 ## What the hooks do
 
-- **Rows.** Asked by the category list, a male face's `HigeType` is 2 while the mod's manifest has styles.
+- **Rows.** Asked by the category list, a male face's `HigeType` is 2 while the mod's manifest has styles and the feature is on.
 - **Grids.** After the `ldp` that loads the id vector's begin and end, the end moves so the loop runs once per item. The id of an item past the vector is where its icon comes from: with pictures the first id plus the item's index, without them the vector's second id.
 - **Icons.** The cell lookup of an icon id (`main+0x546aec`, x0 = `{u32 id, u16 kind}`) answers our cell for a Mustache (kind 7) or Beard (kind 8) id while the game has the grown sheet: ids are 1 (none) and 1 + style, and the face is `UI+0x7c8` at the time of the call. Every other call goes to the game's table.
 - **Picks.** The pick handler's item is kept. The creator UI's update writes it back to `UI+0x714` and `+0x718` (the record loader collapses them), which keeps the check mark and the grid's cursor on it.
@@ -112,15 +112,26 @@ A player can change how a mustache or a beard sits: a size, a shift and a tilt w
 | Cell lookup entry `main+0x546aec` | each time an icon is set, not per frame | another kind: two loads and a compare; a Mustache or Beard id: a few loads and compares without pictures |
 | Pick handler, record loader | once per pick or apply | a record hash; no file access |
 | Component setter, field | as above, outside the creator | without picks for the player's record: the feature check (`feature_on`), `frame_step_ticks` and two atomic loads, and at most once per 30 ticks a record hash and a lookup under a lock (`side_find`). With them: one question per facial-hair loop of a male avatar: a bsearch and a 112-byte read when the model's holder was found in the last second; else a scan of 16 entries, and one look (0.2 to 1.2 ms) unless the model was found not known in the last 100 ms |
-| Creator UI update `main+0x768d50` (`runtime/creator_ui.c` calls `avatar_beard_tick`) | each frame while the creator is up; never otherwise, since it is the creator's own update | without the mod: two atomic loads and a compare. With it: about twenty loads, a hash of the look (52 bytes), and the picks file's write a second after a change |
+| Creator UI update `main+0x768d50` (`runtime/creator_ui.c` calls `avatar_beard_tick`) | each frame while the creator is up; never otherwise, since it is the creator's own update | without the mod: two atomic loads and a compare. With it: the feature asked (a lock and a walk of the enabled mods' features), about twenty loads, a hash of the look (52 bytes), and the picks file's write a second after a change |
 | Each present (`runtime/boot.c` `rt_frame_presented` calls `avatar_beard_present`) | every frame | one atomic load; the picks file's write once, at the first present after the creator closed with a change not written |
 
-Without values of the player's a bone costs nothing more: the test the bind site makes for the hairstyles (`avatar_hair_binds`, two loads) covers facial hair too. Each present costs three loads. With them, a bone of any other skin costs eight more loads and compares, a bone of the avatar's head a shared lock, a bone copy one matrix product, and each present up to six short reads of game memory per dressed model.
+Without values of the player's a bone costs nothing more: the test the bind site makes for the hairstyles (`avatar_hair_binds`, two loads) covers facial hair too. Each present costs three loads, and once a model has been dressed also the mods' switch count, read under `runtime/mod_state.c`'s lock. With them, a bone of any other skin costs eight more loads and compares, a bone of the avatar's head a shared lock, a bone copy one matrix product, and each present up to six short reads of game memory per dressed model.
 
-The manifest is read once at start and again only when the enabled mods change (`romfs_mods_generation`).
+The manifest is read once at start and again only when the enabled mods change (`romfs_mods_generation`). Whether an enabled mod names the feature is asked each time and not kept with the manifest, and only while the manifest has styles: `runtime/mod_state.c` reads the mods' `mod.json` again up to half a second after the change.
 
-## A mod without the hooks
+## Turning it on
 
-The numbered components start visible, so the head mod on a build without these hooks would show every style at once on every male head. On such a build `runtime/romfs_mods.c` keeps a mod folder that holds `facial-hair-styles.txt` in the enabled list but does not serve its files: `romfs_mod_declines` and `romfs_mod_file` leave them to the game's archive, so the game reads its own heads, and the other mods' files are served as usual. The log says `... is a facial hair head mod, and this build has no facial hair hooks: the game reads its own heads`.
+The head mod's `mod.json` names the feature `creator-facial-hair` ([mod-state.md](mod-state.md), "Features of the runtime that mods switch on") and requires the capability of the same name. `tools/beard_mod.py` writes it into the mod folder:
 
-The build says whether it has the hooks through `avatar_beard_hooks_built()`. The runtime library is built before any game is lifted (`tools/build_game.py --make-runtime-lib`), so `romfs_mods.c` holds only a weak copy that returns 0. `gen.py` adds a copy that returns 1 to `main_table.c` when it lifts the verified 2.0.0 `main` (`recomp/avatar_beard.py`, `TABLE_TEXT`). The install step compiles that file next to the generated code, and the linker takes it over the weak one. For any other `main` it leaves the function out. A lift whose `--modules` leaves out `main` keeps the `main_table.c` of the last lift of `main`.
+```json
+{ "version": "1", "features": ["creator-facial-hair"], "requires": ["creator-facial-hair"] }
+```
+
+- **On** while an enabled mod names the feature and the served head files have the manifest beside them: the rows, the grids, the pictures, the picks and the field.
+- **Off** otherwise: the creator and the field show the game's own facial hair, and the picks file is neither read for the field nor written. The picks come back with the mod.
+- **A mod switched while the game runs** counts within half a second of the runtime reading the changed list. A head model that is already loaded keeps its file and the styles it shows until the game sets its facial hair again, as when it builds the model again after a warp; the player's own size, position and tilt go at once and come back with the mod. Switched off in the Mods tab, the game's own heads are read from then on.
+- **A build without the hooks** (any `main` but the 2.0.0 one) has the capability off, so the whole mod is left out, as any mod whose `requires` the build lacks ([mod-state.md](mod-state.md), "Mods that need a capability"). The numbered components start visible, so without the hooks the mod's heads would show every style at once.
+- With `XCX_MOD_STATE=0` no feature is on: the rows are the game's.
+- A head mod built before `mod.json` was written has no rows: build it again with `tools/beard_mod.py`.
+
+The build says whether it has the hooks through `avatar_beard_hooks_built()`, which `runtime/boot.c` sets the capability by. The runtime library is built before any game is lifted (`tools/build_game.py --make-runtime-lib`), so `romfs_mods.c` holds only a weak copy that returns 0. `gen.py` adds a copy that returns 1 to `main_table.c` when it lifts the verified 2.0.0 `main` (`recomp/avatar_beard.py`, `TABLE_TEXT`). The install step compiles that file next to the generated code, and the linker takes it over the weak one. For any other `main` it leaves the function out. A lift whose `--modules` leaves out `main` keeps the `main_table.c` of the last lift of `main`.

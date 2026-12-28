@@ -18,16 +18,23 @@ What the game's tables say, checked against 54 real saves of 7 players:
   and its Clear points when cleared, a site when it has a probe. The game works it out, but keeps which of the rewards
   (SEG_ExploreReward) it has paid.
 - A site's place (places.py) is found when it gets a probe. A player can also find it without one.
+- Chapters 5 and 9 need a probe at a site their condition names (FLD_ConditionList_FNStat). Chapters 4, 6, 7, 8, 10 and
+  11 need a survey rate (FLD_ConditionList_Segment), and so do some missions. All real saves past such a chapter have
+  it.
+
+Which hexes reach such a rate is not in the tables: every player's differ. `Zone.step` is our own rule for it.
 """
 import places
 from didyoumean import fail, is_number, number, unknown
 from fields import pairs
-from gameconst import (BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED, FN_SITES, MISSION_INDEX, REWARD_CLAIMED,
-                       STEP_INDEX, ZONES)
+from fnlayouts import LAYOUTS
+from gameconst import (BOX_OPENED, COLLECT_REGISTERED, COLLECT_REWARDED, COND_TYPES, FN_SITES, MISSION_INDEX,
+                       OFFER_COL, REWARD_CLAIMED, STEP_INDEX, TASK_ID, ZONES)
+from rules import OBJECTIVES
 
 KEYS = {'landmarks': 'places found: comma list of all, zones, and kinds (landmark, unexplored, viewpoint, area)',
         'fn_sites': 'FrontierNav probes: comma list of all, <zone>, <zone>=<how many>, <site>, <site>=<probe id> (0: '
-                    'stays empty), only (no probe elsewhere)',
+                    'stays empty), only (no probe elsewhere), and one whole layout: balanced, mining or revenue',
         'tyrants': 'tyrants beaten: comma list of all, continents, and enemy rows',
         'survey': 'survey rate per zone in percent: primordia=50,noctilum=20',
         'collectopedia': 'collectibles registered: comma list of all, continents, and collectible ids'}
@@ -55,6 +62,29 @@ SITE_ROWS = {first + n: row for first, rows in (
     (401, range(74, 94)), (501, range(94, 110))) for n, row in enumerate(rows)}
 BASIC, NO_PROBE = 1, 0xFE       # a site's byte: the probe's ITM_BeaconList row, or -2 for a site not found
 
+# What chapters and missions ask of the map: condition types, and the objective type of a step that asks for a condition
+SHARE, PROBE = 9, 10            # FLD_ConditionList_Segment and FLD_ConditionList_FNStat rows
+CONDITION_STEP = 17
+SHARE_ZONE, SHARE_MIN, ALL_ZONES = 'FEBC3548', 'DCD33987', -1   # the least share in 1/100 percent
+PROBE_ROW = 'C6C329D4'          # the FnetVeinList row that needs a probe; 0: the condition is about a total
+# All 65 saves compared from this story value on have a probe at 116 (the 12 before it don't). Four
+# FLD_ConditionList_FNStat rows name the site, but no FLD_GameCondition row uses them, and no script we know of asks.
+SEEN_SITE, SEEN_FROM = 116, 2007
+
+
+def finished_asks(st, tasks):
+    """[(why, condition type, row)] the state's finished missions and steps asked of the map, beyond the conditions
+    State.require_mission follows; tasks = {_id: FLD_QuestTask row}."""
+    out = [('mission %d offer' % mid, ty, sub) for mid in st.done if not st.g.q[mid]['GameCondition']
+           for ty, sub in st.g.parts(st.g.q[mid].get(OFFER_COL)) if ty in (SHARE, PROBE)]
+    for row, r in st.g.q.items():
+        task = tasks.get(r.get(TASK_ID)) if r['prt_quest_id'] and st.flags.get((2, r[STEP_INDEX]), 0) >= 2 else None
+        for kind, target in OBJECTIVES if task else ():
+            if task.get(kind) == CONDITION_STEP:
+                out += [('mission %d step row %d' % (r['prt_quest_id'], row), ty, sub)
+                        for ty, sub in st.g.parts(task[target]) if ty in (SHARE, PROBE)]
+    return out
+
 
 def zones_of(word, known):
     """The zones a word names (a continent, nla or a zone number), or None."""
@@ -73,10 +103,11 @@ def beside(hex_):
 
 
 class Zone:
-    """One zone's hexes: what is probed and cleared, and what follows from it. A zone is always written whole."""
+    """One zone's hexes: what is probed and cleared, and what follows from it. A zone the options name is written whole;
+    one only chapters and missions ask something of is raised: what the base save has beyond that stays."""
 
-    def __init__(self, world, number_):
-        self.w, self.number = world, number_
+    def __init__(self, world, number_, whole=True):
+        self.w, self.number, self.whole = world, number_, whole
         hexes = world.t.rows(HEX_TABLES[number_], ['flg_open', 'seg_type', 'seg_id', 'fieldLoc_id'])
         self.hexes = [h for h in hexes if h['seg_type'] != UNUSED]
         self.unused = [h for h in hexes if h['seg_type'] == UNUSED]
@@ -148,6 +179,17 @@ class Zone:
                     break
                 self.add(left.pop(0))
 
+    def step(self):
+        """The next step to a share chapters or missions ask for: a tyrant on a shown hex, up to the party's level, else
+        a probe at the next site. No boxes, since the base save would lose what they hold. False: nothing is left."""
+        tyrants = [i for i in self.open_segments(False) if self.segments[i]['evt_clear_type'] == TYRANT_CLEARS]
+        left = self.free(self.sites)
+        if tyrants:
+            self.cleared.add(tyrants[0])
+        elif left:
+            self.add(left[0])
+        return bool(tyrants or left)
+
     def beat(self, enemy=None):
         """Clear the segments of the zone's tyrants (or of one). A segment no probe shows gets one beside it, or stays
         unbeaten where none may go."""
@@ -162,7 +204,7 @@ class Zone:
                 self.cleared.add(i)
 
     def write(self):
-        flags, boxes = self.w.st.flags, 0
+        flags, boxes = {}, 0
         for h in self.hexes:
             flags[(1, h['flg_open'])] = int(self.shown(h))
         flags.update({(1, h['flg_open']): 0 for h in self.unused})
@@ -175,8 +217,13 @@ class Zone:
             if kind == BOX_CLEARS:
                 flags[(1, BOX_OPENED + s['evt_clear_value1'])] = int(done)
                 boxes += done
-        for site in self.sites:
-            self.w.st.data[FN_SITES + 3 * SITE_ROWS[site]] = ('u8', self.probes.get(site, NO_PROBE))
+        self.w.st.flags.update({k: v for k, v in flags.items() if v or self.whole})
+        for site in self.sites if self.whole else self.probes:
+            at, probe = FN_SITES + 3 * SITE_ROWS[site], self.probes.get(site, NO_PROBE)
+            if self.whole:
+                self.w.st.data[at] = ('u8', probe)
+            else:
+                self.w.st.data_fill[at] = probe
             self.w.find(self.w.site_place[site], site in self.probes)
         return boxes
 
@@ -200,10 +247,17 @@ class World:
         self._boxes, self._enemies = tables.by_id(BOXES), tables.rows('CHR_EnList', ['LvMax'])
         self.zones = {}             # the zones this state writes
         self.only = False           # fn_sites `only`: no probe goes anywhere else
+        self.gates = {}             # what chapters and missions asked of the map, for the report
 
     def zone(self, z):
         if z not in self.zones:
             self.zones[z] = Zone(self, z)
+        return self.zones[z]
+
+    def raised(self, z):
+        """The zone as the options have it, else one to raise."""
+        if z not in self.zones:
+            self.zones[z] = Zone(self, z, whole=False)
         return self.zones[z]
 
     def points(self, zone, kind):
@@ -244,7 +298,7 @@ class World:
         self.st.notes.append('map: %d places found' % len(picked))
 
     def fn_sites(self, text):
-        beacons, named = self.t.by_id('ITM_BeaconList'), set()
+        beacons, named, full = self.t.by_id('ITM_BeaconList'), set(), ''
         for word, value in pairs(text):
             word = word.lower()
             if word == 'only':
@@ -254,17 +308,22 @@ class World:
                 for z in CONTINENTS.values():       # none on the other continents either
                     self.zone(z)
                 continue
-            zones = list(CONTINENTS.values()) if word == 'all' else zones_of(word, CONTINENTS.values())
-            if zones and word == 'all' and value:
-                fail('fn_sites all=%s: a number goes with one zone' % value)
+            layout = LAYOUTS.get(word, {})
+            whole = word == 'all' or layout
+            if whole and value:
+                fail('fn_sites %s=%s: a number goes with one zone' % (word, value))
+            zones = list(CONTINENTS.values()) if whole else zones_of(word, CONTINENTS.values())
             if zones:
+                if full or whole and any(w.startswith('zone') for w in named):
+                    fail('fn_sites: %s fills every zone, so only single sites can be named beside it' % (full or word))
+                full = word if whole else ''
                 for z in zones:
                     once(named, 'zone %d' % z, 'fn_sites')
                     zone = self.zone(z)
                     count = number('fn_sites %s' % word, value, 0, len(zone.sites)) if value else len(zone.sites)
                     for site in zone.sites[:count]:
                         if site not in zone.empty:
-                            zone.probes.setdefault(site, BASIC)
+                            zone.probes.setdefault(site, layout.get(site, BASIC))
             elif is_number(word) and int(word) in SITE_ROWS:
                 site, probe = int(word), number('fn_sites %s: probe' % word, value, 0, max(beacons)) if value else BASIC
                 once(named, 'site %d' % site, 'fn_sites')
@@ -275,7 +334,7 @@ class World:
                     zone.empty.add(site)
                     zone.probes.pop(site, None)
             else:
-                unknown('zone or FrontierNav site', word, ['all', 'only', *CONTINENTS],
+                unknown('zone or FrontierNav site', word, ['all', 'only', *CONTINENTS, *LAYOUTS],
                         'or a site number: 101-121, 201-225, 301-322, 401-420, 501-516')
 
     def tyrants(self, text):
@@ -338,6 +397,66 @@ class World:
         if paid:
             self.st.bypassed.append(('collectopedia', 'rewards marked claimed, not granted: %d' % paid))
 
+    def meet(self, asks):
+        """What finished chapters and missions, and the next chapter, ask of the map: probes at sites the story names,
+        and shares, which `Zone.step` reaches. Zones the options name stay as they are. The rest goes to `bypassed`."""
+        sites, shares, kept, wanted, unmet, seen = {}, [], [], [], [], {}
+        rows = {ty: self.t.by_id('FLD_ConditionList_' + name) for ty, name in ((SHARE, 'Segment'), (PROBE, 'FNStat'))
+                if any(a[1] == ty for a in asks)}
+        site_of = {row: site for site, row in SITE_ROWS.items()}
+        for why, ty, i in dict.fromkeys(asks):      # a mission in progress has its finished steps' twice
+            row = rows[ty].get(i, {})
+            if ty == PROBE and row.get(PROBE_ROW) in site_of:
+                site = site_of[row[PROBE_ROW]]
+                zone = self.raised(self.site_zone[site])
+                if not zone.whole:
+                    zone.probes[site] = BASIC
+                if site in zone.probes:
+                    sites.setdefault(site, []).append(why)
+                    continue
+            elif ty == SHARE and row.get(SHARE_ZONE) in (ALL_ZONES, *HEX_TABLES):
+                wanted.append((row[SHARE_ZONE] == ALL_ZONES, row[SHARE_MIN] / 100, row[SHARE_ZONE], why))
+                continue
+            unmet.append((why, COND_TYPES[ty] if row.get(PROBE_ROW, 1) else 'FrontierNav total'))
+        if self.st.story >= SEEN_FROM:
+            zone = self.raised(self.site_zone[SEEN_SITE])
+            if not zone.whole and SEEN_SITE not in zone.probes:
+                zone.probes[SEEN_SITE] = BASIC
+                seen[str(SEEN_SITE)] = 'in every save compared'
+                self.st.notes.append('map: a probe at %d, as in every save compared from story %d on, though nothing '
+                                     'we know of asks for it' % (SEEN_SITE, SEEN_FROM))
+        for every, percent, z, why in sorted(wanted):       # one zone's shares first: they count for all of them too
+            numbers = tuple(HEX_TABLES) if every else (z,)
+            had = set(self.zones)
+            zones = {n: self.raised(n) for n in numbers if n not in NLA or self.st.story >= places.NEW_LA_SHOWN}
+            # the average is cut to two decimals like each zone's rate (main+0x3fe658)
+            rate = lambda zones=zones, numbers=numbers: (
+                sum(round(self.zones.get(n, zone).rate() * 100) for n, zone in zones.items()) // len(numbers) / 100)
+            before = [(dict(n.probes), list(n.added), set(n.cleared)) for n in zones.values()]
+            while rate() < percent:
+                if not any(n.step() for n in sorted(zones.values(), key=Zone.rate) if not n.whole):
+                    break
+            if rate() < percent:            # out of reach: no use in part of it
+                for (n, zone), was in zip(zones.items(), before):
+                    zone.probes, zone.added, zone.cleared = was
+                    if n not in had:
+                        del self.zones[n]
+                unmet.append((why, COND_TYPES[SHARE]))
+            shares.append({'why': why, 'zone': 'all' if every else z, 'asked': percent, 'rate': rate})
+            kept.append([str(n) for n, zone in sorted(zones.items()) if zone.whole])
+        for s in shares:                    # as it ends: a later one can raise it further
+            s['rate'] = s['rate']()
+        self.st.bypassed += unmet
+        self.gates = {'probes': {str(s): sites[s] for s in sorted(sites)}, 'shares': shares, 'seen': seen}
+        if sites:
+            self.st.notes.append('map: the story asks for a probe at %s' % ', '.join(map(str, sorted(sites))))
+        for s, whole in zip(shares, kept):
+            short = ('' if s['rate'] >= s['asked'] else
+                     ' (not raised where the map options name the zone: %s)' % ', '.join(whole) if whole else
+                     ' (out of reach without treasure boxes; --survey opens those too)')
+            self.st.notes.append('map: %s asks for %g%% of %s: %.2f%%%s' % (
+                s['why'], s['asked'], 'all of Mira' if s['zone'] == 'all' else 'zone %d' % s['zone'], s['rate'], short))
+
     def finish(self, asked):
         """Write the zones, the regions discovered and the survey rewards already claimed."""
         report, claimed, beaten = {}, 0, 0
@@ -347,6 +466,8 @@ class World:
             report[z] = {'rate': rate, 'probes': {str(s): zone.probes[s] for s in sorted(zone.probes)},
                          'probes_added': sorted(zone.added), 'segments_cleared': len(zone.cleared),
                          'boxes_opened': boxes}
+            if not zone.whole:
+                report[z]['raised_only'] = True         # the base save can have more
             if z in asked:
                 report[z]['asked'] = asked[z]
             if zone.added:
@@ -361,13 +482,17 @@ class World:
         if beaten:
             self.st.notes.append('map: tyrant segments cleared: %d' % beaten)
         for r in self.t.rows('SEG_ExploreReward', ['zone', 'need_rate', 'flag_index']):
-            if r['flag_index'] and r['zone'] in report and report[r['zone']]['rate'] >= r['need_rate']:
+            # a zone that is only raised keeps its rewards for the player to collect
+            if r['flag_index'] and r['zone'] in report and self.zones[r['zone']].whole and (
+                    report[r['zone']]['rate'] >= r['need_rate']):
                 at, bit = REWARD_CLAIMED + (r['flag_index'] >> 3), 1 << (r['flag_index'] & 7)
                 self.st.data_or[at] = self.st.data_or.get(at, 0) | bit
                 claimed += 1
         if claimed:
             self.st.bypassed.append(('survey', 'rewards marked claimed, not granted: %d' % claimed))
         places.mark_regions(self.st, self.places)
+        if self.gates:
+            report['gates'] = self.gates
         return report
 
 
@@ -387,14 +512,18 @@ def words(text, key):
     return out
 
 
-def apply(st, opts, tables):
-    """Write the map the options ask for into the state; opts = {key: command-line string}. After the missions are
-    written: a segment a mission clears follows them. Returns the report's `map`."""
+def apply(st, opts, tables, asks=None):
+    """Write the map the options ask for into the state, and what chapters and missions ask of it (`asks`; None: leave
+    that out); opts = {key: command-line string}. After the missions are written: a segment a mission clears follows
+    them. Returns the report's `map`."""
     opts = {k: str(v) for k, v in opts.items() if v}
-    if not opts:
+    if not opts and not asks and (asks is None or st.story < SEEN_FROM):
         return {}
     w = World(st, tables)
     for key in ('landmarks', 'fn_sites', 'tyrants', 'collectopedia'):
         if key in opts:
             getattr(w, key)(opts[key])
-    return w.finish(w.survey(opts['survey']) if 'survey' in opts else {})
+    asked = w.survey(opts['survey']) if 'survey' in opts else {}
+    if asks is not None:
+        w.meet(asks)
+    return w.finish(asked)
