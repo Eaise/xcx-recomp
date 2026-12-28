@@ -66,7 +66,7 @@ class ModWasm(unittest.TestCase):
         core = [p for p in lua.glob('*.c') if p.name not in ('lua.c', 'luac.c', 'linit.c') and (not p.name.endswith('lib.c') or p.name in libs)]
         R = ROOT / 'runtime'
         cls.exe = cls.root / 'check.exe'
-        names = ('mod_package', 'mod_wasm', 'mod_store', 'wasm_lib', 'wasm_key', 'wasm_kit', 'mod_page', 'mod_menu', 'mod_native_ui', 'mod_provider', 'mod_provider_platform', 'sha256',
+        names = ('mod_package', 'mod_wasm', 'mod_store', 'wasm_lib', 'wasm_key', 'wasm_kit', 'mod_page', 'mod_feats_text', 'mod_menu', 'mod_native_ui', 'mod_provider', 'mod_provider_platform', 'sha256',
                  'mod_settings', 'platform/common', 'platform/win32' if WIN else 'platform/linux')
         env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ['PATH'])
         wasm2c = os.environ.get('XCX_WASM2C') or build_wasm2c.build(Path(CC).with_name('clang++' + build_wasm2c.EXE), cls.root / ('wasm2c' + build_wasm2c.EXE))
@@ -274,7 +274,7 @@ class ModWasm(unittest.TestCase):
         self.assertEqual({n.strip().lower().replace('wasm_field_', 'event_'): i for i, n in enumerate(enum.split(','))}, fields)
         # every call of Lua's api=2 host is there for WebAssembly too, but for these
         lua = set(re.findall(r'"host\.([\w.]+)"', (ROOT / 'runtime' / 'mod_runtime.c').read_text(encoding='utf-8')))
-        alone = {'started', 'answer.set', 'api', 'id', 'limits', 'settings.register', 'settings.get', 'provider.status', 'provider.submit', 'ui.status', 'ui.enable', 'menu.register',
+        alone = {'started', 'answer.set', 'feats.add', 'feats.raise', 'feats.register', 'api', 'id', 'limits', 'settings.register', 'settings.get', 'provider.status', 'provider.submit', 'ui.status', 'ui.enable', 'menu.register',
                  'native_ui.report', 'native_ui.details_status', 'native_ui.toast', 'online.register_addon'}
         self.assertEqual({x.replace('.', '_') for x in lua - alone}, {c['name'] for c in listed['calls'] if not c['say'].startswith(('draw', 'screen:'))} - {'show', 'limit', 'setting', 'event_get', 'store_get', 'store_set', 'share', 'shared'})
 

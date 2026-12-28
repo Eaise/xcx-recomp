@@ -71,7 +71,7 @@ jobs:
           # The clang tests skip themselves without clang; here that would be a pass that tested nothing, so any skip
           # fails the job.
           "$XCX_CLANG" --version
-          for t in tests/mods_archive_test.py tests/mods_library_test.py tests/mods_manager_test.py \
+          for t in tests/mods_archive_test.py tests/mods_manager_test.py \
                    tests/mod_library_keep_test.py \
                    tests/mod_state_test.py tests/hook_sites_test.py tests/cheats_state_test.py \
                    tests/region_layout_test.py tests/region_sets_test.py tests/region_order_test.py \
@@ -81,7 +81,7 @@ jobs:
             test "${PIPESTATUS[0]}" -eq 0
             if grep -E "\.\.\. skipped|skipped=" test.log; then echo "::error::$t skipped tests"; exit 1; fi
           done
-      # runtime/mod_status.c: the status lines under the mods' rows (their drawing is in mods_library_test.py above).
+      # runtime/mod_status.c: the mods' status lines (their drawing on a mod's page is in mod_catalog_page_test.py).
       # A skip fails, as above.
       - name: Mod status lines
         shell: bash

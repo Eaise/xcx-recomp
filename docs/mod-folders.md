@@ -13,12 +13,11 @@ Mods tab of XCX Setup (`installer/mods.py`, `kind_of`) and for the game (`runtim
 
 This page is the format. `tools/check_mod_folders.py` checks a folder against it.
 
-> **Status.** The Mods tab shows a mod's name, its description and its settings page. The code that reads texts, a tutorial and
-> artwork from a folder is there: a mod's [page in the game's menu](mod-screens.md) uses its texts, and its
-> [tutorial](tutorials.md#from-any-mod) its texts and pictures. The [Mod Catalog](mod-catalog.md) shows the card with
-> its cover. No screen shows the README, the changelog or the other pictures yet: they are for a page about each mod in the
-> Mod Catalog, which comes later ([the design](https://github.com/jmars125/xcx-recomp/issues/608)). The comments in a README, such as
-> `<!-- side -->`, are marks for that page's layout. A Markdown viewer skips them, and this page explains them once it is there.
+> **Status.** The mod's page in the [Mod Catalog](mod-catalog.md) shows the card, its pictures, the README, the changelog, `credits`
+> and, for a mod of ours, the tutorial. Battle Spoils reads its texts and artwork from its folder, [Feats](feats.md) its texts and tutorial. A mod's
+> [page in the game's menu](mod-screens.md) uses the folder's texts, and its [tutorial](tutorials.md#from-any-mod) in play its texts
+> and pictures. The comments in a README, such as `<!-- side -->`, are marks for [the page's layout](mod-page.md), and a Markdown
+> viewer skips them.
 
 ## The folder
 
@@ -26,8 +25,8 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 |---|---|
 | `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `requires`, `logic` ([mod-logic.md](mod-logic.md)), `draw`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
 | `library.ini` | name, descriptions, `builtin = 1`, `default` ([builtin-mods.md](builtin-mods.md)) |
-| `README.md`, `README.<lang>.md` | what the mod is and does, for the player |
-| `CHANGELOG.md`, `CHANGELOG.<lang>.md` | what each version brought: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
+| `README.md`, `README.<lang>.md` | the page's Overview: what the mod is and does, for the player ([mod-page.md](mod-page.md)) |
+| `CHANGELOG.md`, `CHANGELOG.<lang>.md` | the page's Versions tab: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
 | `pictures/` | the cover, the gallery and the pictures the README names |
 | `text/<lang>.json` | the words the feature shows while you play |
 | `text/words.json` | the game's own words those texts use |
@@ -45,6 +44,10 @@ The files of a released version never change: any change to a folder, a correcte
 `mod.json` and `library.ini` and adds that version to the changelog.
 
 The name in other languages is `"name"` beside `"tagline"` in the card's `"text"`.
+
+A card of ours may have `"perf_deck"`: one line with the frame cost we measured on a Steam Deck, also in the card's `"text"` for the
+other languages; the page puts "Steam Deck:" before it. `"perf"` is the same without a system before it, so it has to name the one it
+was measured on. The catalog shows both for our own mods only; in any other mod's card they are ignored.
 
 `features` names the feature by the mod's id: `"features": ["target-lines"]` in the mod `target-lines`. That is what switches the
 code on (`mod_switch.h`).
@@ -101,6 +104,9 @@ In `mod.json`:
 - `id` is what a save keeps to know the tutorial was shown. It never changes. For a mod without `features`, ours or anyone's, it is ignored: the mod's id counts.
 - When the tutorial opens in play is the feature's code, and in a mod without `features` its rules, its script or `"opens": "start"`
   ([tutorials.md](tutorials.md#from-any-mod)).
+- **Show me how** on the page of a mod of ours in the Mod Catalog shows the same pages in a window of its own, in the menu's language,
+  with the mod on or off and no save loaded. It draws the button icons and leaves out the game's other text tags, wraps a line that is
+  too long, and shows no picture over 500 KB.
 
 ## When the folder and the code are from different versions
 

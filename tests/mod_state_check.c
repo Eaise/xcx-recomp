@@ -32,6 +32,8 @@
 //   owner <id>               a runtime owner (mod_state_owner)
 //   vset <owner> <name> <v>  a runtime value set (mod_state_set_value)
 //   vget <owner> <name>      a runtime value: "vget <found> <value>"
+//   has <owner>              "has <n>": entries the held save keeps for the owner (mod_state_has)
+//   forget <owner>           "forget <n>": drops them (mod_state_forget)
 //   feature <name>           "feature <found> <owner>" (mod_state_feature)
 //   cap <name> <0|1>         registers or switches a capability: "cap <name> <on>" (mod_capability_set)
 //   needs <folder>           "needs <unmet> <what it lacks, or ->" (mod_requires_unmet)
@@ -574,6 +576,12 @@ int main(int argc, char **argv) {
             uint32_t v = 0;
             int ok = mod_state_value(a, b, &v);
             printf("vget %d %u\n", ok, v);
+        } else if (!strcmp(cmd, "has") && sscanf(line, "%*s %127s", a) == 1) {
+            printf("has %d\n", mod_state_has(a));
+        } else if (!strcmp(cmd, "forget") && sscanf(line, "%*s %127s", a) == 1) {
+            const uint32_t before = mod_state_forgets();
+            printf("forget %d\n", mod_state_forget(a));
+            printf("forgets %u\n", mod_state_forgets() - before);
         } else if (!strcmp(cmd, "cap") && sscanf(line, "%*s %127s %lu", a, &u1) == 2) {
             mod_capability_set(a, (int)u1);
             printf("cap %s %d\n", a, mod_capability_on(a));
