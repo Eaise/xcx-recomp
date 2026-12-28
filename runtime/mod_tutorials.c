@@ -90,12 +90,14 @@ static void done(const char *owner) {
 static struct { char owner[64]; } at_start[TUTORIALS_MAX];   // the game thread's, as is all below
 static int nat_start;
 
+// Whether the folder has a tutorial that is read here. A mod of ours with code in the game names that code in "features", and the
+// code opens its tutorial; one without is like any player's mod.
 static int declares(const char *folder) {
     char path[1300];
     uint64_t n = 0;
     if (snprintf(path, sizeof path, "%s/%s/mod.json", romfs_mods_dir(), folder) >= (int)sizeof path) return 0;
     char *text = plat_file_size(path) <= TUTORIAL_MANIFEST_MAX ? (char *)plat_file_read(path, &n) : NULL;
-    const int has = text && json_has(text, n, "tutorial");
+    const int has = text && json_has(text, n, "tutorial") && !(builtin_mods_ours(folder) && json_has(text, n, "features"));
     free(text);
     return has;
 }
@@ -116,7 +118,7 @@ static void look(void) {
         for (int i = 0; i < n; i++) {
             char owner[64];
             int starts = 0;
-            if (builtin_mods_ours(folders[i]) || !declares(folders[i])) continue;   // ours have code that opens theirs
+            if (!declares(folders[i])) continue;
             mod_ids_id_of(folders[i], owner);
             if (owner[0] && tutorials_from_folder(folders[i], owner, &starts) && starts && nat_start < TUTORIALS_MAX)
                 snprintf(at_start[nat_start++].owner, sizeof at_start[0].owner, "%s", owner);

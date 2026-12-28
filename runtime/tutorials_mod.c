@@ -1,7 +1,7 @@
 // The tutorial a mod's folder declares (tutorials_from_mod in tutorials.h; the format: docs/mod-folders.md, "Tutorial"):
 // mod.json names the tab, the pages' pictures and the texts, which come from text/ (folder_text.c). The rest is
-// tutorials.c's, as for a tutorial written in code. A folder is one of our mods' (tutorials_from_mod) or a player's
-// (tutorials_from_folder).
+// tutorials.c's, as for a tutorial written in code. A folder is that of one of our features (tutorials_from_mod) or of a mod
+// with no code in the game (tutorials_from_folder).
 #include "folder_json.h"
 #include "folder_text.h"
 #include "host.h"
@@ -157,7 +157,7 @@ static const char *shown(const char *name) {
     return NULL;
 }
 
-// owner: of a player's mod; NULL for one of ours, whose id in the mod state is its folder's name.
+// owner: of a mod with no code in the game; NULL for one of our features, whose id in the mod state is its folder's name.
 static ModTutorial *load(const char *mod, const char *owner) {
     static const char *const tabs[] = {"combat", "field", "menu", "system"};   // TUTORIAL_COMBAT ... TUTORIAL_SYSTEM
     ModTutorial *m = nmods < TUTORIALS_MAX && strlen(mod) < sizeof m->mod && strlen(owner ? owner : mod) < sizeof m->owner

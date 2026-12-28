@@ -41,11 +41,12 @@ static int is_on(const char *id) {
     return 0;
 }
 int mod_state_owner_on(const char *o) { return is_on(o); }
-int builtin_mods_ours(const char *id) { return !strcmp(id, "ours"); }
+int builtin_mods_ours(const char *id) { return !strncmp(id, "ours", 4); }   // "ours" has code in the game, "ours-rules" only rules
 int mod_ids_id_of(const char *folder, char out[64]) { return snprintf(out, 64, "%s", folder), 1; }
-static int reads;
+static int reads, ours_read;
 int tutorials_from_folder(const char *f, const char *o, int *at_start) {
     WANT(strcmp(f, "ours") && strcmp(f, "none") && !strcmp(f, o), "%s", f);
+    ours_read += !strcmp(f, "ours-rules");
     reads++, *at_start = !strcmp(f, "starts");
     return strcmp(f, "broken") != 0;
 }
@@ -219,6 +220,11 @@ int main(int argc, char **argv) {
     showing = 0, enemy[2].fights = 0, enemy[0].target = enemy[1].target = enemy[2].target = 0, play(1000);
     WANT(!held && !groups_now, "alone, closed: player %d, groups %d", held, groups_now);
     session = 0, opened = 5;
+    // a mod of ours without code in the game: its tutorial is read and opened as a player's mod's is; that of one with code is not
+    on[0] = "ours", on[1] = "ours-rules", on[2] = NULL, gen++, loads = 40, nseen = 0, opened = 0, play(32), mod_tutorials_ask("ours-rules"), play(4000);
+    WANT(ours_read == 1 && opened == 1 && nseen == 1 && !strcmp(seen[0], "mod.ours-rules"), "read %d, opened %d", ours_read, opened);
+    showing = 0, play(1000);
+    on[1] = "rules", on[2] = "none", on[3] = "starts", gen++, opened = 5;
     // the player wants no tip windows
     loads = 12, nseen = 0, only_listed = 1, play(6000);
     WANT(opened == 5 && !held && nseen == 1, "only listed");

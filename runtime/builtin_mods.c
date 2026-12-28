@@ -64,7 +64,7 @@ typedef struct {
 } OurMod;
 #ifndef OUR_MODS   // tests/builtin_mods_check.c gives a list of its own
 #define OUR_MODS {"battle-spoils", 1}, {"classic.enemy-index", 1}, {"positioning", 1}, {"stack-size", 1}, {"target-lines", 1}, \
-                 {"creator.hairstyles", 1}, {"feats", 1},
+                 {"creator.hairstyles", 1}, {"feats", 1}, {"kill-chain", 1},
 #endif
 static const OurMod our_mods[] = {OUR_MODS {0, 0}};
 
