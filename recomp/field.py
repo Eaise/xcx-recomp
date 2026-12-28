@@ -4,8 +4,8 @@ runtime/chest_roll.c).
 Six entry hooks and two inside functions:
 - main+0x17dad0, the game's enemy-defeated report (it tells the squad tasks about every defeat; w1 = the enemy's
   CHR_EnList row): mods hear it as enemy.defeated.
-- main+0x1d45f0, the game counting a defeat toward the enemy's family (x0 = the enemy; the family's play statistic id
-  is its u16 at +0x3d66, as the game passes it on to the statistics): the game watch (runtime/game_watch.c) notes the
+- main+0x1d45f0, the game counting a defeat toward the enemy's family (x0 = the enemy's battle part, *(actor+0x200); the family's play
+  statistic id is its u16 at +0x3d66, as the game passes it on to the statistics): the game watch (runtime/game_watch.c) notes the
   family by that object for the enemy's report.
 - main+0x1a4248 (after), where the game handles an enemy's death and is about to report the defeat to main+0x17dad0: x0
   is that enemy, its battle part (the object above) at +0x200. The game watch takes from it whose count the report is.

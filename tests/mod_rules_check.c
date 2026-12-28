@@ -985,6 +985,23 @@ static void gold_chests(const char *path) {
     mods_on(0, NULL, NULL);
 }
 
+// examples/mods/same-kind/mod.json: defeats of one family in a row, a partner's left out (argument "row <file>").
+static void same_kind(const char *path) {
+    mods_on(1, (const char *const[]){"same-kind"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    static const struct { uint32_t family, own, row, kept; } s[] = {
+        {610, 1, 1, 610}, {610, 1, 2, 610}, {0, 0, 2, 610}, {610, 1, 3, 610},   // the third is a partner's
+        {600, 1, 1, 600}, {600, 1, 2, 600}, {0, 1, 0, 0}, {0, 1, 0, 0}, {600, 1, 1, 600}};   // one the game counts under no family ends the row
+    for (unsigned i = 0; i < sizeof s / sizeof *s; i++) {
+        mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, s[i].family, s[i].family, s[i].own}, 4);
+        WANT(val("same-kind", "row") == s[i].row && val("same-kind", "family") == s[i].kept, "defeat %u: %u of %u", i, val("same-kind", "row"), val("same-kind", "family"));
+    }
+    fire(MOD_EV_PARTY_WIPED, 0, 0, 0);
+    WANT(!val("same-kind", "row"), "a wipe ends the row");
+    mods_on(0, NULL, NULL);
+}
+
 // ---- 3. several mods at once: each its own values and order, one event heard by all; the limit
 static void many(void) {
     char err[300];
@@ -1328,9 +1345,9 @@ int main(int argc, char **argv) {
         bench();
         return fails != 0;
     }
-    const int gold = argc > 2 && !strcmp(argv[1], "gold");
-    if (gold || (argc > 2 && !strcmp(argv[1], "example"))) {
-        gold ? gold_chests(argv[2]) : example(argv[2]);
+    void (*const file)(const char *) = argc < 3 ? NULL : !strcmp(argv[1], "gold") ? gold_chests : !strcmp(argv[1], "row") ? same_kind : !strcmp(argv[1], "example") ? example : NULL;
+    if (file) {
+        file(argv[2]);
         printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
         return fails != 0;
     }

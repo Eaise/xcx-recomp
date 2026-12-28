@@ -44,7 +44,7 @@ class ModRules(unittest.TestCase):
             print(opt, r.stdout.strip().splitlines()[-1] if r.stdout.strip() else '')
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             # the example mods, the files themselves
-            for what, mod in (('example', 'kill-chain-rules'), ('gold', 'gold-chests')):
+            for what, mod in (('example', 'kill-chain-rules'), ('gold', 'gold-chests'), ('row', 'same-kind')):
                 r = subprocess.run([str(exe), what, str(ROOT / 'examples' / 'mods' / mod / 'mod.json')],
                                    capture_output=True, text=True, env=env, timeout=60)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

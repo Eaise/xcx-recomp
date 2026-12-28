@@ -365,7 +365,7 @@ static uint32_t test_type, test_id;
 
 static void test_listener(const ModEvent *e, void *user) {
     (void)user;
-    rt_log("mod events: test: #%u %s %u %u %u", e->seq, mod_event_name(e->kind), e->a[0], e->a[1], e->a[2]);
+    rt_log("mod events: test: #%u %s %u %u %u %u", e->seq, mod_event_name(e->kind), e->a[0], e->a[1], e->a[2], e->a[3]);
     if (e->kind != MOD_EV_ENEMY_DEFEATED || test_mode < 2) return;
     char t[64];
     snprintf(t, sizeof t, "Mod events test: enemy row %u defeated", e->a[0]);
