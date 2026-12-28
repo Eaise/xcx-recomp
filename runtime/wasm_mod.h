@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { WASM_MOD_ABI = 2, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
+enum { WASM_MOD_ABI = 3, WASM_MOD_TEXT = 64, WASM_MOD_STATE = 256, WASM_MOD_SHAPES = 64 };
 
 // Why a call did not return on its own. Below 100: wasm2c's own traps (out of bounds, deep recursion, division...).
 enum { WASM_MOD_OK = 0, WASM_MOD_OUT_OF_STEPS = 100, WASM_MOD_BAD_POINTER, WASM_MOD_NO_STACK, WASM_MOD_NOT_LIVE,
@@ -43,7 +43,7 @@ typedef struct WasmModFeed {
 
 // What the mod asks the game for, answered at once. text is not ended by a 0.
 enum { WASM_ASK_LOG = 1, WASM_ASK_HAS, WASM_ASK_LIMIT, WASM_ASK_FLAG, WASM_ASK_VALUE, WASM_ASK_SETTING, WASM_ASK_SET_FLAG, WASM_ASK_GIVE,
-       WASM_ASK_TOAST, WASM_ASK_SHOW };
+       WASM_ASK_TOAST, WASM_ASK_SHOW, WASM_ASK_TUTORIAL };
 typedef struct WasmModAsk {
     uint32_t what, len, a, b, c;
     const char *text;

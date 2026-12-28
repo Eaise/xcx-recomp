@@ -1,0 +1,139 @@
+// runtime/mod_tutorials.c on its own, for tests/mod_tutorials_test.py: which mods' tutorials are read, when one opens, and that
+// the field is held exactly while it is up. The game, the tutorials and the mods are played here. mods/ is argv[1].
+#include <stdarg.h>
+#define MOD_TUTORIALS_TESTING
+#include "../runtime/cpu.h"
+static void hold_field(Cpu *c, int hold);
+#include "../runtime/mod_tutorials.c"
+
+static int fails, warp_ok = 1, fights, free_hud = 1, showing, held, opened, only_listed;
+static void hold_field(Cpu *c, int hold) { (void)c, held += hold ? 1 : -1; }
+static uint32_t gen = 1, switches = 1, loads;
+static uint64_t now_ms = 1000;
+static const char *on[8] = {"ours", "rules", "none", "starts"}, *root;
+static char seen[TUTORIALS_MAX][72], log_[4096];
+static int nseen;
+#define WANT(x, ...) do { if (!(x)) fails++, printf("line %d: %s: ", __LINE__, #x), printf("" __VA_ARGS__), puts(""); } while (0)
+
+void rt_log(const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(log_ + strlen(log_), sizeof log_ - strlen(log_), fmt, a);
+    va_end(a);
+}
+uint64_t kern_now_ns(void) { return now_ms * 1000000; }
+const char *romfs_mods_dir(void) { return root; }
+uint32_t romfs_mods_generation(void) { return gen; }
+uint32_t mod_state_switches(void) { return switches; }
+uint32_t mod_state_save_loads(void) { return loads; }
+int romfs_mods_enabled(char (*out)[65], int cap) {
+    int n = 0;
+    for (; n < cap && n < 8 && on[n]; n++) snprintf(out[n], 65, "%s", on[n]);
+    return n;
+}
+static int is_on(const char *id) {
+    for (int i = 0; i < 8 && on[i]; i++) if (!strcmp(on[i], id)) return 1;
+    return 0;
+}
+int mod_state_owner_on(const char *o) { return is_on(o); }
+int builtin_mods_ours(const char *id) { return !strcmp(id, "ours"); }
+int mod_ids_id_of(const char *folder, char out[64]) { return snprintf(out, 64, "%s", folder), 1; }
+static int reads;
+int tutorials_from_folder(const char *f, const char *o, int *at_start) {
+    WANT(strcmp(f, "ours") && strcmp(f, "none") && !strcmp(f, o), "%s", f);
+    reads++, *at_start = !strcmp(f, "starts");
+    return strcmp(f, "broken") != 0;
+}
+int tutorial_there(const char *id) { return strcmp(id, "mod.none") && strcmp(id, "mod.broken") && is_on(id + 4); }
+int tutorial_seen(const char *id) {
+    for (int i = 0; i < nseen; i++) if (!strcmp(seen[i], id)) return 1;
+    return 0;
+}
+int tutorial_first(Cpu *c, const char *id) {
+    c->x[3] = 99, c->x[30] = 99;   // the game's code leaves its own in them
+    WANT(!tutorial_seen(id), "%s", id);
+    snprintf(seen[nseen++], sizeof seen[0], "%s", id);
+    if (only_listed) return 0;
+    return showing = 1, opened++, 1;
+}
+int tutorial_showing(Cpu *c) { return c->x[4] = 98, showing; }
+uint64_t battle_actor_leader(void) { return 5; }
+int battle_actor_fights(uint64_t a) { return (void)a, fights; }
+int field_hud_away(void) { return !free_hud; }
+int field_busy(void) { return 0; }
+int menu_is_open(void) { return 0; }
+int field_notice_up(void) { return 0; }
+int game_watch_jumping(void) { return 0; }
+int rt_spoils_list_live(void) { return 0; }
+int rt_world_loaded(void) { return warp_ok; }
+void rt_mods_shutdown(void) {}   // plat_exit
+
+static void play(int ms) {
+    Cpu c = {0};
+    for (int i = 0; i < 31; i++) c.x[i] = (uint64_t)i;
+    for (int t = 0; t < ms; t += 16, now_ms += 16) mod_tutorials_frame(&c);
+    for (int i = 0; i < 31; i++) WANT(c.x[i] == (uint64_t)i, "x%d not put back", i);
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    root = argv[1];
+    play(3000);
+    WANT(!opened && reads == 2, "before a save: %d opened, %d read", opened, reads);
+    WANT(!mod_tutorials_ask("rules"), "asked before a save");
+    loads = 1, play(1000);
+    WANT(!opened, "too soon");
+    play(1000);
+    WANT(opened == 1 && held == 1 && !strcmp(seen[0], "mod.starts"), "opens at the start: %d", opened);
+    WANT(mod_tutorials_ask("rules") && mod_tutorials_ask("rules"), "asked while one is up");
+    play(5000);
+    WANT(opened == 1 && held == 1, "over the other");
+    showing = 0, play(200);
+    WANT(held == 1, "let go before the button is up");
+    play(200);
+    WANT(!held && opened == 1, "not let go");
+    fights = 1, play(5000);
+    WANT(opened == 1, "in a fight");
+    fights = 0, play(1000), free_hud = 0, play(100), free_hud = 1, play(1000);
+    WANT(opened == 1, "the calm starts anew");
+    play(1000);
+    WANT(opened == 2 && held == 1 && !strcmp(seen[1], "mod.rules"), "the second");
+    showing = 0, play(1000);
+    for (int i = 0; i < 3; i++) mod_tutorials_ask("rules"), play(3000);
+    WANT(opened == 2 && !held, "once in a save");
+    mod_tutorials_ask("none"), play(100), mod_tutorials_ask("none"), play(100);
+    WANT(strstr(log_, "none asks for its tutorial") && !strstr(strstr(log_, "none asks") + 5, "none asks"), "said once: %s", log_);
+
+    // another save, which has seen nothing; the world goes away while one is up
+    loads = 2, nseen = 0, mod_tutorials_ask("rules"), warp_ok = 0, play(3000);
+    WANT(opened == 2, "while loading");
+    warp_ok = 1, play(2000);
+    WANT(opened == 3 && held == 1, "after the load");
+    warp_ok = 0, play(32);
+    WANT(!held, "held at the title");
+    showing = 0, warp_ok = 1;
+    // asked, then another save before the field was free: it is that save's no more
+    loads = 3, nseen = 0, on[3] = NULL, gen++, play(32), mod_tutorials_ask("rules"), loads = 4, play(4000);
+    WANT(opened == 3 && !nseen, "asked in the save before: %d", opened);
+    // off while it waits, on again; a mod that is on for the first time in play
+    mod_tutorials_ask("rules"), on[1] = "none", gen++, play(4000);
+    WANT(opened == 3, "its mod is off");
+    on[1] = "rules", on[3] = "starts", gen++, play(4000);
+    WANT(opened == 4 && held == 1, "on again: %d", opened);
+    showing = 0, play(4000);
+    WANT(opened == 5 && held == 1, "turned on in play: %d", opened);
+    showing = 0, play(1000);
+    // the player wants no tip windows
+    loads = 5, nseen = 0, only_listed = 1, play(6000);
+    WANT(opened == 5 && !held && nseen == 1, "only listed");
+    char id[16];
+    for (int i = 0; i < TUTORIALS_MAX - 1; i++) {
+        snprintf(id, sizeof id, "many%d", i);
+        WANT(mod_tutorials_ask(id), "%d", i);
+    }
+    WANT(!mod_tutorials_ask("one-more"), "no end");
+    play(3000);
+    if (fails) return printf("%d failed\n", fails), 1;
+    puts("ok");
+    return 0;
+}

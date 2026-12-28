@@ -33,6 +33,8 @@ uint64_t kern_now_ns(void) { return now_ns; }
 static uint32_t loads = 1;
 uint32_t mod_state_loads(void) { return loads; }
 uint32_t mod_state_save_loads(void) { return loads; }
+static int tutorials_asked;
+int mod_tutorials_ask(const char *owner) { return tutorials_asked += !strcmp(owner, "reef"), 1; }
 uint32_t mod_state_switches(void) { return 0; }
 static int current = 1;   // 0: a load under way
 int mod_state_current(void) { return current; }
@@ -182,6 +184,7 @@ static void errors(void) {
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"z\"]}]}", "rule 1 does nothing"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"jump z 1\"]}]}", "\"jump\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"toast hello\"]}]}", "\"hello\" is no text"},
+        {"{\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"tutorial now\"]}]}", "\"tutorial\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"chance 101\"], \"do\": [\"set z 1\"]}]}",
          "chance takes a number from 0 to 100"},
         {"{\"values\": {\"Z\": {}}}", "a name is a lower case letter"},
@@ -363,7 +366,7 @@ static void vocabulary(void) {
         "  {\"on\": \"enemy.defeated\", \"if\": [\"kills >= 3\", \"paid == 0\"],"
         "   \"do\": [\"set paid 1\", \"flag badge 1\", \"give 3 1201 1\", \"toast badge kills\"]},"
         "  {\"on\": \"enemy.defeated\", \"if\": [\"chance 30\"], \"do\": [\"add luck 1\"]},"
-        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\"]}"
+        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\", \"tutorial\"]}"
         " ]}";
     WANT(load("reef", reef, err), "reef did not load: %s", err);
     loads++, mod_events_update();   // a load: values start
@@ -389,6 +392,7 @@ static void vocabulary(void) {
     // flag: reads the mod state; the queued flag has not been set yet (the safe point does it)
     fire(MOD_EV_ZONE_MOVED, 1601, 1501, 0);
     WANT(val("reef", "kills") == 0, "not flag:badge while the flag is still asked for");
+    WANT(tutorials_asked == 1, "the tutorial asked for %d times", tutorials_asked);
     badge_flag = 1;
     mod_state_set_value("reef", "logic/kills", 5);
     loads++, mod_events_update();   // kept values back from the save, unkept ones gone

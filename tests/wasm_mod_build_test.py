@@ -504,7 +504,7 @@ class Build(unittest.TestCase):
             out[0] = answer
             return says
         self.host = ANSWER(host)   # kept: the library has only its address
-        self.assertEqual((api.abi, api.size), (2, ctypes.sizeof(Api)))
+        self.assertEqual((api.abi, api.size), (3, ctypes.sizeof(Api)))
         api.host(self.host, 77)
         return api
 

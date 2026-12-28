@@ -3,7 +3,7 @@ static uint32_t n, last;
 void MOD_EXPORT(init)(void) { n = 100; }
 void MOD_EXPORT(on_started)(void) { action_toast("started"); }
 void MOD_EXPORT(on_save_loaded)(void) { n = last = 0; }
-void MOD_EXPORT(on_party_wiped)(void) { if (action_toast("wiped") != 1) action_toast("refused"); }
+void MOD_EXPORT(on_party_wiped)(void) { if (action_toast("wiped") != 1 || action_tutorial() != 1) action_toast("refused"); }
 void MOD_EXPORT(on_fast_traveled)(void) { action_flag("trips", n % 4); }
 void MOD_EXPORT(on_zone_entered)(void) {
     action_give(3, event_get(EVENT_ZONE), 1);

@@ -33,6 +33,7 @@ void mod_event_fire(uint32_t kind, const uint32_t *a, int n) {
 }
 int mod_toast_pending(void) { return 0; }
 int mod_draw_boxes(void) { return boxes; }
+int mod_tutorials_waiting(void) { return 0; }
 uint32_t game_watch_family_take(void) { const uint32_t f = family_noted; family_noted = 0; return f; }
 #define WANT(cond, ...) do { if (!(cond)) fails++, printf("FAIL line %d: ", __LINE__), printf(__VA_ARGS__), puts(""); } while (0)
 

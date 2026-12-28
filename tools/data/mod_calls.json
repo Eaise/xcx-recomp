@@ -11,6 +11,7 @@
   {"name": "action_flag", "in": ["text name", "i32 value"], "out": "i32", "say": "script: sets one of the mod's flags. As every action: 1 taken, 0 refused (the log says why), as all are in init and on_started"},
   {"name": "action_give", "in": ["i32 type", "i32 id", "i32 count"], "out": "i32", "say": "script: gives the player an item: type 1 to 63 but not 27, id 1 to 8191, count 1 to 99"},
   {"name": "action_toast", "in": ["text s"], "out": "i32", "say": "script: a line on a card at the left, 1 to 95 bytes, in the player's language"},
+  {"name": "action_tutorial", "out": "i32", "say": "script: shows the mod's tutorial (\"tutorial\" in mod.json) when the field is free, once in a save; asking again does nothing"},
   {"name": "now", "out": "i32", "say": "draw: ms, the clock draw(ms) runs on; compare by subtracting: it wraps"},
   {"name": "box", "in": ["i32 anchor", "f32 w", "f32 h"], "say": "draw: once: the size of the mod's box, at most 320 x 180"},
   {"name": "panel", "in": ["i32 style", "f32 x", "f32 y", "f32 w", "f32 h", "f32 slant"], "say": "draw: a slanted readout as the game's HUD has; slant: how far its top leans to the right, in pixels, at most w"},

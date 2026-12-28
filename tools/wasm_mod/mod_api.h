@@ -50,6 +50,8 @@ MOD_IMPORT(action_give) uint32_t action_give(uint32_t type, uint32_t id, uint32_
 // script: a line on a card at the left, 1 to 95 bytes, in the player's language
 MOD_IMPORT(action_toast) uint32_t action_toast_n(const char *s, uint32_t len);
 static inline uint32_t action_toast(const char *s) { return action_toast_n(s, mod_length(s)); }
+// script: shows the mod's tutorial ("tutorial" in mod.json) when the field is free, once in a save; asking again does nothing
+MOD_IMPORT(action_tutorial) uint32_t action_tutorial(void);
 // draw: ms, the clock draw(ms) runs on; compare by subtracting: it wraps
 MOD_IMPORT(now) uint32_t now(void);
 // draw: once: the size of the mod's box, at most 320 x 180
