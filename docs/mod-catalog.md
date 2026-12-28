@@ -69,10 +69,10 @@ Press A or X on a card. Most of the time that is all. The catalog asks first whe
 - **the mod needs other mods**: it lists what it would turn on along with it;
 - **other mods need the one you turn off**: it lists what would go off too;
 - **the mod clashes with one that is on**: it lists what it would turn off;
+- **it can't run**: it tells you why.
+
 When it can't be turned on, or one it needs can't, everything stays as it was, and a line over the cards says which mod refused
 and why.
-
-When one of the mods it needs can't be turned on, none of them is, and a line over the cards says which one and why.
 
 Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
 **Next start** until then, and putting the change back takes that off again.
