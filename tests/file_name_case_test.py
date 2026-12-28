@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODS = ('tools/data/builtin-mods/', 'examples/mods/')
 # names the game or Setup looks for in a mod's folder (runtime/mod_library.c, installer/mods.py)
 FIXED = {n.lower(): n for n in ('mod.json', 'mod.ini', 'library.ini', 'info.ini', 'main.lua', 'README.md')}
-INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*(?:include|embed)[ \t]*"([^"\n]+)"', re.M)
 LINK = re.compile(r'\]\(\s*<?([^)\s>#?]+)')
 
 

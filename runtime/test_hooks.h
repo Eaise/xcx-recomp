@@ -81,7 +81,7 @@ void test_world_probe_init(void);   // world_probe.c: the camera, the party lead
 int world_probe_jump_next(int on);  // on: the next warp line's move is a map jump, however near; 0 takes that back. What
                                     // was set before: still 1 when no such move was asked for
 void test_perf_init(void);          // perf_step.c: the perf stepper, plan lines "perf" and "perfstep"
-void test_avatar_init(void);        // test_avatar.c: plan lines "face" and "facialhair"
+void test_avatar_init(void);        // test_avatar.c: plan lines "face", "facialhair", "hair" and "modify"
 // perf_step.c, for the perf log (ui/menu.cpp perf_log_tick): each perflog line with its numbers; the stepped setting
 // ("XCX_...", NULL with no run on) for the line's tag; the stepper box's text (0 with no run on; out may be NULL); the
 // average, 99th percentile and worst of the newest frame times (how many there were)

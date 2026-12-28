@@ -31,7 +31,7 @@ mod's `requires` and its numbers (`mod_strict.c`):
 | Files | Fits when |
 |---|---|
 | File patches (`<path>.xpatch`, [file-patches.md](file-patches.md)) | the game has the file and the patch was made from this copy of it (`file_patch_apply`) |
-| Data tables (`bdat/<file>.bdat`, `bdat/<file>/<table>.json`) | the merge of the mod alone with the game's file leaves none of its changes out (`bdat_merge_check`, the real merge made in memory: nothing written) |
+| Data tables (`bdat/<file>.bdat`, `bdat/<file>/<table>.json`) | the merge of the mod alone with the game's file leaves none of its changes out (`bdat_merge_check`, the real merge made in memory: nothing written). What its whole tables lack of the game's and can't get back ("its whole table is used without ...", [bdat-merge.md](bdat-merge.md)) is no change of the mod's and doesn't count |
 | The region raster and paint files (`zone/zone0001.atr`, `zone/zone0001/*.json`) | the same |
 | Placement records (`gimmick/<zone>/arrangement_<x>/*.json`) | each record goes on the game's file (`bdat_gimk_records_json`, `bdat_gimk_apply`) |
 | Anything else (whole copies of files) | always |
@@ -79,7 +79,8 @@ mod's `requires` and its numbers (`mod_strict.c`):
   were looked at and how long it took.
 - **XCX Setup** shows the same reason on its Mods tab, from `mods/mod-status.txt`, which the game rewrites at each
   look at the list once a mod is not applied (and keeps up to date from then on): one line per enabled mod,
-  tab-separated: its folder, `applied`, `not applied`, `left out` (a requirement or a number) or `checking` (waiting
+  tab-separated: its folder, `applied`, `not applied`, `left out` (a requirement, a number, or a `.wasm` the game is
+  still making ready) or `checking` (waiting
   for the game's archive), and the reason.
 
 ## Before a release
@@ -90,7 +91,8 @@ names its game versions. It prints one line per mod and exits 1 when one would n
 tell" until the game has started once with it on (its rows get their numbers at the first table open); the exit is
 then 2. Mods that are off are
 not checked: their names get numbers only once they are on. CI has no game files, so this runs on a PC with the game,
-for each game version the release supports. It checks all or nothing only; a mod's `requires` and numbers are told at
+for each game version the release supports. A mod with a `.wasm` ([wasm-mods.md](wasm-mods.md)) is checked too: "not applied" when the game refuses
+the file, "can't tell" while no library of it was made, which this mode does not do. A mod's `requires` and numbers are told at
 a start.
 
 ## Cost

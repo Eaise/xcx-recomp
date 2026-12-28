@@ -52,7 +52,7 @@ static int layer_present(const char *name) {
 // ~/.cache and up to 1 GB: about 35 MB in a minute of the title screen. A Deck's /home is small and the game usually
 // sits on the SD card, so unless MESA_SHADER_CACHE_DIR names a folder, it goes to mesa-cache beside the exe. NVIDIA's
 // Linux driver defaults to ~/.cache/nvidia (__GL_SHADER_DISK_CACHE_PATH, which its Vulkan driver reads too): it goes to
-// nvidia-cache beside the exe when that driver is loaded, so the game writes nothing outside its folder (docs/installer.md, "Linux release").
+// nvidia-cache beside the exe when that driver is loaded, so no cache grows outside the game's folder (docs/installer.md, "Linux release").
 static void cache_beside_exe(const char *var, const char *name, int make) {
     char dir[PLAT_PATH_MAX * 2];
     if (plat_getenv(var, dir, sizeof dir)) return;
@@ -373,7 +373,6 @@ static int create_device(void) {
     if (miss) { rt_log("vk: required feature missing on %s: %s", g_vk.props.deviceName, miss); free(c); return 0; }
     if (!c->fault.deviceFault) g_vk.has_device_fault = 0;   // vkGetDeviceFaultInfoEXT needs the feature, not just the extension
     g_vk.has_buffer_device_address = c->f12.bufferDeviceAddress;
-    g_vk.has_astc_ldr = h->textureCompressionASTC_LDR;
     {
         const char *e = cfg_get("XCX_FEEDBACK");
         int layout_ok = has_fbl && has_lr && c->fbl.attachmentFeedbackLoopLayout && c->lr.dynamicRenderingLocalRead;
@@ -440,7 +439,6 @@ static long g_errors_total;     // outlives the device so the probe can print it
 static void destroy_all(void) {
     gfx_window_release_vk();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
-    if (g_vk.device) vk_astc_release();
     if (g_vk.device) vk_crumbs_release();
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();

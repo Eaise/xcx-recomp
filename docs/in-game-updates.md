@@ -8,7 +8,8 @@ The update window's **Update** button downloads the new release's Setup, checks 
 background while you are at the title screen. When you quit (or at once with **Restart and update**) your saves are
 backed up, the new version takes the old one's place in a few seconds, and the game starts again at the title screen.
 The version it replaced is kept, so you can go back to it. You can still run the newer `XCX-Setup.exe` by hand as
-before; the window's **Release page** button opens the release on GitHub.
+before; the window's **Release page** button opens the release on GitHub (in Steam's Game Mode it shows the address and a
+QR code instead).
 
 **Check for updates** (the F1 menu's Game tab, **Updates** group; `update_check` in the `[game]` section of `xcx.ini`):
 
@@ -44,6 +45,11 @@ Only `off` turns the check off; any other word means Daily. The setting applies 
   opens), and the notes of every release since the one you have, newest first. When the important fix is not the
   newest release, the window says which one it is. B or Esc closes it. While it is up, the F1 menu behind it is dimmed
   and takes no clicks.
+- **Release page in Game Mode.** In Steam's Game Mode (on a Steam Deck, or another PC whose session is gamescope) a
+  browser usually doesn't show over the game, so **Release page** puts the release's address in the notes' place, as
+  text and as a QR code to scan with a phone. **Back** (the same button), B or Esc returns to the notes. The same
+  happens in a game you start inside `gamescope` yourself, and on a Linux system without `xdg-open`. Everywhere else, a
+  Deck's Desktop Mode included, the button opens your browser.
 
 ![The title screen with a card at the top left: XCX Recomp 0.2.2 is out, the release title, and Press F1.](images/in-game-updates-card.webp)
 *The title card (a test release list)*

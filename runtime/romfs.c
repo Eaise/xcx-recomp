@@ -2,9 +2,10 @@
 // contributors).
 // Read-only game RomFS backed by the player's extracted image.
 //
-// Input: <romfs>/romfs.bin (rt_config()->romfs), whose six IVFC levels and SHA-256 tools/extract.py verified, and
-// romfs-index.bin next to xcx.exe (XCX_ROMFS_INDEX overrides), which tools/romfs_index.py wrote together with
-// romfs_config.h. fs_init checks the index's SHA-256 and layout and the image size. The full 17 GB hash runs only with
+// Input: <romfs>/romfs.bin (rt_config()->romfs), which Setup or tools/import_game.py checked by hash (the image, or
+// each loose file it was packed from), and romfs-index.bin next to xcx.exe (XCX_ROMFS_INDEX overrides), which
+// tools/romfs_index.py wrote together with romfs_config.h. fs_init checks the index's SHA-256 and layout and the
+// image size. The full 17 GB hash runs only with
 // XCX_ROMFS_VERIFY=full; a proof file (.romfs-verified-v1 next to the index, or in XCX_ROMFS_PROOF_DIR) keyed by
 // the file's volume, file id, size and times skips it on later starts, XCX_ROMFS_VERIFY=force ignores the proof.
 //

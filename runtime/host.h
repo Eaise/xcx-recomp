@@ -42,8 +42,8 @@ enum { RT_TRACE_SVC = 1, RT_TRACE_HOSTCALL = 2, RT_TRACE_IPC = 4, RT_TRACE_FS = 
        RT_TRACE_SCHED = 64, RT_TRACE_AUDIO = 128, RT_TRACE_PRESENT = 256 };
 extern unsigned rt_trace;                       // from XCX_TRACE=svc,host,ipc,fs,gfx,perf,sched,audio,present (or all)
 // prof_win.c: XCX_PROFILE=<path> sampling profiler; XCX_TRACE=perf frame timing (waits of the render thread)
-// PERF_TEX: texture uploads on the render thread (deswizzle, decode, staging), PERF_ASTC included
-enum { PERF_PACE, PERF_FENCE, PERF_DRAIN, PERF_PIPE, PERF_XLATE, PERF_TEX, PERF_ASTC, PERF_N };
+// PERF_TEX: texture uploads on the render thread (deswizzle, staging)
+enum { PERF_PACE, PERF_FENCE, PERF_DRAIN, PERF_PIPE, PERF_XLATE, PERF_TEX, PERF_N };
 void prof_start(void);
 void prof_write(void);                          // idempotent; boot.c calls it before _exit
 uint64_t perf_begin(void);                      // start time of a wait; pair with perf_end
@@ -352,6 +352,9 @@ int sim_online_joined(void);                                // the player is in 
 int sim_online_connected(void);                             // logged in (Connect to Server) or in a squad
 int sim_online_available(void);                             // this build has the sim_online patch set (2.0.0)
 int sim_online_active(void);                                // the set is on this run (Online mode)
+int sim_online_pending(void);                               // a change of the row waits (for the title or the next start)
+int sim_online_prompt_on(void);                             // the load's online prompt is ours (patch set online_prompt)
+void sim_online_prompt_off(const char *why);                // ... the game's two choices instead
 void sim_online_poll(void);                                 // sim_online_on_input: the members, leaving, the test keys
 void sim_online_on_input(Cpu *c);                          // every controller read (ov_input.c npad_states)
 // Who owns each Online option: the Online mode row fills a table of owners; the game's own code, us (the
@@ -438,7 +441,8 @@ int online_addon_details_status(const char *status);        // changes the count
 void online_addon_session_passcode(const char *passcode);
 int online_mode_setting(void);                              // online_route.c: the Online mode as set (ONLINE_*), for the menu row
 void online_route_close(void);                             // online_route.c: no patch set on this game build: Off
-int online_route_apply(void);                               // online_route.c, once at start: fill the table; 1 = an option is ours
+int online_route_apply(void);                               // online_route.c, at start and on each change: fill the table; 1 = an option is ours
+int online_mode_uses_sim(int mode);                         // simulated online serves an option in that mode (online_route.c)
 enum { SESSION_NONE, SESSION_SIM, SESSION_EXT };
 int online_session(void);                                   // who holds the squad session now (SESSION_*)
 void online_ext_session(int on);                            // an external owner's session began (1) or ended (0)
@@ -474,6 +478,12 @@ int sim_text_wanted(const char *key);                       // sim_text.c: key i
 #define SIM_TEXT_LANGS 9                                    // sim_text.c: the game's language folders, one text file each
 int sim_text_language(const char *key);                     // sim_text.c: 0..SIM_TEXT_LANGS-1 for a file ours, else -1
 int sim_text_serve(const char *key, const char *mount, const char *base, char *out, size_t cap);
+int sim_text_prompt_ready(void);                            // ... with every row of the load's online prompt in
+int sim_text_tried(void);                                   // ... the game asked for it and it was made or not
+int sim_text_is_ours(const char *host);                     // ... host is that file (fs_host.c)
+void sim_text_note_read(void *buf, int64_t off, uint64_t n);  // ... a read of it into guest memory (fs_host.c)
+void sim_text_refresh(void);                                // ... the Online mode changed in the run: the rows follow
+void sim_text_poll(void);                                   // ... every controller read (sim_online_poll)
 const char *sim_text_mount(void);                           // sim_text.c: the RomFS mount its text file came from
 // The squad's BLADEs (sim_roster.c the pool and the squad, sim_build.c what each has played to, sim_looks.c looks)
 int sim_roster_squad(const char **names, int *divs, int *ids, int cap);   // sim_roster.c: the squad now
@@ -569,7 +579,7 @@ int probe_vkdevice(void);                                 // vk_device.c
 int probe_nvn(void), probe_nvn_tex(void);                  // nvn_probe.c, nvn_tex_probe.c
 int probe_window(void);                                    // gfx_window_probe.c
 int probe_shader(void);                                    // gfx_shader.c
-int probe_vkmem(void), probe_vkexec(void), probe_astc(void);                 // tex_probe.c, vk_exec_probe.c, astc_probe.c
+int probe_vkmem(void), probe_vkexec(void);                                 // tex_probe.c, vk_exec_probe.c
 int probe_movie(void);                                     // movie_probe.c: host VP9 movie::Decoder on one RomFS movie
 int vk_pipeline_prepare_shaders(void);                     // vk_pipeline.c: --prepare-shaders (tools/prepare_shaders.py)
 int vk_pipeline_warm_shaders(void);                        // vk_pipeline.c: --warm-shaders (tools/build_game.py)

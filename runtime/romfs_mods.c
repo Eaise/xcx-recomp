@@ -13,13 +13,14 @@
 // manager switches mods by rewriting romfs-enabled.txt. A changed mod applies to files the game opens after that;
 // what it has already loaded stays until it loads the file again.
 //
-// Data tables (bdat/*.bdat) are merged instead (runtime/bdat_merge.c, docs/bdat-merge.md) when two or more enabled
-// mods have the file, or when any has some of its tables as bdat-toolset JSON (bdat/<file>/<table>.json, as
-// bdat/common/ITM_BeaconList.json for bdat/common.bdat). The map keeps every enabled mod's copy of such files in
+// Data tables (bdat/*.bdat) are merged instead (runtime/bdat_merge.c, docs/bdat-merge.md): the copies of every enabled
+// mod that has the file, whole or some of its tables as bdat-toolset JSON (bdat/<file>/<table>.json, as
+// bdat/common/ITM_BeaconList.json for bdat/common.bdat), also when it is only one mod's and lacks something of the
+// game's. The map keeps every enabled mod's copy of such files in
 // priority order, and the first open of the data table after a rebuild asks bdat_merge_serve for the merged file,
 // which then stands in for the top mod's copy. When it can't be merged, the top mod's copy is served as before (or,
-// with only JSON tables, the game's own copy). The game reads them only at start-up, so a list changed later can be
-// merged ahead for the next start (romfs_mods_premerge). The world raster (zone/zone0001.atr) goes the same way: its
+// with only JSON tables, the game's own copy). The game reads most of them once, at start-up (a scene's text is read
+// with the scene), so a list changed later can be merged ahead for the next start (romfs_mods_premerge). The world raster (zone/zone0001.atr) goes the same way: its
 // mods' whole copies and paint files (zone/zone0001/<any>.json) are painted on the game's raster (docs/region-paint.md).
 //
 // A zone's placement files (gimmick/<zone>/arrangement_*.gimk) are combined the same way (docs/placement-files.md):
@@ -43,11 +44,7 @@
 // (romfs_mods_priority), which says why. So is a mod that gives something it adds a number of its own
 // (mod_strict_refused, runtime/mod_strict.c). Each rebuild decides once per mod (romfs_mods_unmet), and everything that
 // reads the enabled mods uses that verdict until the next one.
-//
-// A facial hair head mod (tools/beard_mod.py; its folder holds facial-hair-styles.txt beside romfs/) is not served in a
-// build without the Mustache and Beard hooks (any main but the 2.0.0 one): its heads draw every style
-// at once unless runtime/avatar_beard.c switches them. romfs_mod_declines and romfs_mod_file leave its files to the game's
-// archive, and the rest of the mods are served as usual.
+#include "mod_id_rule.h"
 #include "mod_ids.h"
 #include "mod_state.h"
 #include "mod_variants.h"
@@ -68,17 +65,18 @@
 #include "test_hooks.h"
 
 // Whether this build has the character creator's hooks, Mustache and Beard and hairstyles alike (both are lifted from the
-// same verified main). gen.py writes a strong copy returning 1 into the main_table.c of
+// same verified main). runtime/boot.c sets the capabilities creator-hairstyles and creator-facial-hair by it. gen.py writes a strong copy returning 1 into the main_table.c of
 // a build lifted from the verified 2.0.0 main (recomp/avatar_beard.py TABLE_TEXT), which the
 // install step compiles next to the generated code. This weak copy answers for every other build, and is the one the
 // runtime library has: tools/build_game.py --make-runtime-lib builds it before any game is lifted.
 __attribute__((weak)) int avatar_beard_hooks_built(void) { return 0; }
 
-#define LIST_CAP 4096          // bytes of romfs-enabled.txt
-#define MOD_CAP 32             // enabled mods
+#define LIST_CAP ROMFS_LIST_BYTES   // bytes of romfs-enabled.txt
+#define MOD_CAP ROMFS_MODS_MAX      // enabled mods
+_Static_assert(MOD_CAP <= BDAT_MODS_MAX, "a file is merged from every enabled mod's copy");
 #define CHECK_MS 500           // how often the list file is read again
-#define SIG_CAP (MOD_CAP * 76)  // table_inputs: per mod "<id>#<8 hex>,"
-#define LINE_CAP 128           // lines of romfs-enabled.txt the menu's switches keep
+#define SIG_CAP (MOD_CAP * 76)  // table_inputs: per mod "<id>#<8 hex>,"; 19 KB, so on the heap
+#define LINE_CAP 512           // lines of romfs-enabled.txt the menu's switches keep
 #define LINE_LEN 1024          // and the longest one, comments included (longer: the list isn't rewritten)
 #define AUTO_MS 1500           // with bdat_merge_auto, how long a changed list stays put before it is merged ahead
 
@@ -92,8 +90,10 @@ typedef struct {
 
 // A data table merged since the last rebuild: its key and the file served for it (NULL: none).
 typedef struct { char *key, *path; } Merged;
-#define MERGED_CAP 128   // data tables, and a zone's placement files for every zone with mods
-#define STARTED_CAP 64         // data table files the game reads at start-up, with or without a mod's copy
+// data tables (a mod may bring the text file of every scene, over a thousand), the raster, and a zone's placement files
+// for every zone with mods
+#define MERGED_CAP 2048
+#define STARTED_CAP 64         // data table files the game has read, the first ones, with or without a mod's copy
 
 static PlatMutex lock = PLAT_MUTEX_INIT;   // guards files / nfiles (shared for lookups)
 static ModFile *files;
@@ -101,13 +101,12 @@ static size_t nfiles;
 static uint64_t files_gen;                 // counts rebuilds, so a merge made for an older map is not kept
 static char order[MOD_CAP][65];            // the enabled mods with a romfs folder, highest priority first
 static int norder;
-static uint8_t order_head[MOD_CAP];        // per mod of order: a facial hair head mod on a build without its hooks
-static int any_head;                       // one of them is
 static size_t npatches;                    // file patches (<path>.xpatch) in the map: none, no patch lookup per open
 static Merged merged[MERGED_CAP];
 static int nmerged;
-// The data tables the game read at start-up and the mods each was made from, in priority order ("a,b,"), kept across
-// rebuilds: the game doesn't read them again, so a later list that would make them otherwise needs a restart.
+// The data tables the game has read (those of start-up come first) and the mods each was made from, in priority order
+// ("a,b,"), kept across rebuilds: the game reads most of them only once, at start-up, so a later list that would make
+// them otherwise needs a restart.
 static Merged started[STARTED_CAP];
 static int nstarted;
 static char start_mount[64];               // the mount the game read them from
@@ -118,6 +117,7 @@ static uint64_t changed_at;                // when the list or a mod's files las
                                            // all the same: cheap, and safe if a reader without it is ever added)
 static char cur_list[LIST_CAP + 1];        // the list text the map was built from; under lock
 static char *start_list;                   // the list text when the game read its first data table; under lock
+static size_t list_whole_lines(char *text, size_t n);
 static int stale_now(void);
 static int ahead_state(void);
 static void refresh_sigs(void);
@@ -157,6 +157,8 @@ typedef struct {
     char key[1024];
     size_t klen;
     const char *id;                        // the mod being walked
+    uint32_t *slots;                       // v by key: index + 1, 0 empty; a power of two of them, at most half full
+    size_t nslots;
 } Walk;
 
 static int ends(const char *s, const char *tail) {
@@ -253,10 +255,33 @@ static int last_of(const ModFile *f, const char *id) {
     return !strcmp(first, id);
 }
 
+static uint32_t fnv(uint32_t h, const void *p, size_t n) {
+    for (const uint8_t *b = p; n--; b++) h = (h ^ *b) * 16777619u;
+    return h;
+}
+
+// The slot of key in w->slots: the one with its entry, or the empty one it goes in.
+static size_t slot_of(const Walk *w, const char *key) {
+    size_t s = fnv(2166136261u, key, strlen(key)) & (w->nslots - 1);
+    while (w->slots[s] && strcmp(w->v[w->slots[s] - 1].key, key)) s = (s + 1) & (w->nslots - 1);
+    return s;
+}
+
 static int add_file(Walk *w) {
-    for (size_t i = 0; i < w->n; i++)   // an earlier mod's file wins; lists are small enough for a scan at rebuild
-        if (!strcmp(w->v[i].key, w->key))   // and in a mod, its variant's file wins over romfs/ (rebuild walks it first)
-            return keeps_every_copy(w->key) && !last_of(&w->v[i], w->id) ? add_alt(&w->v[i], w->host, w->id) : 1;
+    if (2 * (w->n + 1) > w->nslots) {   // twice the slots, every entry placed again
+        size_t n = w->nslots ? w->nslots * 2 : 1024;
+        uint32_t *slots = calloc(n, sizeof *slots);
+        if (!slots) return 0;
+        free(w->slots);
+        w->slots = slots;
+        w->nslots = n;
+        for (size_t i = 0; i < w->n; i++) slots[slot_of(w, w->v[i].key)] = (uint32_t)i + 1;
+    }
+    size_t slot = slot_of(w, w->key);
+    if (w->slots[slot]) {   // an earlier mod's file wins, and in a mod, its variant's over romfs/ (rebuild walks it first)
+        ModFile *f = &w->v[w->slots[slot] - 1];
+        return keeps_every_copy(w->key) && !last_of(f, w->id) ? add_alt(f, w->host, w->id) : 1;
+    }
     if (w->n == w->cap) {
         size_t cap = w->cap ? w->cap * 2 : 256;
         ModFile *v = realloc(w->v, cap * sizeof *v);
@@ -268,7 +293,7 @@ static int add_file(Walk *w) {
     w->v[w->n].key = strdup(w->key);
     w->v[w->n].host = strdup(w->host);
     if (!w->v[w->n].key || !w->v[w->n].host) return 0;
-    w->n++;
+    w->slots[slot] = (uint32_t)++w->n;
     return 1;
 }
 
@@ -288,14 +313,13 @@ static int walk_entry(const char *name, int kind, uint64_t size, void *ctx) {
     w->klen = (kl ? kl + 1 : 0) + n;
     if (kind == PLAT_FS_DIR) plat_fs_list(w->host, walk_entry, w);
     else if (kind == PLAT_FS_FILE) {
-        if (strncmp(w->key, "gimmick/@", 9)) add_file(w);
-        else {
-            char key[sizeof w->key];
-            memcpy(key, w->key, w->klen + 1);
-            if (set_key(w)) add_file(w);
-            else rt_log("romfs mods: %s: %s left out: its path is too long", w->id, key);
-            memcpy(w->key, key, w->klen + 1);
-        }
+        char key[sizeof w->key];
+        size_t klen = w->klen;
+        memcpy(key, w->key, klen + 1);
+        if (strncmp(w->key, "gimmick/@", 9) || set_key(w)) add_file(w);
+        else rt_log("romfs mods: %s: %s left out: its path is too long", w->id, key);
+        memcpy(w->key, key, klen + 1);
+        w->klen = klen;
     }
     w->hlen = hl;
     w->klen = kl;
@@ -306,41 +330,27 @@ static int walk_entry(const char *name, int kind, uint64_t size, void *ctx) {
 
 static int by_key(const void *a, const void *b) { return strcmp(((const ModFile *)a)->key, ((const ModFile *)b)->key); }
 
-// The Lua mods' id rule: a-z first, then a-z 0-9 . _ -, at most 64 characters.
-static int valid_id(const char *id, size_t n) {
-    if (!n || n > 64 || !islower((unsigned char)id[0])) return 0;
-    for (size_t i = 0; i < n; i++)
-        if (!islower((unsigned char)id[i]) && !isdigit((unsigned char)id[i]) && !strchr("._-", id[i])) return 0;
-    return 1;
-}
+static int valid_id(const char *id, size_t n) { return mod_id_valid(id, n); }
 
 // the map's lookups, defined below
 static ModFile *find(const char *key);
 static void json_range(const char *key, size_t *lo, size_t *hi);
 static int is_json_of(const char *key, size_t prefix);
 
-// A facial hair head mod on a build without its hooks (see the top of this file): asked once per mod at each rebuild,
-// with a log line. romfs_mod_declines and romfs_mod_file then leave its files to the game (head_file_left_out).
-static int head_mod_unserved(const char *id) {
-    if (avatar_beard_hooks_built()) return 0;
-    char path[ROMFS_MOD_PATH_CAP];
-    int n = snprintf(path, sizeof path, "%s/%s/facial-hair-styles.txt", root, id);
-    if (n <= 0 || (size_t)n >= sizeof path || plat_fs_kind(path) != PLAT_FS_FILE) return 0;
-    rt_log("romfs mods: %s is a facial hair head mod, and this build has no facial hair hooks: the game reads its own heads", id);
-    return 1;
-}
-
 // Rebuilds the file map from the list file's text (NUL-terminated).
 // Bumped at each rebuild (the enabled list changed, or a mod was updated in place), under lock with the new map: a part
 // that sees the new number and then looks a file up (lookup takes lock) gets the new map's answer, never the old one's.
 static uint32_t generation;
+
+static const RomfsModsBuilder *builder;
+void romfs_mods_builder(const RomfsModsBuilder *b) { __atomic_store_n(&builder, b, __ATOMIC_RELEASE); }
 
 // Why the mod in folder id is left out: mod_requires_unmet's answer (1, 2) with what it needs in why, or
 // ROMFS_MOD_NUMBERED with the file, the number and the fix (mod_strict_refused; a mod that needs something the build
 // lacks is told that first); 0 loaded. *later: as mod_strict_refused's.
 // Then, for a mod that is all or nothing or names its game versions (runtime/mod_whole.c), ROMFS_MOD_VERSION or
 // ROMFS_MOD_UNFIT, or for any mod ROMFS_MOD_VARIANTS (its variants can't be used); its files are looked at only with
-// files (the rebuild: mod_whole.h says why).
+// files (the rebuild: mod_whole.h says why). Last, for a mod let in so far, ROMFS_MOD_BUILDING, _UNBUILT or _READY.
 static int judge(const char *id, char *why, size_t cap, int *later, int files) {
     if (later) *later = 0;
     int unmet = mod_requires_unmet(id, why, cap);
@@ -348,26 +358,32 @@ static int judge(const char *id, char *why, size_t cap, int *later, int files) {
     if (mod_strict_refused(id, why, cap, later)) return ROMFS_MOD_NUMBERED;
     int wait = 0, whole = mod_whole_refused(id, why, cap, &wait, files);
     if (later) *later |= wait;
-    return romfs_mods_unmet_of(whole);
+    const RomfsModsBuilder *b = __atomic_load_n(&builder, __ATOMIC_ACQUIRE);
+    char dir[4200];
+    if (whole || !b || (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) >= sizeof dir) return romfs_mods_unmet_of(whole);
+    const int built = b->state(dir, why, cap);
+    return built == 1 ? ROMFS_MOD_BUILDING : built == 3 ? ROMFS_MOD_READY : built ? ROMFS_MOD_UNBUILT : 0;
 }
 
 // The verdicts of the last rebuild (judge's answer and reason for each mod it looked at), so
 // every reader of the enabled mods and the Mods tab agree with the file map until the next rebuild; judged under
 // check_lock while the list is walked, published under lock with the map.
-#define JUDGED_CAP 64
+#define JUDGED_CAP MOD_CAP
 typedef struct { char id[65]; int unmet, later; char why[ROMFS_MOD_WHY]; } Judged;   // later: judged again soon
 static Judged judging[JUDGED_CAP], judged[JUDGED_CAP];
 static int njudging, njudged;
+#define OVER_WHY "%d mods of game files are on above it, the most at once"   // why a mod past MOD_CAP is left out
 static int judge_again;   // a mod's verdict needs the game's tables, which the last rebuild came too early for
 
 // mods/mod-status.txt: each enabled mod's verdict at the last look at the list, for XCX-Setup (installer/mods.py),
 // which shows it beside the mod while the game isn't running. One line per mod, tab-separated:
 // <folder> <applied | not applied | left out | checking> <reason, or nothing>. "not applied": all or nothing, or made
-// for another game version (runtime/mod_whole.c); "left out": a requirement unmet, or a number it gives
-// (mod_strict.c); "checking": its files are looked at once the game's archive is mounted. Written only when it changed,
+// for another game version (runtime/mod_whole.c), or no library can be made of its .wasm; "left out": a requirement
+// unmet, a number it gives (mod_strict.c), or its library is being made or was too late for this run; "checking": its files are looked at once the game's archive is mounted. Written only when it changed,
 // and only once a mod is not applied (or the file is there already): with every mod applied there's nothing to say.
-static void write_status(const Judged *j, int n) {
-    size_t cap = 200 + (size_t)n * (sizeof j->id + sizeof j->why + 120);
+// over: the nover mods past MOD_CAP, a line each (NULL: none).
+static void write_status(const Judged *j, int n, const char *over, int nover) {
+    size_t cap = 200 + (size_t)n * (sizeof j->id + sizeof j->why + 120) + (size_t)nover * 200;
     char *text = malloc(cap), path[4200];
     if (!text) return;
     size_t w = (size_t)snprintf(text, cap, "# Written by xcx.exe at each look at romfs-enabled.txt: mod, state, reason\n");
@@ -389,9 +405,14 @@ static void write_status(const Judged *j, int n) {
             if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
         w += (size_t)snprintf(text + w, cap - w, "%s\t%s\t%s\n", j[i].id, state, why);
     }
+    for (const char *p = over; p && *p && w < cap;) {
+        int len = (int)strcspn(p, "\n");
+        w += (size_t)snprintf(text + w, cap - w, "%.*s\tleft out\t" OVER_WHY "\n", len, p, MOD_CAP);
+        p += len + (p[len] == '\n');
+    }
     if (w >= cap) w = cap - 1;
     snprintf(path, sizeof path, "%s/mod-status.txt", root);
-    int any = 0;
+    int any = nover > 0;
     for (int i = 0; i < n && !any; i++) any = j[i].unmet != 0;   // "checking" before the mount is no news
     uint64_t had_n = 0;
     uint8_t *had = plat_file_read(path, &had_n);
@@ -401,24 +422,49 @@ static void write_status(const Judged *j, int n) {
     free(text);
 }
 
+// Under check_lock.
 static void rebuild(const char *list) {
     Walk w = {0};
     int mods = 0;
-    char line[256], ids[MOD_CAP][65];
+    char line[256];
+    static char ids[MOD_CAP][65];
     njudging = 0;
     int again = 0;
-    uint8_t heads[MOD_CAP] = {0};
-    for (const char *p = list; *p && mods < MOD_CAP;) {
+    char *over = NULL;   // the mods past MOD_CAP, "<id>\n" each
+    size_t over_len = 0;
+    int nover = 0;
+    for (const char *p = list; *p;) {
         const char *e = strchr(p, '\n');
         size_t n = e ? (size_t)(e - p) : strlen(p);
         if (n && p[n - 1] == '\r') n--;
         if (n && n < sizeof line && p[0] != '#') {
             memcpy(line, p, n);
             line[n] = 0;
+            int valid = valid_id(line, n), dup = 0;
+            for (int i = 0; valid && i < njudging && !dup; i++) dup = !strcmp(judging[i].id, line);
+            if (dup) {   // listed twice: its first line counts
+                if (!e) break;
+                p = e + 1;
+                continue;
+            }
+            if (valid && njudging == JUDGED_CAP) {   // past the most at once: named in the log and in mod-status.txt
+                int known = 0;
+                for (const char *o = over; o && *o && !known; o += strcspn(o, "\n") + 1)
+                    known = !strncmp(o, line, n) && o[n] == '\n';
+                char *more = known ? NULL : realloc(over, over_len + n + 2);
+                if (more) {
+                    over = more;
+                    over_len += (size_t)snprintf(over + over_len, n + 2, "%s\n", line);
+                    if (nover++ < 16) rt_log("romfs mods: %s left out: " OVER_WHY, line, MOD_CAP);
+                }
+                if (!e) break;
+                p = e + 1;
+                continue;
+            }
             char why[ROMFS_MOD_WHY];
-            int later = 0, unmet = valid_id(line, n) ? judge(line, why, sizeof why, &later, 1) : 0;
+            int later = 0, unmet = valid ? judge(line, why, sizeof why, &later, 1) : 0;
             again |= later;
-            if (valid_id(line, n) && njudging < JUDGED_CAP) {   // past it, the others ask mod.json themselves
+            if (valid) {
                 Judged *j = &judging[njudging++];
                 memcpy(j->id, line, n + 1);
                 j->unmet = unmet;
@@ -427,14 +473,14 @@ static void rebuild(const char *list) {
             }
             char reason[ROMFS_MOD_WHY + 120];
             if (mod_whole_reason(unmet, why, reason, sizeof reason)) {
-                rt_log("romfs mods: %s not applied: %s", line, reason);
+                rt_log("romfs mods: %s %s: %s", line, romfs_mods_not_applied(unmet) ? "not applied" : "left out", reason);
             } else if (unmet == ROMFS_MOD_NUMBERED) {
                 rt_log("romfs mods: %s left out: what a mod adds must go by name alone: %s", line, why);
             } else if (unmet == 2) {
                 rt_log("romfs mods: %s left out: its mod.json's requires is not a list of names", line);
             } else if (unmet) {
                 rt_log("romfs mods: %s left out: needs %s (unknown to this build, or off)", line, why);
-            } else if (valid_id(line, n)) {
+            } else if (valid) {
                 // the variants that hold at this start (docs/mod-settings.md, "Variants"), each a folder laid out as
                 // romfs/ is, walked before it: their files win over its, an earlier variant's over a later's. judge
                 // left the mod out when one can't be used, so -1 here is a mod.json changed since: left out too.
@@ -457,7 +503,6 @@ static void rebuild(const char *list) {
                         plat_fs_list(w.host, walk_entry, &w);
                     }
                     memcpy(ids[mods], line, n + 1);
-                    heads[mods] = (uint8_t)head_mod_unserved(line);
                     mods++;
                 } else {
                     char json[4300];
@@ -472,6 +517,7 @@ static void rebuild(const char *list) {
         if (!e) break;
         p = e + 1;
     }
+    free(w.slots);
     if (w.n) qsort(w.v, w.n, sizeof *w.v, by_key);
     plat_mutex_lock(&lock);
     snprintf(cur_list, sizeof cur_list, "%s", list);
@@ -510,18 +556,15 @@ static void rebuild(const char *list) {
         gimk_patches++;
     }
     files_gen++;
-    memcpy(judged, judging, sizeof judged);
+    memcpy(judged, judging, (size_t)njudging * sizeof *judged);
     njudged = njudging;
     __atomic_store_n(&judge_again, again, __ATOMIC_RELEASE);
     memcpy(order, ids, sizeof order);
     norder = mods;
-    memcpy(order_head, heads, sizeof order_head);
-    int head = 0;
-    for (int i = 0; i < mods; i++) head |= heads[i];
-    __atomic_store_n(&any_head, head, __ATOMIC_RELAXED);
-    Merged gone[MERGED_CAP];
     int ngone = nmerged;
-    memcpy(gone, merged, sizeof gone);
+    Merged *gone = malloc((size_t)(ngone ? ngone : 1) * sizeof *gone);
+    if (!gone) ngone = 0;   // out of memory: the old paths are not given back
+    if (ngone) memcpy(gone, merged, (size_t)ngone * sizeof *gone);
     nmerged = 0;
     file_patch_forget();   // patched files too, before any lookup sees the new map: the next open uses its patches
     plat_mutex_unlock(&lock);
@@ -529,9 +572,13 @@ static void rebuild(const char *list) {
         free(gone[i].key);
         free(gone[i].path);
     }
+    free(gone);
     for (size_t i = 0; i < nold; i++) free_file(&old[i]);
     free(old);
-    write_status(judging, njudging);
+    write_status(judging, njudging, over, nover);
+    free(over);
+    if (nover) rt_log("romfs mods: %d mod%s left out: at most %d are on at once, the first ones of romfs-enabled.txt", nover,
+                      nover == 1 ? "" : "s", MOD_CAP);
     rt_log("romfs mods: %d mod%s, %zu file%s", mods, mods == 1 ? "" : "s", w.n, w.n == 1 ? "" : "s");
     if (table_patches)   // lookup puts patches only on files that aren't data tables
         rt_log("romfs mods: %zu file patch(es) of data tables not used: data tables are merged instead (bdat-merge.md)",
@@ -567,17 +614,21 @@ static void check(int look) {
     looked_here = 0;
     if (due) __atomic_store_n(&next_check_ms, now + CHECK_MS, __ATOMIC_RELAXED);
     if (due && mods_root()) {
-        char path[4200], buf[LIST_CAP + 1];
+        char path[4200];
+        static char buf[LIST_CAP + 2];   // under check_lock
         snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
         int64_t len = -1;
         PlatFile *f = plat_file_open(path);
         if (f) {
-            len = plat_file_pread(f, buf, LIST_CAP, 0);
+            len = plat_file_pread(f, buf, LIST_CAP + 1, 0);
             plat_file_close(f);
         }
         if (len < 0) len = -1;
         buf[len > 0 ? len : 0] = 0;
+        int cut = len > LIST_CAP;
+        if (cut) len = (int64_t)list_whole_lines(buf, (size_t)len);
         if (again || len != list_len_seen || (len > 0 && memcmp(buf, list_seen, (size_t)len))) {
+            if (cut) rt_log("romfs mods: romfs-enabled.txt is longer than %d bytes; the lines past them are not read", LIST_CAP);
             memcpy(list_seen, buf, (size_t)(len > 0 ? len : 0) + 1);
             list_len_seen = len;
             if (len >= 0 || nfiles) rebuild(buf);
@@ -599,6 +650,15 @@ static void check(int look) {
 }
 
 static void maybe_reload(void) { check(0); }
+
+// romfs-enabled.txt's n bytes, NUL-terminated: past LIST_CAP, cut after the last whole line within it. The length kept.
+static size_t list_whole_lines(char *text, size_t n) {
+    if (n <= LIST_CAP) return n;
+    n = LIST_CAP;
+    while (n && text[n - 1] != '\n') n--;
+    text[n] = 0;
+    return n;
+}
 
 // The entry for key, or NULL; under lock.
 static ModFile *find(const char *key) {
@@ -697,11 +757,6 @@ static size_t fallbacks(const char *key) {
     return n;
 }
 
-static uint32_t fnv(uint32_t h, const void *p, size_t n) {
-    for (const uint8_t *b = p; n--; b++) h = (h ^ *b) * 16777619u;
-    return h;
-}
-
 // A file's path, size and last-write time into h: an updated copy (same mod, same place) changes it. Less than the
 // start-up check uses (bdat_merge_serve.c's quick key adds the change time and the file's identity, which takes a
 // handle per file): a copy tool that keeps a file's size and dates gives no restart line here, and the next start still
@@ -749,11 +804,12 @@ static char *cur_sig[STARTED_CAP];
 static uint64_t sig_at[STARTED_CAP];           // when that look began: an older one never replaces a newer one
 static PlatMutex sig_lock = PLAT_MUTEX_INIT;   // guards cur_sig and sig_at
 
-// Table i's signature as last looked at into out; under the map's lock (for started[]).
-static void sig_now(int i, char *out, size_t cap) {
+// Whether table i's signature as last looked at is sig; under the map's lock (for started[]).
+static int sig_is(int i, const char *sig) {
     plat_mutex_lock(&sig_lock);
-    snprintf(out, cap, "%s", cur_sig[i] ? cur_sig[i] : started[i].path ? started[i].path : "");
+    int same = !strcmp(cur_sig[i] ? cur_sig[i] : started[i].path ? started[i].path : "", sig);
     plat_mutex_unlock(&sig_lock);
+    return same;
 }
 
 // Sets table key's signature from a look that began at ns (plat_now_ns; a merge made ahead is one look too); 1 when it
@@ -789,7 +845,8 @@ static void refresh_sigs(void) {
     int n = nstarted;
     plat_mutex_unlock_shared(&lock);
     int changed = 0;
-    for (int i = 0; i < n; i++) {
+    char *sig = n ? malloc(SIG_CAP) : NULL;
+    for (int i = 0; sig && i < n; i++) {
         BdatModFiles in[MOD_CAP];
         int ok = 1, merge = 0;
         uint64_t t = plat_now_ns();
@@ -797,13 +854,13 @@ static void refresh_sigs(void) {
         const char *key = started[i].key;   // started[] entries stay for the run
         int nin = gather(key, in, &ok, &merge);
         plat_mutex_unlock_shared(&lock);
-        char sig[SIG_CAP];
-        sig_of(in, nin, sig, sizeof sig);
+        sig_of(in, nin, sig, SIG_CAP);
         free_gathered(in, nin);
         plat_mutex_lock_shared(&lock);
         changed |= set_sig(key, sig, t);
         plat_mutex_unlock_shared(&lock);
     }
+    free(sig);
     if (changed) __atomic_store_n(&changed_at, plat_now_ms(), __ATOMIC_RELAXED);
     looked_here = 1;
 }
@@ -868,7 +925,7 @@ static void free_gathered(BdatModFiles *in, int nin) {
     }
 }
 
-// A data table file the game reads (it reads them only at start-up), kept in started with the mods it would be made
+// A data table file the game reads (most at start-up, a scene's text with the scene), kept in started with the mods it would be made
 // from now: none when the game reads its own copy from the archive, so a mod for it turned on later still reads as a
 // change. mount: the RomFS mount, for merges made ahead. Without the lock.
 static void note_table(const char *key, const char *mount) {
@@ -884,9 +941,10 @@ static void note_table(const char *key, const char *mount) {
     for (int i = 0; i < nstarted; i++) known |= !strcmp(started[i].key, key);
     if (!start_list) start_list = strdup(cur_list);   // the list the game started with, for romfs_mods_restore_list
     if (!known && nstarted < STARTED_CAP && (started[nstarted].key = strdup(key))) {
-        char sig[SIG_CAP];
-        table_inputs(key, sig, sizeof sig);
-        started[nstarted].path = strdup(sig);
+        char *sig = malloc(SIG_CAP);
+        if (sig) table_inputs(key, sig, SIG_CAP);
+        started[nstarted].path = sig ? strdup(sig) : NULL;
+        free(sig);
         nstarted++;
     } else if (!known && nstarted == STARTED_CAP) {
         rt_log("romfs mods: more than %d data table files read; %s isn't followed for the restart line", STARTED_CAP, key);
@@ -913,8 +971,9 @@ static int rank_of(const char *host) {
 // Once per rebuild of the map; a table no such file holds keeps waiting (its rows get no number).
 // The ends of a table are the largest over its files (each language's copy may hold rows an older mod added), told to
 // the hand-out once. settle_lock: one look at a time; taken before the map's lock and the hand-out's. A premerge
-// (below-normal priority) can hold it while the game thread waits in lookup_from: the same accepted inversion as the
-// serve lock (runtime/bdat_merge_serve.c), as data tables are opened at start-up and a premerge runs after a list change.
+// (below-normal priority) can hold it while the game thread waits in lookup_from, also for a scene's text while the game
+// plays: an accepted inversion, as it takes a list changed since the last look, to mods with rows that wait for a number,
+// and is held only to read the files that hold them, not for a merge.
 static PlatMutex settle_lock = PLAT_MUTEX_INIT;
 static uint64_t settled_gen = UINT64_MAX;          // the files_gen looked at (under settle_lock)
 
@@ -1101,9 +1160,12 @@ static int lookup_from(const char *key, char *out, size_t cap, const char *mount
         return 0;
     }
     int merge = table && (nj || f->nalts >= 2);
+    // one mod's copy of a data table goes to the merge too, which keeps what it lacks of the game's (docs/bdat-merge.md,
+    // "What a whole table lacks") and gives back the mod's own file when that is nothing
+    merge |= table && !gimk && !is_raster(key) && mount && out;
     if (table && !merge && mount && out && !gimk) {   // (no number is moved in a placement file)
-        // one mod's copy: merged all the same when the numbers it was given aren't the ones its files use
-        // (runtime/mod_ids.c), asked outside the map's lock (the hand-out reads the enabled mods' mod.json files)
+        // one mod's raster: painted when one of its numbers moved (mod_ids_moved; runtime/mod_ids.c), asked outside the
+        // map's lock (the hand-out reads the enabled mods' mod.json files)
         char one[80];
         id_of(f->host, one, sizeof one);
         uint64_t asked = files_gen;
@@ -1297,17 +1359,6 @@ static int claimed_by_part(char *one) {
 
 static uint64_t declines_key(char *one, uint64_t list);
 
-// key's file comes from a facial hair head mod that this build doesn't serve (head_mod_unserved): the game's own is read.
-static int head_file_left_out(const char *key) {
-    if (!__atomic_load_n(&any_head, __ATOMIC_RELAXED)) return 0;
-    plat_mutex_lock_shared(&lock);
-    ModFile *f = find(key);
-    int rank = f ? rank_of(f->host) : norder;
-    int r = rank < norder && order_head[rank];
-    plat_mutex_unlock_shared(&lock);
-    return r;
-}
-
 uint64_t romfs_mod_declines(uint64_t list, uint64_t path) {
     maybe_reload();
     // One entry, then the empty string that ends the list. Thread-local: the archive walks it right away on this thread.
@@ -1360,8 +1411,6 @@ static uint64_t declines_key(char *one, uint64_t list) {
         if (!lookup(one, host, sizeof host, mount && *mount ? mount : NULL)) return list;
     } else if (!lookup(one, NULL, 0, NULL)) {
         return claimed_by_part(one) ? (uint64_t)(uintptr_t)one : list;
-    } else if (head_file_left_out(one)) {
-        return list;
     }
     one[strlen(one) + 1] = 0;
     if (__atomic_fetch_add(&claim_logs, 1, __ATOMIC_RELAXED) < 64) rt_log("romfs mods: %s from %s", one, sim_text_wanted(one) ? "simulated online" : "a mod");
@@ -1379,8 +1428,7 @@ int romfs_mod_file(const char *path, char *out, size_t cap) {
     }
     if (!make_key(path, key, sizeof key)) return 0;
     if (!__atomic_load_n(&nfiles, __ATOMIC_RELAXED) && !sim_text_wanted(key)) return 0;   // no mods: only our text
-    // a head mod's file that romfs_mod_declines leaves to the archive is the game's on a direct open too
-    return lookup(key, out, cap, *mount ? mount : NULL) && !head_file_left_out(key);
+    return lookup(key, out, cap, *mount ? mount : NULL);
 }
 
 // ---- switching, for the F1 menu (runtime/mod_library.c) ------------------------------------------------------------------------------------------
@@ -1395,31 +1443,49 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
             unmet = judged[i].unmet;
             if (why && cap) snprintf(why, cap, "%s", judged[i].why);
         }
+    if (unmet < 0 && njudged == MOD_CAP) {   // a full list: a mod on it that was not judged is past the most at once
+        size_t il = strlen(id);
+        for (const char *p = cur_list; *p && unmet < 0;) {
+            size_t len = strcspn(p, "\n"), end = len;
+            while (end && (p[end - 1] == '\r' || p[end - 1] == ' ')) end--;
+            if (end == il && !memcmp(p, id, il)) unmet = ROMFS_MOD_OVER;
+            p += len + (p[len] == '\n');
+        }
+        if (unmet == ROMFS_MOD_OVER && why && cap) snprintf(why, cap, OVER_WHY, MOD_CAP);
+    }
     plat_mutex_unlock_shared(&lock);
     // a mod the last rebuild did not look at (the list changed since, or before the first look): its mod.json now
     return unmet >= 0 ? unmet : judge(id, why, cap, NULL, 0);
 }
 
-// The ids romfs-enabled.txt lists, in its order; with loaded, without those left out (romfs_mods_unmet); with loaded 2,
-// those left out whole (all or nothing) stay in.
+// The ids romfs-enabled.txt lists, in its order, each once; with loaded, the first MOD_CAP of them without those left out
+// (romfs_mods_unmet); with loaded 2, those left out whole (all or nothing, or without the library of their .wasm) stay in.
 static int read_enabled(char (*ids)[65], int cap, int loaded) {
     char path[4200];
     snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
     uint64_t size = 0;
     char *text = (char *)plat_file_read(path, &size);
-    int n = 0;
-    for (char *p = text; p && *p && n < cap;) {
+    if (text) list_whole_lines(text, (size_t)size);
+    int n = 0, nseen = 0;
+    const char *seen[MOD_CAP];   // the first ids listed, those left out too, as rebuild counts them
+    size_t seen_len[MOD_CAP];
+    for (char *p = text; p && *p && n < cap && (!loaded || nseen < MOD_CAP);) {
         char *e = strchr(p, '\n');
         size_t len = e ? (size_t)(e - p) : strlen(p);
         while (len && (p[len - 1] == '\r' || p[len - 1] == ' ')) len--;
         if (p[0] != '#' && valid_id(p, len)) {
             int dup = 0;
-            for (int i = 0; i < n; i++) dup |= strlen(ids[i]) == len && !memcmp(ids[i], p, len);
+            for (int i = 0; i < nseen && !dup; i++) dup = seen_len[i] == len && !memcmp(seen[i], p, len);
+            for (int i = MOD_CAP; i < n && !dup; i++) dup = strlen(ids[i]) == len && !memcmp(ids[i], p, len);
             if (!dup) {
+                if (nseen < MOD_CAP) {
+                    seen[nseen] = p;
+                    seen_len[nseen++] = len;
+                }
                 memcpy(ids[n], p, len);
                 ids[n][len] = 0;
                 int unmet = loaded ? romfs_mods_unmet(ids[n], NULL, 0) : 0;
-                if (!unmet || (loaded == 2 && (unmet == ROMFS_MOD_UNFIT || unmet == ROMFS_MOD_VARIANTS))) n++;
+                if (!unmet || (loaded == 2 && (unmet == ROMFS_MOD_UNFIT || unmet == ROMFS_MOD_VARIANTS || unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT || unmet == ROMFS_MOD_READY))) n++;
             }
         }
         if (!e) break;
@@ -1450,11 +1516,26 @@ void romfs_mods_reload(void) {
 // goes last, at the lowest priority: it shouldn't win over everything at once, and the player moves it up if it
 // should. Comment lines stay as they are.
 
+char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad) {
+    char *text = (char *)plat_file_read(path, size), one;
+    *bad = 0;
+    if (text || plat_fs_kind(path) == PLAT_FS_MISSING) return text;
+    PlatFile *f = plat_file_open(path);   // plat_file_read gives nothing for an empty file too
+    *bad = !f || plat_file_pread(f, &one, 1, 0) != 0;
+    if (f) plat_file_close(f);
+    return NULL;
+}
+
 static int read_lines(char (*lines)[LINE_LEN], int cap) {
     char path[4200];
     snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
     uint64_t size = 0;
-    char *text = (char *)plat_file_read(path, &size);
+    int bad;
+    char *text = romfs_mods_list_text(path, &size, &bad);
+    if (bad) {   // not an empty list: written anew it would turn everything else off
+        rt_log("romfs mods: romfs-enabled.txt can't be read; the menu leaves it as it is");
+        return -1;
+    }
     int n = 0;
     for (char *p = text; p && *p;) {
         char *e = strchr(p, '\n');
@@ -1478,14 +1559,16 @@ static int read_lines(char (*lines)[LINE_LEN], int cap) {
 }
 
 static int write_lines(char (*lines)[LINE_LEN], int n) {
-    char text[LIST_CAP], path[4200];
+    char *text = malloc(LIST_CAP), path[4200];
     size_t len = 0;
+    if (!text) return 0;
     // the whole list or nothing: a list that doesn't fit is left as it is, as read_lines does
     for (int i = 0; i < n; i++) {
         size_t l = strlen(lines[i]);
-        if (len + l + 1 > sizeof text) {
+        if (len + l + 1 > LIST_CAP) {
             rt_log("romfs mods: romfs-enabled.txt would be longer than %d bytes; the menu leaves it as it is",
                    LIST_CAP);
+            free(text);
             return 0;
         }
         memcpy(text + len, lines[i], l);
@@ -1495,12 +1578,13 @@ static int write_lines(char (*lines)[LINE_LEN], int n) {
     plat_file_mkdir_p(root);
     snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
     int ok = plat_file_write_atomic(path, text, len);
+    free(text);
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);   // the next file lookup reads the new list
     return ok;
 }
 
 // Mods turned off from the menu this run: each with the mods that were on above it then, nearest first.
-typedef struct { char id[65]; char above[MOD_CAP][65]; int nabove; } OffPlace;
+typedef struct { char id[65]; char (*above)[65]; int nabove; } OffPlace;   // above: on the heap
 static OffPlace places[MOD_CAP];
 static int nplaces;
 static PlatMutex place_lock = PLAT_MUTEX_INIT;
@@ -1509,9 +1593,15 @@ static int is_mod_line(const char *line) { return line[0] != '#' && valid_id(lin
 
 int romfs_mods_set(const char *id, int on) {
     if (!mods_root() || !id || !valid_id(id, strlen(id))) return 0;
-    char lines[LINE_CAP + 1][LINE_LEN];
-    int n = read_lines(lines, LINE_CAP), at = -1, k = 0;
-    if (n < 0) return 0;
+    const RomfsModsBuilder *b = on ? __atomic_load_n(&builder, __ATOMIC_ACQUIRE) : NULL;
+    char dir[4200];
+    if (b && (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) < sizeof dir) b->again(dir);
+    char (*lines)[LINE_LEN] = malloc((LINE_CAP + 1) * sizeof *lines);
+    int n = lines ? read_lines(lines, LINE_CAP) : -1, at = -1, k = 0;
+    if (n < 0) {
+        free(lines);
+        return 0;
+    }
     for (int i = 0; i < n; i++) {   // its own line out (where it was kept in at)
         if (!strcmp(lines[i], id)) {
             if (at < 0) at = k;
@@ -1525,12 +1615,15 @@ int romfs_mods_set(const char *id, int on) {
     int p = 0;
     while (p < nplaces && strcmp(places[p].id, id)) p++;
     if (!on && at >= 0) {   // remember the mods on above it, for turning it on again this run
-        if (p == nplaces && nplaces < MOD_CAP) nplaces++;
+        if (p == nplaces && nplaces < MOD_CAP) places[nplaces++] = (OffPlace){0};
+        char (*above)[65] = p < nplaces && at ? malloc((size_t)at * sizeof *above) : NULL;
         if (p < nplaces) {
             OffPlace *o = &places[p];
             snprintf(o->id, sizeof o->id, "%s", id);
+            free(o->above);
+            o->above = above;
             o->nabove = 0;
-            for (int i = at - 1; i >= 0 && o->nabove < MOD_CAP; i--)
+            for (int i = at - 1; i >= 0 && above; i--)
                 if (is_mod_line(lines[i])) snprintf(o->above[o->nabove++], 65, "%s", lines[i]);
         }
     } else if (on && at < 0) {
@@ -1546,6 +1639,7 @@ int romfs_mods_set(const char *id, int on) {
                         found = 1;
                         break;
                     }
+            free(places[p].above);
             places[p] = places[--nplaces];
         }
     }
@@ -1556,6 +1650,11 @@ int romfs_mods_set(const char *id, int on) {
         n++;
     }
     int ok = write_lines(lines, n);
+    free(lines);
+    if (ok) {   // read it now: a feature that follows its mod live must not wait until the game opens a file
+        romfs_mods_reload();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
+        maybe_reload();
+    }
     rt_log("romfs mods: %s turned %s from the menu%s", id, on ? "on" : "off", ok ? "" : " (the list could not be written)");
     return ok;
 }
@@ -1579,10 +1678,14 @@ int romfs_mod_changed(const char *id) {
     int how = 0;
     plat_mutex_lock_shared(&lock);
     for (int i = 0; i < nstarted && how != 1; i++) {
-        char now[SIG_CAP], a[96], b[96];
-        sig_now(i, now, sizeof now);
-        sig_entry(started[i].path ? started[i].path : "", id, a, sizeof a);
-        sig_entry(now, id, b, sizeof b);
+        char a[96] = "", b[96] = "";
+        const char *then = started[i].path ? started[i].path : "";
+        plat_mutex_lock(&sig_lock);   // read in place: the Mods tab asks this for every mod at each refresh
+        if (cur_sig[i] && strcmp(cur_sig[i], then)) {
+            sig_entry(then, id, a, sizeof a);
+            sig_entry(cur_sig[i], id, b, sizeof b);
+        }
+        plat_mutex_unlock(&sig_lock);
         if (b[0] && !a[0]) how = 2;
         else if (a[0] && b[0] && strcmp(a, b)) how = 1;
     }
@@ -1671,11 +1774,7 @@ void romfs_mods_check_files(void) {
 static int stale_now(void) {
     plat_mutex_lock_shared(&lock);
     int changed = 0;
-    for (int i = 0; !changed && i < nstarted; i++) {
-        char sig[SIG_CAP];
-        sig_now(i, sig, sizeof sig);
-        changed = !started[i].path || strcmp(sig, started[i].path) != 0;
-    }
+    for (int i = 0; !changed && i < nstarted; i++) changed = !started[i].path || !sig_is(i, started[i].path);
     plat_mutex_unlock_shared(&lock);
     return changed;
 }
@@ -1698,9 +1797,9 @@ static void premerge_run(void *arg) {
     Merged done[STARTED_CAP];
     int nd = 0;
     uint64_t t0 = plat_now_ms();
-    for (int k = 0; k < nk; k++) {
+    char *sig = malloc(SIG_CAP);
+    for (int k = 0; sig && k < nk; k++) {
         BdatModFiles in[MOD_CAP];
-        char sig[SIG_CAP];
         int ok = 1, merge = 0;
         uint64_t t = plat_now_ns();
         plat_mutex_lock_shared(&lock);
@@ -1710,18 +1809,22 @@ static void premerge_run(void *arg) {
         // map's lock (this thread runs below normal priority); ahead_state compares it with the newest look, and a
         // look that began earlier doesn't replace it (set_sig), so the merge can't seem out of date and bdat_merge_auto
         // merge again and again
-        sig_of(in, nin, sig, sizeof sig);
+        sig_of(in, nin, sig, SIG_CAP);
         plat_mutex_lock_shared(&lock);
         set_sig(keys[k], sig, t);
         plat_mutex_unlock_shared(&lock);
-        // as the next start would: merged where there is something to merge; else one mod's copy or the game's own
-        if (ok && (merge || (nin == 1 && mod_ids_moved(in[0].id, moved_kinds(keys[k])))) && mount[0]) bdat_merge_prepare(mount, keys[k], in, nin);
+        // as the next start would: merged where a mod has something to merge, one mod's copy too (what it lacks of the
+        // game's is kept; its raster only when a number moved); else the game's own
+        if (ok && (merge || (nin == 1 && (!is_raster(keys[k]) || mod_ids_moved(in[0].id, moved_kinds(keys[k]))))) &&
+            mount[0])
+            bdat_merge_prepare(mount, keys[k], in, nin);
         free_gathered(in, nin);
         done[nd].key = strdup(keys[k]);
         done[nd].path = strdup(sig);
         nd++;
     }
-    rt_log("romfs mods: %d data table%s merged ahead for the next start, in %llu ms", nk, nk == 1 ? "" : "s",
+    free(sig);
+    rt_log("romfs mods: %d data table%s merged ahead for the next start, in %llu ms", nd, nd == 1 ? "" : "s",
            (unsigned long long)(plat_now_ms() - t0));
     plat_mutex_lock(&lock);
     Merged gone[STARTED_CAP];
@@ -1769,10 +1872,10 @@ static int ahead_state(void) {
     plat_mutex_lock_shared(&lock);
     int same = nahead > 0 && nahead >= nstarted;
     for (int i = 0; same && i < nahead; i++) {
-        char sig[SIG_CAP] = "";
-        for (int j = 0; j < nstarted; j++)
-            if (ahead[i].key && !strcmp(started[j].key, ahead[i].key)) sig_now(j, sig, sizeof sig);
-        same = ahead[i].path && !strcmp(sig, ahead[i].path);
+        int now = 0;
+        for (int j = 0; j < nstarted && ahead[i].key && ahead[i].path && !now; j++)
+            now = !strcmp(started[j].key, ahead[i].key) && sig_is(j, ahead[i].path);
+        same = now;
     }
     plat_mutex_unlock_shared(&lock);
     return same ? 2 : 0;
@@ -1780,22 +1883,29 @@ static int ahead_state(void) {
 
 int romfs_mods_priority(char (*ids)[65], int cap) {
     if (!mods_root() || cap <= 0) return 0;
-    return read_enabled(ids, cap < MOD_CAP ? cap : MOD_CAP, 0);
+    return read_enabled(ids, cap, 0);
 }
 
 int romfs_mods_move(const char *id, int up) {
     if (!mods_root() || !id) return 0;
-    char lines[LINE_CAP][LINE_LEN], tmp[LINE_LEN];
-    int n = read_lines(lines, LINE_CAP), i = 0;
-    if (n < 0) return 0;
+    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines), tmp[LINE_LEN];
+    int n = lines ? read_lines(lines, LINE_CAP) : -1, i = 0;
+    if (n < 0) {
+        free(lines);
+        return 0;
+    }
     while (i < n && strcmp(lines[i], id)) i++;
     int j = i;   // the next mod that is on above or below; comment lines (and turned-off places) stay where they are
     do j += up ? -1 : 1; while (j >= 0 && j < n && !is_mod_line(lines[j]));
-    if (i == n || j < 0 || j >= n) return -1;   // not listed any more, or already at that end: nothing written
+    if (i == n || j < 0 || j >= n) {   // not listed any more, or already at that end: nothing written
+        free(lines);
+        return -1;
+    }
     memcpy(tmp, lines[i], sizeof tmp);
     memcpy(lines[i], lines[j], sizeof tmp);
     memcpy(lines[j], tmp, sizeof tmp);
     int ok = write_lines(lines, n);
+    free(lines);
     rt_log("romfs mods: %s moved %s in the priority list from the menu%s", id, up ? "up" : "down",
            ok ? "" : " (the list could not be written)");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);

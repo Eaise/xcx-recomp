@@ -55,6 +55,11 @@ controller or a Steam Deck), and open the **Mods** tab. Click your mod: the **On
 You can turn mods on and off here too, without leaving the game. This tab can also install some of the mods in the list.
 Files you downloaded yourself are added in XCX Setup.
 
+The tab asks before it replaces a mod you put in the `mods` folder yourself or changed after it was installed. If you
+click **Replace**, your old copy is kept in `mods/.previous` in your game's folder. Nothing deletes it, so you can
+empty that folder yourself. A mod that an older version of XCX Recomp installed is asked about too, since
+those didn't write down what they put there.
+
 ## When to restart the game
 
 **After you turn a mod on or off, close the game and start it again.** That always works. Save first.
@@ -86,13 +91,14 @@ You lose what you played after making the copy. It's still in the folder you ren
 | **Play** at the top can't be opened, but **Mods** can | This XCX Setup is a different version from your game, for example because you updated from inside the game, or its last run didn't finish. If it didn't finish, click **Setup** at the top, then **Start**. With a different version you can still add mods. Open your game's folder yourself for step 3, and start the game the way you usually do. Don't click **Start** in an older Setup: it would build the older version again. |
 | "The mod library could not be reached" | Check your internet connection and click **Refresh**. You can still add mods you downloaded. |
 | Your file ends in `.7z`, and you can't pick it or Setup says "7z archives are not read yet" | Unpack it (with 7-Zip on Windows, Ark on a Steam Deck), pack what was inside into a zip, and add the zip. |
-| "The archive holds no game files XCX Recomp can use" | Look inside the file. If there's another zip in it, unpack the outer one and add the inner one. If there's only an `exefs` folder, the mod is code for the Switch and can't work here. If there's only a `cheats` folder, make a folder for the mod inside `mods` in your game's folder, put `cheats` in it (the folder's name must be all lowercase), and see [Mods with cheats](#mods-with-cheats). If there's a `mod.json` but no game files and no `main.lua`, the mod is made of rules or data only. This needs a version after 0.2.1, and its XCX Setup adds such a file as it is, so update first and add the file again. If you still see this message, something in the file besides the mod stops it, so put the mod in by hand: unpack the file. The folder that has `mod.json` right inside it needs a name that starts with a lowercase letter and has only lowercase letters, numbers and dashes. If there's no such folder, make one and put `mod.json` in it. Then follow steps 3 to 5 of [Lua mods](#lua-mods). |
-| Setup says its choice of files is a guess, or names `main.lua` | If it names `main.lua`, click **Cancel** and see [Lua mods](#lua-mods). If not, read the mod's own instructions before you go on. |
+| "The archive holds no game files XCX Recomp can use" | Look inside the file. If there's another zip in it, unpack the outer one and add the inner one. If there's only an `exefs` folder, the mod is code for the Switch and can't work here. If there's only a `cheats` folder, make a folder for the mod inside `mods` in your game's folder, put `cheats` in it (the folder's name must be all lowercase), and see [Mods with cheats](#mods-with-cheats). If there's a `mod.json` but no game files, no `main.lua` and no file ending in `.wasm`, the mod is made of rules or data only. This needs a version after 0.2.1, and its XCX Setup adds such a file as it is, so update first and add the file again. If you still see this message, something in the file besides the mod stops it, so put the mod in by hand: unpack the file. The folder that has `mod.json` right inside it needs a name that starts with a lowercase letter and has only lowercase letters, numbers and dashes. If there's no such folder, make one and put `mod.json` in it. Then follow steps 3 to 5 of [Lua mods](#lua-mods). |
+| Setup says its choice of files is a guess, or names `main.lua` or a file ending in `.wasm` | If it names `main.lua`, click **Cancel** and see [Lua mods](#lua-mods). If it names a file ending in `.wasm`, click **Cancel** too: that is a [WebAssembly mod](wasm-mods.md), and Setup can't add one from an archive. If it names neither, read the mod's own instructions before you go on. |
 | The mod isn't in the list | In XCX Setup, click **Refresh**. If a line about the mod appears, it says what's wrong. |
 | The mod says **Off** | Click it, then **Turn on**. |
 | "On, not loaded" or "On, not applied" | The rest of the line says why. If it "needs" something, update XCX Recomp. If it was made for another version of the game, look for a newer one on the mod's page. |
 | The mod is on, but nothing changed | Close the game and start it again. Then check the mod's page: some mods only work in one game language. To change it, press F1, open the **Game** tab, set **Game language**, then restart the game. |
 | Two mods change the same thing and the wrong one wins | Press F1, open **Mods**, and find **Mod priority** further down. Click **Up** beside the mod you want to win, then restart the game. |
+| "On, not loaded: at most 256 mods of game files are on at once" | Turn off a mod you don't need, or move this one up in **Mod priority**. |
 | A cheat from the mod says "needs the setup again" | See [Mods with cheats](#mods-with-cheats). |
 | The game no longer starts, or crashes | Turn the mod off in XCX Setup and try again. If that fixes it, tell the mod's author. |
 
@@ -118,8 +124,8 @@ A Lua mod has a file named `main.lua` in it. It is a small program, so only inst
 in Setup's list, install it like any other. **Add archive...** can't install one you downloaded yourself, so do this
 instead:
 
-1. Unpack the download.
-2. Find the folder that has `main.lua` right inside it. Open the file `mod.ini` beside it with a text editor and look for
+1. Unpack the download. If you added this mod to XCX Setup before, click it in the list and then **Remove**.
+2. Find the folder that has `main.lua` (or the script Setup named) right inside it. Open the file `mod.ini` beside it with a text editor and look for
    the line that starts with `id=`. The folder's name must be exactly what comes after `id=`. Rename it if it isn't. If
    there's no `mod.ini`, look for `"id"` in `mod.json` instead (such a mod needs a version after 0.2.1). If there's no
    `id` there either, use a name that starts with a lowercase letter and has only lowercase letters, numbers and dashes.

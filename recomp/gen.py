@@ -59,6 +59,7 @@ import battle_results  # noqa: E402
 import battle_spoils  # noqa: E402
 import field  # noqa: E402
 import battle_music  # noqa: E402
+import stack_size  # noqa: E402
 import dev_warp  # noqa: E402
 import grass_empty  # noqa: E402
 import render_lists  # noqa: E402
@@ -81,7 +82,7 @@ import regs  # noqa: E402
 import vlocals  # noqa: E402
 from check_content import GENERATED_MARKER  # noqa: E402
 from layout import layout, write as write_layout  # noqa: E402
-from lifter import hx  # noqa: E402
+from lifter import Insn, hx  # noqa: E402
 from module import Module  # noqa: E402
 
 TERMINATORS = ('b', 'br', 'ret', 'trap')
@@ -273,6 +274,7 @@ class Emitter:
         self.battle_spoils = battle_spoils.verified(mod)
         self.field = field.verified(mod)
         self.battle_music = battle_music.verified(mod)
+        self.stack_size = stack_size.verified(mod)
         self.appendage = appendage.verified(mod)
         self.save_pages = save_pages.verified(mod)
         self.file_cancel = file_cancel.verified(mod)
@@ -296,6 +298,7 @@ class Emitter:
         self.kept = regs.CALLEE_SAVED if callee_saved else frozenset()   # not reloaded after a call
         self.v_locals = v_locals   # recomp/vlocals.py: V registers per function in C locals (0: all in c->v)
         self.uses_patches = False
+        self.uses_patch_math = False
         self.stats = Counter()
         self.unsupported = Counter()
 
@@ -340,13 +343,15 @@ class Emitter:
 
     def replacements(self, a):
         """The lifted words of each alternative of the patched site a, in set order. Only the last word of an
-        alternative may branch out of it (bl, b, b.cond / cbz / tbz, ret, br); a word with @<index>
+        alternative may branch out of it (bl, blr, b, b.cond / cbz / tbz, ret, br); a word with @<index>
         (recomp/patches.py) branches inside it and lifts as a Local."""
         out = []
         for _, words in self.patched[a]:
             lifted = []
             for w in words:
-                if isinstance(w, tuple):   # ('to', word, index)
+                if isinstance(w, tuple) and w[0] == 'call':
+                    lifted.append(Insn('op', code=patches.emit_call_c(w)))
+                elif isinstance(w, tuple):   # ('to', word, index)
                     r = self.mod.lifter.lift(w[1], a)
                     if r.kind not in ('b', 'bcond'):
                         raise patches.PatchError(f'{a:#x}: replacement word {w[1]:08x}@{w[2]} is a {r.kind}')
@@ -355,7 +360,7 @@ class Emitter:
                     lifted.append(self.mod.lifter.lift(w, a))
             for j, r in enumerate(lifted):
                 last = j == len(lifted) - 1
-                if r.kind != 'op' and not isinstance(r, Local) and not (last and r.kind in ('bl', 'b', 'bcond', 'ret', 'br')):
+                if r.kind != 'op' and not isinstance(r, Local) and not (last and r.kind in ('bl', 'blr', 'b', 'bcond', 'ret', 'br')):
                     w = words[j]
                     raise patches.PatchError(f'{a:#x}: replacement word {w:08x} is a {r.kind}')
             out.append(lifted)
@@ -421,7 +426,7 @@ class Emitter:
                 effects.append(self.patched_effect(ins, a))
                 for words in self.replacements(a):
                     r = words[-1]
-                    if r.kind == 'bl':
+                    if r.kind in ('bl', 'blr'):
                         calls.add(i)
                     elif r.kind == 'br' or (r.kind in ('b', 'bcond') and not isinstance(r, Local)
                                             and not entry <= r.target < end):
@@ -438,7 +443,7 @@ class Emitter:
         if self.packed(ins, a):
             # every alternative runs on c->nzcv, the flags copied in before and out after (patch()): one packed read
             # and write. A call in the site would come between the cave's flags and the copy out.
-            if ins.kind == 'bl' or any(w[-1].kind == 'bl' for w in self.replacements(a)):
+            if ins.kind == 'bl' or any(w[-1].kind in ('bl', 'blr') for w in self.replacements(a)):
                 raise patches.PatchError(f'{a:#x}: a patched call whose site carries flags')
             return True, 'nz'
         # a self-contained alternative that is not packed keeps its flags in c->nzcv: the function's pass it untouched
@@ -453,7 +458,7 @@ class Emitter:
         if any(e[1] != alts[0][1] for e in alts):
             raise patches.PatchError(f'{a:#x}: the alternatives write different flags ({[e[1] for e in alts]})')
         reads = any(e[0] for e in alts)
-        if (alts[0][1] or reads) and (ins.kind == 'bl' or any(w[-1].kind == 'bl' for w in mine)):
+        if (alts[0][1] or reads) and (ins.kind == 'bl' or any(w[-1].kind in ('bl', 'blr') for w in mine)):
             raise patches.PatchError(f'{a:#x}: a patched call that uses flags')
         return reads, alts[0][1]
 
@@ -649,6 +654,8 @@ class Emitter:
                 return op(i, r.code)
             if r.kind == 'bl':
                 return call(r.target, a)
+            if r.kind == 'blr':   # a replacement's last word only: a call through rt_dispatch that returns after the site
+                return f'c->pc = {r.target}; c->x[30] = {hx(a + 4)}; {spill}rt_dispatch(c);{reload_call}'
             if r.kind == 'b':
                 return jump(r.target, i)
             if r.kind == 'bcond':
@@ -684,6 +691,8 @@ class Emitter:
                     text += f' {out}'
                 line += f' if (rt_patch_on[{k}]) {{ {text} }} else'
             self.uses_patches = True
+            if any(isinstance(w, tuple) and w[0] == 'call' for _, raw in self.patched[a] for w in raw):
+                self.uses_patch_math = True
             self.stats['patched_sites'] += 1
             orig = one(i, ins, a, None, out)
             if on_f and ins.kind != 'b':
@@ -745,6 +754,8 @@ class Emitter:
                     emit(i, '    ' + hook)
                 if self.grass_empty and (hook := grass_empty.after(mod, a)):
                     emit(i, '    ' + hook)
+                if self.stack_size and (hook := stack_size.after(mod, a)):
+                    emit(i, '    ' + hook)
             elif k == 'trap':
                 emit(i, f'    {spill}{fx(i, ins.code)}')
             elif k in ('b', 'bcond'):
@@ -804,6 +815,7 @@ def chunk_text(name, number, emitter, fns):
     """C text of one chunk. fns: [(entry, end)]."""
     body, refs = [], set()
     emitter.uses_patches = False
+    emitter.uses_patch_math = False
     for entry, end in fns:
         lines, r = emitter.function(entry, end)
         body.append('\n'.join(lines))
@@ -825,12 +837,18 @@ def chunk_text(name, number, emitter, fns):
         hook_header += '#include "enemy_index.h"\n'
     if any('creator_ui_' in s for s in body):
         hook_header += '#include "creator_ui.h"\n'
+    if any('creator_modify_' in s for s in body):
+        hook_header += '#include "creator_modify.h"\n'
     if any('avatar_hair_' in s for s in body):
         hook_header += '#include "avatar_hair.h"\n'
     if any('avatar_beard_' in s for s in body):
         hook_header += '#include "avatar_beard.h"\n'
     if any('grass_empty_' in s for s in body):
         hook_header += '#include "grass_empty.h"\n'
+    if any('stack_size_' in s for s in body):
+        hook_header += '#include "stack_size.h"\n'
+    if emitter.uses_patch_math:
+        hook_header += '#include "patch_math.h"\n'
     vdef = '#define RT_VLOCALS 1\n' if emitter.v_locals else ''   # runtime/simd.h: the V-locals accessors
     return (header(f'{name} chunk {number:04d}') + vdef + '#include "cpu.h"\n#include "simd.h"\n' + hook_header + '\n'
             + protos + '\n' + '\n\n'.join(body) + '\n')
@@ -1146,6 +1164,7 @@ def main():
     tutorials.validate_patches(table)
     dev_warp.validate_patches(table)
     grass_empty.validate_patches(table)
+    stack_size.validate_patches(table)
     mod_state.validate_patches(table)
     romfs_mods.validate_patches(table)
     render_lists.validate_patches(table)
@@ -1174,7 +1193,7 @@ def main():
         t = time.perf_counter()
         path = args.exefs / name
         mod = Module(name, path, base, 'c')
-        # runtime/romfs_mods.c serves a facial hair head mod only in a build whose main_table.c says it has the hooks
+        # runtime/boot.c turns the creator's capabilities on only in a build whose main_table.c says it has the hooks
         beard_hooks = avatar_beard.verified(mod)
         patches.check(table, mod, name)
         starts, dstats = discover(mod, patches.call_targets(table, name, base))

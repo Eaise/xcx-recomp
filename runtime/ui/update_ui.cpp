@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <string>
 
@@ -17,6 +18,7 @@ extern "C" {
 #include "cfg.h"
 #include "coop_couch.h"
 #include "platform/platform.h"
+#include "qr_code.h"
 #include "romfs_mods.h"
 #include "ui_text.h"
 #include "update_check.h"
@@ -70,6 +72,10 @@ int g_upg_busy_seen = -1;
 bool g_restart_armed;
 bool g_rollback_armed;       // Go back, the same way: a second press in the world
 enum { FOCUS_NONE, FOCUS_CANCEL, FOCUS_PAGE } g_focus;
+// Release page where no browser can show (release_page): the address and its QR code stand in the notes' place
+bool g_page;
+char g_page_url[160];
+QrCode g_page_qr;
 // What's new: the installed version's notes, once at the title screen after an update, or from F1 (a button
 // in the update and status windows, the plate under RecompLauncher)
 bool g_wn;                   // the What's new window is up
@@ -115,6 +121,7 @@ void open_window(const char *why) {
     if (g_window || g_wn) return;
     g_status = false;
     g_window = g_window_new = g_notes_top = true;
+    g_page = false;
     g_last_read = false;
     g_upg_busy_seen = -1;
     g_restart_armed = g_rollback_armed = false;
@@ -233,11 +240,37 @@ void skip(const UpdRelease *r) {
     g_window = false;
 }
 
+void page_url(const UpdRelease *r, char *out, size_t n) { snprintf(out, n, "%s%s", kReleases, r->tag); }
+
+// Steam's game mode: the session is gamescope, which draws one program at a time. xdg-open reports success there and
+// usually shows nothing. Not SteamDeck=1: Steam sets that for a game started in desktop mode too, where the browser
+// does show. gamescope sets the variable itself, so a game run in a gamescope window on a desktop gets the address too.
+// Asked on every system, so the Windows build under Proton is covered when Proton passes the variable on.
+bool game_mode(void) {
+    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+    return desktop && strstr(desktop, "gamescope");
+}
+
+// The browser, or in game mode the address in the window itself. The address shows as well when the opener itself cannot
+// start (Linux without xdg-open); a browser that fails later is not noticed, since plat_open_url does not wait for it.
 void release_page(const UpdRelease *r) {
-    char url[160];
-    snprintf(url, sizeof url, "%s%s", kReleases, r->tag);
-    int ok = plat_open_url(url);
-    rt_log("update: release page %s%s", url, ok ? "" : ": could not start the browser");
+    char url[sizeof g_page_url];
+    page_url(r, url, sizeof url);
+    const bool shown_here = game_mode();
+    if (!shown_here && plat_open_url(url)) {
+        rt_log("update: release page %s", url);
+        return;
+    }
+    snprintf(g_page_url, sizeof g_page_url, "%s", url);
+    qr_encode(&g_page_qr, url);
+    g_page = true;
+    rt_log("update: release page %s: %s; its address shows in the window", url,
+           shown_here ? "game mode shows no browser" : "could not start the browser");
+}
+
+void close_page(void) {
+    g_page = false;   // the notes come back where they were scrolled to
+    rt_log("update: release page address closed");
 }
 
 }   // namespace
@@ -644,6 +677,55 @@ static void notes_panel(const UpdStatus &st, ImVec2 size, float scale, bool game
     ImGui::PopStyleVar();
 }
 
+// The release page's address in the notes' place: what to do with it, its QR code (black on white with the white border
+// readers need, in both looks), and the address as text, on one line or broken before its /releases/ part.
+static void page_panel(ImVec2 size, float scale, bool game) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(20 * scale), roundf(16 * scale)));
+    if (game) ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.04f, 0.06f, 0.10f, 0.55f));
+    ImGui::BeginChild("##page", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImFont *font = ImGui::GetFont();
+    const ImVec2 p = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
+    const float fs = ImGui::GetFontSize(), gap = roundf(12 * scale), mid = p.x + room.x * 0.5f;
+    const ImU32 text = game ? look::kText : ImGui::GetColorU32(ImGuiCol_Text);
+    const char *say = menu_text(UI_UPD_PAGE_SCAN);
+    dl->AddText(font, fs, p, text, say, nullptr, room.x);
+    const float top = p.y + font->CalcTextSizeA(fs, FLT_MAX, room.x, say).y + gap;
+
+    // the address, at the bottom
+    const char *rest = strstr(g_page_url, "/releases/"), *end = g_page_url + strlen(g_page_url);
+    const bool one = !rest || ImGui::CalcTextSize(g_page_url).x <= room.x;
+    const char *from[2] = {g_page_url, rest}, *to[2] = {one ? end : rest, end};
+    const int lines = one ? 1 : 2;
+    float y = roundf(p.y + room.y - lines * fs * 1.25f);
+    const float bottom = y - gap;
+    for (int i = 0; i < lines; i++, y += roundf(fs * 1.25f)) {
+        float w = ImGui::CalcTextSize(from[i], to[i]).x, s = fs;
+        if (w > room.x) s = fs * room.x / w, w = room.x;   // a very long tag: smaller, never cut
+        dl->AddText(font, s, ImVec2(roundf(mid - w * 0.5f), y), game ? look::kLabel : text, from[i], to[i]);
+    }
+
+    // the code between them, in whole pixels per module so every edge is sharp
+    const int side = g_page_qr.side + 2 * QR_QUIET;
+    const float m = floorf(fminf(room.x, bottom - top) / side), full = m * side;
+    if (g_page_qr.side && m >= 1) {
+        const ImVec2 a(roundf(mid - full * 0.5f), roundf(top + (bottom - top - full) * 0.5f));
+        dl->AddRectFilled(a, ImVec2(a.x + full, a.y + full), IM_COL32(255, 255, 255, 255));
+        for (int r = 0; r < g_page_qr.side; r++)
+            for (int c = 0; c < g_page_qr.side; c++) {
+                const int start = c;
+                while (c < g_page_qr.side && g_page_qr.dark[r][c]) c++;
+                if (c == start) continue;
+                const ImVec2 q(a.x + (start + QR_QUIET) * m, a.y + (r + QR_QUIET) * m);
+                dl->AddRectFilled(q, ImVec2(q.x + (c - start) * m, q.y + m), IM_COL32(0, 0, 0, 255));
+            }
+    }
+    ImGui::EndChild();
+    if (game) ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+}
+
 // A full-screen catcher under a window (the update window, the status, What's new): it dims F1 and takes every click
 // and wheel turn outside the window, so nothing behind it (tabs, rows, Continue) reacts while the window is up. It is
 // brought to the front without taking the focus: the window above takes it every frame, and two windows taking turns
@@ -773,6 +855,11 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
         g_window_new = g_notes_top = true;
         g_rollback_armed = g_restart_armed = false;
         g_focus = FOCUS_NONE;
+    }
+    if (g_page) {   // the address is another release's now (a check found a newer one, or the release went)
+        char url[sizeof g_page_url] = "";
+        if (r) page_url(r, url, sizeof url);
+        if (strcmp(url, g_page_url)) close_page(), g_notes_top = true;
     }
     char have[32];
     upd_installed(have, sizeof have);
@@ -999,8 +1086,10 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
                        : ImGui::Button(menu_text(UI_UPD_SKIP), ImVec2(left_w, row_h));
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + row_gap - gs.ItemSpacing.y);
         ImGui::SetCursorPosX(pad_x);
-        page = game ? look::button(menu_text(UI_UPD_RELEASE_PAGE), ImVec2(left_w, row_h), scale)
-                    : ImGui::Button(menu_text(UI_UPD_RELEASE_PAGE), ImVec2(left_w, row_h));
+        // while the address shows, the same button goes back to the notes (one ID, so it keeps the cursor)
+        char label[96];
+        snprintf(label, sizeof label, "%s###release_page", menu_text(g_page ? UI_MENU_HINT_BACK : UI_UPD_RELEASE_PAGE));
+        page = game ? look::button(label, ImVec2(left_w, row_h), scale) : ImGui::Button(label, ImVec2(left_w, row_h));
         if (g_focus == FOCUS_PAGE) take_focus();
     }
     if (g_window_new) {   // Release page takes the cursor: a quick Y then A must not skip (Skip can't be undone here)
@@ -1025,7 +1114,9 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
     // NoNav on the window alone is not enough: ImGui's EndChild still adds a scrolling child to its parent as a nav
     // target, and UP from Skip then landed on the notes when a wrapped note made the gap to the button above larger
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    if (r) {
+    if (g_page) {
+        page_panel(notes_size, scale, game);
+    } else if (r) {
         notes_panel(st, notes_size, scale, game);
     } else {   // going back: what it does, in the notes' place
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(20 * scale), roundf(16 * scale)));
@@ -1043,23 +1134,32 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
     }
     ImGui::PopItemFlag();
 
-    if (game) {   // the footer's hints, right-aligned as in the mock-ups: A Select, the right stick Scroll, B Close
+    if (game) {   // the footer's hints, right-aligned as in the mock-ups: A Select, the right stick Scroll, B Close (or Back)
         const char *k_a = pad ? "A" : "Enter", *k_b = pad ? "B" : "Esc";
         float hw = 0, g6 = roundf(6 * scale), g22 = roundf(22 * scale);
         hw += look::cap_width(k_a, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SELECT)).x + g22;
-        hw += scroll_hint_width(pad, scale);
-        hw += look::cap_width(k_b, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(UI_UPD_HINT_CLOSE)).x;
+        const UiTextId b_word = g_page ? UI_MENU_HINT_BACK : UI_UPD_HINT_CLOSE;
+        if (!g_page) hw += scroll_hint_width(pad, scale);   // the address does not scroll
+        hw += look::cap_width(k_b, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(b_word)).x;
         float x = b.x - pad_x - hw, cy = b.y - foot * 0.5f - roundf(4 * scale);
         hint(dl, x, cy, k_a, pad, UI_UPD_HINT_SELECT, scale);
-        scroll_hint(dl, x, cy, pad, scale);
-        hint(dl, x, cy, k_b, pad, UI_UPD_HINT_CLOSE, scale);
+        if (!g_page) scroll_hint(dl, x, cy, pad, scale);
+        hint(dl, x, cy, k_b, pad, b_word, scale);
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) close = true;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+        if (g_page) {   // back to the notes first; the next press closes the window
+            page = true;
+            g_focus = FOCUS_PAGE;   // ImGui drops the cursor on B and Esc: back on Release page
+        } else {
+            close = true;
+        }
+    }
     ImGui::End();
     if (!restart && (skip_it || page || get || cancel || drop || keep || pause || back || close)) g_restart_armed = false;
     if (!back && (skip_it || page || get || cancel || drop || keep || pause || restart || check || close)) g_rollback_armed = false;
     if (notes) open_whats_new("from the update window", false);   // closes this window; the next opening asks afresh
     if (skip_it) skip(r);
+    else if (page && g_page) close_page();
     else if (page) release_page(r);
     else if (get) rt_log("update: Update pressed for %s%s", r->tag, upg_start(r) ? "" : ": not started");
     else if (cancel || drop) {

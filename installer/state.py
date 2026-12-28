@@ -1,8 +1,8 @@
 """xcx-install.json in the install folder: what built it and which steps finished.
 
     {"format": 1, "release": "...", "complete": "<release>", "lang": "en-US",
-     "inputs": {"base": {"name", "size", "sha256"}, "update": {...}},
-     "paths": {"base": "<absolute path>", "update": ..., "dlc": [...], "keys": ...},
+     "inputs": {"extracted": "<the game folder or .nup the extraction read>"},
+     "paths": {"base": "<the same, as an absolute path>"},
      "steps": {"<step>": {"key": "<input fingerprint>", "release": "...", "finished": "<UTC time>", "seconds": 12.3,
                           ...the step's own fields}}}
 
@@ -11,8 +11,10 @@ the folder (installer/play.py: only such a folder offers Play). A step's key fin
 current one and whose output still checks out is not run again. The file is replaced atomically after each step.
 Beside it, xcx-install.done is there only while the folder holds a finished build, so a launcher can tell by the
 file alone (recomplauncher.json, prepare.done).
-"paths" are the player's files as the last run named them (installer/recent.py, merge_paths), so the next setup
-window fills them in. No key value or keys file content is ever stored, only the keys file's path.
+Records of earlier releases name other inputs ("base", "update", "dlc", "keys"); nothing reads those, and the finished
+steps of such a folder stay current.
+"paths" is the player's game as the last run named it (installer/recent.py, merge_paths), so the next setup
+window fills it in.
 """
 import json
 import os

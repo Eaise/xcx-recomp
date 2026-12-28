@@ -22,6 +22,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
+#include "ui/menu_nav.h"
 #include "backends/imgui_impl_vulkan.h"
 #include "ui/binds_page.h"
 extern "C" {
@@ -34,6 +35,7 @@ extern "C" {
 #include "ui/update_ui.h"
 
 extern "C" {
+#include "builtin_mods.h"
 #include "cfg.h"
 #include "clipboard_text.h"
 #include "coop_couch.h"
@@ -93,6 +95,7 @@ int rt_crowd_available(void);
 int rt_effects_available(void);   // vk_exec_draw.c: the Effects rows apply on this build
 int sim_online_available(void);   // sim_online.c
 int online_coop_available(void);  // online_route.c: a co-op add-on registered (Co-op and Hybrid)
+int sim_online_pending(void);     // sim_online.c: a change of the Online mode row waits: 1 for the title, 2 the next start
 int online_addon_serves_squad(void);  // online_route.c: the add-on serves Quick Assignment and squad tasks
 int online_mode_setting(void);  // online_route.c: the Online mode as set (ONLINE_* = the row's order)
 int coop_addon_registered(void);  // coop_addon.c: the built-in co-op add-on is on
@@ -372,7 +375,7 @@ static void make_context(void) {
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    menu_nav_setup();
     io.BackendPlatformName = "xcx_menu";
 #ifndef _WIN32   // Windows: Dear ImGui's own handlers use the system clipboard; elsewhere it keeps text of its own
     ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
@@ -461,8 +464,23 @@ static int fonts_up(float scale) {
         merged++;
         ImFontGlyphRangesBuilder b;
         b.AddText(ui_text_in("en", kCjk[i].name));
-        if (!strcmp(code, lang))
+        if (!strcmp(code, lang)) {
             for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(code, (UiTextId)id));
+            // our mods whose words are in their folder: the description, the settings page and what they show in the game
+            const char *mods = romfs_mods_dir();
+            char files[3][32] = {"library.ini", "mod.json"};
+            snprintf(files[2], sizeof files[2], "text/%s.json", code);
+            const char *mod;
+            for (int k = 0; mods && (mod = builtin_mods_moved_at(k)); k++)
+                for (const char *file : files) {
+                    char at[4300];
+                    uint64_t n = 0;
+                    snprintf(at, sizeof at, "%s/%s/%s", mods, mod, file);
+                    char *words = (char *)plat_file_read(at, &n);
+                    if (words) b.AddText(words, words + n);
+                    free(words);
+                }
+        }
         if (!strcmp(code, game_lang)) {
             static const UiTextId entry[] = {UI_SWKBD_TITLE, UI_SWKBD_PROMPT, UI_SWKBD_OK, UI_SWKBD_CANCEL,
                                              UI_SWKBD_SPACE, UI_SWKBD_BACKSPACE, UI_SWKBD_SHIFT,
@@ -570,6 +588,7 @@ extern "C" void menu_vk_release(void) {
 // Any other line goes to a hook another file added (test_plan_op).
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_ADVANCED, TAB_MODS, TAB_CREDITS, TAB_CHEATS,
        TAB_COUNT };
+static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -1111,12 +1130,9 @@ static void tab_game(float scale) {
     if (!rt_battle_spoils_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
     const char *bs_names[] = {menu_text(UI_MENU_DAY_ORIGINAL), menu_text(UI_MENU_BATTLE_SPOILS_STREAMLINED)};
     opt_choice_list("XCX_BATTLE_SPOILS", UI_MENU_BATTLE_SPOILS, br_values, bs_names, 2, UI_MENU_BATTLE_SPOILS_DESC);
+    // Target Lines had its row here and is a mod now (docs/target-lines.md): a notice in that place, which opens the Mods tab
     if (!rt_target_lines_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-    static const char *const tl_values[] = {"off", "on_you", "enemies", "all"};
-    const char *tl_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_TARGET_LINES_ON_YOU),
-                              menu_text(UI_MENU_TARGET_LINES_ENEMIES), menu_text(UI_MENU_TARGET_LINES_ALL)};
-    opt_choice_list("XCX_TARGET_LINES", UI_MENU_TARGET_LINES, tl_values, tl_names,
-                    (int)(sizeof tl_values / sizeof *tl_values), UI_MENU_TARGET_LINES_DESC);
+    if (opt_button("##moved_target_lines", UI_MENU_TARGET_LINES, UI_MENU_MOVED_DESC, menu_text(UI_MENU_MOVED))) g_tab_request = TAB_MODS;
     {   // sim_online.c: the 2.0.0 update's online play with no server; greyed with its note on other game builds
         opt_group(UI_MENU_SIM_ONLINE_GROUP);
         // Online mode: Off / Simulated / Co-op / Hybrid, all four always listed. Without a
@@ -1125,8 +1141,11 @@ static void tab_game(float scale) {
         static const char *const mode_values[] = {"off", "simulated", "coop", "hybrid"};
         const char *mode_names[] = {menu_text(UI_MENU_ONLINE_OFF), menu_text(UI_MENU_ONLINE_SIMULATED),
                                     menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
-        int mode_cur = online_mode_setting();   // as a start would read it
+        int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
         const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
+        // A change that waits (in the world in any mode but Off: the title; a stand-in session handed out: the next start;
+        // sim_online.c apply_blocked): say so under the row
+        if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
         opt_choice_list("XCX_ONLINE_MODE", UI_MENU_SIM_ONLINE, mode_values, mode_names, 4, UI_MENU_SIM_ONLINE_DESC,
                         mode_cur, soon);
@@ -1445,7 +1464,7 @@ static int ctl_page_of(const char *key) {
     static const struct { const char *prefix; int page; } rows[] = {
         {"XCX_GLYPH_", CTL_HOME}, {"XCX_PAD_LAYOUT", CTL_PAD}, {"XCX_MOTION", CTL_PAD}, {"XCX_RUMBLE_", CTL_PAD},
         {"XCX_STICK_", CTL_PAD}, {"##stick_", CTL_PAD}, {"##binds_reset_pad", CTL_PAD}, {"XCX_MOUSE_SENS", CTL_KEYS},
-        {"XCX_WALK_", CTL_KEYS}, {"##binds_reset_keys", CTL_KEYS},
+        {"XCX_WALK_", CTL_KEYS}, {"XCX_KEY_LAYOUT", CTL_KEYS}, {"##binds_reset_keys", CTL_KEYS},
     };
     for (const auto &r : rows)
         if (!strncmp(key, r.prefix, strlen(r.prefix))) return r.page;
@@ -1964,7 +1983,14 @@ static void reset_all(void) {
         rt_log("menu: out of memory, no setting was reset");
         return;
     }
-    for (int i = 0; i < n; i++) keys[i] = cfg_meta_at(i)->key;
+    // The bindings stay, and with them the key layout their lines were written against.
+    const bool keep_layout = input_bind_lines_change_keys();
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        const char *key = cfg_meta_at(i)->key;
+        if (!keep_layout || strcmp(key, "KEY_LAYOUT")) keys[m++] = key;
+    }
+    n = m;
     keys[n++] = "FPS60";   // alias (CFG_KEY): not in cfg_meta_at(), but still read while fps_unlock is unset
     int done = cfg_reset(keys, n);
     free(keys);
@@ -2272,8 +2298,6 @@ static void tab_advanced(float scale) {
 
     opt_group(UI_MENU_GROUP_TEXMEM);
     opt_toggle("XCX_LOW_MEMORY", UI_MENU_LOW_MEMORY, UI_MENU_LOW_MEMORY_DESC);
-    static const UiTextId astc[] = {UI_MENU_ASTC_AUTO, UI_MENU_ASTC_GPU, UI_MENU_ASTC_NATIVE, UI_MENU_ASTC_CPU};
-    opt_choice("XCX_ASTC", UI_MENU_ASTC, astc, 4, UI_MENU_ASTC_DESC);
     static const UiTextId mem[] = {UI_MENU_MEMORY_AUTO, UI_MENU_MEMORY_IMPORT, UI_MENU_MEMORY_MIRROR,
                                    UI_MENU_MEMORY_VERIFY};
     opt_choice("XCX_MEMORY", UI_MENU_MEMORY, mem, 4, UI_MENU_MEMORY_DESC);
@@ -2382,7 +2406,6 @@ static int tab_position(const int *order, int tabs, int tab) {
 static int g_tab;               // the tab shown
 static uint64_t g_registered_epoch;
 static char g_registered_owner[65];
-static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
 // One step of looking for a setting's row on every tab, the open one first (the plan's focus step, What's new's Try it).

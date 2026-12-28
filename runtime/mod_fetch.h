@@ -16,6 +16,7 @@ const char *mod_fetch(const char *url, const char *path, uint64_t max, FetchProg
 #define MOD_FETCH_TOO_BIG "the file is larger than the library says"
 #define MOD_FETCH_NOT_SAVED "the download could not be saved: its folder cannot be written"   // path could not be made
 #define MOD_FETCH_WRITE_FAILED "the file could not be written to the disk"
+#define MOD_FETCH_NO_CURL "curl, which downloads mods on Linux, is missing"
 #define MOD_FETCH_STOPPED "the download was stopped"
 
 // One download's extra parts, for callers that stop it or tell failures apart: the in-game update's download

@@ -121,7 +121,7 @@ void rt_dev_console_command(Cpu *c);    // dev_warp.c: logs the barracks console
 void rt_dev_state_load(Cpu *c);         // dev_state.c: applies XCX_DEV_STATE before a load's accepted list is copied
 void dev_grant_frame(Cpu *c);           // dev_grant.c: XCX_DEV_GRANT's grants, from rt_dev_warp_frame behind TEST_HOOKS_ON()
 void fight_lab_frame(Cpu *c);           // fight_lab.c: the plan line "lab"'s changes, the same way
-void test_avatar_frame(Cpu *c);         // test_avatar.c: the plan line "face"'s call, the same way
+void test_avatar_frame(Cpu *c);         // test_avatar.c: the calls of the plan lines "face" and "hair", the same way
 int rt_render_job(Cpu *c);                 // render_lists.c: the render job and its command lists against the slot flip
 void rt_render_list_open(Cpu *c);
 void rt_render_list_close(Cpu *c);
@@ -135,8 +135,10 @@ void rt_layout_files_update(Cpu *c);
 // Entry hook of the native Online screens (recomp/native_ui.py). Nonzero: the call is answered (result in x0) and the
 // generated function returns at once.
 int rt_native_ui_hook(unsigned id, Cpu *c);
-// Once from rt_boot after sim_online_init(): the Online mode is applied and the route is fixed (native_ui_adapter.c).
-void rt_native_ui_route_fixed(void);
+// Whether an add-on owns a squad screen card, read again each time sim_online.c fills the routing table (native_ui_adapter.c).
+void rt_native_ui_route_read(void);
+// The card the squad screen's cursor starts on (native_ui_adapter.c): in Co-op the first one the add-on serves, else 0.
+unsigned rt_native_ui_first_card(void);
 void rt_dispatch(Cpu *c);                 // call function at c->pc
 void rt_spin_gate(Cpu *c, uint64_t head);  // a pass of a spin wait loop (kernel.c, recomp/patches.py `spin`)
 void rt_svc(Cpu *c, uint32_t imm, uint64_t pc);

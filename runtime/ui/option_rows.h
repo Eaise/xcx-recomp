@@ -82,15 +82,16 @@ void opt_text_raw(const char *text);
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step = 1,
                 const char *fmt = "%g");
 
-// Binding rows (remapping on the Controls tab): a label and its cells first..last of 0, 1 (keys) and 2 (the controller),
-// each selectable on its own (left / right move between them). opt_bind_header: the column titles above them.
+// Binding rows (remapping on the Controls tab): a label, sub (NULL none) as a smaller, dimmer line under it, and its
+// cells first..last of 0, 1 (keys) and 2 (the controller), each selectable on its own (left / right move between them).
+// opt_bind_header: the column titles above them.
 // opt_bind_row: key is the setting's name without XCX_ (BIND_A; the description names it when the environment sets it);
 // cells is indexed by the cell's number; note (NULL none) follows the description. Returns the cell A / Enter / a click
 // activated (0..2), 10 + the cell Delete, Backspace or X cleared, or -1. opt_focus_key("<key>#<cell>") puts the cursor
 // on a cell. opt_disable_next grays the row out: its cells only show their description.
 void opt_bind_header(const UiTextId cols[3], int first, int last);
-int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *const cells[3], int first, int last,
-                 const char *note = nullptr);
+int opt_bind_row(const char *key, const char *label, const char *sub, UiTextId desc, const char *const cells[3], int first,
+                 int last, const char *note = nullptr);
 
 // xcx.ini is written a moment after the last change (a held slider would rewrite it every frame) and when the menu
 // closes. opt_save_tick: on every frame the menu lays out; force: write now if anything is pending. 1 while a write is
