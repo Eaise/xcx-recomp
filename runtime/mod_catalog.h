@@ -42,8 +42,9 @@ enum { CAT_MAKER_COMMUNITY = 0, CAT_MAKER_OURS = 1 };
 enum { CAT_SCOPE_ALL = 0, CAT_SCOPE_SAVE = 1 };
 
 // Co-op (mod.json "coop"): both players must match, or it never blocks a session. UNKNOWN (no "coop" key: the default
-// for a mod.json) is to be treated exactly as BOTH; only what the player is told differs.
-enum { CAT_COOP_BOTH = 0, CAT_COOP_LOCAL = 1, CAT_COOP_UNKNOWN = 2 };
+// for a mod.json) is to be treated exactly as BOTH; only what the player is told differs. NEVER: not for co-op at all; while
+// such a mod runs, this game makes and joins no room (mod_catalog_running.h).
+enum { CAT_COOP_BOTH = 0, CAT_COOP_LOCAL = 1, CAT_COOP_UNKNOWN = 2, CAT_COOP_NEVER = 3 };
 
 // When a change takes effect (mod.json "applies"): at once, at the next area change, at the next load of a save, or
 // at the next start of the game.
@@ -143,7 +144,7 @@ typedef struct {
     int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
     char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
                                   // changes as another mod (mod_catalog_attention.h); "" when none
-    char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between
+    char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between (while none is installed, of all the list offers)
     int unsure;                   // CAT_UNSURE_*: health is fine as far as it can be told (mod_catalog_attention.h)
     CatDep needs[CAT_NEEDS];      // depends
     int need_count;

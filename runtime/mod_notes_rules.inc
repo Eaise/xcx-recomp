@@ -70,7 +70,7 @@ static const Key SAVES_NEED_KEYS[] = {
     {NULL, NULL, 0}};
 static const Spec SAVES_NEED = {.kind = K_OBJECT, .effect = MOD_EFFECT_VALUE, .keys = SAVES_NEED_KEYS};
 static const Spec SCOPE = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|all|save|"};
-static const Spec COOP = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|shared|local|"};
+static const Spec COOP = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|shared|local|never|"};
 static const Spec APPLIES = {.kind = K_WORD, .effect = MOD_EFFECT_DEFAULT, .words = "|live|area|load|restart|"};
 static const Spec MOD_ID = {.kind = K_ID, .effect = MOD_EFFECT_ENTRY, .hi = 64};
 static const Spec MOD_RANGE = {.kind = K_TEXT, .effect = MOD_EFFECT_VALUE, .over = MOD_EFFECT_VALUE, .hi = 31};

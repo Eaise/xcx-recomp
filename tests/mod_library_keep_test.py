@@ -123,6 +123,18 @@ class Both:
         self.library(hosted('shelf', '0.9'))
         self.assertEqual(self.updates(), [])
 
+    def test_an_entry_that_is_not_for_co_op_says_so_in_library_ini(self):
+        # its own files don't say it (runtime/mod_catalog_known.h reads the line); any other word of the list writes nothing
+        for page, want in (({'coop': 'never'}, True), ({'card': {'coop': 'never'}, 'coop': 'local'}, False), ({}, False),
+                           ({'scope': 'all', 'depends': ['a'], 'coop': 'never', 'card': {}}, True)):
+            self.library(hosted('shelf', '1.0', about=page))
+            shutil.rmtree(self.root / 'shelf', ignore_errors=True)
+            self.assertEqual(self.install('shelf'), '')
+            ini = (self.root / 'shelf' / 'library.ini').read_text(encoding='utf-8').splitlines()
+            self.assertEqual('coop = never' in ini, want, page)
+            self.assertTrue(ini[-1].startswith('content = '))
+            self.assertEqual(self.install('shelf'), '')   # the line is no change of the player's
+
     # ---- the question
 
     def test_a_folder_by_hand_is_replaced_only_on_a_yes_and_kept(self):

@@ -728,7 +728,7 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         snprintf(t, sizeof t, menu_text(UI_CAT_P_CASUAL_PARTS), r->cheat_parts);
         dot_line(t, kit::kHealthNote, look::kText, scale);
     } else if (cat_row_in(r, CAT_CATEGORY_CHEATS)) dot_line(menu_text(UI_CAT_P_CASUAL), kit::kHealthNote, look::kText, scale);
-    dot_line(menu_text(r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
+    dot_line(menu_text(r->coop == CAT_COOP_NEVER ? UI_CAT_P_COOP_NEVER : r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
     const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
     dot_line(menu_text(kAppliesText[ap]), ap == CAT_APPLIES_LIVE ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
 }

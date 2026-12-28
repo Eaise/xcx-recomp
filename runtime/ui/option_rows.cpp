@@ -45,6 +45,12 @@ static bool g_row_current;               // opt_row_current
 static bool g_indent_next;               // opt_indent_next: the next row is a sub-row
 static bool g_mark_next, g_mark_flip;    // opt_mark_next: the next row takes a mark; X / right-click asked to flip it
 static const char *g_mark_note;          // opt_mark_next: shown under the next row's value (NULL none)
+static unsigned g_choice_greyed;         // opt_choice_disabled_next: the next choice row's values that can't be picked
+static char g_choice_why[160];           // and why, under a greyed value
+// The greyed value the player stepped onto (shown, not written) and its row's key; idx -1 none. Dropped when that row
+// loses the cursor (g_row_focused: the last row() had it).
+static struct { char key[64]; int idx; } g_preview = {"", -1};
+static bool g_row_focused;
 // The rows of this frame's page: how many, which one has the controller / keyboard cursor (-1 none) and its id, and the
 // row that had it last frame (opt_end scrolls to the page's ends when the cursor arrives on its first or last row).
 static int g_rows, g_cursor_row;
@@ -131,6 +137,11 @@ bool opt_row_current(void) { return g_row_current; }
 
 void opt_indent_next(void) { g_indent_next = true; }
 
+void opt_choice_disabled_next(unsigned greyed, const char *why) {
+    g_choice_greyed = greyed;
+    snprintf(g_choice_why, sizeof g_choice_why, "%s", why ? why : "");
+}
+
 void opt_mark_next(const char *note) {
     g_mark_next = true;
     g_mark_note = note;
@@ -206,6 +217,7 @@ struct RowView {
     bool arrows;         // a stepper: < value >, the arrows click too
     const char *note;    // under the value instead of the "default" mark; NULL for none
     bool column;         // the value sits in the fixed value column (steppers and toggles), else right-aligned
+    bool dim = false;    // the value is one that can't be picked (opt_choice_disabled_next): drawn greyed
 };
 
 // The value column of a stepper or toggle row of width w: the same width on every row, so the arrows of all rows line up
@@ -226,13 +238,14 @@ static float fit_size(ImFont *font, float fs, float room, const char *t, float m
 }
 
 // t in [x0, x0 + room] on the line at y (font size fs), centred (a value) or left-aligned (a label): too wide for the
-// room, it is drawn smaller, down to 75 %, and below that cut short with "...". Returns true when it was cut, so the
+// room, it is drawn smaller, down to min_scale, and below that cut short with "...". Returns true when it was cut, so the
 // row can show it whole in the description pane.
 static float g_shrink_size, g_shrink_width;   // test hooks: the last shrink_text's size (over fs) and drawn width
 
-static bool shrink_text(ImDrawList *dl, float x0, float room, float y, float fs, ImU32 col, const char *t, bool centred) {
+static bool shrink_text(ImDrawList *dl, float x0, float room, float y, float fs, ImU32 col, const char *t, bool centred,
+                        float min_scale = 0.75f) {
     ImFont *font = ImGui::GetFont();
-    float tw, size = fit_size(font, fs, room, t, 0.75f, &tw);
+    float tw, size = fit_size(font, fs, room, t, min_scale, &tw);
     float ty = y + (fs - size) * 0.6f;   // a smaller size sits on about the same baseline
     if (TEST_HOOKS_ON()) g_shrink_size = size / fs, g_shrink_width = tw;   // XCX_MENU_GEOM
     if (tw <= room) {
@@ -388,6 +401,7 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
             ImGui::SetKeyOwner(k, ImGui::GetItemID());
         }
     }
+    g_row_focused = foc;
     if (foc) {
         desc_set(g_focus, desc, key, m, disabled);
         g_cursor_row = g_rows, g_cursor_id = ImGui::GetItemID();
@@ -422,7 +436,8 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
     float right = p.x + w - pad;                         // the value's right edge
     float value_left = right;
-    ImU32 vc = off ? grey() : v.is_default ? IM_COL32(195, 212, 222, 255) : IM_COL32(255, 255, 255, 255);
+    float note_x = 0, note_room = 0;                     // the value column, for the note under the value
+    ImU32 vc = off || v.dim ? grey() : v.is_default ? IM_COL32(195, 212, 222, 255) : IM_COL32(255, 255, 255, 255);
     if (v.column && v.value[0]) {
         // < value >, or a toggle's value without the arrows, in the fixed column (value_column): the arrows are drawn
         // (the font has no arrow glyphs) at the same place on every row, and a click on one steps
@@ -447,11 +462,7 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                 snprintf(d->text + n, sizeof d->text - n, "\n\n%s", v.value);
             }
         }
-        if (v.note || v.is_default) {   // under the value, centred with it
-            const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
-            float tw = font->CalcTextSizeA(small, FLT_MAX, 0, t).x;
-            dl->AddText(font, small, ImVec2(vl + (col - tw) * 0.5f, ny), v.note ? IM_COL32(220, 170, 100, 255) : kDim, t);
-        }
+        note_x = vl, note_room = col;
         // a toggle's label may run up to its value's text: no arrows there, and On / Off is short
         value_left = v.arrows ? lx : vl + (col - fminf(col, ImGui::CalcTextSize(v.value).x)) * 0.5f;
         if (TEST_HOOKS_ON() && geom_on()) {   // XCX_MENU_GEOM (logged by geom_label once the label is drawn)
@@ -489,7 +500,28 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                      : off             ? menu_text(UI_MENU_SET_BY_ENV)
                      : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
                                      : NULL;
-    if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? IM_COL32(200, 150, 90, 255) : kDim, note);
+    // The line under the label and the value: the row's note on the left, the value's under the value. Each keeps to its
+    // own room: a value's note too long for the column takes the whole line when nothing else is on it, and what still
+    // does not fit is cut with "..." and whole in the description pane.
+    const char *vnote = note_room <= 0 ? NULL : v.note ? v.note : v.is_default ? menu_text(UI_MENU_DEFAULT_MARK) : NULL;
+    const ImU32 vnc = v.note ? IM_COL32(220, 170, 100, 255) : kDim;
+    float left = p.x + pad, note_end = right;
+    bool vncut = false;
+    if (vnote && !note && font->CalcTextSizeA(small, FLT_MAX, 0, vnote).x > note_room) {
+        vncut = shrink_text(dl, left, note_end - left, ny, small, vnc, vnote, false, 0.9f);
+    } else if (vnote) {
+        vncut = shrink_text(dl, note_x, note_room, ny, small, vnc, vnote, true, 0.9f);
+        note_end = note_x - fs * 0.6f;
+    }
+    if (note) shrink_text(dl, left, note_end - left, ny, small, off ? IM_COL32(200, 150, 90, 255) : kDim, note, false, 0.9f);   // the pane has it
+    if (vncut) {
+        Desc *shown[] = {hov ? &g_hover : NULL, foc ? &g_focus : NULL};
+        for (Desc *d : shown) {
+            if (!d || strstr(d->text, vnote)) continue;   // the description says it already
+            size_t n = strlen(d->text);
+            snprintf(d->text + n, sizeof d->text - n, "\n\n%s", vnote);
+        }
+    }
     ImGui::PopID();
     return off ? 0 : step;
 }
@@ -624,15 +656,33 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
     int def = -1;
     for (int i = 0; m && i < n; i++)
         if (!strcmp(values[i], m->def)) def = i;
-    RowView v = {cur >= 0 ? names[cur] : now, cur == def, true, note, true};
-    g_choice = {values, names, n, cur >= 0 ? values[cur] : now};
+    // opt_choice_disabled_next: a greyed value the player stepped onto is shown in place of the setting's, with why
+    unsigned greyed = g_choice_greyed;
+    g_choice_greyed = 0;
+    bool mine = !strcmp(g_preview.key, key);
+    if (mine && (!greyed || g_preview.idx < 0 || g_preview.idx >= n || !(greyed >> g_preview.idx & 1))) {
+        g_preview.idx = -1;
+        mine = false;
+    }
+    int shown = mine ? g_preview.idx : cur;
+    bool dim = shown >= 0 && shown < 32 && (greyed >> shown & 1);
+    RowView v = {shown >= 0 ? names[shown] : now, !mine && cur == def, true, mine ? g_choice_why : note, true};
+    v.dim = dim;
+    g_choice = {values, names, n, shown >= 0 ? values[shown] : now};
     int step = row(key, label, desc, v);
     g_choice.n = 0;
+    if (mine && !g_row_focused) g_preview.idx = -1;   // the cursor left the row: back to the setting's value
     if (!step || n <= 0) return false;
     int nv;
-    if (cur < 0) nv = 0;
-    else if (step == 2) nv = (cur + 1) % n;               // A / click: the next value, round to the first
-    else nv = cur + step < 0 ? 0 : cur + step >= n ? n - 1 : cur + step;   // left / right stop at the ends
+    if (shown < 0) nv = 0;
+    else if (step == 2) nv = (shown + 1) % n;             // A / click: the next value, round to the first
+    else nv = shown + step < 0 ? 0 : shown + step >= n ? n - 1 : shown + step;   // left / right stop at the ends
+    if (nv < 32 && (greyed >> nv & 1) && nv != cur) {      // can't be picked: show it, write nothing
+        snprintf(g_preview.key, sizeof g_preview.key, "%s", key);
+        g_preview.idx = nv;
+        return false;
+    }
+    g_preview.idx = -1;
     if (nv == cur) return false;
     apply(key, values[nv]);
     return true;

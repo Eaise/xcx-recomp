@@ -719,7 +719,7 @@ void cat_card_defaults(CatRow *r, const char *id) {
 }
 
 int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWarn warn, void *ctx) {
-    static const char *const scopes[] = {"all", "save", NULL}, *const coops[] = {"shared", "local", NULL},
+    static const char *const scopes[] = {"all", "save", NULL}, *const coops[] = {"shared", "local", "\x01", "never", NULL},   // by CAT_COOP_*: no word means unknown
                              *const applies[] = {"live", "area", "load", "restart", NULL};
     static CatRow t;   // the row as read so far: r changes only when the whole file is JSON (one reader at a time)
     char name_tr[CAT_NAME] = "";
@@ -762,11 +762,11 @@ int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWa
 unsigned cat_card_traits(const char *json, size_t n, int *live) {
     J j = {json, json + n, 0, NULL, NULL, NULL};
     *live = 0;
-    CatRow *r = json ? calloc(1, sizeof *r) : NULL;   // only its categories are read
+    CatRow *r = json ? calloc(1, sizeof *r) : NULL;   // only its categories and co-op are read
     if (!r) return 0;
     if (n >= 3 && !memcmp(json, "\xef\xbb\xbf", 3)) j.p += 3;
     int count = 0, on = 0;
-    char k[24];
+    char k[24], coop[8] = "";
     if (open(&j, '{'))
         while (member(&j, &count, k, sizeof k)) {
             int m = 0;
@@ -776,6 +776,10 @@ unsigned cat_card_traits(const char *json, size_t n, int *live) {
                     else if (!skip(&j, 2)) break;
                     if (j.bad) break;
                 }
+            } else if (!strcmp(k, "coop") && at(&j, '"')) {
+                int flaws = 0;
+                if (!str(&j, coop, sizeof coop, &flaws)) break;
+                if (flaws) coop[0] = 0;
             } else {
                 if (!strcmp(k, "logic")) on = 1;
                 if (!strcmp(k, "features") && at(&j, '[')) {
@@ -788,7 +792,11 @@ unsigned cat_card_traits(const char *json, size_t n, int *live) {
             if (j.bad) break;
         }
     ws(&j);
-    const unsigned traits = !j.bad && j.p == j.e && (r->cats >> CAT_CATEGORY_CHEATS & 1u) ? CAT_TRAIT_CHEATS : 0;
+    unsigned traits = 0;
+    if (!j.bad && j.p == j.e) {
+        if (r->cats >> CAT_CATEGORY_CHEATS & 1u) traits |= CAT_TRAIT_CHEATS;
+        if (!strcmp(coop, "never")) traits |= CAT_TRAIT_NO_COOP;
+    }
     free(r);
     *live = traits && on;
     return traits;
@@ -862,11 +870,22 @@ void cat_card_ini(CatRow *r, const char *ini, size_t n, CatWarn warn, void *ctx)
         } else if (KEY("coop") && r->coop == CAT_COOP_UNKNOWN) {
             if (IS("local")) r->coop = CAT_COOP_LOCAL;
             else if (IS("shared")) r->coop = CAT_COOP_BOTH;
-            else say(&j, "mod.ini: coop is neither shared nor local; left out");
+            else if (IS("never")) r->coop = CAT_COOP_NEVER;
+            else say(&j, "mod.ini: coop is not shared, local or never; left out");
         } else if (KEY("requires")) ini_requires(&j, r, v, end);
 #undef KEY
 #undef IS
     }
+}
+
+int cat_ini_no_coop(const char *ini, size_t n) {
+    CatRow *r = calloc(1, sizeof *r);
+    if (!r) return 0;
+    r->coop = CAT_COOP_UNKNOWN;
+    cat_card_ini(r, ini, n, NULL, NULL);
+    const int never = r->coop == CAT_COOP_NEVER;
+    free(r);
+    return never;
 }
 
 // ---- where a mod came from

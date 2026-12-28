@@ -221,7 +221,7 @@ class ModCardTest(unittest.TestCase):
         r = self.rows('en', 'cam')['cam']
         self.assertEqual((r['needs'], r['name'], r['version'], r['coop']), ('pose-kit()pose-kit=2', 'n' * 96, '', '2'))
         self.assertEqual(self.log.count('requires has an entry that is not a mod id'), 2)
-        for line in ('name is longer than 96 bytes; cut', 'version is longer than 31 bytes; left out', 'coop is neither shared nor local'):
+        for line in ('name is longer than 96 bytes; cut', 'version is longer than 31 bytes; left out', 'coop is not shared, local or never'):
             self.assertIn('log cam: mod.ini: ' + line, self.log)
         self.write('cam/mod.ini', b'name=Ren\xe9\nversion=1.0.0\n')
         r = self.rows('en', 'cam')['cam']

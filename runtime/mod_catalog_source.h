@@ -13,11 +13,13 @@ extern "C" {
 #define CAT_SETTINGS_MAX (CAT_MODS_MAX * 8)
 
 // What a mod.json says that counts while the mod runs (mod_catalog_running.c; any thread), a bit each: CAT_TRAIT_CHEATS, its
-// card lists the category Cheats, first or not. *live: the mod has parts that work as soon as it is switched on while the
+// card lists the category Cheats, first or not; CAT_TRAIT_NO_COOP, "coop": "never". *live: the mod has parts that work as soon as it is switched on while the
 // game runs, whatever its data tables wait for: rules ("logic") or features it turns on. 0 for a file that is not JSON, as
 // cat_card_json reads it.
-enum { CAT_TRAIT_CHEATS = 1u << 0 };
+enum { CAT_TRAIT_CHEATS = 1u << 0, CAT_TRAIT_NO_COOP = 1u << 1 };
 unsigned cat_card_traits(const char *json, size_t n, int *live);
+// Whether a mod.ini has the line coop=never.
+int cat_ini_no_coop(const char *ini, size_t n);
 
 // 1 when s holds q, case-blind for ASCII and Cyrillic letters (mod_catalog_query.c). "" is in nothing.
 int cat_text_has(const char *s, const char *q);

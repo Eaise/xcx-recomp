@@ -201,11 +201,27 @@ These three keys go at the top of `mod.json`, beside `id`, not inside `card`.
 | Key | Values | What it means for the player |
 |---|---|---|
 | `scope` | `all` (the default), `save` | Where your mod keeps its state: every save, or only this one. |
-| `coop` | `shared`, `local` | `shared`: everyone in a co-op session needs the same version. `local`: only changes your own screen (camera, visuals, menus) and never blocks a session. Left out, it is unknown and counts as `shared`. Co-op is still in the works. |
+| `coop` | `shared`, `local`, `never` | `shared`: everyone in a co-op session needs the same version. `local`: only changes your own screen (camera, visuals, menus) and never blocks a session. Left out, it is unknown and counts as `shared`. `never`: the mod isn't for co-op at all (below). Co-op is still in the works. |
 | `applies` | `live` (the default), `area`, `load`, `restart` | When turning the mod on or off takes effect: at once, at the next area, at the next load of a save, or at the next start of the game. |
 
 Say `restart` for a mod with a script: the game reads scripts when it starts. This `applies` is not the one on a
 settings field, which takes `live` or `next-start`.
+
+### A mod that isn't for co-op
+
+While a mod with `"coop": "never"` runs, this game neither makes nor joins a co-op room, and no player can be added on the same PC. The mod's page says "Not for
+co-op: turn it off and restart to play with others"; **Co-op** and **Hybrid** are gray in F1 > Game > Online mode and in the question at a load, and an attempt to
+make or join a room is answered with the reason. Simulated Online is not touched. Use it when your mod would break a shared game, or when you don't want it used in one.
+
+It counts what runs: a game-file mod turned off during play counts until the game closes, and one that waits for the next start doesn't count yet. **Add a player on this PC**
+restarts the game, so it counts those too.
+
+- A `mod.ini` package says `coop=never`. A mod whose files can't be changed says `coop = never` in its `library.ini`; an install from the library writes that line
+  when the library's entry has `"coop": "never"` in its `about`.
+- The game keeps a short list of mods that aren't for co-op and whose own files don't say so (`runtime/mod_catalog_known.c`). It knows them by the library's id, by the page they came
+  from, and by their files, so a copy placed by hand counts too.
+- A merged mod counts as `never`: its files don't say which mods are in it.
+- A version of XCX Recomp from before this word doesn't start a script mod that has it, and plays a game-file mod in co-op as one with an unknown `coop`.
 
 ## Needing and clashing with other mods
 
@@ -254,6 +270,6 @@ script. Three things to know:
 
 - **`depends` and `conflicts` count in the catalog only.** The list in F1 > Mods, XCX Setup and the start of the game don't look
   at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
-- **A mod with a `script`** takes only `shared` or `local` for `coop`: with anything else it isn't started. Its `name` is
+- **A mod with a `script`** takes only `shared`, `local` or `never` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.
 - **Pictures** are files the game ignores.
