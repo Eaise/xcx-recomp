@@ -110,6 +110,13 @@ class ModZip(unittest.TestCase):
                        'mapscreen/44_7.dds': 'MAPSCREEN/44_7.dds',
                        'collectopedia/items/melon.dds': 'Collectopedia/items/melon.dds'})
 
+    def test_a_features_folder(self):
+        """what a feature's folder has beside its page (docs/mod-folders.md): texts, tutorial pictures, artwork"""
+        self.installs(['Mod/romfs/bdat/a.bdat', 'Mod/mod.json', 'Mod/Text/en.json', 'Mod/tutorial/1.jpg', 'Mod/art/a.png'],
+                      {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json',
+                       'text/en.json': 'Mod/Text/en.json', 'tutorial/1.jpg': 'Mod/tutorial/1.jpg',
+                       'art/a.png': 'Mod/art/a.png'})
+
     def test_variants_beside_romfs(self):
         """a mod's variants (docs/mod-settings.md, "Variants"): the folder variants/ and all below it, as Setup places it"""
         self.installs(['romfs/bdat/a.bdat', 'mod.json', 'variants/timer-wiiu/bdat/common/BTL_Arts.json',

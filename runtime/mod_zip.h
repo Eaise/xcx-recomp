@@ -23,7 +23,10 @@ static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tabl
                                        "minimap/",    // its minimap tiles (minimap_tiles.c)
                                        "mapscreen/",  // its map screen tiles (minimap_tiles.c)
                                        "collectopedia/",   // collectible pictures, region banners (collect_sheets.c)
-                                       "variants/"};   // file sets its settings page picks (romfs_mods.c, mod_state.c)
+                                       "variants/",    // file sets its settings page picks (romfs_mods.c, mod_state.c)
+                                       // docs/mod-folders.md: a feature's texts (folder_text.c), tutorial pictures
+                                       // (tutorials_mod.c) and artwork
+                                       "text/", "tutorial/", "art/"};
 
 // Whether name (one part of a path) is the MOD_ROOT entry, in any case; its spelling in the mod's folder, without a
 // folder's '/', into out (MOD_ROOT_NAME bytes).

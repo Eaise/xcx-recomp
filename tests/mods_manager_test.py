@@ -319,6 +319,132 @@ class ModsTest(unittest.TestCase):
         mods.set_enabled(self.dest, 'unburger-patch', True)
         self.assertEqual((self.dest / 'mods' / 'romfs-enabled.txt').read_text(), 'unburger-patch\n')
 
+    def own(self, mid, **ini):
+        folder = self.dest / 'mods' / mid
+        folder.mkdir(parents=True)
+        (folder / 'mod.json').write_text('{"features": ["x"]}', encoding='utf-8')
+        (folder / 'library.ini').write_text(''.join(f'{k} = {v}\n' for k, v in ini.items()), encoding='utf-8')
+
+    def test_our_own_mods_folders(self):
+        # The folders XCX Setup installs (installer/mod_folders.py): known by Setup's own list or the install's record,
+        # never by mods/builtin-mods.txt
+        self.own('target-lines', name='Target Lines', builtin=1, default='on')   # in this checkout's sources
+        self.own('recorded', builtin=1)                                          # another release's, in the record
+        self.own('a-copy', builtin=1)                                            # copied by hand: an ordinary mod
+        from installer import state
+        state.save(self.dest, {'format': 1, 'release': '9', 'steps': {'mods': {'folders': {'recorded': 'x', '../up': 'x'}}}})
+        rows = {m['id']: m for m in mods.installed(self.dest)}
+        self.assertEqual({i: (m['kind'], m['builtin'], m['enabled']) for i, m in rows.items()}, {
+            'target-lines': ('romfs', True, False),   # off: the game applies the default, Setup doesn't
+            'recorded': ('romfs', True, False),
+            'a-copy': ('romfs', False, False)})
+        for mid in ('target-lines', 'recorded'):
+            with self.assertRaises(mods.ModError) as e:
+                mods.remove(self.dest, mid)
+            self.assertEqual(e.exception.id, 'mods.builtin')
+        mods.set_enabled(self.dest, 'target-lines', True)
+        self.assertEqual((self.dest / 'mods/romfs-enabled.txt').read_text(), 'target-lines\n')
+        mods.remove(self.dest, 'a-copy')
+        self.assertFalse((self.dest / 'mods/builtin-mods.txt').exists())
+
+    def test_somebody_elses_mod_under_one_of_our_ids(self):
+        self.own('target-lines', name='Theirs')
+        self.assertFalse(mods.installed(self.dest)[0]['builtin'])
+        mods.remove(self.dest, 'target-lines')   # theirs: removed like any other
+        self.assertFalse((self.dest / 'mods/target-lines').exists())
+
+    def test_an_archive_named_like_our_mod_gets_an_id_of_its_own(self):
+        self.own('target-lines', name='Target Lines', builtin=1)
+        z = Path(self.tmp.name) / 'Target Lines.zip'
+        with zipfile.ZipFile(z, 'w') as f:
+            f.writestr('romfs/bdat/x.bdat', 'x')
+        self.assertEqual(mods.add_archive(self.dest, z), 'target-lines-2')
+        self.assertTrue((self.dest / 'mods/target-lines/mod.json').is_file())
+
+    def test_an_archive_never_takes_the_id_of_a_missing_folder_of_ours(self):
+        z = Path(self.tmp.name) / 'Target Lines.zip'
+        with zipfile.ZipFile(z, 'w') as f:
+            f.writestr('romfs/bdat/x.bdat', 'x')
+        self.assertEqual(mods.add_archive(self.dest, z), 'target-lines-2')   # our folder isn't there; Setup puts it back
+        self.assertFalse((self.dest / 'mods/target-lines').exists())
+        self.own('target-lines', name='Theirs')   # nor while somebody else's has it, which stays an ordinary mod
+        self.assertEqual(mods.add_archive(self.dest, z), 'target-lines-3')
+        for step in ('foreign', 'missing'):
+            staged = Path(self.tmp.name) / 'staged'
+            staged.mkdir(exist_ok=True)
+            for put in (lambda: mods.place(self.dest / 'mods', 'target-lines', staged),
+                        lambda: mods.add_archive(self.dest, z, 'target-lines')):
+                with self.assertRaises(mods.ModError) as e:
+                    put()
+                self.assertEqual(e.exception.id, 'mods.id_builtin')
+            if step == 'foreign':
+                self.assertFalse({m['id']: m for m in mods.installed(self.dest)}['target-lines']['builtin'])
+                mods.remove(self.dest, 'target-lines')
+        self.assertFalse((self.dest / 'mods/target-lines').exists())
+
+    def test_a_device_name_is_no_id(self):
+        from installer import mod_folders
+        names = ('con', 'nul', 'aux', 'prn', 'com1', 'com9', 'lpt1', 'lpt9', 'com0', 'con.x', 'nul.tar.gz', 'com1.zip')
+        for name in names:
+            self.assertFalse(mod_folders.valid_id(name), name)
+            self.assertEqual(mods.slug(name.upper()), 'mod-' + name)
+        for name in ('cons', 'console', 'com', 'com10', 'comx', 'lpt', 'a.con', 'nul-x', 'mod-con'):
+            self.assertTrue(mod_folders.valid_id(name), name)
+            self.assertEqual(mods.slug(name), name)
+
+    @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64)')
+    def test_the_game_tells_our_folder_from_another(self):
+        # runtime/mod_library.c, scan_entry: ours, and whether it has game files
+        exe = self.scan_exe()
+        self.own('ours', builtin=1)
+        self.own('other')
+        for romfs in (False, True):
+            if romfs:
+                (self.dest / 'mods/ours/romfs').mkdir()
+            out = subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(self.dest / 'mods'), XCX_MOD_SCAN_OURS='ours'),
+                                 capture_output=True, text=True, encoding='utf-8', check=True).stdout.splitlines()
+            self.assertEqual([line for line in out if line.startswith('ours ')], [f'ours ours, no files {int(not romfs)}'])
+
+    @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64)')
+    def test_the_game_names_a_folder_past_a_device(self):
+        exe = self.scan_exe()
+        self.put('-Con/romfs/x.bin', '-Lpt1.x/romfs/x.bin')
+        game = Path(self.tmp.name) / 'game'
+        shutil.copytree(self.dest / 'mods', game)
+        subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(game)), capture_output=True, check=True)
+        self.assertEqual(sorted(m['id'] for m in mods.installed(self.dest)), ['mod-con', 'mod-lpt1.x'])
+        self.assertEqual(sorted(p.name for p in game.iterdir() if (p / 'romfs').is_dir()), ['mod-con', 'mod-lpt1.x'])
+
+    @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64)')
+    def test_a_folder_by_hand_never_takes_our_id(self):
+        exe = self.scan_exe()
+        self.put('Target Lines/romfs/x.bin')   # our folder is missing: Setup puts it back under target-lines
+        game = Path(self.tmp.name) / 'game'
+        shutil.copytree(self.dest / 'mods', game)
+        env = dict(os.environ, XCX_MOD_DIR=str(game), XCX_MOD_SCAN_INSTALL='target-lines')
+        out = subprocess.run([str(exe)], env=env, capture_output=True, text=True, encoding='utf-8', check=True).stdout.splitlines()
+        self.assertEqual([m['id'] for m in mods.installed(self.dest)], ['target-lines-2'])
+        self.assertEqual([p.name for p in game.iterdir() if (p / 'romfs').is_dir()], ['target-lines-2'])
+        self.assertIn('install 0 target-lines comes with XCX Recomp and is not installed from the library.', out)
+
+    @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64)')
+    def test_a_folder_named_after_a_device_says_so(self):
+        exe = self.scan_exe()
+        try:
+            self.put('aux.tweaks/mod.ini', 'Nul.data/mod.json')
+        except OSError:
+            self.skipTest('this Windows makes no such folder')
+        (self.dest / 'mods/Nul.data/mod.json').write_text('{"features": ["x"]}', encoding='utf-8')
+        if sorted(p.name for p in (self.dest / 'mods').iterdir()) != ['Nul.data', 'aux.tweaks']:
+            self.skipTest('this Windows makes no such folder')
+        notes = []
+        self.assertEqual(mods.installed(self.dest, notes), [])
+        self.assertEqual(sorted((i, p['folder']) for i, p in notes), [('mods.skip_device_name', 'Nul.data'), ('mods.skip_device_name', 'aux.tweaks')])
+        out = subprocess.run([str(exe)], env=dict(os.environ, XCX_MOD_DIR=str(self.dest / 'mods')), capture_output=True, text=True,
+                             encoding='utf-8', check=True).stdout.splitlines()
+        self.assertEqual(len([line for line in out if line.startswith('note ') and 'for a device' in line]), 2, out)
+        self.assertFalse([line for line in out if line.startswith('row ')])
+
     def test_root_lists_agree(self):
         # what the game reads from a mod's own folder: one list in Setup, the same one in the game's normalise and zip
         text = (ROOT / 'runtime' / 'mod_zip.h').read_text(encoding='utf-8')

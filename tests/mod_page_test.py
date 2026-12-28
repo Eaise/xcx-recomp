@@ -281,6 +281,24 @@ class ModPageTest(unittest.TestCase):
         self.assertTrue(out[-1].startswith('get -1'))
         self.assertIn('al=e:later', (self.dir / 'mod-settings' / 'ending.ini').read_text())
 
+    def test_the_pages_we_ship(self):
+        """Each folder of tools/data/builtin-mods: this build reads its page, with every field, option and translation in it."""
+        read = 0
+        for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
+            page = json.loads(f.read_text(encoding='utf-8')).get('settings')
+            with self.subTest(f.parent.name):
+                texts = [(lang, key, v) for lang, t in (page or {}).get('text', {}).items() for key, v in t.items()]
+                out = self.run_check('page', f, *[f'{lang}:{key}' for lang, key, _ in texts]).splitlines()
+                self.assertEqual(out[0], f'page {int(page is not None)}')
+                if page is None:
+                    continue
+                read += 1
+                fields = page.get('fields', []) + [x for s in page.get('sections', []) for x in s['fields']]
+                got = {line.split()[1]: line.split(' options', 1)[1].split() for line in out if line.startswith('field ')}
+                self.assertEqual(got, {x['id']: [o['id'] for o in x.get('options', [])] for x in fields})
+                self.assertEqual([line for line in out if line.startswith('text ')], [f'text {v}' for *_, v in texts])
+        self.assertGreater(read, 0)
+
     def test_refused_and_missing_pages(self):
         self.mod('broken', self.variant(lambda p: p.update(colour='red')))
         out = self.pages('get:broken', 'declared:broken', 'value:broken:al', 'get:none', 'declared:none',

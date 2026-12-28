@@ -101,6 +101,9 @@ int mod_state_on(void);   // 0 with XCX_MOD_STATE=0: then nothing below keeps an
 void mod_state_owner(const char *id);
 // 1 when an enabled mod names this feature (the top one by priority), its id into owner.
 int mod_state_feature(const char *feature, char *owner, size_t cap);
+// Changes each time the enabled mods' manifests were read again: an answer of mod_state_feature kept with this number
+// (read before asking) holds while the number stays. One atomic load.
+uint32_t mod_state_features_version(void);
 // An option the top enabled mod naming the feature gives it in mod.json ("options": {"<feature>": {"<key>": 0.85,
 // "<key2>": [600, 800], "<key3>": null}}): its numbers into v (up to cap), how many it holds (1 for a single number,
 // 0 for null or []: the mod turns that part off), or -1 when that mod gives no such option (the feature's default).

@@ -134,9 +134,9 @@ void vk_exec_hide_ui_frame(void);
 int vk_exec_scene_draw(VkExec *ex);
 // Host-visible memory for this submission's vertices or uniforms, freed when it completes.
 uint8_t *vk_exec_scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off);
-// vk_lines.c (XCX_TARGET_LINES): the Target lines, drawn between the scene and the game's interface. vk_lines_on: the
-// setting, as of the last present; vk_lines_draw: before each draw then; vk_lines_frame: every present of an image, in
-// replay order.
+// vk_lines.c: the arcs of Target Lines (the mod target-lines), drawn between the scene and the game's interface.
+// vk_lines_on: whether the mod is on, as of the last present; vk_lines_draw: before each draw then; vk_lines_frame: every
+// present of an image, in replay order.
 extern int vk_lines_on;
 void vk_lines_draw(VkExec *ex);
 void vk_lines_frame(VkImage presented);

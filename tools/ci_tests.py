@@ -66,6 +66,9 @@ TESTS = [
     (['tests/installer_shortcuts_test.py', '-v'], LINUX, [r'gio is unavailable'], 'Linux game shortcuts'),
     (['tests/installer_update_test.py', '-v'], BOTH, [],
      'updating from the game (installer/update.py) with fake steps: in place, staged, swap and rollback'),
+    (['tests/installer_mod_folders_test.py', '-v'], BOTH, [], "our mods' folders put into mods/, repaired and replaced"),
+    (['tests/folder_text_test.py', '-v'], BOTH, [], "the texts and the tutorial of a mod's folder"),
+    (['tests/ui_pic_mod_test.py', '-v'], BOTH, [r'no Vulkan headers'], "artwork from a mod's folder"),
     (['tests/installer_extracted_test.py', '-v'], BOTH, [], 'installer/extracted.py on synthetic files'),
     (['tests/fence_writeback_test.py', '-v'], BOTH, [], 'Fence writeback policy and render streak'),
     (['tests/installer_game_test.py', '-v'], BOTH, [], 'sorting game files by content, on synthetic NSPs'),
@@ -87,7 +90,7 @@ TESTS = [
     (['tests/creator_facial_hair_icons_test.py', '-v'], BOTH, [],
      "tools/creator_facial_hair_icons.py: its plans, cut-out, palette PNGs, margin check and the .bc7 files"),
     (['tests/worktree_test.py', '-v'], BOTH, [], "tools/worktree.py's links and the repository's .gitignore"),
-    (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target lines arcs on a fake game memory'),
+    (['tests/target_lines_test.py', '-v'], BOTH, [], 'the fighter reader and the Target Lines arcs on a fake game memory'),
     (['tests/fight_lab_test.py', '-v'], BOTH, [], 'the plan line lab on a fake game memory (needs clang)'),
     (['tests/build_game_rules_test.py', '-v'], BOTH, [], "tools/build_game.py's rules that take many files"),
     (['tests/build_game_jobs_test.py', '-v'], BOTH, [],
@@ -253,7 +256,7 @@ LEFT_OUT = [
      'run_game_test.py, run_suite_test.py, test_hooks_gate_test.py, whats_new_test.py', BOTH, 'run by Content guard'),
     ('tests/hook_sites_test.py, mod_state_test.py, cheats_state_test.py, cheats_registers_test.py, '
      'region_layout_test.py, region_sets_test.py, region_order_test.py, minimap_tiles_test.py, '
-     'mod_zip_test.py, builtin_mods_test.py', BOTH,
+     'mod_zip_test.py, builtin_mods_test.py, mod_folders_test.py, mod_carry_test.py', BOTH,
      'run by Mod manager tests'),
     ('tests/shader_census_test.py', BOTH, 'run by Shader census tests (it needs lz4)'),
     ('tests/mod_page_test.py', BOTH, 'run by Mod manager tests'),

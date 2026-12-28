@@ -206,7 +206,7 @@ Every guest thread is a host thread. XCX assumes Horizon's scheduler: three appl
   half size, taken as the post passes begin, and in one of its small levels a map of the sky by direction. At `1`
   (*Lakes and rivers*) the open sea, told by its shader having no cube map, stays the game's and the sky map is not kept;
   `2` (*All water*) does both.
-- [Target lines](target-lines.md) (`target_lines`, `vk_lines.c`, live, off by default). A few triangles drawn into the
+- [Target Lines](target-lines.md) (the mod `target-lines`, `vk_lines.c`, live, off by default). A few triangles drawn into the
   window image after the draw that brings the scene there and before the interface's, so the interface covers them.
 - HDR (`hdr = 1`, `vk_hdr.c`, after TotK Recomp's). The game's tonemap pass scales its r11g11b10f scene by the
   exposure gain, clamps it to 0..1 and grades it through a 16x16x16 LUT, writing back into the same image; FXAA draws

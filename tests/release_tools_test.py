@@ -80,6 +80,22 @@ class ShippedToolsTest(unittest.TestCase):
         self.assertNotIn('#include', text)
 
 
+    def test_our_mods_folders_ship_as_installed(self):
+        # tools/data/builtin-mods/<id> with a README.md goes to mods/<id>, laid out as installed; none stays in tools/data
+        import check_mod_folders
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            out = Path(tmp)
+            mr.build_sources(out)
+            shipped = sorted(p.name for p in (out / 'mods').iterdir())
+            sources = ROOT / 'tools' / 'data' / 'builtin-mods'
+            self.assertEqual(shipped, sorted(d.name for d in sources.iterdir() if (d / 'README.md').is_file()))
+            self.assertIn('target-lines', shipped)
+            for mid in shipped:
+                self.assertEqual(check_mod_folders.Folder(out / 'mods' / mid, installed=True).wrong, [])
+                self.assertFalse((out / 'mods' / mid / 'files').exists())
+            self.assertFalse((out / 'tools' / 'data' / 'builtin-mods').exists())
+
+
 class FetchTest(unittest.TestCase):
     """make_release.fetch takes a pinned file from release-dl or downloads it, and refuses one that does not match."""
 

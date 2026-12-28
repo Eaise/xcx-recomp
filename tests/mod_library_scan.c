@@ -35,9 +35,15 @@ int bdat_merge_serve_whole(const char *mount, const char *key, const BdatModFile
     return 0;
 }
 // No built-in mods here (runtime/builtin_mods.c).
-int builtin_mods_ships(const char *id) {
+int builtin_mods_waiting(const char *id) {
     (void)id;
     return 0;
+}
+int builtin_mods_moved(const char *id) { return !strcmp(id, "target-lines"); }   // one of our ids
+int builtin_mods_ships(const char *id) { return builtin_mods_moved(id); }
+int builtin_mods_ours(const char *id) {   // but the one XCX_MOD_SCAN_OURS names
+    const char *ours = getenv("XCX_MOD_SCAN_OURS");
+    return ours && !strcmp(ours, id);
 }
 // No mod.json hand-out here (runtime/mod_ids.c): no mod's numbers move.
 int mod_ids_moved(const char *mod, uint32_t kinds) {
@@ -154,7 +160,12 @@ int main(int argc, char **argv) {
     for (int i = 0; i < view.nnotes; i++) printf("note %d %s\n", view.notes[i].error, view.notes[i].text);
     for (int i = 0; i < view.count; i++) printf("row %s %s %s\n", view.rows[i].id, view.rows[i].kind, view.rows[i].name);
     for (int i = 0; i < view.count; i++) if (view.rows[i].over_limit) printf("over %s\n", view.rows[i].id);
+    for (int i = 0; i < view.count; i++) if (view.rows[i].builtin) printf("ours %s, no files %d\n", view.rows[i].id, view.rows[i].no_files);
     printf("hidden %d\n", view.hidden);
+    if (getenv("XCX_MOD_SCAN_INSTALL")) {   // from the library: refused, or a job of its own thread
+        modlib_install(getenv("XCX_MOD_SCAN_INSTALL"));
+        printf("install %d %s\n", started, view.message);
+    }
     if (getenv("XCX_MOD_INDEX")) {
         authors_thread(NULL);
         printf("authors %d\n", authors_view.state);
