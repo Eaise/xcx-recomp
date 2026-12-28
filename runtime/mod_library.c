@@ -2849,6 +2849,8 @@ static void back_job(const char *id) {
     int back = mod_journal_swap(root(), id, modlib_placed);   // again for a moment: one that is refused is undone and still waits
     for (int i = 0; i < 20 && !back && !mod_journal_damaged(id); i++) plat_sleep_ms(5), back = mod_journal_swap(root(), id, modlib_placed);
     if (!back) {
+        romfs_mods_reload();   // the mods may have been read while a refused try had the folder away
+        changed();
         if (mod_journal_damaged(id))
             return installed_message(id, 1, "%s could not go back: the version before was damaged. The one you have stays.%s", name, NULL, MODLIB_DONE_FAILED, MODLIB_WHY_OTHER);
         mod_journal_drop(root(), id);

@@ -551,7 +551,8 @@ class ModCatalogCardTest(unittest.TestCase):
 
     def test_when_a_script_mod_switches(self):
         """By its files (mod_in_play.c), not by its card: at once, or from the next start with a part that only a start reads."""
-        for more, want in (({}, '0'), ({'applies': 'area'}, '0'), ({'applies': 'restart'}, '0'), ({'regions': []}, '3'), ({'api': 1}, '3')):
+        for more, want in (({}, '0'), ({'applies': 'area'}, '0'), ({'applies': 'restart'}, '0'),
+                           ({'credits': [{'names': ['Ann']}], 'saves_need': {'which': 'none'}, 'positions': {'back': [1]}}, '0'), ({'regions': []}, '3'), ({'api': 1}, '3')):
             self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}, **more}))
             for extra in ((), ('lua:json-lua:2:',)):
                 self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
