@@ -306,6 +306,8 @@ struct Offs {
 static void apply(int row, int on, const CatPlan &plan) {
     hold_list();
     cat_row_seen(row);   // the player knows it now
+    g_note[0] = 0;       // what an earlier switch was refused for is over
+    if (catalog_page_shown()) catalog_page_note("");
     int refused = -1, part = 0, why = MODLIB_WHY_NONE, left = -1;   // the first one refused; one that did not go back on
     const auto done = [&](int res, int i, int p) {
         const int reason = modlib_refusal();

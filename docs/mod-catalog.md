@@ -73,9 +73,9 @@ catalog downloads the library's picture once, when its card is first shown, and 
 
 ![Target Lines' page: its switch on, what it does, four pictures and the compatibility list.](images/mod-catalog-page.webp)
 
-Open a card to see the mod's page. The strip at the top names the mods before and after it, in the order of the cards. A page opened
-from a link on another mod's page, or from a setting that Search found, has no strip. B goes back to where you came from: in the grid, to the card of the mod you looked
-at last.
+Open a card to see the mod's page. When there are other cards around it, a strip at the top names the mods before and after it, in
+the order of the cards. A page opened from a link on another mod's page, or from a setting that Search found, has no strip. B goes
+back to where you came from: in the grid, to the card of the mod you looked at last.
 
 The line under **On** or **Off** at the top says what the switch does and what else to know, such as that a mod is included and can't
 be removed. Below it are the tabs:
@@ -101,8 +101,8 @@ Press X on a card or a page. Most of the time that is all. The catalog asks firs
 - **the mod clashes with one that is on**: it lists what it would turn off;
 - **it can't run**: it tells you why.
 
-When it can't be turned on, or one it needs can't, everything stays as it was, and a line over the cards says which mod refused
-and why.
+When it can't be turned on, or one it needs can't, everything goes back to how it was, and a line over the cards, or beside the
+switch on a page, says which mod refused and why. If a mod it clashes with couldn't be turned on again, the line names it.
 
 Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
 **Next start** until then, and putting the change back takes that off again.
