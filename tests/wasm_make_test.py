@@ -237,10 +237,17 @@ class Game(unittest.TestCase):
         got, said = self.run_game('ask:m', 'done:m')
         self.assertEqual(got['m'], READY, said)
 
+    def no_program(self):
+        """A wasm2c cut short. Not a file of text: Windows takes that for a 16-bit program and waits for a click on its message."""
+        at = self.dir / 'no_program'
+        at.write_bytes(Path(self.wasm2c).read_bytes()[:1000])
+        at.chmod(0o755)
+        return at
+
     def test_setups_that_do_not_fit(self):
         self.mod('m', module())
         for name, wasm2c, llvm, want in (('old', None, True, 'needs a newer XCX Setup'), ('part', self.wasm2c, False, 'Get the newest XCX Setup'),
-                                         ('version', Path(self.top.name) / f'other{EXE}', True, 'do not work'), ('broken', __file__, True, 'do not work')):
+                                         ('version', Path(self.top.name) / f'other{EXE}', True, 'do not work'), ('broken', self.no_program(), True, 'do not work')):
             at = self.dir / name
             self.make_setup(at, wasm2c, llvm)
             self.record(at)
