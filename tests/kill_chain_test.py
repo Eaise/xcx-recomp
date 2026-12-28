@@ -64,6 +64,8 @@ class KillChain(unittest.TestCase):
         levels = re.search(r'LEVELS\[\] = \{(.*)\};', (MOD / 'main.c').read_text(encoding='utf-8')).group(1)
         m = json.loads((MOD / 'mod.json').read_text(encoding='utf-8'))
         self.assertEqual([[int(a), int(b)] for a, b in re.findall(r'\{(\d+), (\d+)\}', levels)], m['logic']['tables']['levels'])
+        gold = [r for r in m['logic']['rules'] if 'feat-add top 1' in r['do']]   # its second record counts at the top level
+        self.assertEqual([r['if'] for r in gold], [['event.rank == 1', f"chain >= {m['logic']['tables']['levels'][-1][0]}"]])
 
     def test_it_names_what_it_needs(self):
         m = json.loads((MOD / 'mod.json').read_text(encoding='utf-8'))

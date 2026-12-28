@@ -53,6 +53,11 @@ The bonus is added straight on. If an enemy leaves a gold chest 5% of the time, 
 - Turning Kill Chain off or on starts a new chain.
 - The first time you turn it on, the game takes a moment to make it ready with the tools of XCX Setup, so keep Setup on this PC. Without them the mod stays off and says so.
 
+## Works with
+
+<!-- works-with: feats -->
+Feats keeps two records of your chains for each save: **Longest kill chain** and **Gold at the top of a chain**.
+
 ## If you turn it off
 
 <!-- turn-off -->

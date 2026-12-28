@@ -1020,14 +1020,23 @@ static void same_kind(const char *path) {
     mods_on(0, NULL, NULL);
 }
 
+static uint32_t kc_longest, kc_gold, kc_taken;   // its two records since the last take, by the model
+static int kill_chain_records(void) {   // 1 when the mod reported the same
+    uint32_t add = 0, best = 0, none = 0;
+    const int l = mod_feats_take("kill-chain", "longest", loads, &none, &best), g = mod_feats_take("kill-chain", "top", loads, &add, &none);
+    const int ok = l == !!kc_longest && g == !!kc_gold && best == kc_longest && add == kc_gold && !none;
+    kc_taken += kc_gold, kc_longest = kc_gold = 0;
+    return ok;
+}
+
 // tools/data/builtin-mods/kill-chain/mod.json against a model of its page: the chain, its levels, what breaks it and what the counter
-// is told, in co-op too (argument "chain <file>").
+// is told, its records in Feats, in co-op too (argument "chain <file>").
 static void kill_chain(const char *path) {
     mods_on(1, (const char *const[]){"kill-chain"}, (const char *const[]){file_text(path)});
     WANT(nlogics == 1 && !nlines, "the mod loads (%d, %d lines)", nlogics, nlines);
     loads++, mod_events_update();
     uint64_t r = 11;
-    uint32_t chain = 0, kind = 0, breaks = 0, broke = 0, top = 0, wrong = 0, partners = 0;
+    uint32_t chain = 0, kind = 0, breaks = 0, broke = 0, top = 0, wrong = 0, partners = 0, records = 0;
     for (int i = 0; i < 20000; i++) {
         r = mix(r);
         int asks = 0;
@@ -1037,7 +1046,7 @@ static void kill_chain(const char *path) {
             fire(moves[r / 100 % 4], 1, 2, 0);
             if (chain >= 5) breaks++, broke = chain;
             chain = 0;
-        } else if (r % 400 == 1) loads++, mod_events_update(), chain = kind = breaks = broke = 0;   // a load ends it without the break
+        } else if (r % 400 == 1) records += !kill_chain_records(), loads++, mod_events_update(), chain = kind = breaks = broke = 0;   // a load ends it without the break
         else {
             const uint32_t own = (r >> 16) % 5 != 0, k = !own ? 0 : (r >> 32) % 32 ? 610 : 611;
             mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, k, k, own}, 4);
@@ -1047,12 +1056,17 @@ static void kill_chain(const char *path) {
                 chain = 0, kind = k;
             }
             chain += own, asks = own && chain >= 5;   // for its tutorial, which opens once in a save
+            kc_longest = own && chain > kc_longest ? chain : kc_longest;
         }
+        const uint32_t rank = (r >> 40) % 8;   // a chest after some of them, a partner's enemy's and one after the chain's end too
+        if (rank >= 1 && rank <= 3) fire(MOD_EV_CHEST_DROPPED, 1, rank, 0), kc_gold += rank == 1 && chain >= 35;
         wrong += mod_answer(BONUS) != (chain < 5 ? 0u : chain < 10 ? 5u : chain < 20 ? 10u : chain < 35 ? 15u : 20u) ||
                  val("kill-chain", "chain") != chain || val("kill-chain", "breaks") != breaks || val("kill-chain", "broke") != broke || chain_asked != asks;
         top = chain > top ? chain : top;
     }
     WANT(!wrong && top >= 35 && partners > 1000, "%u of 20000 wrong (longest chain %u, %u by a partner)", wrong, top, partners);
+    records += !kill_chain_records();
+    WANT(!records && kc_taken > 100, "records: wrong in %u saves, %u gold chests at the top", records, kc_taken);
     mods_on(0, NULL, NULL);
     WANT(mod_answer(BONUS) == 0, "off: 0");
 }

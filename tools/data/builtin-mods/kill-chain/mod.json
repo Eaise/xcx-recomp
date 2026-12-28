@@ -245,8 +245,8 @@
             "zh-Hans": "连杀巅峰的金宝箱"
           },
           "desc": {
-            "en": "Gold chests won while the kill chain is at its top level. Needs Kill Chain on.",
-            "zh-Hans": "连杀链处于最高等级时获得的金宝箱。需要开启“连杀链”。"
+            "en": "Gold chests dropped while the kill chain is at its top level. Needs Kill Chain on.",
+            "zh-Hans": "连杀链处于最高等级时掉落的金宝箱。需要开启“连杀链”。"
           },
           "goals": [
             1,

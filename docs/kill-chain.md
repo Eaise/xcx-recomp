@@ -57,8 +57,9 @@ move again at once.
 
 ## Its records
 
-Kill Chain adds a section to [Feats](feats.md) with two records: the longest chain, and the gold chests won at the top
-level. They count from when the mod first runs with a save, whether Feats is on or off, and the section shows while both are on.
+Kill Chain adds a section to [Feats](feats.md) with two records: the longest chain, and the gold chests dropped at the top
+level, opened or not. They count from when the mod first runs with a save, whether Feats is on or off, and the section shows while
+both are on. In co-op a gold chest that an enemy of the partner's drops counts too when it is rolled with your chain at the top.
 
 ## Limits
 
