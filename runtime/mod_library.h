@@ -104,6 +104,9 @@ typedef struct {
 // The current view, into a zeroed one or the one from the last call, which is left as it is when nothing changed since. The first
 // call starts reading the library.
 void modlib_snapshot(ModLibView *v);
+// The view's notes alone, for a window that shows them every frame: copied (up to MODLIB_NOTES) only when the view changed
+// since *generation, which is set. Returns whether they were.
+int modlib_notes(ModLibNote *out, int *n, uint64_t *generation);
 // The running job and the outcome of the last one, without copying the rows. last_id: the mod the last install, update or
 // removal was for, last_outcome a MODLIB_DONE_*, last_message the English reason (as ModLibView.message).
 enum { MODLIB_DONE_NONE, MODLIB_DONE_INSTALLED, MODLIB_DONE_UPDATED, MODLIB_DONE_REMOVED, MODLIB_DONE_FAILED,
@@ -131,7 +134,7 @@ enum {
     MODLIB_WHY_FILES_LIMIT     // modlib_refusal only: as many mods of game files as the game loads are on already
 };
 // What a job does. UPDATE: a copy of this mod was installed when the job started, whatever its version. INSTALL: none was, also when
-// another mod's folder has its id.
+// another mod's folder has its id. REMOVE: modlib_remove_group too.
 enum { MODLIB_JOB_NONE = 0, MODLIB_JOB_INSTALL, MODLIB_JOB_UPDATE, MODLIB_JOB_REMOVE };
 typedef struct {
     int state;                // MODLIB_*
@@ -217,6 +220,9 @@ void modlib_answer(int replace);
 void modlib_put_back(void);
 // Turns the mod off and deletes its folder (not a built-in mod: those are only turned off).
 void modlib_remove(const char *id);
+// The same for every installed part of a library entry in parts (library.ini group), in one job: the catalog shows
+// such an entry as one mod.
+void modlib_remove_group(const char *group);
 // romfs mods switch while the game runs; Lua mods apply at the next start.
 // 1: the mod is now as asked (also when it already was). 0: refused or not written, and left as it was: no such mod, one
 // mod too many, or a list of mods that can't be written.
