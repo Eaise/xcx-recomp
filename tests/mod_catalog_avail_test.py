@@ -344,8 +344,12 @@ class ModCatalogAvailTest(unittest.TestCase):
 
     def test_a_part_in_cheats_puts_its_entry_there(self):
         (self.mods / 'pack.b' / 'mod.json').write_text('{"card": {"category": ["gear", "cheats"]}}', encoding='utf-8')
-        rows = self.rows(self.run_check('en', 'rows'))
+        out = self.run_check('en', 'rows')
+        rows = self.rows(out)
         self.assertEqual(rows['other-pack']['cats'], 'other,cheats')
+        named = [l for l in out.splitlines() if l.startswith('cheats ')]   # its page names the part
+        self.assertEqual(len(named), 1, named)
+        self.assertRegex(named[0], r'^cheats other-pack\|[^,]+$')
         self.assertNotIn('cheats', rows['sky-pack']['cats'])
 
 

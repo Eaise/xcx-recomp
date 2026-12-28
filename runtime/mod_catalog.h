@@ -139,6 +139,7 @@ typedef struct {
     int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
     char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
                                   // changes as another mod (mod_catalog_attention.h); "" when none
+    char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between
     int unsure;                   // CAT_UNSURE_*: health is fine as far as it can be told (mod_catalog_attention.h)
     CatDep needs[CAT_NEEDS];      // depends
     int need_count;

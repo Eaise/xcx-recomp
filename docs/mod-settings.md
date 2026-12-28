@@ -57,9 +57,10 @@ with "Turn <mod> on to change these"; its values are kept.
 | `applies` | optional: `live` (the default) or `next-start`. A next-start field says "Applies at the next start of the game" under its row, and the mod reads the value the page had when the game started until the next start. |
 | `shown_when` | optional: `"<field>=<option>"` or `"<field>=true"` / `"=false"`, naming an earlier enum or bool field. The row shows only while that field holds that value: for choices that only mean something under another one. Its value is kept while it is hidden. |
 | `aliases` | optional: up to 8 other words for this setting, each at most 32 bytes, as `["zoom", "fov"]`. An enum with an option whose id is `aliases` can't have any. The list of mods the game keeps (`runtime/mod_catalog.h`) searches them; nothing in the menu shows them yet. |
+| `needs` | optional: a mod this setting needs, as `"weather-core"` or `"weather-core>=2.0"`. The row is grayed, with the reason, while that mod is off or missing. |
 
-Builds from before `aliases` refuse a version 2 page that has it, and one with translated words (`<field>.aliases`, below). If
-your page should work there too, write the words as `x-aliases` and leave the translated ones out.
+Builds from before `aliases` or `needs` refuse a version 2 page that has it, and one with translated words (`<field>.aliases`,
+below). If your page should work there too, write them as `x-aliases` and `x-needs` and leave the translated words out.
 
 Ids are lower case letters first, then letters, digits, `_`, `-` or `.`, at most 64 bytes; a version 2 page's ids
 have no `.`, which joins the keys of its texts (below). `title` and `desc` are kept
@@ -90,7 +91,7 @@ in the Mods tab and in the log; the mod itself still loads, and `@setting:` opti
 [`--check-mod`](mods/06-test-your-mod.md#check-the-files) finds such a key, with its line, without starting the game.
 
 Version 1 pages (the Lua format since the first Lua mods) stay accepted, in `mod.json` too: they have no descriptions,
-sections, translations, `applies`, `shown_when` or `aliases`, and they ignore keys they don't know.
+sections, translations, `applies`, `shown_when`, `aliases` or `needs`, and they ignore keys they don't know.
 
 A mod whose page matters can require the capability `settings-pages` (`"requires": ["settings-pages"]`,
 `docs/mod-state.md`, "Mods that need a capability"): a build older than settings pages in `mod.json` then

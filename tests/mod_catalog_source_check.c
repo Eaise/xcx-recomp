@@ -400,6 +400,7 @@ static void print_rows(void) {
         printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|unsure=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
                r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->unsure, r->fyi);
+        if (r->cheat_parts[0]) printf("cheats %s|%s\n", r->id, r->cheat_parts);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
         const CatSetting *c = cat_setting(i);

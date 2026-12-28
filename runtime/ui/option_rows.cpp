@@ -39,6 +39,8 @@ static bool g_held;                      // the last row's left / right has been
 static float g_bottom;                   // opt_reserve_bottom: kept free under the panes
 static bool g_disable_next;              // opt_disable_next: the next row is greyed out with g_disable_note
 static UiTextId g_disable_note;
+static char g_disable_raw[512];          // opt_disable_next_raw: the caller's note ("" none: g_disable_note)
+static bool g_disable_quiet;             // opt_disable_next_quiet: the note in the description only, no line under the label
 static bool g_row_current;               // opt_row_current
 static bool g_indent_next;               // opt_indent_next: the next row is a sub-row
 static bool g_mark_next, g_mark_flip;    // opt_mark_next: the next row takes a mark; X / right-click asked to flip it
@@ -112,6 +114,17 @@ void opt_reserve_bottom(float h) { g_bottom = h; }
 void opt_disable_next(UiTextId note) {
     g_disable_next = true;
     g_disable_note = note;
+    g_disable_raw[0] = 0;
+}
+
+void opt_disable_next_raw(const char *note) {
+    g_disable_next = true;
+    snprintf(g_disable_raw, sizeof g_disable_raw, "%s", note ? note : "");
+}
+
+void opt_disable_next_quiet(const char *note) {
+    opt_disable_next_raw(note);
+    g_disable_quiet = true;
 }
 
 bool opt_row_current(void) { return g_row_current; }
@@ -328,8 +341,10 @@ bool opt_row_arrow(const char *key, int dir, float *x, float *y) {
 // 0; always 0 for a row the environment fixes (greyed out, still selectable so its description shows).
 static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v) {
     const CfgMeta *m = cfg_meta(key);
-    const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
+    const char *disabled = !g_disable_next ? NULL : g_disable_raw[0] ? g_disable_raw : menu_text(g_disable_note);
     g_disable_next = false;
+    const bool quiet = disabled && g_disable_quiet;   // the page says why once
+    g_disable_quiet = false;
     bool off = disabled || cfg_from_env(key) != 0;
     ImGui::PushID(key);
     float indent = g_indent_next ? 30 * g_scale : 0;   // a sub-row: inset, joined to the row above by a connector
@@ -469,7 +484,8 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         geom_label(key, g_shrink_size, g_shrink_width, lcut, value_left - fs * 0.6f - (p.x + pad),
                    (hov || foc) && strstr(d.text, ltext));
     }
-    const char *note = disabled        ? disabled
+    const char *note = quiet           ? NULL
+                     : disabled        ? disabled
                      : off             ? menu_text(UI_MENU_SET_BY_ENV)
                      : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
                                      : NULL;
@@ -688,8 +704,8 @@ void opt_bind_header(const UiTextId cols[3], int first, int last) {
 
 int opt_bind_row(const char *key, const char *label, const char *sub, UiTextId desc, const char *const cells[3], int first,
                  int last, const char *note) {
-    const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
-    g_disable_next = false;
+    const char *disabled = !g_disable_next ? NULL : g_disable_raw[0] ? g_disable_raw : menu_text(g_disable_note);
+    g_disable_next = g_disable_quiet = false;
     ImGui::PushID(key);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float fs = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x, h = floorf(fs * (sub ? 2.4f : 1.9f)), cx[3], cw;

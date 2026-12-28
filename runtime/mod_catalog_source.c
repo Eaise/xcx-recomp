@@ -550,7 +550,13 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         g->on |= p->on;
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;
-        if (cat_row_in(p, CAT_CATEGORY_CHEATS)) g->cats |= 1u << CAT_CATEGORY_CHEATS;
+        if (cat_row_in(p, CAT_CATEGORY_CHEATS)) {   // the entry too, so its page says what the part does to achievements
+            char name[CAT_NAME];
+            const size_t at = strlen(g->cheat_parts);
+            part_name(plib[i], name, sizeof name);
+            if (snprintf(g->cheat_parts + at, sizeof g->cheat_parts - at, "%s%s", at ? ", " : "", name) >= (int)(sizeof g->cheat_parts - at)) g->cheat_parts[at] = 0;
+            g->cats |= 1u << CAT_CATEGORY_CHEATS;
+        }
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
         if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
