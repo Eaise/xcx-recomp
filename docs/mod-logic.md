@@ -17,7 +17,7 @@ What a mod may rely on, and what it may not, is in [lua-mods.md](lua-mods.md), "
 
 Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c` (rules and answers), `runtime/chest_roll.c`
 (the chest rank roll, which asks for an answer), `runtime/game_watch.c`
-(fast travel, party wipe, zone moves, coming into New LA and a defeat's family, noticed while a mod listens),
+(fast travel, party wipe, zone moves and coming into New LA, noticed while a mod listens, and a defeat's family),
 `runtime/game_field.c` (the defeat report and the field's HUD state), `runtime/mod_game.c` (the Lua side). Tests:
 `tests/mod_events_test.py`,
 `tests/mod_rules_test.py`, `tests/chest_roll_test.py`, `tests/game_watch_test.py`, `tests/game_field_test.py`, `tests/mods/test_game.py`.
