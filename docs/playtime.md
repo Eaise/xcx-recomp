@@ -18,7 +18,8 @@ The total is kept in `playtime.txt` in the profile folder, next to `account.uid`
 them when the install is updated or moved. It is plain text, `total_seconds <n>`, written atomically every 30 s
 while it grows and once more when the game exits. A crash loses at most 30 s. A file that does not read as that is
 kept as `playtime.txt.bad` and the count starts again from zero; if the copy cannot be kept, counting stays off for
-that run so a later write cannot replace the unread total.
+that run so a later write cannot replace the unread total. Files larger than 64 KiB are left untouched and
+counting stays off for that run.
 
 The Game tab row is read only: it shows the total and the current run, and hides itself while the counter is off
 (no profile directory, or an unreadable counter whose backup failed).

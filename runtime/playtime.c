@@ -31,6 +31,7 @@
 #define TICK_MS 1000
 #define TICK_CAP_MS 2000
 #define SAVE_EVERY_MS 30000
+#define RECORD_CAP 66
 #define TOTAL_CAP_S (100ull * 365 * 24 * 3600)   // a hundred years: anything larger is a damaged file
 
 static PlatMutex lock = PLAT_MUTEX_INIT;   // the totals and the file
@@ -41,27 +42,34 @@ static char path[1100];
 // The seconds of a playtime.txt: "total_seconds <n>", a line end or nothing after it, a UTF-8 byte order mark before it
 // (an editor may add one). 1 when the file reads so and n is at most TOTAL_CAP_S.
 static int parse(const uint8_t *b, uint64_t n, uint64_t *seconds) {
+    if (n > RECORD_CAP) return 0;
     if (n >= 3 && !memcmp(b, "\xEF\xBB\xBF", 3)) b += 3, n -= 3;
-    char text[64] = {0};
-    memcpy(text, b, n < sizeof text - 1 ? n : sizeof text - 1);
-    unsigned long long s = 0;
-    char tail = 0;
-    if (sscanf(text, "total_seconds %llu%c", &s, &tail) < 1 || (tail && tail != '\n' && tail != '\r') ||
-        s > TOTAL_CAP_S)
-        return 0;
+    static const char key[] = "total_seconds ";
+    size_t i = sizeof key - 1;
+    if (n <= i || memcmp(b, key, i) || b[i] < '0' || b[i] > '9') return 0;
+    uint64_t s = 0;
+    while (i < n && b[i] >= '0' && b[i] <= '9') {
+        s = s * 10 + (b[i++] - '0');
+        if (s > TOTAL_CAP_S) return 0;
+    }
+    if (i < n && b[i] == '\r') i++;
+    if (i < n && b[i] == '\n') i++;
+    if (i != n) return 0;
     *seconds = s;
     return 1;
 }
 
-// Read only the prefix parse uses. Previewing another player must never reset or back up their counter.
+// Preview only complete records. Previewing another player must never reset or back up their counter.
 int playtime_preview(const char *file, uint64_t *seconds) {
     if (plat_file_size(file) <= 0) return 0;   // skip empty files and pipes before a blocking open
     PlatFile *f = plat_fs_open(file, 0, NULL);
     if (!f) return 0;
-    uint8_t b[66];
-    int64_t n = plat_file_pread(f, b, sizeof b, 0);
+    uint8_t b[RECORD_CAP];
+    PlatFileId id;
+    int ok = plat_file_id(f, &id) && id.size && id.size <= sizeof b &&
+             plat_file_pread(f, b, (uint32_t)id.size, 0) == (int64_t)id.size;
     plat_file_close(f);
-    return n > 0 && parse(b, (uint64_t)n, seconds);
+    return ok && parse(b, id.size, seconds);
 }
 
 // Holding lock. dir: the profile directory.
@@ -87,7 +95,8 @@ static void load(const char *dir) {
     }
     PlatFileId id;
     uint8_t *b = NULL;
-    if (plat_file_id(f, &id) && id.size < (1ull << 30)) {
+    // A counter is one short line. Leave unexpectedly large files untouched instead of buffering them for backup.
+    if (plat_file_id(f, &id) && id.size <= 65536) {
         n = id.size;
         b = malloc((size_t)n + 1);
         if (b && n && plat_file_pread(f, b, (uint32_t)n, 0) != (int64_t)n) free(b), b = NULL;
@@ -201,6 +210,9 @@ int probe_playtime(void) {
     CHECK(parse((const uint8_t *)"total_seconds 42", 16, &s) && s == 42, "no line end");
     CHECK(parse((const uint8_t *)"\xEF\xBB\xBFtotal_seconds 7\n", 19, &s) && s == 7, "a byte order mark");
     CHECK(!parse((const uint8_t *)"total_seconds 42x", 17, &s), "a character after the number");
+    CHECK(!parse((const uint8_t *)"total_seconds 42\nx", 18, &s), "bytes after the line");
+    CHECK(!parse((const uint8_t *)"total_seconds 42\0x", 18, &s), "an embedded zero");
+    CHECK(!parse((const uint8_t *)"total_seconds42", 15, &s), "missing space");
     CHECK(!parse((const uint8_t *)"total_seconds -1\n", 17, &s), "a negative number");
     CHECK(!parse((const uint8_t *)"total_seconds 3153600001\n", 25, &s), "over a hundred years");
     CHECK(!parse((const uint8_t *)"seconds 42\n", 11, &s), "another key");
@@ -236,7 +248,7 @@ int probe_playtime(void) {
     playtime_get(&total, &session);
     CHECK(total == 3 && session == 0, "the next run reads the total back");
 
-    static const char damaged[] = "total_seconds twelve\n";
+    static const char damaged[] = "total_seconds 42\nunexpected second line\n";
     plat_file_write_atomic(file, damaged, sizeof damaged - 1);
     CHECK(!playtime_preview(file, &s) && file_is(file, damaged) && !plat_file_exists(bad),
           "previewing a damaged counter leaves it alone");

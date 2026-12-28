@@ -57,6 +57,13 @@ int main(int argc, char **argv) {
     assert(playtime_get(&total, &session) && total == 360000 && session == 0);
     puts("next run reads the original total");
     assert(!probe_playtime());
+    static const char large[65537] = "total_seconds 42\n";
+    assert(plat_file_write_atomic(file, large, sizeof large));
+    reset();
+    load(argv[1]);
+    assert(!playtime_get(&total, &session) && !playtime_preview(file, &total));
+    playtime_save();
+    assert(plat_file_size(file) == sizeof large);
     assert(plat_file_write_atomic(file, "", 0));
     reset();
     load(argv[1]);
