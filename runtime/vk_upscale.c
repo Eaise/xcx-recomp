@@ -302,11 +302,14 @@ static int mask_mode(void) {
 // (XCX_DLSS_CHAR_MASK, percent, live; 0 off). 65 as in TotK Recomp's char_bias.
 static float char_bias(void) {
     static float v = -1; static unsigned seen = 0;
-    if (v < 0 || seen != cfg_version()) {
+    unsigned version = cfg_version();
+    if (v < 0 || seen != version) {
         const char *s = cfg_get("XCX_DLSS_CHAR_MASK");
-        long n = s && *s ? strtol(s, NULL, 10) : 65;
+        char *end = NULL;
+        long n = s && *s ? strtol(s, &end, 10) : 65;
+        if (end && (end == s || *end)) n = 65;
         v = n <= 0 ? 0.0f : n >= 100 ? 1.0f : (float)n / 100.0f;
-        seen = cfg_version();
+        seen = version;
     }
     return v;
 }
