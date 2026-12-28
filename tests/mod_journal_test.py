@@ -190,6 +190,73 @@ class Journal(keep.Game):
             self.start_with(XCX_TEST_GOOD=good)
         self.assertEqual((self.now(), self.leftovers()), ({'core': ('1.2', '1.0'), 'pack': ('1.2', '1.1')}, []))
 
+    def test_too_many_bytes_of_versions(self):
+        """The oldest goes first, never one of the group that just changed, and never a copy the player changed."""
+        self.have('1.0')
+        old = self.root / '.versions/older'
+        shutil.copytree(self.root / 'core', old)
+        (self.root / '.versions/kept.txt').write_bytes(b'older\n')
+        self.lib_has('1.1')
+        self.start_with(steps='start-set core,pack')
+        self.start_with(XCX_TEST_VERSIONS_MAX='1')
+        self.assertEqual((self.now(), old.exists(), self.kept()), (dict.fromkeys(NAMES, ('1.1', '1.0')), False, []))
+        self.assertEqual(sorted((self.root / '.versions/kept.txt').read_text().split()), sorted(NAMES))
+        # both by hand, replaced on a yes: they go to .previous, whatever the size
+        self.have('1.0')
+        for name in NAMES:
+            put(self.root / name, {'notes.txt': name.encode()})
+        mine = [tree(self.root / name) for name in NAMES]
+        self.lib_has('1.1')
+        self.start_with(steps='start-set core,pack;start-yes;start-yes')
+        self.start_with(XCX_TEST_VERSIONS_MAX='1')
+        self.assertEqual({i: self.version(i) for i in NAMES}, dict.fromkeys(NAMES, '1.1'))
+        self.assertCountEqual(self.kept(), mine)
+        # one changed where it is kept, which is the oldest when there is too much
+        self.have('1.0', '1.1')
+        put(self.root / '.versions/pack', {'notes.txt': b'my work'})
+        mine = tree(self.root / '.versions/pack')
+        self.lib_has('1.2')
+        self.start_with(steps='start-set core')
+        self.start_with(XCX_TEST_VERSIONS_MAX='1')
+        self.assertEqual((self.now()['core'], self.version('pack'), self.kept()), (('1.2', '1.1'), '1.1', [mine]))
+        self.assertFalse((self.root / '.versions/pack').exists())
+
+    def test_a_removal_that_is_refused_takes_nothing(self):
+        self.have('1.0', '1.1')
+        self.lib_has('1.2')
+        self.start_with(steps='start-set core,pack')
+        self.start_with('finish', 'remove core', XCX_TEST_BREAK='busy:core')
+        self.assertEqual(self.now(), dict.fromkeys(NAMES, ('1.1', '1.0')))
+        self.start_with()
+        self.assertEqual(self.now(), dict.fromkeys(NAMES, ('1.2', '1.1')))
+
+    def test_a_done_change_whose_line_stays_is_not_undone(self):
+        """The journal could not be written after the change: calling off what waits, or another version, finds nothing to undo."""
+        for steps in ('unwait core', 'start-set core,pack'):
+            self.have('1.0', '1.1')
+            self.lib_has('1.2')
+            self.start_with(steps='start-set core,pack')
+            self.start_with(steps=steps, XCX_TEST_BREAK='kept:journal.txt')
+            self.assertEqual(self.now(), dict.fromkeys(NAMES, ('1.2', '1.1')), steps)
+            self.start_with()
+            self.start()   # a download that found no place is the library's to clear
+            self.assertEqual((self.now(), self.leftovers()), (dict.fromkeys(NAMES, ('1.2', '1.1')), []), steps)
+
+    def test_a_line_without_a_mark(self):
+        """The copy could not be read when the update was put aside, and the start ended after that copy left its place."""
+        def prepare():
+            self.have('1.0', '1.1')
+            self.lib_has('1.2')
+            self.start_with(steps='start-set core,pack')
+            at = self.root / '.queue/journal.txt'
+            lines = [line.split() for line in at.read_text().splitlines()]
+            at.write_bytes(b''.join(' '.join([*w[:3], '0', w[4]] if len(w) == 5 and w[1] == 'update' else w).encode() + b'\n' for w in lines))
+        for n in self.until_the_end(prepare, lambda b: self.start_with(XCX_TEST_BREAK=b)):
+            self.start_with()
+            self.start()
+            with self.subTest(kill=n):
+                self.assertEqual((self.now(), self.leftovers()), (dict.fromkeys(NAMES, ('1.2', '1.1')), []))
+
     # ---- the process ends anywhere
 
     def test_killed_while_the_update_is_put_aside(self):

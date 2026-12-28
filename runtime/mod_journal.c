@@ -294,9 +294,15 @@ static int kept_at(const char *text, const char *id) {
     }
     return -1;
 }
-// id has a new version before: it is the last in kept.txt, and the oldest go while there are too many bytes.
+// The mods of the journal's group, or id alone when it isn't NULL, have a new version before: they are the last in kept.txt, and the oldest
+// go while there are too many bytes. Never one of a mod with a line in j: a change that isn't finished may have its only copy there. One
+// that is not as an install left it is the player's own, and is kept for them instead.
 static uint64_t g_versions_max = MOD_VERSIONS_MAX;
-static void noted(const char *mods, const char *id) {
+static int kept_rank(const Journal *j, int group, const char *id, const char *it, const char *old) {
+    const int at = line_of(j, it);
+    return (id ? !strcmp(it, id) : at >= 0 && j->at[at].group == group) ? INT_MAX : kept_at(old, it);
+}
+static void noted(const char *mods, const Journal *j, int group, const char *id) {
     Names have = names_in(mods, VERSIONS);
     char path[J_PATH];
     uint64_t size = 0, sum = 0, *bytes = calloc((size_t)have.n + 1, sizeof *bytes);
@@ -308,19 +314,25 @@ static void noted(const char *mods, const char *id) {
         char at_dir[J_PATH];
         j_path(at_dir, mods, VERSIONS, have.id[i]);
         sum += bytes[i] = bytes_in(at_dir);
-        const int rank = strcmp(have.id[i], id) ? kept_at(old, have.id[i]) : INT_MAX;
-        int at = n++;   // sorted in by its place in kept.txt: one it doesn't know first, id last
-        for (; at && (strcmp(have.id[order[at - 1]], id) ? kept_at(old, have.id[order[at - 1]]) : INT_MAX) > rank; at--) order[at] = order[at - 1];
+        const int rank = kept_rank(j, group, id, have.id[i], old);
+        int at = n++;   // sorted in by its place in kept.txt: one it doesn't know first, the new ones last
+        for (; at && kept_rank(j, group, id, have.id[order[at - 1]], old) > rank; at--) order[at] = order[at - 1];
         order[at] = i;
     }
     size_t len = 0;
     for (int i = 0; i < n; i++) {
         const char *it = have.id[order[i]];
-        if (sum > g_versions_max && strcmp(it, id) && !j_good(mods, VERSIONS, it)) {
-            rt_log("mods: the version before of %s goes: the kept ones take too much room", it);
-            sum -= bytes[order[i]];
-            j_discard(mods, VERSIONS, it);
-            continue;
+        if (sum > g_versions_max && !j->bad && line_of(j, it) < 0 && !(id && !strcmp(it, id)) && !j_good(mods, VERSIONS, it)) {
+            char at_dir[J_PATH];
+            j_path(at_dir, mods, VERSIONS, it);
+            const int is = whole_is ? whole_is(at_dir) : 1;   // -1: it can't be read now, so it stays
+            if (is >= 0) {
+                rt_log("mods: the version before of %s goes: the kept ones take too much room", it);
+                sum -= bytes[order[i]];
+                if (is) j_discard(mods, VERSIONS, it);
+                else mod_journal_keep_own(mods, at_dir, it, 0);
+                continue;
+            }
         }
         len += (size_t)snprintf(text + len, 67, "%s\n", it);
     }
@@ -338,7 +350,9 @@ static void keep_as_version(const char *mods, const char *path, const char *id) 
     j_path(to, mods, VERSIONS, id);
     if (plat_fs_rename(path, to, 1) != PLAT_FS_OK) rt_log("mods: the version before of %s is still in %s", id, path);
     one_version(mods, id);
-    noted(mods, id);
+    Journal *j = j_read(mods);
+    if (j) noted(mods, j, 0, id);
+    free(j);
 }
 void mod_journal_keep(const char *mods, const char *path, const char *id) {
     int ok;
@@ -375,6 +389,12 @@ static int change(const char *mods, const ModJournalLine *l) {
     undo(mods, l);
     return 0;
 }
+// Every mod of the group is the version that waited, and only its lines are left: the journal could not be written then.
+static int group_done(const char *mods, const Journal *j, int group) {
+    for (int i = 0; i < j->n; i++)
+        if (j->at[i].group == group && (in_there(mods, source(&j->at[i]), j->at[i].id) || !in_there(mods, "", j->at[i].id))) return 0;
+    return 1;
+}
 static int half_done(const char *mods, const ModJournalLine *l) {
     return !in_there(mods, source(l), l->id) || !in_there(mods, "", l->id);
 }
@@ -391,7 +411,7 @@ static int stale(const char *mods, const ModJournalLine *l) {
     char vers[J_PATH];
     snprintf(vers, sizeof vers, "%s/%s", mods, VERSIONS);
     const uint64_t mark = mod_mark(vers, l->id);
-    return mark && mark != l->mark;
+    return mark && l->mark && mark != l->mark;   // 0: it couldn't be told then, and the copy there may be the only one
 }
 
 static void source_clear(const char *mods, const char *id);
@@ -470,7 +490,7 @@ static int run_group(const char *mods, Journal *j, int group, ModJournalPlaced p
     }
     char vers[J_PATH];
     snprintf(vers, sizeof vers, "%s/%s", mods, VERSIONS);
-    for (i = 0; i < j->n; i++) {
+    for (i = 0; i < j->n; i++) {   // the player's own copies leave .versions before anything there is counted or deleted
         const ModJournalLine *l = &j->at[i];
         if (l->group != group) continue;
         const int theirs = l->own && in_there(mods, VERSIONS, l->id);
@@ -480,11 +500,15 @@ static int run_group(const char *mods, Journal *j, int group, ModJournalPlaced p
             j_path(path, mods, VERSIONS, l->id);
             mod_journal_keep_own(mods, path, l->id, 0);
         }
+    }
+    for (i = 0; i < j->n; i++) {
+        const ModJournalLine *l = &j->at[i];
+        if (l->group != group) continue;
         one_version(mods, l->id);
         if (placed) placed(l->id, l->back);
-        noted(mods, l->id);
         rt_log("mods: %s is %s now", l->id, l->back ? "the version from before" : "the new version");
     }
+    noted(mods, j, group, NULL);
     for (i = j->n; i--;)
         if (j->at[i].group == group) line_cut(j, i);
     j_write(mods, j);
@@ -635,7 +659,7 @@ int mod_journal_put(const char *mods, const ModJournalItem *item, int n) {
     ok = j && !j->bad && j->n + n <= MOD_JOURNAL_MAX;
     for (int i = 0; ok && i < n; i++) {   // a change that could not even be undone: the copy it moved is back first
         const int at = line_of(j, item[i].id);
-        if (at >= 0 && half_done(mods, &j->at[at]) && !stale(mods, &j->at[at])) undo(mods, &j->at[at]), ok = in_there(mods, "", item[i].id);
+        if (at >= 0 && half_done(mods, &j->at[at]) && !stale(mods, &j->at[at]) && !group_done(mods, j, j->at[at].group)) undo(mods, &j->at[at]), ok = in_there(mods, "", item[i].id);
     }
     if (ok) {
         const int before = j->n;
@@ -703,7 +727,8 @@ int mod_journal_drop(const char *mods, const char *id) {
     Journal *j = j_read(mods);
     const int at = j ? line_of(j, id) : -1, group = at >= 0 ? j->at[at].group : 0;
     ok = at >= 0;
-    for (int i = 0; ok && i < j->n; i++)   // one that could not even be undone when it was refused
+    const int done = ok && group_done(mods, j, group);
+    for (int i = 0; ok && !done && i < j->n; i++)   // one that could not even be undone when it was refused
         if (j->at[i].group == group && half_done(mods, &j->at[i]) && !stale(mods, &j->at[i])) undo(mods, &j->at[i]), ok = in_there(mods, "", j->at[i].id);
     ok = ok && drop_group(mods, j, group);
     free(j);

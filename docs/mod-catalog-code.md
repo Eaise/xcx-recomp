@@ -101,10 +101,11 @@ plan is made again, and the player is asked once more if it now brings something
 menu's thread, so the line goes on while the catalog is closed. `cat_row_job` gives what the library does with a row, or how the
 last job ended.
 
-A mod and what it needs are downloaded and checked first, and only then put in place, all of them or none. A running mod's
-folder can't change under it: its new version waits in `mods/.queue`, and the next start puts it in before anything reads the
-mods (`mod_journal.c`). That is done with renames alone, each written down before it is made, so a start cut off anywhere
-leaves the old version or the new one and never half of each. The version before goes to `mods/.versions`.
+A mod and what it needs are downloaded and checked first, and only then put in place, what is needed first. One that can't be
+moved undoes the others; when the game is ended between two of them, each is whole, but some may be the old version still. A
+running mod's folder can't change under it: its new version waits in `mods/.queue`, and the next start puts it in before anything
+reads the mods (`mod_journal.c`). What waits together is written down once, and then changes by renames alone, whose folders say
+how far it came: a start cut off anywhere is finished by the next one, all of the group or none of it. The version before goes to `mods/.versions`.
 
 `modlib_ask` holds the worker until the player answers whether a folder may be replaced. The question has its box in the menu's
 own frame (`catalog_replace_draw` in `ui/menu.cpp`), so it shows wherever the player is by then. A menu that is closed under it

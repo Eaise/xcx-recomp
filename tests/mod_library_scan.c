@@ -422,6 +422,7 @@ int main(int argc, char **argv) {
     const char *begin = getenv("XCX_TEST_START");
     mod_journal_good(good);
     mod_journal_whole(modlib_version_whole);
+    if (getenv("XCX_TEST_VERSIONS_MAX")) g_versions_max = strtoull(getenv("XCX_TEST_VERSIONS_MAX"), NULL, 10);   // bytes the kept versions may take
     if (begin) {
         const uint64_t from = plat_now_ms();
         mod_journal_start(root(), !strcmp(begin, "swap"), modlib_placed), modlib_put_back(), mod_journal_runs(root());

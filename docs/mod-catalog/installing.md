@@ -34,7 +34,7 @@ When a mod needs others you don't have, the catalog lists them with their sizes 
 - **Install only** downloads them and leaves them off.
 - **Cancel** changes nothing.
 
-They arrive together or not at all. If one download fails, the catalog says why and offers **Try again**; nothing has changed
+Nothing is installed until all of them are downloaded. If one download fails, the catalog says why and offers **Try again**; nothing has changed
 until then. When a needed mod can't be had from the library, the question says so, and names the site that has it.
 
 You get the same offer when you turn on a mod you already have and something it needs is missing.

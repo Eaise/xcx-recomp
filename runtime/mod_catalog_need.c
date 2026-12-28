@@ -332,3 +332,10 @@ int cat_get_update(int row, CatGetPlan *plan) {
     if (!r) return 0;
     return here(r) && (r->flags & CAT_F_UPDATE) ? make_plan(row, plan, 1) : 1;
 }
+
+void cat_get_only_fetched(CatGetPlan *p) {
+    int n = 0;
+    for (int i = 0; i < p->n; i++)
+        if (p->item[i].act != CAT_GET_ON) p->item[n++] = p->item[i];
+    p->n = n, p->off_n = 0, p->on_why[0] = 0;
+}

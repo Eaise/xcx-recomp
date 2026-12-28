@@ -2747,8 +2747,6 @@ static void remove_job(const char *id) {
     const int why = off ? MODLIB_WHY_NONE : write_why(0);
     if (off) {
         romfs_mods_reload();
-        // first, so nothing of it waits. When it can't be now, the next start drops it: what waits is for the copy that goes here.
-        if (!mod_journal_forget(root(), id)) rt_log("mod library: what waits for %s could not be cleared yet", id);
         // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
         snprintf(old, sizeof old, "%s/.gone-%s-%llu", root(), id, (unsigned long long)stamp());
         moved = rename_folder(dir, old, 0);
@@ -2770,6 +2768,9 @@ static void remove_job(const char *id) {
         set_last(id, MODLIB_DONE_FAILED, !off ? why : moved == PLAT_FS_BUSY ? MODLIB_WHY_IN_USE : write_why(0));
         return;
     }
+    // Only now: a mod that could not be removed keeps its version before and what waits for it. When this can't be done, or the game ends
+    // here, the next start drops what waits: it is for the copy that is gone.
+    if (!mod_journal_forget(root(), id)) rt_log("mod library: what waits for %s could not be cleared yet", id);
     Leftovers l = {0};   // an older copy of it that could not be moved then
     plat_fs_list(root(), leftover_entry, &l);
     if (l.n) qsort(l.at, (size_t)l.n, sizeof *l.at, newest_first);

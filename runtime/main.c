@@ -1314,7 +1314,7 @@ int rt_restart_game(void) { return restart_game(NULL, NULL); }
 int rt_restart_split(const char *size, const char *at) { return restart_game(size, at); }
 
 // Before anything reads the mods folder: a change of versions or an install that a start or a close of the game cut off is finished, in
-// every kind of run, and versions that waited for this start take their places (mod_journal.h). Those only in a player's own start: not
+// every start of the game itself (not --boot and the checks), and versions that waited for this start take their places (mod_journal.h). Those only in a player's own start: not
 // in a driven one (--seconds, --shot, a test key), and never under another copy of the game that runs in this folder.
 static void mods_change_places(int driven) {
     const char *mods = romfs_mods_dir();

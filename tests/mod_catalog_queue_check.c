@@ -649,6 +649,15 @@ static void updates(void) {
     CHECK(row("core")->on && row("shades")->on, "what a mod that is on needs goes on");
     page_of = NULL;
 
+    three(), update("shades", "1.0", "1.1", 0);   // the same for one that is off: only the downloads are asked about
+    mine("core", "1", 0), mine("fan", "1", 1), clashes_with("fan", "core");
+    lib.state = MODLIB_WORKING, cat_get_update(cat_find("shades"), &plan), cat_queue_add(&plan, 0), tick();
+    avail("lamp", "1"), needs("core", "lamp", ""), page_of = "shades", page_needs = "core", lib.state = MODLIB_IDLE;
+    CHECK(tick() == CAT_QUEUE_CHANGED && !cat_queue_plan()->off_n && cat_queue_plan()->n == cat_queue_plan()->fetch, "nothing goes on or off with it");
+    cat_queue_answer(CAT_QUEUE_YES), finish();
+    CHECK(!row("shades")->on && !row("core")->on && row("fan")->on, "and nothing did");
+    page_of = NULL;
+
     three(), update("shades", "1.0", "1.1", 1);   // it came another way meanwhile
     lib.state = MODLIB_WORKING, cat_get_update(cat_find("shades"), &plan), cat_queue_add(&plan, 1), tick();
     row("shades")->flags &= ~CAT_F_UPDATE, lib.state = MODLIB_IDLE, tick();

@@ -16,7 +16,7 @@
 
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-enum { NEWS_MAX = 64, NEWS_TEXT = 600 };
+enum { NEWS_MAX = CAT_MODS_MAX, NEWS_TEXT = 600 };
 enum { WANTED = 100, FETCHED };   // states between the threads, besides CAT_NEWS_*
 
 typedef struct {
@@ -80,7 +80,8 @@ static char *fetch(const News *n, size_t *size) {
     uint64_t got = 0;
     if (!strncmp(n->file.url, "file:", 5)) snprintf(path, sizeof path, "%s", n->file.url + 5);   // a test's own library
     else {
-        snprintf(path, sizeof path, "%s/.news-%s.md", romfs_mods_dir(), n->id);
+        // a name the library clears away when the game ends before this does (mod_library.c, cleanup); no id has a ~
+        snprintf(path, sizeof path, "%s/.install-news~%s.zip", romfs_mods_dir(), n->id);
         plat_fs_unlink(path);
         const char *err = mod_fetch(n->file.url, path, n->file.size, NULL, NULL);
         if (err) return rt_log("mod news: %s: %s", n->id, err), NULL;

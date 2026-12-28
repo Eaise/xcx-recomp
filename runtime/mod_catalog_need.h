@@ -36,6 +36,8 @@ int cat_get_plan(int row, CatGetPlan *plan);
 // The same for the update of a row that is here: the mod itself, last, as CAT_GET_UPDATE, and what the new version needs. 0 also when
 // another mod that is here works only with the old one. An empty plan and 1 when the row has no update.
 int cat_get_update(int row, CatGetPlan *plan);
+// An update of a mod that is off and stays off: only the downloads are left in the plan, as nothing else goes on or off for it.
+void cat_get_only_fetched(CatGetPlan *plan);
 
 // 1 when turning these rows on would put more mods of game files on than the game loads at once, with the sentence that says so in
 // the menu language in why; 0, and why "", when there is room. part: as CatPlan.turn_on_part has it, NULL for whole rows. off: the

@@ -123,6 +123,7 @@ static void begin(Install *q, uint64_t now) {
         drop_first();
         return;
     }
+    if (is_update(q) && !q->turn_on) cat_get_only_fetched(&plan);
     if (asks_more(&plan, &q->plan, q->turn_on)) {
         q->plan = plan, q->state = CAT_QUEUE_CHANGED;
         rt_log("mod queue: %s needs more than was asked", the_mod(q)->id);

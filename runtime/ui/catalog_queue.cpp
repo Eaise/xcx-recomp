@@ -54,13 +54,7 @@ static bool look_again(void) {
     if (g_q.update) {
         g_q.can = cat_get_update(g_q.main, &g_q.plan) != 0;
         if (g_q.can && !g_q.plan.n) return false;   // it came another way
-        if (g_q.can && !cat_row(g_q.main)->on) {    // off, so nothing else goes on or off for it
-            CatGetPlan &p = g_q.plan;
-            int n = 0;
-            for (int i = 0; i < p.n; i++)
-                if (p.item[i].act != CAT_GET_ON) p.item[n++] = p.item[i];
-            p.n = n, p.off_n = 0, p.on_why[0] = 0;
-        }
+        if (g_q.can && !cat_row(g_q.main)->on) cat_get_only_fetched(&g_q.plan);
     } else g_q.can = cat_get_plan(g_q.main, &g_q.plan) != 0;
     return true;
 }
