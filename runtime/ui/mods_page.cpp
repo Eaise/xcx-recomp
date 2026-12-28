@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 extern "C" {
+#include "mod_catalog_restart.h"   // cat_restart_state, cat_restart_pending
 #include "mods.h"
 #include "mod_settings.h"
 #include "mod_page.h"
@@ -479,10 +480,12 @@ static void mod_priority(const ModLibView &v,bool idle) {
             if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",menu_text(UI_MODS_UNDO_DESC));
             ImGui::SameLine();
         }
-        ImGui::BeginDisabled(ahead==1||rt_restart_started());
+        // a mod that waits has the restart bar at the page's top, which asks and says how it goes; the load order alone hasn't
+        ImGui::BeginDisabled(ahead==1||rt_restart_started()||cat_restart_state()==CAT_RESTART_WAIT_SAVE);
         if(ImGui::Button(menu_text(UI_MODS_RESTART))){
             restart_failed=false;
-            if(romfs_game_in_world())ImGui::OpenPopup("##restart");   // in the world: ask first
+            if(cat_restart_pending(NULL,0))catalog_restart_request();
+            else if(romfs_game_in_world())ImGui::OpenPopup("##restart");   // in the world: ask first
             else if(!rt_restart_game())restart_failed=true;
         }
         ImGui::EndDisabled();

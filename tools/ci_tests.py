@@ -235,7 +235,7 @@ TESTS = [
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
     (['tests/mod_catalog_restart_test.py', '-v'], BOTH, [], "the mod catalog's restart bar: when it shows, and its texts"),
-    (['tests/catalog_restart_bar_test.py', '-v'], BOTH, [], 'the restart bar: its answer is in view after a pick at the end of a long page'),
+    (['tests/catalog_restart_bar_test.py', '-v'], BOTH, [], 'the restart bar: its answer is in view, and Restart now from the load order'),
     (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
     (['tests/mod_catalog_grid_test.py', '-v'], BOTH, [], "the mod catalog's window: switching, the box that asks, filters, search, the banner"),
     (['tests/mod_catalog_media_test.py', '-v'], BOTH, [], "the mod catalog's pictures: limits, reading and scaling them, and the library's by address"),

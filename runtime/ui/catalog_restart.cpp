@@ -44,6 +44,9 @@ static void ask_draw(float scale) {
     kit::box_end();
 }
 
+static bool g_request;     // catalog_restart_request: the button pressed from elsewhere
+void catalog_restart_request(void) { g_request = true; }
+
 static bool g_cursor;      // the bar's button takes the cursor at this draw
 static ImGuiID g_button;   // the button's id at its last draw
 
@@ -52,11 +55,14 @@ static bool bar_draw(float scale) {
     int rows[NAMES];
     const int n = cat_restart_pending(rows, NAMES);
     int state = cat_restart_state();
-    if (state == CAT_RESTART_WAIT_SAVE && !n) {   // the changes were all put back: nothing to restart for
+    if ((state == CAT_RESTART_WAIT_SAVE || state == CAT_RESTART_FAILED) && !n) {   // the changes were all put back: nothing to restart for
         cat_restart_cancel();
         state = cat_restart_state();
     }
-    if (!n && state != CAT_RESTART_STARTED && state != CAT_RESTART_WAIT_SAVE) return false;
+    if (!n && state != CAT_RESTART_STARTED && state != CAT_RESTART_WAIT_SAVE) {
+        g_request = false;
+        return false;
+    }
     // a merge of the data tables made ahead for the next start (romfs_mods.h): the restart waits until it is done.
     // Looked at twice a second, only while a data mod waits.
     static double next_look;
@@ -82,10 +88,12 @@ static bool bar_draw(float scale) {
         const ImVec2 ba(right - bw, roundf(cy - bh * 0.5f)), bb(right, ba.y + bh);
         char id[160];   // labeled with what it shows (scripted tests press it by that name: menu.cpp padpress), the id fixed
         snprintf(id, sizeof id, "%s###cat_restart", label);
+        const bool asked = g_request && state != CAT_RESTART_WAIT_SAVE && !merging;
+        g_request = false;
         const bool pressed = kit::bar_button(id, label, ba, bb, scale, state != CAT_RESTART_WAIT_SAVE && merging);
         g_button = ImGui::GetItemID();
         if (g_cursor) ImGui::SetFocusID(g_button, ImGui::GetCurrentWindow());
-        if (pressed) {
+        if (pressed || asked) {
             if (state == CAT_RESTART_WAIT_SAVE) cat_restart_cancel();
             else if (romfs_game_in_world()) ImGui::OpenPopup(ASK_ID);   // in the world: ask first
             else cat_restart_now();

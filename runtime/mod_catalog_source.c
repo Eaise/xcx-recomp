@@ -347,7 +347,7 @@ static int copy_changed(const char *dir, Seen *first) {
     char path[4300];
     uint64_t size = 0;
     snprintf(path, sizeof path, "%s/library.ini", dir);
-    char *ini = (char *)plat_file_read(path, &size);
+    char *ini = read_small(path, 65536, &size);
     const uint64_t copy = ini ? fnv(ini, (size_t)size) : 0;   // fnv is never 0
     free(ini);
     if (!first) return 0;

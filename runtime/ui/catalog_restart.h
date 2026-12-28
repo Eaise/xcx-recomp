@@ -8,3 +8,7 @@
 // is under way; draws nothing otherwise. Returns whether it drew. page: at the top of F1 > Mods, which goes to its top
 // and puts the cursor on the bar's button when the restart's state changes while it is open.
 bool catalog_restart_bar(float scale, bool page = false);
+
+// Restart now from elsewhere (the load order on F1 > Mods): the bar's next draw does what its own button does (asks first
+// in the world, waits for a data merge). Nothing when no change waits for the next start.
+void catalog_restart_request(void);

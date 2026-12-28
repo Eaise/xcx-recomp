@@ -10,6 +10,10 @@
 #include "../runtime/ui/mods_page.cpp"
 bool catalog_launch_pad(float,bool) {return false;}   // the mod catalog's banner: tests/mod_catalog_grid_test.py
 bool catalog_restart_bar(float,bool) {return false;}   // ui/catalog_restart.cpp
+static int waiting,requests;   // mods that wait for the next start; Restart now passed on to the bar
+void catalog_restart_request(void) {requests++;}
+extern "C" int cat_restart_state(void) {return 0;}
+extern "C" int cat_restart_pending(int *,int) {return waiting;}
 #include <cstdlib>
 #include <cstddef>
 #include <cstdint>
@@ -415,6 +419,12 @@ int main() {
     verify(restarts == 1 && find('C', nullptr) >= 0, "Restart now in the world asks first");
     click(prio_yes_low, prio_yes_high);
     verify(restarts == 2, "Restart in the question restarts");
+    // with a mod that waits, the restart bar at the page's top takes it from there
+    waiting = 1;
+    click(prio_restart_low, prio_restart_high);
+    frame();
+    verify(restarts == 2 && requests == 1 && find('C', nullptr) < 0, "Restart now goes to the restart bar while a mod waits");
+    waiting = 0;
 
     // once a restart has started a copy, neither Restart nor the question's Restart starts another while the window closes
     test_restarted = 1;

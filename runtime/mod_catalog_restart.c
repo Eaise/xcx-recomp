@@ -58,8 +58,8 @@ static int restart(const char *why) {
 int cat_restart_now(void) { return restart("Restart now"); }
 
 int cat_restart_due(int32_t armed_commits, int32_t commits, int save_busy, int in_world) {
-    if (!in_world) return 1;                     // back at the title: nothing left to lose
-    return commits != armed_commits && !save_busy;   // a save was written, and nothing more is being written
+    if (save_busy) return 0;                     // never while a save is being written
+    return !in_world || commits != armed_commits;   // back at the title nothing is left to lose; else a save was written
 }
 
 int cat_restart_after_save(void) {

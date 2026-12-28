@@ -116,7 +116,9 @@ int main(void) {
     // back to the title while it waits: restarts
     reset();
     CHECK(cat_restart_after_save() == CAT_RESTART_WAIT_SAVE, "armed in the world");
-    world = 0;
+    world = 0, busy = 1;
+    CHECK(cat_restart_watch_step() == 1 && restarts == 0, "back at the title with a save being written: waits");
+    busy = 0;
     CHECK(cat_restart_watch_step() == 0 && restarts == 1, "back at the title: restarts");
 
     // no thread for the wait: says so, nothing waits
@@ -130,7 +132,8 @@ int main(void) {
     CHECK(!cat_restart_due(1, 1, 0, 1), "no new save");
     CHECK(cat_restart_due(1, 2, 0, 1), "a new save");
     CHECK(!cat_restart_due(1, 2, 1, 1), "still writing");
-    CHECK(cat_restart_due(1, 1, 1, 0), "at the title");
+    CHECK(cat_restart_due(1, 1, 0, 0), "at the title");
+    CHECK(!cat_restart_due(1, 1, 1, 0), "at the title, still writing");
 
     if (failures) return 1;
     printf("ok\n");

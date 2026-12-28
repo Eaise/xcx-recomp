@@ -123,6 +123,17 @@ int main(void) {
     CHECK(GImGui->NavId == first_row);
     CHECK(scrolled == 0);
 
+    waiting = 1, state_now = CAT_RESTART_FAILED, frames(3);
+    waiting = 0, frames(3);                  // nothing waits any more: the failure is no news for the next change
+    CHECK(state_now == CAT_RESTART_IDLE);
+
+    catalog_restart_request(), frames(3);    // Restart now from the load order: nothing waits, nothing is asked
+    waiting = 1, frames(3);
+    CHECK(!GImGui->OpenPopupStack.Size);
+    catalog_restart_request(), frame();
+    CHECK(GImGui->OpenPopupStack.Size == 1); // in the world: the bar's question
+    ImGui::ClosePopupToLevel(0, false), frames(3);
+
     page_open = false, waiting = 1, frames(3);   // asked for in the catalog, then the page opens: it stays where it is
     state_now = CAT_RESTART_WAIT_SAVE, frames(3);
     page_open = true, scroll_to = 200, frames(5);
