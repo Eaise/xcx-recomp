@@ -1815,8 +1815,12 @@ static void check_switch(const char *which) {
         ui[UI_RECORD + RECORD_SLIDER]++;
         tick();
         settle();
-        Want more[] = {cb[0], cb[1], {rec_key(), 1, 3, SW_STYLES}};
-        file_is("B without a line, edited", more, 3);
+        file_is("B without a line, edited", cb, 2);   // the face's own styles are no picks
+        worn_is("B without a line, edited", 1, 3);
+        pick(1, 2);
+        settle();
+        Want more[] = {cb[0], cb[1], {rec_key(), 2, 3, SW_STYLES}};
+        file_is("B without a line, edited, then a pick", more, 3);
     } else if (!strcmp(which, "base")) {
         switch_off();
         from_base_selection(3, 60);
@@ -1831,8 +1835,7 @@ static void check_switch(const char *which) {
         loaded();
         worn_is("the preset's other hairstyle", 1, 3);
         settle();
-        Want more[] = {cb[0], cb[1], {rec_key(), 1, 3, SW_STYLES}};
-        file_is("the preset's other hairstyle", more, 3);
+        file_is("the preset's other hairstyle", cb, 2);
     } else if (!strcmp(which, "same")) {
         int before = writes;
         switch_off();
@@ -1941,17 +1944,14 @@ static void check_switch(const char *which) {
         worn_is("A edited while off", 1, 3);
         settle();
         file_is("A edited while off", bca, 3);
-        ui[UI_RECORD + RECORD_SLIDER]++;   // one step further away, then back
-        if (row) tick();
-        else loaded();
-        uint64_t further = rec_key();
-        ui[UI_RECORD + RECORD_SLIDER] -= 2;
-        if (row) tick();
-        else loaded();
-        worn_is("the edit undone", 4, 7);
-        settle();
-        Want more[] = {bca[0], bca[1], {further, 1, 3, SW_STYLES}, bca[2]};
-        file_is("the edit undone", more, 4);
+        for (int i = 0; i < 5; i++) {   // two steps further away, then back step by step, with time to write between them
+            ui[UI_RECORD + RECORD_SLIDER] += i < 2 ? 1 : -1;
+            if (row) tick();
+            else loaded(), loaded();
+            settle();
+            worn_is(i < 4 ? "A edited" : "the edit undone", i < 4 ? 1 : 4, i < 4 ? 3 : 7);
+            file_is(i < 4 ? "A edited" : "the edit undone", bca, 3);
+        }
     } else if (!strcmp(which, "reopen")) {   // the creator closed while off, and opened again at A: its loader runs first, at the first tab
         switch_off();
         named = 1;

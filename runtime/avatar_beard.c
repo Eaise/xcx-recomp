@@ -476,7 +476,7 @@ static __thread uint64_t cur_ctl;        // the controller whose facial-hair loo
 
 static int was_off;                      // the feature was off at an update or a load, and nothing followed the creator since
 static int guessed;                      // the feature came on at a look without a line: st is what the face wears by itself, not
-                                         // a pick, and never goes over the line of a look the player's next edits lead to
+                                         // a pick: nothing is written until the next pick or a look with a line
 
 static uint32_t face_of(uint64_t ui) { return LD32(ui + CREATOR_UI_FACE); }
 static uint32_t eff(int i) { return hov[i] >= 0 ? (uint32_t)hov[i] : st[i]; }   // what the avatar draws: the cursor's, else the pick
@@ -637,7 +637,7 @@ static void apply_record(uint64_t ui, uint64_t rec, int saved) {
     if (fresh && !keep) guessed = found && k < 0;
     if (fresh) {
         for (int i = 0; i < 2; i++) st[i] = k >= 0 ? known[i] : keep ? st[i] : 0;
-        if (keep) side_put(key, st[0], st[1], 0, 0);
+        if (keep && !guessed) side_put(key, st[0], st[1], 0, 0);
         if (verbose() || (k >= 0 && !stale))
             rt_log("avatar beard: record %016llx loaded (%d bytes differ): %s, Mustache %u, Beard %u", (unsigned long long)key, diff,
                    k >= 0 ? "its picks were kept" : keep ? "the same avatar" : saved ? "no line" : "a preset", st[0], st[1]);
@@ -652,7 +652,7 @@ static void apply_record(uint64_t ui, uint64_t rec, int saved) {
         if (st[i] > n_style[i]) st[i] = n_style[i];
         if (!hovering) ST32(ui + (i ? UI_BEARD : UI_MUSTACHE), st[i]);
     }
-    if (!hovering && !fresh) side_put(key, st[0], st[1], prev, 0);
+    if (!hovering && !fresh && !guessed) side_put(key, st[0], st[1], prev, 0);
     if (verbose())
         rt_log("avatar beard: record %016llx flags %#x, fresh %d, hovering %d -> Mustache %u, Beard %u", (unsigned long long)key, flags, fresh, hovering, st[0], st[1]);
     plat_mutex_unlock(&side_lock);
@@ -870,7 +870,7 @@ static void edited(uint64_t ui, uint32_t tab) {
     if (!prev || key == prev || key == last_key || !have_rec || tab == TAB_AVATAR_DATA) return;
     plat_mutex_lock(&side_lock);
     const int known = guessed && side_find(key) >= 0;
-    if (!known) side_put(key, st[0], st[1], prev, 0);
+    if (!guessed) side_put(key, st[0], st[1], prev, 0);
     plat_mutex_unlock(&side_lock);
     if (known) {   // the edit led back to a look with picks of its own
         apply_record(ui, ui + UI_RECORD, 1);
