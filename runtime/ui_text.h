@@ -362,6 +362,7 @@ typedef enum {
     // fit the row it borrows in that language (runtime/message_text.h; tests/native_ui/message_text_test.c checks it).
     UI_COOP_SQUAD_FULL, UI_COOP_REMOVED, UI_COOP_ENDED, UI_COOP_PLAYERS, UI_COOP_COPIED, UI_COOP_RESTARTING,
     UI_COOP_YOURS,
+    UI_COOP_KEPT_OUT, UI_COOP_KEPT_OUT_TOAST,   // the squad screen's answer while a mod that isn't for co-op runs: its window and its toast
     UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC,
     // In-game updates (runtime/ui/update_ui.cpp). Menu text: the title strip's version plate, the update window, the
     // Game tab's row.
@@ -471,6 +472,8 @@ typedef enum {
     UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
     UI_CAT_LIBRARY_FAILED,   // a job that failed (%s: the library's reason, English)
     UI_CAT_LIBRARY_OFFLINE,   // the library could not be read
+    UI_CAT_P_COOP_NEVER,       // Compatibility: "coop": "never"
+    UI_CAT_KEPT_OUT,           // F1 > Game: why Co-op, Hybrid or Add a player can't be picked: such a mod runs (mod_catalog_running.h)
     UI_CAT_JOB_UPDATE,            // the page's bar, an update to be had: %s its version, the installed one
     UI_CAT_JOB_UPDATE_ONLY,       // the same when the installed copy names no version
     UI_CAT_JOB_WAITS_UPDATE,      // updated while it runs: %s the version that came

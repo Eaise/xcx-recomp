@@ -255,7 +255,7 @@ static int script_runs(const char *dir, const ModNotesFiles *f) {
     if ((v = json_value(s, end, "id", &str, &n)) && (!str || n != strlen(f->folder) || memcmp(v, f->folder, n))) return 0;
     if ((v = json_value(s, end, "api", &str, &n)) && (str || n != 1 || (*v != '1' && *v != '2'))) return 0;
     if ((v = json_value(s, end, "coop", &str, &n)) &&
-        !(str && ((n == 6 && !memcmp(v, "shared", 6)) || (n == 5 && !memcmp(v, "local", 5))))) return 0;
+        !(str && ((n == 6 && !memcmp(v, "shared", 6)) || (n == 5 && (!memcmp(v, "local", 5) || !memcmp(v, "never", 5)))))) return 0;
     if (!(v = json_value(s, end, "script", &str, &n)) || !str || n >= sizeof name) return 0;
     const size_t stem = json_script_stem(v, n);
     if (!stem) return 0;

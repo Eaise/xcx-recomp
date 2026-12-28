@@ -1723,6 +1723,23 @@ static const char *install_job(const Entry *e, const char *staged) {
         return fail(MODLIB_WHY_BAD_FILE, "its mod.json is not what the library says");
     return NULL;
 }
+// Whether the library's entry for the mod r, or the one it is a part of, says "coop": "never" in its "about". The installed copy keeps
+// that in its library.ini, for a mod whose own files don't say it (mod_catalog_known.h).
+static int listed_no_coop(const ModLibRow *r) {
+    char *page = malloc(PAGE_MAX + 1), word[8] = "";
+    if (page && modlib_page(r->group[0] ? r->group : r->id, page, PAGE_MAX + 1)) {
+        Json j = {page, page + strlen(page), 0};
+        char key[32];
+        if (eat(&j, '{') && !eat(&j, '}')) do {
+            if (!string(&j, key, sizeof key) || !eat(&j, ':')) break;
+            if (!strcmp(key, "coop") && at_string(&j)) string(&j, word, sizeof word);
+            else skip(&j, 2);
+        } while (!j.bad && eat(&j, ','));
+    }
+    free(page);
+    return !strcmp(word, "never");
+}
+
 // library.ini of the mod in staged, which has all its other files; 0 when it can't be written whole.
 static int write_library_ini(const char *staged, const ModLibRow *row) {
     char text[2048], path[4300], content[65];
@@ -1731,8 +1748,10 @@ static int write_library_ini(const char *staged, const ModLibRow *row) {
     if (!r) return 0;
     *r = *row;
     one_line(r->name), one_line(r->author), one_line(r->version), one_line(r->homepage), one_line(r->source);   // a newline would start a key of its own
-    int n = snprintf(text, sizeof text, "name = %s\nauthor = %s\nversion = %s\nkind = %s\nsource = %s\ncontent = %s\n", r->name,
-                     r->author, r->version, r->kind, comes_from(r), content);
+    int n = snprintf(text, sizeof text, "name = %s\nauthor = %s\nversion = %s\nkind = %s\nsource = %s\n", r->name, r->author,
+                     r->version, r->kind, comes_from(r));
+    if (listed_no_coop(r)) n += snprintf(text + n, sizeof text - (size_t)n, "coop = never\n");
+    n += snprintf(text + n, sizeof text - (size_t)n, "content = %s\n", content);
     free(r);
     snprintf(path, sizeof path, "%s/library.ini", staged);
     return plat_file_write(path, text, (size_t)n);

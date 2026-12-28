@@ -48,6 +48,8 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_text.c` | text, names and JSON for the catalog's files |
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
 | `mod_catalog_job.c` | installs, updates and removals: what the library does with a row, its texts, and the reasons it gives |
+| `mod_catalog_known.c` | mods that aren't for co-op and whose own files don't say so, by id, page and files |
+| `mod_catalog_running.c` | what runs in this start: a cheat for achievements, a mod that isn't for co-op |
 | `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_catalog_dump.c` | the list in the log, for tests |
@@ -177,6 +179,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_card_test.py`, `mod_catalog_card_test.py` | the card reader, or how a row is built |
 | `mod_catalog_avail_test.py` | the library's mods in the list |
 | `mod_catalog_job_test.py`, `mod_library_keep_test.py` | installs, updates and removals; that no folder of the player's is lost |
+| `mod_catalog_running_test.py` | what counts as running: cheats, mods that aren't for co-op |
 | `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
 | `mod_catalog_seen_test.py` | NEW and UPDATED |

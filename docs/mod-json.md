@@ -64,7 +64,7 @@ The rest of the game skips them, except for `coop` in a mod with a `script`. The
 | `credits` | up to 8 groups: `group`, `names` (16, 64 bytes each), `line` (160 bytes), `text` | only the author | the group is left out |
 | `saves_need` | `{"which": "none"}` when saves keep working without the mod, as you've tried: its page says **Save safe** | nothing is said | nothing is said |
 | `scope` | `"all"`, `"save"` | `"all"` | the default |
-| `coop` | `"shared"`, `"local"`; `"never"` is accepted, but this version doesn't keep the mod out of co-op yet | unknown, counted as shared | the default; a mod with a `script` isn't started |
+| `coop` | `"shared"`, `"local"`, `"never"` ([not for co-op](mod-catalog-cards.md#a-mod-that-isnt-for-co-op)) | unknown, counted as shared | the default; a mod with a `script` isn't started |
 | `applies` | `"live"`, `"area"`, `"load"`, `"restart"` | `"live"` | the default |
 | `depends` | up to 16 mods: the name of the mod's folder, or `{"id", "version"}` with that name in `id` | none | an entry without a usable `id` is left out; one whose `version` can't be used stays and counts as not met |
 | `conflicts` | the same | none | an entry without a usable `id` is left out, and so is one for the mod itself; one whose `version` can't be used matches every version |
@@ -168,6 +168,7 @@ too long is ignored.
 | `author` | 63 bytes |
 | `version` | 31 bytes |
 | `description` | 399 bytes; `description.zh-Hans` takes 799 |
+| `coop` | `never`: the mod isn't for co-op ([the card](mod-catalog-cards.md#a-mod-that-isnt-for-co-op)). No other word counts here |
 | `group`, `group_name` | the id (64 bytes) and name (95 bytes) of the entry this mod is a part of: the Mods tab lists its parts together |
 
 An install ends the file with `content`, a SHA-256 over the names and contents of the mod's

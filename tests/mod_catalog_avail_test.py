@@ -476,7 +476,7 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertEqual(left(1), 'left out 0')
         self.assertEqual(left(512), 'left out 0')
 
-    # ---- an entry the game knows (mod_catalog_withdrawn.h, mod_catalog_part_names.h)
+    # ---- an entry the game knows (mod_catalog_known.h, mod_catalog_withdrawn.h, mod_catalog_part_names.h)
     TWEAKS = [['tw.' + part, 'romfs', on, '0', '0', 'fhav6x-tweaks', 'Tweaks mod: ' + name, 'Fhav6X', '1.0', '', '', 'Tweaks mod', NEXUS,
                part, includes, '', ''] for part, name, on, includes in
               (('all', 'All tweaks', '0', 'probe,multiguns'), ('probe', 'Probe tweak', '1', ''), ('multiguns', 'More multiguns', '0', ''))]
@@ -511,6 +511,23 @@ class ModCatalogAvailTest(unittest.TestCase):
         out = self.run_check('en', 'part:fhav6x-tweaks:all:0', 'rows')
         self.assertIn('part 0', out)
         self.assertEqual(self.rows(out)['fhav6x-tweaks']['health'], '0:')
+
+    def test_what_a_known_entry_does_while_it_runs(self):
+        self.known()
+        def said(out):
+            r = self.rows(out)['fhav6x-tweaks']
+            return r['cats'], r['coop'], [l for l in out.splitlines() if l.startswith('cheats ')]
+        self.assertEqual(said(self.run_check('en', 'rows')),
+                         ('quality-of-life,cheats', '3', ['cheats fhav6x-tweaks|All tweaks, Probe tweak']))
+        self.write_lib(LIB + [['fhav6x-tweaks', '-', '0', '0', '0', '', 'Tweaks mod', 'Fhav6X', '1.0', 'x', '', '', '', '', '', NEXUS, 'LM']])
+        self.assertEqual(said(self.run_check('en', 'rows')),   # not installed: what the list offers
+                         ('quality-of-life,cheats', '3', ['cheats fhav6x-tweaks|Probe tweak, Treasure sensor up']))
+
+    def test_coop_never(self):
+        (self.mods / 'by-hand' / 'mod.json').write_text('{"coop": "never"}', encoding='utf-8')
+        (self.mods / 'look-alike' / 'library.ini').write_text('coop = never\n', encoding='utf-8')
+        rows = self.rows(self.run_check('en', 'rows'))
+        self.assertEqual([rows[m]['coop'] for m in ('by-hand', 'look-alike', 'potato')], ['3', '3', '2'])
 
 
 if __name__ == '__main__':

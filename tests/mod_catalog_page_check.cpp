@@ -918,6 +918,9 @@ static void an_update_from_the_page() {
     r->flags |= CAT_F_UPDATE_PAGE, snprintf(r->homepage, sizeof r->homepage, "https://example.org/m"), urls = 0, gen++;
     frames(3), press(A);
     check(urls == 1 && url == "https://example.org/m" && !seen("Open its page"), "a newer version on its page only: the button opens it");
+    r = start("never", CAT_F_LUA), r->coop = CAT_COOP_NEVER;
+    open();
+    check(says(menu_text(UI_CAT_P_COOP_NEVER)), "a mod that isn't for co-op: a line says so");
 }
 
 // Performance only where the card has a measurement.

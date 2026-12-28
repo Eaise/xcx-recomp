@@ -20,7 +20,7 @@ NAME = re.compile(r'^[a-z0-9][a-z0-9._-]{0,62}$')
 GAME = ('en', 'ja', 'fr', 'de', 'it', 'es', 'ko', 'zh-Hans', 'zh-Hant')   # the game's languages
 MENU = ('en', 'zh-Hans')   # our menu's (runtime/ui_text.c)
 # keys the Mod Catalog will show, a window that comes later (docs/mod-catalog-cards.md); every folder of ours has them already
-CATALOG = {'scope': ('all', 'save'), 'coop': ('shared', 'local'), 'applies': ('live', 'area', 'load', 'restart')}
+CATALOG = {'scope': ('all', 'save'), 'coop': ('shared', 'local', 'never'), 'applies': ('live', 'area', 'load', 'restart')}
 BUTTONS = {'BTN_A', 'BTN_Y', 'BTN_PLUS', 'BTN_MINUS'}
 WORD = re.compile(r'\{([A-Z][A-Z0-9_]*)\}')
 # the conversions of a printf format: flags, width, precision, length and the letter; "%%" is a percent sign. "* " and "%n"

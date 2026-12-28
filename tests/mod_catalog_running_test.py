@@ -1,5 +1,6 @@
 """runtime/mod_catalog_running.c through tests/mod_catalog_running_check.c: whether a mod in the catalog's Cheats category
-runs, which keeps achievement unlocks as Casual (runtime/achievements.c). A first and a second category, off, left out by
+runs, which keeps achievement unlocks as Casual (runtime/achievements.c), or one that is not for co-op, which keeps this
+game out of every room (runtime/online_route.c). A first and a second category, off, left out by
 the loader, waiting for the next start, turned off after the start, script mods and those switched in play, and that polling
 reads no file. No game files.
 
@@ -34,7 +35,7 @@ class ModCatalogCheats(unittest.TestCase):
         subprocess.run([cc, '-O1', '-std=gnu17', '-Wall', '-Wextra', '-Wno-missing-field-initializers',
                         '-Wno-bitwise-instead-of-logical', '-Werror=implicit-function-declaration', '-D_CRT_SECURE_NO_WARNINGS',
                         f'-I{rt}', str(ROOT / 'tests/mod_catalog_running_check.c'),
-                        *[str(rt / f) for f in ('mod_catalog_running.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
+                        *[str(rt / f) for f in ('mod_catalog_running.c', 'mod_catalog_known.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
                                                 'mod_catalog_paths.c', 'mod_catalog_version.c')],
                         '-o', str(cls.exe)], check=True)
 
@@ -62,6 +63,11 @@ class ModCatalogCheats(unittest.TestCase):
 
     def test_a_card_that_cant_be_read(self):
         self.check('unread')
+
+    def test_not_for_coop(self):
+        for what in ('coop', 'coop-waits', 'coop-lua', 'coop-lua-waits', 'coop-known', 'coop-by-hand', 'coop-unread'):
+            with self.subTest(what):
+                self.check(what)
 
 
 if __name__ == '__main__':

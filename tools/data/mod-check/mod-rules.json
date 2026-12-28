@@ -78,7 +78,7 @@
       "which": {"takes": "saves-which", "need": true}
     }},
     "scope": {"kind": "word", "wrong": "default", "words": ["all", "save"]},
-    "coop": {"kind": "word", "wrong": "default", "words": ["shared", "local"]},
+    "coop": {"kind": "word", "wrong": "default", "words": ["shared", "local", "never"]},
     "applies": {"kind": "word", "wrong": "default", "words": ["live", "area", "load", "restart"]},
     "mod-id": {"kind": "id", "wrong": "entry", "max": 64},
     "mod-range": {"x-note": "A mod with a range that can't be used stays in the list, and counts as not met.", "kind": "text", "wrong": "value", "over": "value", "max": 31},

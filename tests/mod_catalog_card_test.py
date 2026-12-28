@@ -94,7 +94,8 @@ def build_source_check(out, extra=()):
             '#include <SDL3/SDL_clipboard.h>\nbool SDL_SetClipboardText(const char *t) { (void)t; return false; }\n')
         stub = [f'-I{sdl}', str(sdl / 'sdl_stub.c')]
     exe = out / ('mod_catalog_source_check' + ext)
-    files = ['mod_catalog_source.c', 'mod_in_play.c', 'mod_catalog_attention.c', 'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
+    files = ['mod_catalog_source.c', 'mod_in_play.c', 'mod_catalog_known.c', 'mod_catalog_attention.c',
+             'mod_catalog.c', 'mod_catalog_card.c', 'mod_catalog_category.c', 'mod_catalog_query.c',
              'mod_catalog_features.c', 'mod_catalog_deps.c', 'mod_catalog_version.c', 'mod_catalog_paths.c',
              'mod_catalog_dump.c', 'mod_catalog_remote.c', 'mod_catalog_seen.c', 'sha256.c', 'mod_page.c', 'mod_data_pages.c', 'mod_settings.c',
              f'platform/{plat}.c', 'platform/common.c']

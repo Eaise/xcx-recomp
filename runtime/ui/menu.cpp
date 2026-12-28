@@ -104,6 +104,7 @@ int rt_crowd_available(void);
 int rt_effects_available(void);   // vk_exec_draw.c: the Effects rows apply on this build
 int sim_online_available(void);   // sim_online.c
 int online_coop_available(void);  // online_route.c: a co-op add-on registered (Co-op and Hybrid)
+int online_kept_out(int mode);    // online_route.c: a mod that runs is not for that Online mode
 int sim_online_pending(void);     // sim_online.c: a change of the Online mode row waits: 1 for the title, 2 the next start
 int online_addon_serves_squad(void);  // online_route.c: the add-on serves Quick Assignment and squad tasks
 int online_mode_setting(void);  // online_route.c: the Online mode as set (ONLINE_* = the row's order)
@@ -1194,10 +1195,14 @@ static void tab_game(float scale) {
                                     menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
         int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
         const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
+        unsigned kept_out = 0;   // the modes a mod that runs is not for, while there is an add-on to run them
+        for (int m = ONLINE_OFF; online_coop_available() && m <= ONLINE_HYBRID; m++) kept_out |= (unsigned)online_kept_out(m) << m;
+        if (kept_out >> mode_cur & 1) soon = menu_text(UI_CAT_KEPT_OUT);
         // A change that waits (in the world in any mode but Off: the title; a stand-in session handed out: the next start;
         // sim_online.c apply_blocked): say so under the row
         if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
+        else if (kept_out) opt_choice_disabled_next(kept_out, menu_text(UI_CAT_KEPT_OUT));
         opt_choice_list("XCX_ONLINE_MODE", UI_MENU_SIM_ONLINE, mode_values, mode_names, 4, UI_MENU_SIM_ONLINE_DESC,
                         mode_cur, soon);
         // The simulated online rows below follow the mode chosen in the row above (grayed, not hidden): Off has no
@@ -1226,7 +1231,7 @@ static void tab_game(float scale) {
     {   // a second player on this computer (coop_couch.h), whatever the Online mode above says
         opt_group(UI_COUCH_GROUP);
         static const UiTextId couch_why[] = {UI_COUCH_ADD, UI_COUCH_NO_SPLIT, UI_MENU_NEEDS_GAME_200, UI_COUCH_IN_ROOM,
-                                             UI_COUCH_THERE};   // by COUCH_
+                                             UI_COUCH_THERE, UI_CAT_KEPT_OUT};   // by COUCH_
         static const UiTextId couch_wrong[] = {UI_COUCH_ADD, UI_COUCH_FAILED, UI_COUCH_NO_START, UI_COUCH_OWN};   // likewise
         if (g_pads_row.load() && !--g_pads_row) opt_focus_key(coop_couch_split() ? "##couch_pads" : "##couch_add");
         const int couch_no = coop_couch_blocked(), couch_bad = coop_couch_failed();

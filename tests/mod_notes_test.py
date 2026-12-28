@@ -259,6 +259,9 @@ class NotesTest(unittest.TestCase):
                 self.assertEqual((n.code, n.effect, n.key), ('json-escape', 'value', 'card.tagline'))
         self.assertEqual(self.one('{"card": {"hue": 012}}').effect, 'file')
         self.assertEqual(self.one({'coop': 'both'}).code, 'unknown-word')
+        self.assertEqual(self.notes({'coop': 'never'}), [])
+        self.assertEqual(self.notes({'coop': 'never', 'script': 'main.lua', 'version': '1.0.0'}), [])
+        self.assertEqual(self.one('{"id": "reef", "api": 2, "coop": "never", "script": "main.lua",}').effect, 'all-but-script')
         self.assertEqual(self.notes({'depends': [f'm{i}' for i in range(16)]}), [])
         self.assertEqual(self.one({'depends': [f'm{i}' for i in range(17)]}).code, 'too-many')
 

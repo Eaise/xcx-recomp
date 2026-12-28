@@ -21,6 +21,7 @@
 #include "mod_catalog_attention.h"
 #include "mod_catalog_deps.h"
 #include "mod_catalog_features.h"
+#include "mod_catalog_known.h"
 #include "mod_catalog_part_names.h"
 #include "mod_catalog_remote.h"
 #include "mod_catalog_seen.h"
@@ -390,6 +391,12 @@ static int needs_of_the_game(CatRow *r) {
     return lacks;
 }
 
+// What the game knows of the mod beside its own files (mod_catalog_known.h), which counts while it runs, on its card too.
+static void known_card(CatRow *r, unsigned traits) {
+    if (traits & CAT_TRAIT_NO_COOP) r->coop = CAT_COOP_NEVER;
+    if (traits & CAT_TRAIT_CHEATS) r->cats = (r->cats ? r->cats : 1u << r->category) | 1u << CAT_CATEGORY_CHEATS;
+}
+
 static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, const char *lang, char (*prio)[65],
                       int nprio, int log_now) {
     CatRow *r = &s->rows[s->count];
@@ -459,6 +466,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         if (was) was->ini_hash = h;
         cat_card_ini(r, ini, (size_t)size, say ? warn_line : NULL, r->id);
     }
+    if (!lib->builtin) known_card(r, cat_known_traits(r->id));
     const int alone = size > 0;   // its script is a package of its own, which the data mods' answer says nothing of
     free(ini);
 
@@ -669,6 +677,7 @@ static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *
     library_card(r, lib, lang);
     if (r->tagline_en[0]) snprintf(en_tagline, CAT_LINE, "%s", r->tagline_en);
     else if (!strcmp(lang, "en")) snprintf(en_tagline, CAT_LINE, "%s", r->tagline);
+    if (r->coop == CAT_COOP_NEVER) r->coop = CAT_COOP_UNKNOWN;   // what counts is what the copy here says (known_card)
     library_pictures(r, lib);
 }
 
@@ -686,6 +695,8 @@ static void build_available(Set *s, const ModLibRow *lib, const char *lang) {
     const int card = group_card(lib->id);   // an entry in parts we know (Fhav6X's Tweaks): the same card as installed
     if (card >= 0) use_group_card(r, card, lang, 1);
     else library_card(r, lib, lang);
+    known_card(r, cat_known_entry(lib->id));
+    cat_known_parts(lib->id, CAT_TRAIT_CHEATS, r->cheat_parts, sizeof r->cheat_parts);
     char requires[MODLIB_REQUIRES_CAP];
     if (modlib_requires(lib->id, requires)) cat_card_ini(r, requires, strlen(requires), NULL, NULL);   // needs its page may not name
     // "needs": what a newer version of the game has, as when the list says that itself (mod_library.c)
@@ -797,8 +808,9 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
             const size_t at = strlen(g->cheat_parts);
             part_name(plib[i], name, sizeof name);
             if (snprintf(g->cheat_parts + at, sizeof g->cheat_parts - at, "%s%s", at ? ", " : "", name) >= (int)(sizeof g->cheat_parts - at)) g->cheat_parts[at] = 0;
-            g->cats |= 1u << CAT_CATEGORY_CHEATS;
+            known_card(g, CAT_TRAIT_CHEATS);
         }
+        if (p->coop == CAT_COOP_NEVER) g->coop = CAT_COOP_NEVER;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
         if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
