@@ -84,8 +84,9 @@ uint32_t MOD_EXPORT(draw)(uint32_t ms) {
 - **Places** are pixels of a 1280 x 720 picture from the box's top left corner; the game fits them to the window. A box is at most 320 x 180, and what is drawn may
   reach 32 pixels past it. The boxes of several mods lie under each other in the order of the Mods tab, as far as the screen has room: 258 pixels in all, 10 of them between two. A box without room is left out, with a line in the log.
 - **Texts** are UTF-8 of at most 64 bytes, and `{name}` is the mod's text of that name from `"texts"` in the player's language.
-- **Numbers** drawn with the style `NUMERALS` are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: a text with a
-  character that font lacks is drawn in the ordinary one, and so is every text when the game's file can't be read.
+- **Numbers** drawn with the style `NUMERALS` are in the font of the game's own HUD numbers. It is for digits and what stands beside them, such as `+15%`: Latin and
+  Cyrillic letters it lacks come from the ordinary font, a text with any other character it lacks (Chinese, Japanese, Korean, arrows) is drawn wholly in the
+  ordinary one, and so is every text when the game's file can't be read.
 - **The player's target.** `target` is the family of the enemy the player has targeted, on foot or in a Skell, as `event.family` in the rules and `EVENT_FAMILY` in a
   script name it: 0 without a target, and for an enemy the game counts under no family. It is looked up ten times a second. A box can light up for it, but not come up:
   a new target alone does not wake a `draw` that returned 0. [examples/mods/same-kind](../examples/mods/same-kind) counts defeats of one family in a row and lights up while the next one would add to them.

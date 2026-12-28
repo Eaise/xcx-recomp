@@ -163,6 +163,7 @@ int battle_actor_family(uint64_t act, uint32_t *out) {
     uint16_t family;
     if (!act || !rd(act + 0xb4, &type, 1)) return 0;
     if (type != 5) return *out = 0, 1;
+    // an enemy taken away between these reads can give another's family for one look: a light on or off for a tenth of a second
     const uint64_t part = rd64(act + 0x200);
     if (!part || !rd(part + 0x3d66, &family, 2)) return 0;
     *out = family >= 512 && family < 1024 ? family : 0;

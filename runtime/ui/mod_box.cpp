@@ -62,7 +62,7 @@ static void draw_text(ImDrawList *dl, const WasmShape &s, const char *str, ImVec
     }
 }
 
-// The numerals' font has Latin letters too, but not all that a mod's words in the player's language may have.
+// The numerals' font has Latin and Cyrillic letters too (game_font_add), but not every character a mod's words may have.
 static bool has_all(ImFont *f, const char *s) {
     while (*s) {
         unsigned c;

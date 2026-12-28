@@ -31,7 +31,7 @@ int main() {
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.DisplaySize = ImVec2(1280, 720), io.IniFilename = nullptr;
-    // a second font with digits alone, as wide again: what is drawn in it shows by its size
+    // a second font with digits alone, as wide again: what is drawn in it shows by its size (the game's has Latin and Cyrillic beside them)
     io.Fonts->AddFontDefault();
     static const ImWchar digits[] = {'0', '9', 0};
     ImFontConfig fc;

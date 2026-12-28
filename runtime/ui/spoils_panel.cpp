@@ -13,7 +13,8 @@
 // game's own (word), its numbers in the game's numeral font. Gear in focus has a card at the panel's right, a small
 // form of the game's own item details: kind, name, rarity, level, Attack or Defense, and its battle traits with their
 // tier and what each gives. The numerals, the icons and the frame's pieces are loaded once Battle spoils is
-// Streamlined (ui/game_font.cpp, ui/ui_pieces.cpp): at Original nothing is read or loaded here. An overlay because,
+// Streamlined (ui/game_font.cpp, ui/ui_pieces.cpp), the numerals also once a mod that draws a box is on: with neither
+// nothing is read or loaded here. An overlay because,
 // with the window gone, the game has no screen of its own that lists what a fight gave.
 #include "ui/spoils_panel.h"
 #include "mod_draw.h"
