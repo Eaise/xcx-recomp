@@ -357,6 +357,7 @@ static float lay_runs(Lay &l, int bi, int cell, float x0, float w, float y, floa
                 const float cw = text_w(size, s, cut, run.style);
                 l.L.pieces.push_back(Piece{x, y, cw, size, c, (uint32_t)(s - l.d->text), (uint32_t)(cut - s), run.style});
                 s = cut, x = x0, y += lh, tw -= cw - ((run.style & CAT_MD_BOLD) ? 1.0f : 0.0f);
+                if (tw < w * 4) tw = text_w(size, s, t, run.style);   // near its end: exact, without what the subtractions rounded
             }
             Piece *last = any ? &l.L.pieces.back() : NULL;   // of this cell: the one beside it may end where this starts
             if (last && last->y == y && last->style == run.style && last->col == c && last->size == size &&
@@ -393,7 +394,7 @@ static int lay_table(Lay &l, int first, float x0, float w, float *y, float size)
         for (int c = 0; c < CAT_DOC_CELLS; c++) nat[c] = fmaxf(nat[c], cw[c] + pad * 2);
     }
     float total = 0;
-    for (int c = 0; c < cols; c++) total += nat[c] = fmaxf(nat[c], px(80, l.scale));
+    for (int c = 0; c < cols; c++) total += nat[c] = fmaxf(ceilf(nat[c]) + 1, px(80, l.scale));   // whole pixels: a fraction less would break its last letter
     // as wide as its words want, at least three quarters of the column of the pane, at most all of it
     const float want = fminf(w, fmaxf(total, w * 0.75f));
     float colw[CAT_DOC_CELLS];

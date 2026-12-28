@@ -803,6 +803,7 @@ static size_t version_at_start(const char *t, size_t *at, size_t *end) {
     for (; t[i] == '.' && is_digit(t[i + 1]); dots++)
         for (i++; is_digit(t[i]); i++) {}
     if (!dots && i - from > 3) return 0;   // a year
+    if (dots == 2 && i - from >= 8 && t[i - 5] == '.' && t[i - 4] == '2' && t[i - 3] == '0') return 0;   // 01.12.2026
     if ((dots || v) && (is_letter(t[i]) || ((t[i] == '-' || t[i] == '+') && is_letter(t[i + 1]))))   // -rc1, b2
         while (is_letter(t[i]) || is_digit(t[i]) || t[i] == '.' || t[i] == '-' || t[i] == '+') i++;
     const size_t n = i - from;

@@ -857,6 +857,11 @@ static void wide_tables() {
     const Drawn *a = find_text("Setting"), *b = find_text("Opacity"), *c = find_text("What it does"), *o = find_text("Other"), *t = find_text("Table");
     check(a && b && c && a->x == b->x && c->x > a->x + 60, "in columns");
     check(o && t && c && t->x > c->x + 60, "the next table has columns of its own");
+    for (const char *label : {"Transparency", "Transparencies", "Arc transparency", "Extraordinary label", "WWWWWWWWWWWW", "iiiiiiiiiiiiiiiiiiiiiiii"})
+        for (const std::string &other : {std::string("Short"), words}) {   // a table with room, and one without
+            readme = "| Setting | What it does |\n|---|---|\n| " + std::string(label) + " | " + other + "|\n", gen++, open();
+            check(seen(label), label);
+        }
     readme = "| a | b |\n|---|---|\n| " + word + " | \xc3\xa9 |\n", gen++, open();
     check(!seen("Active") && seen("\xc3\xa9"), "a word as long as a file: broken, and nothing else shows");
 }

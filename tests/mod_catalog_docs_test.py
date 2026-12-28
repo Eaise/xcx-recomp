@@ -411,6 +411,8 @@ class DocsTest(unittest.TestCase):
         f.write_text('## 1.3.0 (replaces 1.2.0)\n## 1.2.0\n## 1.0.0-rc1\n## 1\n## Release 0.9.0\n## 2026.12.01\n', encoding='utf-8')
         for version, at in (('1.2.0', 1), ('1.0.0', 3), ('1.0.0-rc1', 2), ('0.9.0', 4), ('2026.12.01', 5)):
             self.assertEqual(self.run_check('version', f, version), [f'version {at}'], version)
+        f.write_text('## 01.12.2026 - 1.2.0\n', encoding='utf-8')   # a date is no version
+        self.assertEqual(self.run_check('version', f, '1.2.0'), ['version 0'])
         f.write_text('## 1.3.0 (replaces 1.2.0)\n', encoding='utf-8')
         self.assertEqual(self.run_check('version', f, '1.2.0'), ['version -1'])
 
@@ -421,7 +423,7 @@ class DocsTest(unittest.TestCase):
                               ('2.0.0-rc1', '*v2.0.0-rc1'), ('1.2b: fixes', '*v1.2b: fixes'), ('1.0.0 2026-12-01', '*v1.0.0 2026-12-01'),
                               ('2 \u2013 big', '*v2 \u2013 big'), ('**1.0**', '*v1.0'),
                               ('Version 1.0', 'Version 1.0'), ('3 new areas', '3 new areas'), ('1.5 times faster', '1.5 times faster'), ('2026', '2026'),
-                              ('2026-12-01', '2026-12-01'), ('12-01', '12-01'), ('1st release', '1st release'), ('Unreleased', 'Unreleased'), ('[1.0', '[1.0')):
+                              ('2026-12-01', '2026-12-01'), ('01.12.2026', '01.12.2026'), ('12-01', '12-01'), ('1st release', '1st release'), ('Unreleased', 'Unreleased'), ('[1.0', '[1.0')):
             f.write_text(f'# Changelog\n## {written}\n- a\n', encoding='utf-8')
             self.assertEqual(self.run_check('log', f), ['Changelog', read], written)
 
