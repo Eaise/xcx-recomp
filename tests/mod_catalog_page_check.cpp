@@ -1,8 +1,9 @@
 // A mod's page (runtime/ui/catalog_page.cpp) and the footer (catalog_kit.cpp) drawn headless by ImGui on made-up rows, for
 // tests/mod_catalog_page_test.py: the pictures, the switch, Compatibility, the notes for a mod's author,
-// the tutorial, and hints that need more room than there is. What is on screen is read from the texts ImGui draws (the test builds imgui_draw.cpp with a call of
+// the tutorial, the Settings tab, and hints that need more room than there is. What is on screen is read from the texts ImGui draws (the test builds imgui_draw.cpp with a call of
 // ui_spy in ImDrawList::AddText). Prints "ok <n>" or a "FAIL <check>" per failure.
 #include "../runtime/ui/catalog_page.cpp"
+#include "../runtime/ui/catalog_settings.cpp"
 extern "C" {
 #include "input_glyphs.h"
 #include "tutorials.h"
@@ -80,6 +81,25 @@ static CatSetting parts[8];   // the parts of rows[0] that are here
 static int part_count;
 int cat_setting_count(void) { return part_count; }
 const CatSetting *cat_setting(int i) { return i >= 0 && i < part_count ? &parts[i] : NULL; }
+static int has_data_page;    // the mod has a settings page (mod_data_page), and what is on it
+static ModView data_page;
+static std::string setting_set;   // "<field> <value>"
+int mod_data_page(const char *, ModView *out) { return has_data_page ? *out = data_page, 1 : 0; }
+int mod_data_page_set(const char *, const char *field, int value, int) { return setting_set = std::string(field) + " " + std::to_string(value), 1; }
+static std::map<std::string, std::string> ui_texts;   // "<lang>/<key>" of mod.json's texts
+int mod_ui_text(const char *, const char *l, const char *key, char *out, size_t cap) {
+    const auto i = ui_texts.find(std::string(l) + "/" + key);
+    return i == ui_texts.end() ? 0 : (snprintf(out, cap, "%s", i->second.c_str()), 1);
+}
+static int kept_entries, forgotten;   // what the loaded save's state keeps for the mod
+int mod_state_has(const char *) { return kept_entries; }
+int mod_state_forget(const char *) { const int n = kept_entries; return forgotten++, kept_entries = 0, n; }
+static ModSnapshot lua_now;   // what the Lua runtime shows
+static int lua_actions, lua_intents;
+void mod_ui_interaction(int) {}
+void mod_ui_snapshot_since(ModSnapshot *out) { *out = lua_now; }
+int rt_mods_ui_submit(const ModAction *) { return ++lua_actions; }
+int rt_mods_ui_intent(const ModIntent *) { return ++lua_intents; }
 static std::string card;   // the mod's mod.json, for its credits
 static int card_reads, sheets_asked;
 static int64_t card_time;
@@ -132,6 +152,36 @@ int game_icon_draw(ImDrawList *, int, int, ImVec2, ImVec2, ImU32) { return 0; }
 int game_glyph_draw(ImDrawList *, int, ImVec2, ImVec2, ImU32) { return 0; }
 static int more_bys;
 void catalog_window_more_by(const char *) { more_bys++; }
+
+void catalog_attention_page(int, float) {}
+// The F1 menu's rows, as lines the cursor can stand on.
+static std::string focus_on;   // "" none, "*" the next row, else that row
+static int focus_first;
+static std::string row_grey, press_row;   // press_row: the row (its id) that takes the next press
+static std::map<std::string, std::string> row_desc, row_why;   // of the rows drawn
+void opt_begin(const char *, float) { ImGui::TextUnformatted("THE ROWS"); }
+void opt_end(void) {}
+void opt_reserve_bottom(float) {}
+void opt_focus_first(void) { focus_first++, focus_on = "*"; }
+void opt_focus_key(const char *key) { focus_on = key; }
+void opt_disable_next_raw(const char *why) { row_grey = why; }
+void opt_disable_next_quiet(const char *why) { row_grey = why; }
+void opt_group_raw(const char *t) { ImGui::TextUnformatted(t); }
+void opt_mark_next(const char *t) { ImGui::TextUnformatted(t); }
+void opt_text_raw(const char *t) { ImGui::TextWrapped("%s", t); }
+static bool row_drawn(const char *id, const char *label, const char *desc) {
+    ImGui::PushID(id);
+    ImGui::Selectable(label);
+    if (focus_on == "*" || focus_on == id) ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow()), ImGui::SetNavCursorVisible(true), focus_on.clear();
+    ImGui::PopID();
+    row_desc[id] = desc, row_why[id] = row_grey, row_grey.clear();
+    return press_row == id && row_why[id].empty() ? press_row.clear(), true : false;
+}
+bool opt_row_text(const char *id, const char *label, const char *desc, bool) { return row_drawn(id, label, desc); }
+int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur) {
+    ImGui::TextUnformatted(names[cur]);
+    return row_drawn(id, label, desc) ? (cur + 1) % n : -1;
+}
 
 #include "menu_pad_last_stub.h"
 
@@ -199,6 +249,8 @@ static CatRow *start(const char *id, unsigned flags) {
     r->flags = flags, r->source = CAT_SRC_IMPORTED, r->on = 1, r->hue = -1;
     memset(&notes, 0, sizeof notes);
     pictures.clear(), asked.clear(), card.clear(), status.clear();
+    has_data_page = kept_entries = 0, ui_texts.clear(), row_desc.clear(), row_why.clear(), press_row.clear();
+    memset(&data_page, 0, sizeof data_page), memset(&lua_now, 0, sizeof lua_now);
     return r;
 }
 static void click(float x, float y) {
@@ -382,7 +434,11 @@ static void nothing_is_said_of_what_is_missing() {
     g_tab = TAB_OVERVIEW;
     frames(3);
     press(ImGuiKey_GamepadR2);
-    check(g_tab == TAB_CHANGELOG, "RT: the next tab");
+    check(g_tab == TAB_SETTINGS && seen("no settings") && !seen("Show me how") && !seen("Change"), "RT: the next tab; no settings and no tutorial: one line, and no button to press");
+    bar_shown = true;
+    for (ImGuiKey k : {DOWN, A, UP, LEFT, RIGHT, DOWN, DOWN}) press(k);
+    check(g_tab == TAB_SETTINGS && !g_right, "the pad stays on the tab with nothing to reach");
+    bar_shown = false, presses = 0;
     press(ImGuiKey_GamepadL2), press(ImGuiKey_GamepadL2);
     check(g_tab == TAB_CREDITS, "LT: the one before, round the end");
     press(ImGuiKey_Z);
@@ -673,7 +729,7 @@ static void the_cursor_goes_everywhere() {
         press(left);
         check(g_tab == TAB_OVERVIEW, "it stops at the first tab");
         press(right);
-        check(g_tab == TAB_CHANGELOG && g_at == AT_TABS && !GImGui->NavCursorVisible, "RIGHT changes the tab at once and stays on them");
+        check(g_tab == TAB_SETTINGS && g_at == AT_TABS && !GImGui->NavCursorVisible, "RIGHT changes the tab at once and stays on them");
         press(right), press(right), press(right);
         check(g_tab == PAGE_TABS - 1 && g_at == AT_TABS, "and at the last");
         press(down);
@@ -687,6 +743,121 @@ static void the_cursor_goes_everywhere() {
         press(ImGuiKey_GamepadR2);
         check(g_at == AT_TABS, "the triggers change them there too");
     }
+}
+
+// The Settings tab: the mod's rows, why they are greyed, and the cursor's way in and out.
+static void a_field(int type, const char *id, const char *label, int value) {
+    ModField &f = data_page.fields[data_page.field_count++];
+    f.type = type, f.value = f.start_value = value, f.minimum = 0, f.maximum = 9;
+    snprintf(f.id, sizeof f.id, "%s", id), snprintf(f.label, sizeof f.label, "%s", label);
+    rows[0].setting_count = data_page.field_count, has_data_page = 1;
+}
+static void redraw() { row_desc.clear(), row_why.clear(), frames(3); }
+static void the_settings_tab() {
+    CatRow *r = start("data", CAT_F_DATA);
+    snprintf(data_page.id, sizeof data_page.id, "data");
+    a_field(MOD_BOOL, "glow", "Glow", 1);
+    open();
+    check(seen("Settings (1)") && seen("1 setting on this page"), "the tab counts them, and the Overview says so");
+    a_field(MOD_INTEGER, "size", "Size", 4), gen++, frames(3);
+    check(seen("Settings (2)") && seen("2 settings on this page"), "two of them");
+    focus_first = 0, press(ImGuiKey_GamepadR2);
+    check(g_tab == TAB_SETTINGS && focus_first == 1 && GImGui->NavCursorVisible && seen("Glow") && seen("Size"), "the cursor is on the first row");
+    check(seen("Change"), "the footer: Change");
+    check(row_why["mod:glow"].empty() && row_desc["mod:glow"] == "Glow", "one without a description says its label");
+    press_row = "mod:glow", frames(2);
+    check(setting_set == "glow 0", "a press turns it");
+    press_row = "mod:size", frames(2);
+    check(setting_set == "size 5", "a number goes up by one");
+    press(DOWN), press(UP);
+    check(g_at == AT_BODY, "among the rows the D-pad is theirs");
+    press(UP);
+    check(g_at == AT_TABS && !GImGui->NavCursorVisible, "UP on the first: the tabs");
+    press(DOWN);
+    check(g_at == AT_BODY && GImGui->NavCursorVisible && focus_first == 2, "DOWN: the first row again");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles, "X is the whole mod's here too");
+
+    // a search hit opens on its row
+    catalog_page_open(0, "size"), frames(4);
+    check(g_tab == TAB_SETTINGS && focus_on.empty() && GImGui->NavCursorVisible && focus_first == 2, "opened on a setting: the cursor is on that one");
+    open();
+    check(g_tab == TAB_OVERVIEW, "opened without one: the Overview");
+
+    // why a row can't change
+    g_tab = TAB_SETTINGS, r->on = 0, gen++, redraw();
+    check(!row_why["mod:glow"].empty() && !row_why["mod:size"].empty(), "off: greyed, each with the reason");
+    r->on = 1, ui_texts["en/glow.needs"] = "lamp>=2.0", redraw();
+    check(row_why["mod:glow"].find("lamp") != std::string::npos && row_why["mod:size"].empty(), "a setting that needs another mod: greyed alone");
+    row_count = 2, rows[1] = *r, snprintf(rows[1].id, sizeof rows[1].id, "lamp"), snprintf(rows[1].name, sizeof rows[1].name, "Lamp"), snprintf(rows[1].version, sizeof rows[1].version, "1.5"), gen++, redraw();
+    check(row_why["mod:glow"].find("1.5") != std::string::npos, "it is here, too old");
+    snprintf(rows[1].version, sizeof rows[1].version, "2.1"), rows[1].on = 0, gen++, redraw();
+    check(row_why["mod:glow"].find("Lamp") != std::string::npos, "it is here, off");
+    rows[1].on = 1, gen++, redraw();
+    check(row_why["mod:glow"].empty(), "on, and new enough");
+    data_page.fields[0].next_start = 1, data_page.fields[0].value = 0, redraw();
+    check(seen(menu_text(UI_CAT_PAGE_NEXT_START)) && row_desc["mod:glow"].find(menu_text(UI_MODS_SETTINGS_CHANGED)) != std::string::npos, "changed, from the next start: marked, and said");
+    data_page.fields[1].shown_field = 1, data_page.fields[1].shown_value = 1, redraw();
+    check(!row_desc.count("mod:size"), "one that shows only with another's value");
+    row_count = 1;
+
+    // what became of the stored settings
+    snprintf(data_page.save_note, sizeof data_page.save_note, "Two values no longer fit."), data_page.note_kind = MOD_NOTE_UNFIT, frames(3);
+    check(times("Two values no longer fit.") == 1 && y_of("Two values no longer fit.") < y_of("THE ROWS"), "over the rows: a pad's cursor can't go under the last one");
+    snprintf(data_page.save_note, sizeof data_page.save_note, "%s", menu_text(UI_MODS_SETTINGS_SAVED)), data_page.note_kind = MOD_NOTE_SAVED, frames(3);
+    check(y_of("THE ROWS") < y_of(menu_text(UI_MODS_SETTINGS_SAVED)), "Saved comes under them, so the rows stay where they are");
+}
+
+// A Lua mod: its rows while its script runs, and what it says and offers under them.
+static void a_lua_mods_settings() {
+    CatRow *r = start("script", CAT_F_LUA);
+    lua_now.count = 1;
+    ModView &m = lua_now.mods[0];
+    snprintf(m.id, sizeof m.id, "script"), m.status = MOD_LOADED;
+    m.field_count = 1, m.fields[0].type = MOD_BOOL, snprintf(m.fields[0].id, sizeof m.fields[0].id, "loud"), snprintf(m.fields[0].label, sizeof m.fields[0].label, "Loud");
+    m.button_count = 1, m.buttons[0].enabled = 1, snprintf(m.buttons[0].id, sizeof m.buttons[0].id, "go"), snprintf(m.buttons[0].label, sizeof m.buttons[0].label, "Go now");
+    snprintf(m.ui_status, sizeof m.ui_status, "Three found.");
+    r->setting_count = 1, lua_actions = lua_intents = 0;
+    open(), g_tab = TAB_SETTINGS, redraw();
+    check(seen("Loud") && seen("Three found.") && seen("Go now"), "its rows, its line and its button");
+    press_row = "mod:loud", frames(2);
+    check(lua_actions == 1, "a row goes to the script");
+    const Drawn *b = find_text("Go now");
+    click(b ? b->x + 5 : 0, b ? b->y + 5 : 0);
+    check(lua_intents == 1, "the button too");
+    r->on = 0, gen++, redraw();
+    check(!row_why["mod:loud"].empty(), "off: greyed");
+    b = find_text("Go now"), click(b ? b->x + 5 : 0, b ? b->y + 5 : 0);
+    check(lua_intents == 1, "and its button does nothing");
+}
+
+// "Forget this save's data": only where there is some, and only after the question, which starts on No.
+static void forgetting_asks_first() {
+    CatRow *r = start("keeps", CAT_F_DATA);
+    forgotten = 0;
+    open(), g_tab = TAB_SETTINGS, frames(70);
+    check(!seen(menu_text(UI_CAT_PAGE_FORGET)), "a mod that keeps nothing: no button");
+    r->scope = CAT_SCOPE_SAVE, gen++, frames(3);
+    check(seen(menu_text(UI_CAT_PAGE_FORGET)) && seen(menu_text(UI_CAT_PAGE_FORGET_NONE)), "nothing in this save yet: it says so");
+    kept_entries = 3, frames(70);
+    check(!seen(menu_text(UI_CAT_PAGE_FORGET_NONE)), "some");
+    press(UP), press(DOWN), press(A), frames(3);
+    check(popup_open() && seen(menu_text(UI_CAT_PAGE_FORGET_YES)) && !forgotten, "DOWN from the tabs is on it; it asks");
+    press(A);
+    check(!popup_open() && !forgotten, "the cursor starts on No");
+    press(A), frames(3), press(ImGuiKey_GamepadFaceRight);
+    check(!popup_open() && !forgotten && g_row >= 0, "B is No, on the page");
+    press(A), frames(3), press(UP), press(A);
+    check(forgotten == 1 && !popup_open() && says("3"), "yes: gone, and how much");
+}
+
+// Cheats: achievements count as Casual while it is on.
+static void cheats_count_as_casual() {
+    CatRow *r = start("easy", CAT_F_DATA);
+    open();
+    check(!seen("Casual"), "no other mod says it");
+    r->category = CAT_CATEGORY_CHEATS, gen++, frames(3);
+    check(says(menu_text(UI_CAT_P_CASUAL)), "a mod of Cheats does");
 }
 
 // The left stick scrolls a document, the right one is the right pane's: pictures and scroll, on every tab; R3 the picture large.
@@ -806,6 +977,13 @@ static void show_me_how() {
     press(ImGuiKey_GamepadFaceRight);
     check(!popup_open() && g_tab == TAB_CREDITS, "and back to it");
 
+    g_tab = TAB_SETTINGS, g_at = AT_BODY, g_focus_new = g_focus_btn = true, frames(4);
+    check(GImGui->NavCursorVisible && seen("Choose") && times("Show me how") >= 2, "the Settings tab has a button for it, with the cursor on it");
+    press(A);
+    check(box_open(), "A on it");
+    press(ImGuiKey_GamepadFaceRight);
+    check(!popup_open() && g_tab == TAB_SETTINGS, "and back to it");
+
     // what a folder can get wrong
     tutorial_mod(0);
     pictures.erase("tutorial/1.jpg"), press(Y);
@@ -897,6 +1075,10 @@ int main(void) {
     a_button_over_the_page();
     a_box_over_the_page();
     the_cursor_goes_everywhere();
+    the_settings_tab();
+    a_lua_mods_settings();
+    forgetting_asks_first();
+    cheats_count_as_casual();
     the_sticks();
     show_me_how();
     text_of_one_language();

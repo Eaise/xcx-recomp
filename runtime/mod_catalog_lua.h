@@ -1,4 +1,4 @@
-// A Lua mod's settings on its mod catalog page (ui/catalog_page.cpp): whether its rows can change now, and why not.
+// A Lua mod's settings on its mod catalog page (ui/catalog_settings.cpp): whether its rows can change now, and why not.
 // The page is the one place a Lua mod's settings, buttons and status line show. Pure: a test runs it without the Lua runtime (tests/mod_catalog_lua_test.py).
 #pragma once
 #ifdef __cplusplus

@@ -65,7 +65,7 @@ void window_end(void) { ImGui::End(); }
 
 // ---- the box
 
-bool box_begin(const char *id, float width, float scale) {
+bool box_begin(const char *id, float width, float scale, ImU32 border) {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(fminf(ds.x * 0.9f, px(width, scale)), 0), ImGuiCond_Always);
@@ -74,7 +74,7 @@ bool box_begin(const char *id, float width, float scale) {
     ImGui::PushStyleColor(ImGuiCol_PopupBg, plate);   // what a modal's plate is drawn with
     ImGui::PushStyleColor(ImGuiCol_WindowBg, plate);
     ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, 0.72f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(kBoxRim));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(border));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36, scale), px(28, scale)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
@@ -96,7 +96,7 @@ void box_end(void) {
     ImGui::PopStyleColor(4);
 }
 
-bool choice(const char *label, float scale, bool first, float width) {
+bool choice(const char *label, float scale, bool first, float width, bool caution) {
     const float w = px(width, scale), h = px(46, scale);
     ImGui::SetCursorPosX(roundf((ImGui::GetWindowWidth() - w) * 0.5f));
     const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + w, a.y + h);
@@ -120,7 +120,7 @@ bool choice(const char *label, float scale, bool first, float width) {
     }
     const char *end = ImGui::FindRenderedTextEnd(label);
     const ImVec2 ts = ImGui::CalcTextSize(label, end);
-    dl->AddText(ImVec2(roundf(a.x + (w - ts.x) * 0.5f), roundf(a.y + (h - ts.y) * 0.5f)), look::kText, label, end);
+    dl->AddText(ImVec2(roundf(a.x + (w - ts.x) * 0.5f), roundf(a.y + (h - ts.y) * 0.5f)), caution ? kCaution : look::kText, label, end);
     return pressed;
 }
 
@@ -184,7 +184,7 @@ bool chip(const char *label, int count, bool on, float scale) {
     return pressed;
 }
 
-bool slant_button(const char *label, ImVec2 size, float scale) {
+bool slant_button(const char *label, ImVec2 size, float scale, bool caution) {
     const char *end = ImGui::FindRenderedTextEnd(label);
     const ImVec2 ts = ImGui::CalcTextSize(label, end);
     const float s = px(10, scale);
@@ -201,7 +201,7 @@ bool slant_button(const char *label, ImVec2 size, float scale) {
     look::slant(dl, a, b, s, foc ? look::kCursor : hov ? look::kPlateHover : off ? IM_COL32(46, 56, 72, 80) : look::kPlate);
     if (foc) look::slant_rim(dl, a, b, s, off ? IM_COL32(45, 247, 251, 120) : look::kRim, 2.0f * scale);
     dl->AddText(ImVec2(roundf(a.x + (size.x - ts.x) * 0.5f), roundf(a.y + (size.y - ts.y) * 0.5f)),
-                off ? look::kDisabled : look::kText, label, end);
+                off ? look::kDisabled : caution ? kCaution : look::kText, label, end);
     return pressed;
 }
 
