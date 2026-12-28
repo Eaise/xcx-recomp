@@ -96,7 +96,7 @@ static void start(DrawMod *m) {
 
 static void let_go(DrawMod *m) {
     if (m->api) m->api->end(WASM_MOD_DRAWS);
-    wasm_lib_close(m->lib), m->lib = NULL;
+    wasm_lib_close(m->lib, m->id), m->lib = NULL;
     mod_store_close(m->store), m->store = NULL;
 }
 
@@ -116,7 +116,7 @@ static int open_mod(DrawMod *m, const DrawMod *next, int count) {
         return 1;
     }
     rt_log("mod draw: %s: not drawn: %s", m->id, why);
-    wasm_lib_close(m->lib);
+    wasm_lib_close(m->lib, m->id);
     return 0;
 }
 

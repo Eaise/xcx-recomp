@@ -98,7 +98,11 @@ void *wasm_lib_open(const char *sha, const char *id, const WasmModApi **out, con
     *out = *sha == 'n' ? &no_page : &api;
     return fake.open++, &fake;
 }
-void wasm_lib_close(void *lib) { if (!lib) return; WANT(lib == &fake, "another library"); fake.open--; }
+void wasm_lib_close(void *lib, const char *id) {
+    if (!lib) return;
+    WANT(lib == &fake && !strcmp(id, mod.row.id), "another library, or closed for %s", id);
+    fake.open--;
+}
 const char *wasm_stop_text(int code, char *buf, size_t cap) { snprintf(buf, cap, "stopped with %d", code); return buf; }
 static float measure(void *u, int w, const char *t, uint32_t l, float s, float x, float y) { (void)u, (void)w, (void)t, (void)l, (void)s, (void)x, (void)y; return 0; }
 

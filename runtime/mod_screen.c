@@ -259,7 +259,7 @@ static void say_cost(void) {
 static void let_go(void) {
     if (mod.lib) say_cost();
     if (mod.api) mod.api->end(WASM_MOD_SCREEN);
-    wasm_lib_close(mod.lib);
+    wasm_lib_close(mod.lib, mod.row.id);
     mod_store_close(mod.store);
     mod.lib = NULL, mod.api = NULL, mod.store = NULL;   // called every frame while no page is up
 }

@@ -14,7 +14,7 @@ const char *wasm_stop_text(int code, char *buf, size_t cap);
 
 // The library of the module with this hash (a handle for wasm_lib_close) and what it offers; NULL with why. mod: whose it is, for wasm_lib_mod (NULL: not said).
 void *wasm_lib_open(const char *sha, const char *mod, const WasmModApi **api, const char **why);
-void wasm_lib_close(void *lib);   // NULL: nothing
+void wasm_lib_close(void *lib, const char *mod);   // mod as at its open; a NULL lib: nothing
 // The mod whose library is loaded at base, NULL when none is. For the crash report (main.c), as the library's own name says
-// nothing of it. Any thread, no lock.
+// nothing of it; two mods with the same file share one, and the first is named. Any thread, no lock.
 const char *wasm_lib_mod(uintptr_t base);

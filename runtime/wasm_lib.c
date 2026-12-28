@@ -88,11 +88,11 @@ const char *wasm_lib_mod(uintptr_t base) {
         if (__atomic_load_n(&loaded[i].base, __ATOMIC_ACQUIRE) == base) return loaded[i].mod;
     return NULL;
 }
-void wasm_lib_close(void *lib) {
+void wasm_lib_close(void *lib, const char *mod) {
     if (!lib) return;
     plat_mutex_lock(&loaded_lock);
     for (size_t i = 0; i < sizeof loaded / sizeof *loaded; i++)
-        if (loaded[i].base && loaded[i].lib == lib) { __atomic_store_n(&loaded[i].base, 0, __ATOMIC_RELEASE); break; }   // one of its opens
+        if (mod && loaded[i].base && loaded[i].lib == lib && !strcmp(loaded[i].mod, mod)) { __atomic_store_n(&loaded[i].base, 0, __ATOMIC_RELEASE); break; }   // one of its opens
     plat_mutex_unlock(&loaded_lock);
     plat_lib_close(lib);
 }

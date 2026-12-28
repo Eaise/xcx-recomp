@@ -228,7 +228,8 @@ static void crash(const ModPlan *p, const char *id) {
         void *lib = wasm_lib_open(sha, id, &api, &why);
         if (!lib || !plat_module_of((uintptr_t)api, name, sizeof name, &library_base)) exit(7);
         if (getenv("CRASH_CLOSED")) {   // nothing crashes: the second open is over, the mod's own goes on
-            wasm_lib_close(lib);
+            wasm_lib_close(wasm_lib_open(sha, "another-mod", &api, &why), "another-mod");   // the same file in another mod: it takes only its own entry
+            wasm_lib_close(lib, id);
             return;
         }
         plat_crash_hook(crashed);
