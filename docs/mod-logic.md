@@ -43,6 +43,7 @@ Code: `runtime/mod_events.c` (events and the action queue), `runtime/mod_rules.c
   a partner shouldn't break asks `event.own == 1`.
 - `chest.dropped` fires for each chest a defeated enemy leaves, as the game rolls its rank: after that enemy's
   `enemy.defeated`, before the chest is opened. An enemy can leave several, or none.
+  In co-op it can come for another player's defeat too, after an `enemy.defeated` whose `own` is 0.
 - `chest.dropped` and `own` came after the rest: a mod that uses either names the capability `chest-events` in
   `"requires"`, so an older build leaves the mod out and says why. A script can also ask `host.has('game.chest.dropped')`
   and `host.has('enemy.defeated.own')`.
