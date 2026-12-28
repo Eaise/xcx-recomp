@@ -313,8 +313,10 @@ class Game(unittest.TestCase):
         for at in self.results():
             (at / head.relative_to(first)).write_bytes(b'not')
         self.mode(300)
-        got, said = self.run_game('ask:hair', 'parts:2:hair', 'making:hair', 'done:hair')
-        self.assertRegex(said, r'made 0 busy 1, [23] of 7', said)   # the folder of the old ones is still there
+        self.mod('more')
+        got, said = self.run_game('ask:hair', 'parts:1:hair', 'ask:more', 'making:hair', 'making:more', 'done:hair', 'done:more')
+        self.assertRegex(said, r'making hair 1: made 0 busy 1, [12] of 7', said)   # the folder of the old ones is still there
+        self.assertIn('making more 1: made 0 busy 0, 0 of 7', said)   # and the same for one that waits
 
     def test_killed_in_the_middle(self):
         self.mode(300)
@@ -372,6 +374,12 @@ class Game(unittest.TestCase):
         shutil.rmtree(self.game / 'mods' / 'hair')
         self.run_game('ask:more', 'unmake:more')
         self.only(0)
+
+    def test_two_mods_whose_builder_fails(self):
+        self.mod('more')
+        self.mode(0, 2, 1)
+        got, said = self.run_game('ask:hair', 'ask:more', 'done:hair', 'done:more')
+        self.assertEqual((got[2:], self.runs()), ([FAILED, FAILED], 1), said)
 
     def test_an_older_result_stays_while_a_mod_uses_it(self):
         old = self.make()

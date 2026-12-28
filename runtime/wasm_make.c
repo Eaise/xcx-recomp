@@ -240,7 +240,7 @@ static int make_files(const Worker *w, Programs *p, int builder, int again, char
         if (!again) snprintf(used, 1300, "%s", made);
         return 1;
     }
-    if (again && mod_make_failed(builder, no, sizeof no)) return 1;
+    if (mod_make_failed(builder, no, sizeof no)) return again || say(why, no);   // also for another mod, meanwhile
     if (!ready_programs(w, p, unwanted, why) || !mod_make_run(builder, p->setup.python, unwanted, why, WHY)) return 0;
     if (mod_make_there(builder, made) != 1) return say(why, "This mod's files were made, but could not be read back.");
     if (!again) snprintf(used, 1300, "%s", made);
@@ -375,7 +375,8 @@ static int files_state(const char *dir, int builder, char *why, size_t cap) {
         else if (mod_make_failed(builder, no, sizeof no)) now = FAILED;
     }
     plat_mutex_lock(&lock);
-    if (!(m = known(path))) m = add(path, builder);
+    if (!(m = known(path)) && plat_file_size(path) < 0) return plat_mutex_unlock(&lock), snprintf(why, cap, "The mod was removed."), 2;   // meanwhile
+    if (!m) m = add(path, builder);
     if (m && !m->asked) {
         m->asked = 1;
         if (m->state != MAKING) m->state = now, m->look = now == MADE;
@@ -477,8 +478,8 @@ static int making(const char *dir, RomfsMaking *out) {
     plat_mutex_lock(&lock);
     const Module *m = known(path);
     out->busy = m && m == current && m->state == MAKING;
+    out->made &= !m || (m->state != NEW && m->state != MAKING);   // files that were changed are made again in their place
     plat_mutex_unlock(&lock);
-    out->made &= !out->busy;   // files that were changed are made again in their place
     out->done = out->made ? out->total : out->busy ? mod_make_done() : 0;
     return 1;
 }
