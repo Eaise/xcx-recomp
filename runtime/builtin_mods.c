@@ -116,6 +116,34 @@ int builtin_mods_waiting(const char *id) { return our_mod(id) && !builtin_mods_m
 
 int builtin_mods_ships(const char *id) { return id && (shipped(id, NULL) || builtin_mods_moved(id)); }
 
+static int any_entry(const char *name, int kind, uint64_t size, void *ctx) {
+    (void)kind, (void)size;
+    if (!strcmp(name, ".") || !strcmp(name, "..")) return 1;
+    *(int *)ctx = 1;
+    return 0;
+}
+
+int builtin_mods_game_files(const char *id) {
+    if (builtin_mods_moved(id)) {   // an empty romfs/, as this exe once made for every part, is none
+        const char *dir = romfs_mods_dir();
+        char path[PATH_CAP];
+        int any = 0;
+        if (dir && pathf(path, "%s/%s/romfs", dir, id)) plat_fs_list(path, any_entry, &any);
+        return any;
+    }
+    for (size_t i = 0; id && i < BUILTIN_COUNT; i++)
+        if (!strcmp(builtin_files[i].mod, id) && !strncmp(builtin_files[i].path, "romfs/", 6)) return 1;
+    return 0;
+}
+
+int builtin_mods_file(const char *id, const char *path, const unsigned char **data, size_t *size) {
+    const BuiltinFile *f = id && path ? shipped(id, path) : NULL;
+    if (!f) return 0;
+    *data = f->data;
+    *size = f->size;
+    return 1;
+}
+
 // Whether a library.ini has the line `key = value` (spaces around the = and the line's ends ignored).
 static int ini_is(const char *text, size_t n, const char *key, const char *value) {
     size_t kl = strlen(key), vl = strlen(value);

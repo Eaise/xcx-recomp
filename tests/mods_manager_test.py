@@ -956,6 +956,45 @@ class ModsTest(unittest.TestCase):
         index.write_text(json.dumps({'format': 4, 'mods': [entry]}), encoding='utf-8')
         self.assertEqual(about()[0], 'about from-list|d')   # the list's word comes first
 
+    def test_a_part_says_its_key_and_what_it_includes(self):
+        exe, game = self.scan_exe(), Path(self.tmp.name) / 'game'
+        for mid, ini in (('sky.all', 'group = sky\npart = all\nincludes = night,rain\n'), ('sky.night', 'group = sky\npart = night\n'),
+                         ('alone', '')):
+            (game / mid / 'romfs').mkdir(parents=True)
+            (game / mid / 'library.ini').write_text('name = N\nkind = romfs\n' + ini, encoding='utf-8')
+        want = ['part sky.all|sky|all|night,rain', 'part sky.night|sky|night|', 'part alone|||']
+        index = game.parent / 'index-4.json'
+        entry, _ = self.hosted('sky.all', {'mod.json': b'{"id": "sky.all", "logic": {}}'}, kind='romfs')
+        for entries in ([], [entry]):   # the list doesn't know the part, and it does
+            index.write_text(json.dumps({'format': 4, 'mods': entries}), encoding='utf-8')
+            env = dict(os.environ, XCX_MOD_DIR=str(game), XCX_MOD_INDEX=str(index),
+                       XCX_MODLIB_SCRIPT='part sky.all;part sky.night;part alone')
+            out = subprocess.run([str(exe)], env=env, capture_output=True, text=True, encoding='utf-8', check=True).stdout
+            self.assertEqual([line for line in out.splitlines() if line.startswith('part ')], want)
+        # too long to hold: none, and the log says so once, however often the folder is read
+        with open(game / 'sky.all' / 'library.ini', 'a', encoding='utf-8') as f:
+            f.write('includes = ' + 'n' * 400 + '\n')
+        text = (game / 'sky.all' / 'library.ini').read_text(encoding='utf-8').replace('includes = night,rain\n', '')
+        (game / 'sky.all' / 'library.ini').write_text(text, encoding='utf-8')
+        out = subprocess.run([str(exe)], env=dict(env, XCX_TEST_LOG='1'), capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertIn('part sky.all|sky|all|\n', out)
+        self.assertEqual(out.count('sky.all: "includes" in library.ini is over 399 bytes; left out'), 1, out)
+        (game / 'sky.all' / 'library.ini').write_text(text.replace('n' * 400, 'n' * 5000), encoding='utf-8')
+        out = subprocess.run([str(exe)], env=dict(env, XCX_TEST_LOG='1'), capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertEqual(out.count('sky.all: "includes" in library.ini is over 399 bytes; left out'), 1, out)
+
+    def test_names_in_library_ini_are_text(self):
+        # runtime/text_clean.h, as for the library's own list: bytes that are no character and what turns the writing around go
+        exe, game = self.scan_exe(), Path(self.tmp.name) / 'game'
+        for mid, name in (('one', b'Sky\xff\xfe \xe2\x80\xaeNight\xc3\xa9'), ('two', b'\xff\xfe')):
+            (game / mid / 'romfs').mkdir(parents=True)
+            (game / mid / 'library.ini').write_bytes(b'name = ' + name + b'\ndescription = A\xff b\nkind = romfs\n')
+        env = dict(os.environ, XCX_MOD_DIR=str(game), XCX_MODLIB_SCRIPT='about one', XCX_MOD_INDEX=str(game / 'none.json'))
+        out = subprocess.run([str(exe)], env=env, capture_output=True, check=True).stdout.decode('utf-8').splitlines()
+        self.assertIn('row one romfs Sky Night\u00e9', out)
+        self.assertIn('row two romfs two', out)      # nothing left: the folder's name
+        self.assertIn('about one|A b', out)
+
     @staticmethod
     def hosted(id_, files, kind='lua', **more):
         """(entry, {path in the library: bytes}) of a mod hosted there."""

@@ -225,6 +225,14 @@ TESTS = [
     (['tests/mod_card_test.py', '-v'], BOTH, [], "a mod's card in mod.json: every key, translations, limits, hostile files, and "
      "the authors' page's examples"),
     (['tests/mod_catalog_deps_test.py', '-v'], BOTH, [], "mods' version ranges, what needs what, and the health it makes"),
+    (['tests/side_by_side_test.py', '-v'], BOTH, [], 'the tests of one file several at a time: the same output, skips and exit code'),
+    (['tests/mod_catalog_test.py', '-v'], BOTH, [], "the list of mods: filter, sort and search on its sample rows"),
+    (['tests/mod_catalog_card_test.py', '-v'], BOTH, [], "the list of mods from the mods' folders: the card, settings, names, "
+     "health, search, and XCX_CATALOG_DUMP"),
+    (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
+    (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
+     "as one row, where each mod came from"),
+    (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
 # (test, the OSes it is left out on, why)

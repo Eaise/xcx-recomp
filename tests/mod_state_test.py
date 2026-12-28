@@ -780,6 +780,12 @@ class ModState(unittest.TestCase):
         self.assertEqual([l for l in out if l.startswith('needs ')],
                          ['needs 1 globe, moonlight, tides', 'needs 1 moonlight'])
 
+    def test_what_a_player_can_do_about_a_capability(self):
+        OFF, ON, LACKS, UNKNOWN = 0, 1, 2, 3
+        out = self.run_script('capstate globe', 'cap globe 0', 'capstate globe', 'cap globe 1', 'capstate globe', 'cap mod-rules 0',
+                              'capstate mod-rules', 'capstate wasm-mods', 'capstate answer-later')
+        self.assertEqual([int(a[1]) for a in self.answers(out, 'capstate')], [UNKNOWN, OFF, ON, LACKS, LACKS, LACKS])
+
     def test_a_capability_with_an_invalid_name_is_refused(self):
         out = self.run_script('cap Globe 1', 'cap globe! 1', 'cap 9lives 1')
         self.assertEqual(self.answers(out, 'cap'), [['Globe', '0'], ['globe!', '0'], ['9lives', '0']])

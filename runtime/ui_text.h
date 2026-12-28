@@ -425,6 +425,19 @@ typedef enum {
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
+    // The list of mods (runtime/mod_catalog.h): menu text. UI_CAT_CATEGORY_* follow CatCategory's order.
+    UI_CAT_CATEGORY_OTHER, UI_CAT_CATEGORY_BATTLE, UI_CAT_CATEGORY_EXPLORATION, UI_CAT_CATEGORY_STORY,
+    UI_CAT_CATEGORY_CHARACTERS, UI_CAT_CATEGORY_GEAR, UI_CAT_CATEGORY_VISUALS, UI_CAT_CATEGORY_AUDIO,
+    UI_CAT_CATEGORY_INTERFACE, UI_CAT_CATEGORY_QOL, UI_CAT_CATEGORY_CHEATS, UI_CAT_CATEGORY_ONLINE, UI_CAT_CATEGORY_CLASSIC,
+    UI_CAT_LIBRARY_SRC_BUILTIN,   // the CAT_SRC_* names (cat_source_name)
+    UI_CAT_LIBRARY_SRC_NEXUS,
+    UI_CAT_LIBRARY_SRC_GAMEBANANA,
+    UI_CAT_LIBRARY_SRC_IMPORTED,
+    UI_CAT_LIBRARY_LIBRARY,       // cat_source_name of a mod from the library's own list
+    UI_CAT_LIBRARY_PART_DESC,     // a part of an entry folded into one row (%s: the entry's name)
+    UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
+    UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
+    UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
     // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
     UI_CAT_NOTE_JSON_EMPTY,
     UI_CAT_NOTE_JSON_TOP,

@@ -432,6 +432,11 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < view.count; i++)
                     if (!strcmp(view.rows[i].id, id)) printf("about %s|%s\n", id, view.rows[i].description);
             }
+            else if (!strcmp(verb, "part")) {   // what library.ini says of a part of an entry
+                rescan();
+                for (int i = 0; i < view.count; i++)
+                    if (!strcmp(view.rows[i].id, id)) printf("part %s|%s|%s|%s\n", id, view.rows[i].group, view.rows[i].part, view.rows[i].includes);
+            }
             else if (!strncmp(verb, "start", 5)) {   // on the library's thread, as the menu does it
                 ModLibStatus st;
                 if (!strcmp(verb, "start-remove")) modlib_remove(id);

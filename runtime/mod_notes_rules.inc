@@ -134,11 +134,13 @@ static const Spec OPTION_KEYS = {.kind = K_MAP, .effect = MOD_EFFECT_VALUE, .ite
 static const Spec OPTIONS = {.kind = K_MAP, .effect = MOD_EFFECT_VALUE, .item = &OPTION_KEYS};
 static const Spec P96 = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 96};
 static const Spec P400 = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 400};
+static const Spec P32 = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 32};
 static const Spec PAGE_ID = {.kind = K_ID, .effect = MOD_EFFECT_PAGE, .hi = 64};
 static const Spec PAGE_BOOL = {.kind = K_BOOL, .effect = MOD_EFFECT_PAGE};
 static const Spec PAGE_WHOLE = {.kind = K_WHOLE, .effect = MOD_EFFECT_PAGE, .lo = -1000000, .hi = 1000000};
 static const Spec PAGE_TYPE = {.kind = K_WORD, .effect = MOD_EFFECT_PAGE, .words = "|bool|integer|enum|"};
 static const Spec PAGE_APPLIES = {.kind = K_WORD, .effect = MOD_EFFECT_PAGE, .words = "|live|next-start|"};
+static const Spec PAGE_ALIASES = {.kind = K_LIST, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .hi = 8, .item = &P32};
 static const Spec PAGE_FORM = {.kind = K_TEXT, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE};
 static const Key PAGE_OPTION_KEYS[] = {
     {"id", &PAGE_ID, KEY_NEED | KEY_ONCE},
@@ -158,6 +160,7 @@ static const Key FIELD_KEYS[] = {
     {"description", &P400, KEY_ONCE},
     {"applies", &PAGE_APPLIES, KEY_ONCE},
     {"shown_when", &PAGE_FORM, KEY_ONCE},
+    {"aliases", &PAGE_ALIASES, KEY_ONCE},
     {NULL, NULL, 0}};
 static const Spec FIELD = {.kind = K_OBJECT, .effect = MOD_EFFECT_PAGE, .closed = MOD_EFFECT_PAGE, .notes = 1, .keys = FIELD_KEYS};
 static const Spec FIELDS = {.kind = K_LIST, .effect = MOD_EFFECT_PAGE, .over = MOD_EFFECT_PAGE, .lo = 1, .hi = 8, .item = &FIELD};
