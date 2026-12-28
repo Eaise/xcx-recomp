@@ -937,6 +937,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CREATOR_TILT] = "Tilt",
     [UI_CREATOR_RESET] = "Reset",
     [UI_WN_TITLE] = "What's new in %s",
+    [UI_WN_NAME] = "What's new",
     [UI_WN_TRY] = "Try it",
     [UI_WN_THANKS] = "Thanks to the people who made %s",
     [UI_WN_ROW] = "What's new after an update",
