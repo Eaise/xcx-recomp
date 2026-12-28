@@ -1057,6 +1057,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_API] = "A .wasm script always has \"api\" 2. Write 2 or leave it out.",
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's settings page, flags and rules.",
+    [UI_MENU_PLAY_TIME] = "Play time",
+    [UI_MENU_PLAY_TIME_DESC] = "Time in the game over all runs, counted while the game window has the focus and the game draws frames. Kept in playtime.txt in the profile folder, next to the saves.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "this run: %s",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -2018,6 +2022,10 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_API] = ".wasm 脚本的 \"api\" 始终为 2。请写 2 或删除此项。",
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的设置页、标志和规则都不会生效。",
+    [UI_MENU_PLAY_TIME] = "游戏时间",
+    [UI_MENU_PLAY_TIME_DESC] = "所有运行累计的游戏时间，仅在游戏窗口处于焦点且游戏正在绘制画面时计时。保存在配置文件夹的 playtime.txt 中，与存档放在一起。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小时 %02u 分钟",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次运行：%s",
 };
 
 #include "i18n/de.inc"

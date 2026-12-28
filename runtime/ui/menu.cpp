@@ -99,6 +99,7 @@ int sim_online_pending(void);     // sim_online.c: a change of the Online mode r
 int online_addon_serves_squad(void);  // online_route.c: the add-on serves Quick Assignment and squad tasks
 int online_mode_setting(void);  // online_route.c: the Online mode as set (ONLINE_* = the row's order)
 int coop_addon_registered(void);  // coop_addon.c: the built-in co-op add-on is on
+int playtime_get(uint64_t *total_s, uint64_t *session_s);   // playtime.c: the Game tab's Play time row
 }
 
 // Roboto Medium (Apache-2.0, ui/fonts/LICENSE-Roboto.txt) with Latin and Cyrillic glyphs.
@@ -1092,9 +1093,24 @@ static void tab_graphics(float scale) {
     opt_end();
 }
 
-// Game: Menu style (this menu's look), Cheats, the text languages (the game's and this menu's; the voices are on the
-// Sound tab), the in-game clock's Day and night rows, Battle (Battle results, Battle spoils), and the Online group
-// (simulated online).
+// Play time across runs (playtime.c), read only. Hidden while it is not counted (no profile directory).
+// Ported from TotK Recomp's runtime/ui/menu.cpp row_play_time (https://github.com/valentderah/totk-pc-recomp @
+// b0bafd03e489b5e09f150e7b684aa77ed0342a3e, MIT, Copyright (c) 2026 Valiantsin Dzerakh).
+static void row_play_time(void) {
+    uint64_t total, session;
+    if (!playtime_get(&total, &session)) return;
+    char value[64], run[64], note[96];
+    snprintf(value, sizeof value, menu_text(UI_MENU_PLAY_TIME_HM), (unsigned long long)(total / 3600),
+             (unsigned)(total / 60 % 60));
+    snprintf(run, sizeof run, menu_text(UI_MENU_PLAY_TIME_HM), (unsigned long long)(session / 3600),
+             (unsigned)(session / 60 % 60));
+    snprintf(note, sizeof note, menu_text(UI_MENU_PLAY_TIME_SESSION), run);
+    opt_text_row("##play_time", menu_text(UI_MENU_PLAY_TIME), value, note, menu_text(UI_MENU_PLAY_TIME_DESC));
+}
+
+// Game: Menu style (this menu's look), Cheats, Play time (playtime.c), the text languages (the game's and this menu's;
+// the voices are on the Sound tab), the in-game clock's Day and night rows, Battle (Battle results, Battle spoils),
+// and the Online group (simulated online).
 static void tab_game(float scale) {
     opt_begin("##game", scale);
     static const char *const style_values[] = {"game", "classic"};   // this menu's look (ui/menu_look.h)
@@ -1102,6 +1118,7 @@ static void tab_game(float scale) {
     opt_choice_list("XCX_MENU_STYLE", UI_MENU_STYLE, style_values, style_names, sizeof style_values / sizeof *style_values,
                     UI_MENU_STYLE_DESC);
     opt_toggle("XCX_CHEATS", UI_MENU_CHEATS, UI_MENU_CHEATS_DESC);
+    row_play_time();
     opt_group(UI_MENU_LANG_GROUP);
     row_game_lang();
     static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN,

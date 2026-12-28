@@ -224,6 +224,7 @@ static void svc_body(Cpu *c, uint32_t imm, uint64_t pc) {
         creator_fit_flush();
         vk_pipeline_save();
         prof_write();
+        playtime_save();
         fflush(NULL);
         if (svc_test_exit_hook) return svc_test_exit_hook(0);
         upg_at_quit();   // as gfx_window_closed: a ready in-game update starts its helper

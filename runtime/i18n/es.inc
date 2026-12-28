@@ -731,4 +731,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Atrás / Adelante",
     [UI_CREATOR_TILT] = "Inclinación",
     [UI_CREATOR_RESET] = "Restablecer",
+    [UI_MENU_PLAY_TIME] = "Tiempo de juego",
+    [UI_MENU_PLAY_TIME_DESC] = "Tiempo en el juego en todas las sesiones, contado mientras la ventana del juego tiene el foco y el juego dibuja fotogramas. Se guarda en playtime.txt en la carpeta del perfil, junto a las partidas guardadas.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "esta sesión: %s",
 };

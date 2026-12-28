@@ -494,6 +494,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     if (TEST_HOOKS_ON()) save_meta_flush();   // XCX_SAVE_META: the dumps still being written
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
+    playtime_save();
     fflush(stderr);
     plat_exit(0);
 }

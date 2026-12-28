@@ -561,16 +561,26 @@ void rt_dawn_dusk_update(void);                            // every present: Daw
 void rt_water_clock(void);                                 // at every present: the hour for the water's sky map (vk_water_hist.c)
 
 // ---- boot (boot.c, main.c)
-typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; const char *shot, *gpu; } RtConfig;
+typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; const char *shot, *gpu;
+                 int scripted; } RtConfig;
                                                            // romfs: directory with romfs.bin and index.json;
                                                            // frames: --frames N (0 = no limit); shot: --shot
-                                                           // PATH; gpu: XCX_GPU
+                                                           // PATH; gpu: XCX_GPU; scripted: a driven start
+                                                           // (--seconds, an input script or a test key)
 const RtConfig *rt_config(void);
 void rt_boot_event(const char *what, Cpu *c, const char *detail);   // "nvn" ends --boot
 void rt_boot(void);                                        // boot.c
+
+// ---- play time (playtime.c): how long the player has spent in the game, across runs, in <profile>/playtime.txt
+void playtime_init(void);                                  // reads the total, then counts on its thread (not a scripted run)
+void playtime_save(void);                                  // at exit beside prof_write
+int playtime_get(uint64_t *total_s, uint64_t *session_s);  // the totals in seconds; 0 while the counter is off
+int playtime_preview(const char *file, uint64_t *seconds); // reads another profile's file without touching it
+
 // Modes of xcx.exe. main.c has run mem_init and parsed the paths; each mode calls ldr_load itself if it needs the
 // modules, registers its host functions, then seals (hostfn_seal, or implicitly at the first rt_call). Return the
 // process exit code.
+int probe_playtime(void);                                  // playtime.c
 int probe_cheats(void);                                    // cheat_probe.c
 int probe_cfg(void);                                       // cfg_probe.c
 int probe_loader(void), probe_kernel(void), probe_ipc(void), probe_services(void), probe_fs(void);
