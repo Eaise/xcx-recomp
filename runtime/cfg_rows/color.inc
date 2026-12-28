@@ -1,0 +1,11 @@
+// Present colour adjustment (vk_color.c): brightness, contrast, saturation and gamma on the SDR present path.
+CFG_ROW("COLOR_PRESET", "display", "default", "default|vivid|clarity|custom", LIVE)
+CFG_CREDIT("COLOR_PRESET", NULL, "ShannoonRuaaa", "TotK Recomp")
+CFG_ROW("COLOR_BRIGHTNESS", "display", "0", "-30..30", LIVE)
+CFG_CREDIT("COLOR_BRIGHTNESS", NULL, "ShannoonRuaaa", "TotK Recomp")
+CFG_ROW("COLOR_CONTRAST", "display", "100", "70..150", LIVE)
+CFG_CREDIT("COLOR_CONTRAST", NULL, "ShannoonRuaaa", "TotK Recomp")
+CFG_ROW("COLOR_SATURATION", "display", "100", "50..200", LIVE)
+CFG_CREDIT("COLOR_SATURATION", NULL, "ShannoonRuaaa", "TotK Recomp")
+CFG_ROW("COLOR_GAMMA", "display", "1", "0.8..1.2", LIVE)
+CFG_CREDIT("COLOR_GAMMA", NULL, "ShannoonRuaaa", "TotK Recomp")

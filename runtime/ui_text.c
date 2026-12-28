@@ -437,6 +437,21 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS_BILINEAR] = "Bilinear does not sharpen.",
     [UI_MENU_BRIGHTNESS] = "Brightness",
     [UI_MENU_BRIGHTNESS_DESC] = "Lower it if daylight, water or white armour burn out to white. 100% is the game's own level.",
+    [UI_MENU_COLOR_GROUP] = "Colour",
+    [UI_MENU_COLOR_PRESET] = "Colour profile",
+    [UI_MENU_COLOR_PRESET_DESC] = "Sets the four values below. Vivid: more contrast and saturation, shadows opened a "
+                                  "little (made for OLED screens). Clarity: a little more contrast, saturation and "
+                                  "brightness. Moving a value makes the profile Custom. The HUD changes with the picture; "
+                                  "this menu does not.",
+    [UI_MENU_COLOR_DEFAULT] = "Game's own", [UI_MENU_COLOR_VIVID] = "Vivid (OLED)", [UI_MENU_COLOR_CLARITY] = "Clarity",
+    [UI_MENU_COLOR_CUSTOM] = "Custom",
+    [UI_MENU_COLOR_BRIGHTNESS] = "Brightness", [UI_MENU_COLOR_BRIGHTNESS_DESC] = "Added to every colour; 0 leaves it.",
+    [UI_MENU_COLOR_CONTRAST] = "Contrast",
+    [UI_MENU_COLOR_CONTRAST_DESC] = "Spreads colours away from mid-grey (above 100 %) or towards it; 100 % leaves them.",
+    [UI_MENU_COLOR_SATURATION] = "Saturation",
+    [UI_MENU_COLOR_SATURATION_DESC] = "Colour strength against grey; 100 % leaves it.",
+    [UI_MENU_COLOR_GAMMA] = "Gamma",
+    [UI_MENU_COLOR_GAMMA_DESC] = "Below 1 brightens dark and middle tones, above 1 darkens them; 1 leaves them.",
     [UI_MENU_HDR_GROUP] = "HDR",
     [UI_MENU_HDR] = "HDR output",
     [UI_MENU_HDR_DESC] = "Bright highlights on an HDR display. Needs HDR turned on in Windows (\"Use HDR\") or in a "
@@ -1207,6 +1222,24 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS] = "锐化",
     [UI_MENU_BRIGHTNESS] = "亮度",
     [UI_MENU_BRIGHTNESS_DESC] = "若日光、水面或白色装甲亮成一片白，请调低。100% 为游戏原有亮度。",
+    [UI_MENU_COLOR_GROUP] = "色彩",
+    [UI_MENU_COLOR_PRESET] = "色彩配置",
+    [UI_MENU_COLOR_PRESET_DESC] = "同时设置下面四项。鲜艳：对比度和饱和度更高，暗部略微提亮（为 OLED 屏幕调校）。"
+                                  "清晰：对比度、饱和度和亮度都略高。改动任一项后，配置变为自定义。"
+                                  "HUD 随画面一起变化，本菜单不随之变化。",
+    [UI_MENU_COLOR_DEFAULT] = "游戏原样",
+    [UI_MENU_COLOR_VIVID] = "鲜艳（OLED）",
+    [UI_MENU_COLOR_CLARITY] = "清晰",
+    [UI_MENU_COLOR_CUSTOM] = "自定义",
+    [UI_MENU_COLOR_BRIGHTNESS] = "亮度",
+    [UI_MENU_COLOR_BRIGHTNESS_DESC] = "叠加到每种颜色上；0 表示不调整。",
+    [UI_MENU_COLOR_CONTRAST] = "对比度",
+    [UI_MENU_COLOR_CONTRAST_DESC] = "把颜色从中灰向外拉开（高于 100%）或向中灰收拢；"
+                                    "100% 表示不调整。",
+    [UI_MENU_COLOR_SATURATION] = "饱和度",
+    [UI_MENU_COLOR_SATURATION_DESC] = "颜色相对灰色的强度；100% 表示不调整。",
+    [UI_MENU_COLOR_GAMMA] = "伽马",
+    [UI_MENU_COLOR_GAMMA_DESC] = "小于 1 提亮暗部与中间调，大于 1 压暗；1 表示不调整。",
     [UI_MENU_HDR_GROUP] = "HDR",
     [UI_MENU_HDR] = "HDR 输出",
     [UI_MENU_HDR_DESC] = "在 HDR 显示器上输出明亮高光。需先在 Windows 中开启“使用 HDR”，或在支持色彩管理的 Wayland 合成器中开启；否则画面仍为 SDR。重启后生效。",

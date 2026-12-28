@@ -843,8 +843,37 @@ static const char *present_note(void) {
 // ---- the tabs. Each holds one kind of setting, so a new one has an obvious place: Display how the picture reaches the
 // monitor, Graphics what the game draws, Game how it plays, Sound what it sounds like.
 
+// Colour adjustment (vk_color.c): a profile writes the four values (STS78721's colour profiles, issue #136); moving one
+// of them makes the profile Custom. As other changes made outside a row, the write to xcx.ini follows a moment later.
+static void rows_color(void) {
+    static const struct { const char *name, *b, *c, *s, *g; } presets[] = {
+        {"default", "0", "100", "100", "1"}, {"vivid", "0", "115", "135", "0.95"}, {"clarity", "2", "110", "115", "1"}};
+    static const UiTextId names[] = {UI_MENU_COLOR_DEFAULT, UI_MENU_COLOR_VIVID, UI_MENU_COLOR_CLARITY,
+                                     UI_MENU_COLOR_CUSTOM};
+    opt_group(UI_MENU_COLOR_GROUP);
+    if (opt_choice("XCX_COLOR_PRESET", UI_MENU_COLOR_PRESET, names, 4, UI_MENU_COLOR_PRESET_DESC)) {
+        const char *p = cfg_value("XCX_COLOR_PRESET");
+        for (const auto &e : presets)
+            if (!strcmp(p, e.name)) {
+                cfg_set("XCX_COLOR_BRIGHTNESS", e.b), cfg_set("XCX_COLOR_CONTRAST", e.c);
+                cfg_set("XCX_COLOR_SATURATION", e.s), cfg_set("XCX_COLOR_GAMMA", e.g);
+                opt_save_soon();
+            }
+    }
+    bool moved = opt_slider("XCX_COLOR_BRIGHTNESS", UI_MENU_COLOR_BRIGHTNESS, -30, 30, UI_MENU_COLOR_BRIGHTNESS_DESC, 1,
+                            "%+.0f %%");
+    moved |= opt_slider("XCX_COLOR_CONTRAST", UI_MENU_COLOR_CONTRAST, 70, 150, UI_MENU_COLOR_CONTRAST_DESC, 5, "%.0f %%");
+    moved |= opt_slider("XCX_COLOR_SATURATION", UI_MENU_COLOR_SATURATION, 50, 200, UI_MENU_COLOR_SATURATION_DESC, 5,
+                        "%.0f %%");
+    moved |= opt_slider("XCX_COLOR_GAMMA", UI_MENU_COLOR_GAMMA, 0.8f, 1.2f, UI_MENU_COLOR_GAMMA_DESC, 0.02f, "%.2f");
+    if (moved && strcmp(cfg_value("XCX_COLOR_PRESET"), "custom")) {
+        cfg_set("XCX_COLOR_PRESET", "custom");
+        opt_save_soon();
+    }
+}
+
 // Display: how the picture reaches the monitor (window, game resolution, presentation, frame rate, the card that draws
-// it), then its fit and brightness, HDR, and the performance overlay. What the game draws is on the Graphics tab.
+// it), then its fit, brightness and colour, HDR, and the performance overlay. What the game draws is on the Graphics tab.
 static void tab_display(float scale) {
     opt_begin("##display", scale);
     static const UiTextId mode[] = {UI_MENU_MODE_WINDOW, UI_MENU_MODE_BORDERLESS, UI_MENU_MODE_FULLSCREEN};
@@ -865,6 +894,7 @@ static void tab_display(float scale) {
     static const UiTextId fit[] = {UI_MENU_PICTURE_FIT_KEEP, UI_MENU_PICTURE_FIT_STRETCH};
     opt_choice("XCX_PICTURE_FIT", UI_MENU_PICTURE_FIT, fit, 2, UI_MENU_PICTURE_FIT_DESC);
     opt_slider("XCX_BRIGHTNESS", UI_MENU_BRIGHTNESS, 40, 120, UI_MENU_BRIGHTNESS_DESC, 5, "%.0f %%");
+    rows_color();
     opt_group(UI_MENU_HDR_GROUP);
     opt_toggle("XCX_HDR", UI_MENU_HDR, UI_MENU_HDR_DESC);
     opt_slider("XCX_HDR_PEAK_NITS", UI_MENU_HDR_PEAK, 400, 10000, UI_MENU_HDR_PEAK_DESC, 50, "%.0f");

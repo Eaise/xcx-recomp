@@ -52,6 +52,16 @@
 # Picture shape when the window's differs from the game resolution's (a 16:9 game on a 16:10 screen): keep (its
 # proportions, with black bars) or stretch (over the whole window). Changes take effect at once.
 # picture_fit = keep
+# Colour adjustment of the game picture on the SDR present path (at once; the in-game menu stays unadjusted and an
+# HDR10 swapchain uses HDR output instead): brightness added in percent (-30 to 30), contrast in percent (70 to 150),
+# saturation in percent (50 to 200) and gamma exponent (0.8 to 1.2). 0, 100, 100 and 1 leave the picture as it is.
+# color_preset writes all four: default, vivid (0, 115, 135, 0.95) or clarity (2, 110, 115, 1); moving a value in the
+# menu makes it custom. The keys below the preset are what the game reads.
+# color_preset = default
+# color_brightness = 0
+# color_contrast = 100
+# color_saturation = 100
+# color_gamma = 1
 
 # HDR output: hdr = 1 sends the picture as HDR10 (needs HDR on in Windows, "Use HDR", or a Wayland compositor with
 # colour management; without it the picture stays SDR). The game's tonemap keeps highlights up to hdr_peak_nits (your
