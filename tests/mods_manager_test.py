@@ -603,6 +603,180 @@ class ModsTest(unittest.TestCase):
             dict(base, id='Bad Id', kind='shader-pack', install=3), dict(base, id='now', kind='shader-pack', install=1),
             self.hosted('good', {'mod.ini': b'x', 'main.lua': b'x'})[0]]
 
+    def test_what_a_mod_says_of_itself_comes_from_regular_files(self):
+        folder = self.dest / 'mods' / 'said'
+        folder.mkdir(parents=True)
+        nothing = {'name': '', 'author': '', 'version': ''}
+        for name, text in (('mod.ini', 'name = Ini'), ('mod.json', '{"name": "Json"}')):
+            (folder / name).write_text(text, encoding='utf-8')
+            fifo = mock.Mock(st_mode=stat.S_IFIFO, st_size=0)
+            with mock.patch.object(mods.os, 'stat', return_value=fifo):   # opening one would wait for a writer
+                self.assertEqual(mods.manifest_says(folder), nothing)
+        self.assertEqual(mods.manifest_says(folder)['name'], 'Json')
+        (folder / 'mod.json').write_bytes(b' ' * (1 << 20) + b'{}')   # too big to be one: its mod.ini, as in the game
+        self.assertEqual(mods.manifest_says(folder)['name'], 'Ini')
+        (folder / 'mod.json').write_bytes(b'{"name": "Json"')         # not JSON: nothing
+        self.assertEqual(mods.manifest_says(folder), nothing)
+
+    def setup_index(self):
+        with mock.patch.dict(os.environ, XCX_MOD_TEST_FILES='1'):
+            return {e['id']: e for e in mods.fetch_index(str(self.lib / 'index-4.json'))}
+
+    def write_library(self, entries, files=None):
+        self.lib = Path(self.tmp.name) / 'lib'
+        for name, data in (files or {}).items():
+            path = self.lib / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        self.lib.mkdir(exist_ok=True)
+        (self.lib / 'index-4.json').write_text(json.dumps({'format': 4, 'mods': entries}), encoding='utf-8')
+        return self.setup_index()
+
+    def setup_installs(self, entry):
+        with mock.patch.dict(os.environ, XCX_MOD_TEST_FILES='1'):
+            return mods.install(self.dest, entry)
+
+    def test_setup_reads_a_long_list(self):
+        site = self.long_site()
+        with mock.patch.object(mods, 'opener', lambda url: open(site / url.rsplit('/', 1)[1], 'rb')):
+            self.assertEqual(len(mods.fetch_index()), 512)
+            with mock.patch.object(mods, 'INDEX_MAX', 1 << 20), self.assertRaises(mods.ModError) as e:
+                mods.fetch_index()
+        self.assertIn('larger than 1 MB', e.exception.params['detail'])
+        text = (ROOT / 'runtime/mod_library.c').read_text(encoding='utf-8')
+        self.assertIn(f'#define INDEX_MAX ({mods.INDEX_MAX >> 20}u << 20)', text)   # one limit in both
+
+    def test_setup_lists_an_entry_of_a_later_way(self):
+        index = self.write_library(self.later_entries())
+        self.assertEqual(list(index), ['kind', 'files', 'shapes', 'word', 'half', 'good'])
+        cat = lambda i, **k: mods.english_catalog()[i].format(**k)
+        states = {r['id']: mods.state_text(cat, r) for r in mods.status(self.dest, index.values())}
+        newer = 'Not installed. Needs a newer XCX Recomp'
+        self.assertEqual(states, dict({i: newer for i in index}, good='Not installed'))
+        for mid in ('kind', 'shapes'):
+            with self.assertRaises(mods.ModError) as e:
+                self.setup_installs(index[mid])
+            self.assertEqual(e.exception.id, 'mods.needs_newer')
+
+    def test_setup_installs_whole_mods_from_the_library(self):
+        # a hosted mod with its page's files in folders, one of only a mod.json, and one whose mod.json names the script
+        full, a = self.hosted('full', {'mod.ini': self.INI % b'full', 'main.lua': b'x=1', 'info.ini': b'license=MIT\n',
+                                       'pictures/a/cover.jpg': b'jpg', 'README.zh-Hans.md': b'r'},
+                              about={'card': {'text': {'ru': {'tagline': 'Мод.'}, 'de': 5}}})
+        rules, b = self.hosted('rules', {'mod.json': b'{"id": "rules", "logic": {}}'}, kind='romfs')
+        script, c = self.hosted('script', {'mod.json': b'{"script": "main.lua"}', 'main.lua': b'x=1'})
+        index = self.write_library([full, rules, script], {**a, **b, **c})
+        self.assertEqual(index['full']['descriptions'], {'ru': 'Мод.'})
+        for mid in index:
+            self.setup_installs(index[mid])
+            mods.set_enabled(self.dest, mid, True)
+        root = self.dest / 'mods'
+        for name, data in {**a, **b, **c}.items():
+            self.assertEqual((root / name[5:]).read_bytes(), data)
+        lists = lambda: tuple(sorted(mods.read_list(root / f)) for f in ('enabled.txt', 'romfs-enabled.txt', 'catalog.txt'))
+        self.assertEqual(lists(), (['full', 'script'], ['rules', 'script'], ['full', 'script']))
+        self.assertEqual({r['id']: (r['kind'], r['enabled'], r['update']) for r in mods.status(self.dest, index.values())},
+                         {'full': ('lua', True, False), 'rules': ('romfs', True, False), 'script': ('lua', True, False)})
+        # in another form after an update: still on, in the right lists
+        full2, a = self.hosted('full', {'mod.json': b'{"script": "main.lua"}', 'main.lua': b'x=1'})
+        script2, c = self.hosted('script', {'mod.json': b'{"logic": {}}'}, kind='romfs')
+        index = self.write_library([full2, script2], {**a, **c})
+        for mid in index:
+            self.setup_installs(index[mid])
+        self.assertEqual(lists()[:2], (['full'], ['full', 'rules', 'script']))
+        self.assertFalse((root / 'full' / 'pictures').exists())
+        for mid in ('full', 'rules', 'script'):
+            mods.remove(self.dest, mid)
+        self.assertEqual(lists(), ([], [], []))
+
+    def test_setup_keeps_the_address_of_a_download_by_hand(self):
+        # "page" is where the player downloads the file, "about" the mod's page in the catalog
+        index = self.write_library([dict(
+            id='hand', kind='romfs', name='H', version='1', author='a', description='d', homepage='https://example.invalid',
+            download='manual', page='https://example.invalid/files', file='h.zip', sha256='1' * 64, size=1, install=1, needs=[],
+            about={'card': {'text': {'de': {'tagline': 'Von Hand.'}}}})])
+        self.assertEqual([p['page'] for p in mods.parts_of(index['hand'])], ['https://example.invalid/files'])
+        self.assertEqual(index['hand']['descriptions'], {'de': 'Von Hand.'})
+        self.assertEqual([mods.site_of(a) for a in ('https://www.example.invalid/files', 'https://[bad', None)],
+                         ['example.invalid', '', ''])
+
+    def test_setup_leaves_what_the_game_lacks(self):
+        ok, a = self.hosted('ok', {'mod.json': b'{"logic": {}}'}, kind='romfs')
+        ok['needs'] = ['mod-rules']
+        needy, later = dict(ok, id='needy', path='mods/needy', needs=['mod-rules', 'globe']), dict(ok, id='later', path='mods/later', install=3)
+        index = self.write_library([ok, needy, later], a)
+        cat = lambda i, **k: mods.english_catalog()[i].format(**k)
+        states = lambda: {r['id']: mods.state_text(cat, r) for r in mods.status(self.dest, index.values())}
+        self.assertEqual(states(), {'ok': 'Not installed', 'needy': 'Not installed',   # the game never ran: not known
+                                    'later': 'Not installed. Needs a newer XCX Recomp'})
+        (self.dest / 'mods').mkdir()
+        self.caps('mod-rules on\nglobe off\n')
+        self.assertEqual(states()['needy'], 'Not installed. Needs: globe')
+        for mid, why in (('needy', 'mods.lacks'), ('later', 'mods.needs_newer')):
+            with self.assertRaises(mods.ModError) as e:
+                self.setup_installs(index[mid])
+            self.assertEqual(e.exception.id, why)
+        self.setup_installs(index['ok'])
+        self.assertEqual(states()['ok'], 'Off')
+        self.assertEqual([p.name for p in (self.dest / 'mods').iterdir() if p.is_dir()], ['ok'])
+        # an update that can't be installed says why, on or off
+        for more, why in (({'needs': ['mod-rules', 'globe']}, 'Needs: globe'), ({'install': 3}, 'Needs a newer XCX Recomp')):
+            index = self.write_library([dict(ok, version='2.0.0', **more)], a)
+            for on in (True, False):
+                mods.set_enabled(self.dest, 'ok', on)
+                self.assertEqual(states()['ok'], 'Update available. ' + why)
+            with self.assertRaises(mods.ModError):
+                self.setup_installs(index['ok'])
+        index = self.write_library([dict(ok, needs=['mod-rules', 'globe'])], a)
+        self.assertEqual(states()['ok'], 'Off')   # no update: what the library's version needs is no matter
+        row = dict(installed=True, enabled=False, update=True, lacks=['globe'], needs={'known': True, 'bad': False, 'names': 'globe'})
+        self.assertEqual(mods.state_text(cat, row), 'Update available. Needs: globe')   # once
+        self.assertEqual(mods.state_text(cat, dict(row, enabled=True)),
+                         'On, not loaded: needs globe; Update available. Needs: globe')
+
+    def test_the_parts_of_an_entry_say_what_the_game_lacks(self):
+        self.put('set.one/romfs/x.bin')
+        self.caps('globe off\n')
+        entry = {'id': 'set', 'kind': 'romfs', 'name': 'Set', 'version': '2', 'wants': ['globe'], 'parts': [
+            {'id': p, 'name': p, 'url': 'https://example.invalid/' + p, 'sha256': '0' * 64, 'size': 1} for p in ('one', 'two')]}
+        cat = lambda i, **k: mods.english_catalog()[i].format(**k)
+        mods.write_info(self.dest / 'mods/set.one', 'romfs', 'Set: one', 'a', '1', 'library')
+        row, = mods.status(self.dest, [entry])
+        self.assertEqual([mods.state_text(cat, p) for p in row['parts']],
+                         ['Update available. Needs: globe', 'Not installed. Needs: globe'])
+
+    def test_parts_the_fresh_list_has_no_more_are_no_success(self):
+        def entry(version, *ids):
+            return {'id': 'set', 'kind': 'romfs', 'name': 'Set', 'version': version, 'parts': [
+                {'id': p, 'name': p, 'url': 'https://example.invalid/' + p, 'sha256': version * 64, 'size': 1} for p in ids]}
+        got = []
+
+        def download(url, *_a):
+            got.append(url[-3:])
+            raise mods.ModError('mods.download_mismatch')
+        with mock.patch.object(mods, 'download', download):
+            for fresh, missing in ((('uno', 'due'), 'set.one'), (('two',), 'set.one'), ((), 'set.one')):
+                got.clear()
+                with self.assertRaises(mods.ModError) as e:
+                    mods.install(self.dest, entry('1', 'one', 'two'), parts=['one'], refetch=lambda: [entry('2', *fresh)])
+                self.assertEqual((e.exception.id, e.exception.params, got), ('mods.not_in_library', {'id': missing}, ['one']))
+            with self.assertRaises(mods.ModError) as e:   # one of two is still there: nothing is installed by halves
+                mods.install(self.dest, entry('1', 'one', 'two'), parts=['one', 'two'], refetch=lambda: [entry('2', 'two')])
+            self.assertEqual((e.exception.id, e.exception.params['id']), ('mods.not_in_library', 'set.one'))
+
+    def test_setup_refuses_a_file_that_is_not_what_the_list_says(self):
+        base = {'mod.ini': b'x', 'main.lua': b'x'}
+        # a manifest that is not what the list says, and a file that is not the one it lists
+        lie, a = self.hosted('lie', {'mod.json': b'{"script": "main.lua"}'}, kind='romfs')
+        changed, b = self.hosted('changed', base)
+        b['mods/changed/main.lua'] = b'y'
+        index = self.write_library([lie, changed], {**a, **b})
+        for mid, why in (('lie', 'mods.index_format'), ('changed', 'mods.download_mismatch')):
+            with self.assertRaises(mods.ModError) as e:
+                self.setup_installs(index[mid])
+            self.assertEqual(e.exception.id, why)
+            self.assertFalse((self.dest / 'mods' / mid).exists())
+
     def test_an_entry_of_a_later_way_is_listed(self):
         out = self.library(self.later_entries(), 'install kind')
         self.assertEqual([l for l in out if l.startswith('entry ')], [
@@ -876,6 +1050,7 @@ class ModsTest(unittest.TestCase):
                     self.hosted('good', base)[0]]
         out = self.library(entries)
         self.assertEqual([l for l in out if l.startswith('entry ')], ['entry good lua 0 ||0'])
+        self.assertEqual([e['id'] for e in entries if mods.package_ok(e)], ['good'])   # Setup's rule is the same
         # a manifest that is not what the list says, and a file that is not the one it lists
         lie, a = self.hosted('lie', {'mod.json': b'{"script": "main.lua"}'}, kind='romfs')
         changed, b = self.hosted('changed', base)
@@ -926,6 +1101,27 @@ class ModsTest(unittest.TestCase):
         self.assertIn('parsed 400', out)
         pics = [l[5:].split('|')[0] for l in out if l.startswith('pics ')]
         self.assertEqual(pics, ['m%03d' % i for i in range(400)])
+
+    def test_nothing_is_installed_over_a_mod_of_the_build(self):
+        folder = self.dest / 'mods' / 'ours'
+        folder.mkdir(parents=True)
+        (folder / 'mod.json').write_text('{}', encoding='utf-8')
+        (self.dest / 'mods' / 'builtin-mods.txt').write_text('ours\n', encoding='utf-8')
+        z = Path(self.tmp.name) / 'Ours.zip'
+        make_zip(z, ['romfs/bdat/x.bdat'])
+        self.assertEqual(mods.add_archive(self.dest, z), 'ours-2')
+        with self.assertRaises(mods.ModError) as e:
+            mods.add_archive(self.dest, z, 'ours')
+        self.assertEqual(e.exception.id, 'mods.id_builtin')
+        self.assertEqual([p.name for p in folder.iterdir()], ['mod.json'])
+
+    def test_an_id_setup_carries_is_refused_before_a_download(self):
+        entry = {'id': 'ours', 'kind': 'romfs', 'name': 'Ours', 'version': '1', 'url': 'https://example.invalid/x', 'sha256': '0' * 64, 'size': 1}
+        with mock.patch.object(mods, 'carried_ids', lambda: {'ours'}), \
+                mock.patch.object(mods, 'download', side_effect=AssertionError('downloaded')), \
+                self.assertRaises(mods.ModError) as e:   # its folder is missing, so only the ids Setup carries say so
+            mods.install(self.dest, entry, replace=True)
+        self.assertEqual(e.exception.id, 'mods.id_builtin')
 
     def test_credits_list_every_library_author(self):
         # runtime/mod_library.c, fetch_authors: the Credits tab's mod authors come from every library entry, also those
@@ -1215,6 +1411,78 @@ class ModsTest(unittest.TestCase):
         self.assertEqual(e.exception.id, 'mods.zip_other_game')
         mods.add_archive(self.dest, self.zip(['atmosphere/contents/0100453019AA8000/romfs/x.bin']), 'ours')
         self.assertEqual(self.files('ours'), ['x.bin'])
+
+    def test_an_archive_named_like_a_wrapper_folder_stays_a_mod(self):
+        # romfs.zip installed as mods/romfs, which the next listing took for a bare romfs folder and moved away, off
+        for name, mid in (('RomFS', 'mod-romfs'), ('atmosphere', 'mod-atmosphere'),
+                          ('contents', 'mod-contents'), ('ABCDEF0123456789', 'mod-abcdef0123456789')):
+            with self.subTest(name=name):
+                path = Path(self.tmp.name) / f'{name}.zip'
+                make_zip(path, ['romfs/bdat/x.bdat'])
+                self.assertEqual(mods.add_archive(self.dest, path), mid)
+                mods.set_enabled(self.dest, mid, True)
+                self.assertEqual([(r['name'], r['enabled']) for r in mods.status(self.dest, []) if r['id'] == mid],
+                                 [(name, True)])
+                self.assertEqual(self.files(mid), ['bdat/x.bdat'])
+
+    def test_an_id_that_is_no_mods_folder_is_refused(self):
+        # a wrapper folder's name would be moved away, and a mod named like a file of the manager's would take its place
+        path = Path(self.tmp.name) / 'a.zip'
+        make_zip(path, ['romfs/bdat/x.bdat'])
+        root = self.dest / 'mods'
+        root.mkdir(exist_ok=True)
+        (root / 'library.json').write_text('{}', encoding='utf-8')
+        for mid in ('romfs', 'contents', 'abcdef0123456789', 'library.json', 'library.json.new', 'enabled.txt', 'mod-status.txt',
+                    'providers-enabled.txt', 'cheats-enabled.txt'):
+            with self.subTest(mid):
+                with self.assertRaises(mods.ModError) as e:
+                    mods.add_archive(self.dest, path, mid)
+                self.assertEqual(e.exception.id, 'mods.bad_id')
+                self.assertIn(mid, mods.english_catalog()['mods.bad_id'].format(**e.exception.params))
+        self.assertEqual([p.name for p in root.iterdir()], ['library.json'])
+        named = Path(self.tmp.name) / 'library.json.zip'
+        make_zip(named, ['romfs/bdat/x.bdat'])
+        self.assertEqual(mods.add_archive(self.dest, named), 'mod-library.json')
+        self.assertEqual(mods.add_archive(self.dest, path, 'library'), 'library')
+
+    def test_a_broken_entry_leaves_the_others(self):
+        full = lambda mid, **more: dict(self.hosted(mid, {'mod.json': b'{"logic": {}}'}, kind='romfs')[0], **more)
+        lua = lambda mid, **more: dict(self.hosted(mid, {'mod.ini': b'x', 'main.lua': b'x'})[0], **more)
+        index = self.write_library([full('list', kind=['romfs']), full('dict', kind={}), full('parts', parts=7), full('word', parts=True),
+                                    lua('lua-parts', parts=7), full('library.json'), full('library.json', install=3), full('good')])
+        self.assertEqual(list(index), ['good'])
+        self.assertEqual([r['id'] for r in mods.status(self.dest, index.values())], ['good'])
+
+    def test_two_archives_named_like_a_wrapper_folder_are_two_mods(self):
+        for name, mid in (('romfs', 'mod-romfs'), ('ABCDEF0123456789', 'mod-abcdef0123456789')):
+            with self.subTest(name=name):
+                path, ids = Path(self.tmp.name) / f'{name}.zip', [mid, mid + '-2']
+                for n, want in enumerate(ids, 1):
+                    make_zip(path, [f'romfs/bdat/{n}.bdat'])
+                    self.assertEqual(mods.add_archive(self.dest, path), want)
+                    mods.set_enabled(self.dest, want, True)
+                    rows = {r['id']: r['enabled'] for r in mods.status(self.dest, []) if r['id'].startswith(mid)}
+                    self.assertEqual(rows, dict.fromkeys(ids[:n], True))
+                    for i, got in enumerate(ids[:n], 1):
+                        self.assertEqual(self.files(got), [f'bdat/{i}.bdat'])
+
+    def test_a_message_may_name_a_mod_by_its_id(self):
+        # {id} in a message was taken for the message's own id: a TypeError in place of the sentence
+        from installer.guilogic import Catalog
+        cat, notes = Catalog('en'), []
+        (self.dest / 'mods' / 'By Hand' / 'romfs').mkdir(parents=True)
+        mods.installed(self.dest, notes)
+        self.assertEqual([i for i, _ in notes], ['mods.moved'])
+        self.assertIn('is now the mod by-hand', cat(notes[0][0], **notes[0][1]))
+        with self.assertRaises(mods.ModError) as e:
+            mods.remove(self.dest, 'nobody')
+        self.assertEqual(cat(e.exception.id, **e.exception.params), 'nobody is not installed.')
+        path = Path(self.tmp.name) / 'a.zip'
+        make_zip(path, ['romfs/x.bin'])
+        for mid in ('con.author', 'Bad Id'):   # the first is a device's name to Windows
+            with self.assertRaises(mods.ModError) as e:
+                mods.add_archive(self.dest, path, mid)
+            self.assertIn(f'"{mid}" is not a usable mod name', cat(e.exception.id, **e.exception.params))
 
     def test_slug(self):
         for text, mid in (('Unburger Patch', 'unburger-patch'), ('  Tatsu -- Potato v1.2 ', 'tatsu-potato-v1.2'),

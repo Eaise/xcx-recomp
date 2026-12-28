@@ -885,7 +885,7 @@ typedef struct { int n; char *name[TOP_NAMES]; } Tops;
 static int top_entry(const char *name, int kind, uint64_t size, void *ctx) {
     (void)kind; (void)size;
     Tops *t = ctx;
-    if (name[0] == '.') return 1;   // .install-, .old-: the managers' own
+    if (name[0] == '.') return 1;   // the managers' own (kept_path)
     return t->n < TOP_NAMES && (t->name[t->n] = strdup(name)) != NULL ? (t->n++, 1) : 0;
 }
 
@@ -2078,8 +2078,10 @@ static int now_gone(const char *id, int wait) {
     return ok;
 }
 
-// Folders of mods/ whose name starts with a dot are nobody's mod. An install and a removal use these (XCX Setup only .install- and .old-):
-//   .install-<id>        a mod being downloaded or unpacked: deleted
+// Folders of mods/ whose name starts with a dot are nobody's mod. An install and a removal use these, and XCX Setup the same
+// but for the first:
+//   .install-<id>        a mod being downloaded or unpacked: deleted, whoever's it is. XCX Setup's are .setup-install-<random>, which
+//                        nothing here touches: it may be filling one, and it deletes those a day old itself.
 //   .was-<id>-<ms>       the copy an update moved out of the way: goes back when mods/<id> is missing (the update stopped between
 //                        its two renames), else it is deleted when it is an install nobody changed, or kept
 //   .keep-<id>-<ms>      the same for a folder the player was asked about: goes back, or is kept
@@ -2341,8 +2343,10 @@ static int set_place(const Entry *e, Placed *at) {
         char staged[4200], dir[4200];
         staged_path(set.id[i], staged);
         join(dir, sizeof dir, root(), set.id[i]);
-        if (rename_folder(dir, staged, 0) != PLAT_FS_OK) {   // the new copy stays: it is whole
-            rt_log("mod library: %s stays installed: its folder could not be moved back", set.id[i]);
+        // the new copy stays, as it is whole, when it can't be moved, or when XCX Setup read the folder meanwhile, took the update
+        // for done and deleted the old one
+        if ((at[i].had && !exists(at[i].old)) || rename_folder(dir, staged, 0) != PLAT_FS_OK) {
+            rt_log("mod library: %s stays installed: its folder could not be moved back, or its old copy is gone", set.id[i]);
             set_placed(i, &e[i], &at[i]);
             set.stays++;
         } else if (!at[i].had) {
@@ -2483,7 +2487,8 @@ static int copy_of(const Leftover *e, const char *id) {
 // Whether a newer copy than the ith is still there, as it could not be moved: nothing older goes back in its place.
 static int newer_held(const Leftovers *l, int i, const char *id) {
     char path[4400];
-    const int plain = l->at[i].name[1] == 'o' && !l->at[i].timed;   // .old-<id> is of that id for sure, .old-<id>-<digits> maybe not
+    // .old-<id> is of that id for sure, also when the id ends in digits, .old-<id>-<digits> maybe not
+    const int plain = l->at[i].name[1] == 'o' && !strcmp(strchr(l->at[i].name + 1, '-') + 1, id);
     while (i--) {
         const Leftover *e = &l->at[i];
         join(path, sizeof path, root(), e->name);

@@ -95,13 +95,7 @@ class Place(keep.Game):
                     self.assertEqual((self.kept(), self.leftovers()), ([], []))
             self.assertEqual(now, b'read me 1.1')
 
-    # what a mod's folder holds, and the lists it is on in: a script by mod.ini is in one, by mod.json in both
-    FORMS = {'ini': ({'mod.ini': keep.INI % b'shelf', 'main.lua': b'return {}'}, ['enabled']),
-             'ini, romfs': ({'mod.ini': keep.INI % b'shelf', 'main.lua': b'return {}', 'romfs/a.bin': b'1'}, ['romfs-enabled']),
-             'json': ({'mod.json': b'{"script": "main.lua"}', 'main.lua': b'return {}'}, ['enabled', 'romfs-enabled']),
-             'json, romfs': ({'mod.json': b'{"script": "main.lua"}', 'main.lua': b'return {}', 'romfs/a.bin': b'1'}, ['enabled', 'romfs-enabled']),
-             'data': ({'mod.json': b'{"logic": {}}'}, ['romfs-enabled']),
-             'romfs': ({'romfs/a.bin': b'1'}, ['romfs-enabled'])}
+    FORMS = keep.FORMS
 
     def on(self, lists):
         for name in ('enabled', 'romfs-enabled'):

@@ -119,13 +119,22 @@ what is in `mods/`:
 
 - The library publishes three lists. `index.json` (format 2) holds only what every released manager can install: Lua
   mods and zips downloaded from their link. `index-3.json` (format 3) also holds those downloaded from their page, in
-  parts, or as a RAR; Setup reads it, and `index.json` when the library has no `index-3.json`. `index-4.json` (format 4)
-  holds every mod, with what it needs from the game; the game reads it (up to 64 MB), and the older ones when the
-  library has none. The F1 menu's Credits tab takes its authors and mod names from the lists too
-  (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of the wrong type, or an id another entry
-  already has, is left out.
-- Lua mods are hosted in the library; each file is checked against the size and SHA-256 in the index. They
-  are on when listed in `mods/enabled.txt` and apply when the game starts.
+  parts, or as a RAR. `index-4.json` (format 4) holds every mod, with its catalog page and what it needs from the game;
+  Setup and the game read it (up to 64 MB), and the older ones when the library has none. An entry whose `install` number
+  is newer than they know is listed as needing a newer version, whatever else it holds. The F1 menu's Credits tab takes its
+  authors and mod names from the lists too (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of
+  the wrong type, or an id another entry already has, is left out.
+- Mods hosted in the library come file by file, each checked against the size and SHA-256 in the index: Lua mods, with
+  the `mod.json`, texts and pictures of their page, and mods that are a `mod.json` without a script (settings or rules).
+  Only those file names are accepted (`package_name` in `installer/mods.py`). Lua mods are on when listed in
+  `mods/enabled.txt` and apply when the game starts; the others switch like game-file mods.
+- A mod that needs a capability the game doesn't have ([mod-state.md](mod-state.md)) shows what it needs, and Install is
+  grayed out. Setup knows what the game has once it has started (`mods/capabilities.txt`).
+- An install or update replaces the mod's folder whole and puts the old one back when that fails. A folder is deleted only
+  when it still holds what an install put there (`content` in its `library.ini`, a SHA-256 over the mod's files). One put
+  there by hand, changed since, or of another mod with the same id (an archive you added and a mod of the library's are
+  always two) is asked about first, and kept in `mods/.previous/` after a yes; from a console the yes is `--replace`.
+  Nothing installs over a mod the build ships: an archive named like one gets a free id.
 - Game-file mods are listed by link: the manager downloads the archive from the author's page (GameBanana), checks
   its size and SHA-256, and unpacks its `romfs/` (or `romfs/mod/`) folder into `mods/<id>/romfs/`; `exefs/` is left
   out. **Add archive...** does the same for a zip or RAR the player downloaded. An archive of a Lua mod (`main.lua`
@@ -275,8 +284,8 @@ An install or update on the game's tab happens whole or not at all, also when th
 - A file another program is reading, such as a virus scanner, holds up a rename; the install waits up to a second for it.
 - `library.ini` records what an install put there: `content`, a SHA-256 over the mod's files. A folder that still
   matches is replaced without a question. The tab asks before it replaces one that was put there by hand, was changed
-  since, belongs to another mod with the same id, or has no such record because XCX Setup or an older version installed it. After a
-  yes, the old folder is kept in `mods/.previous/`, which nothing deletes.
+  since, belongs to another mod with the same id, or has no such record because an older version installed it. After a yes,
+  the old folder is kept in `mods/.previous/`, which nothing deletes.
 - **Remove** turns the mod off, renames its folder and deletes it, also one that was changed by hand; none is kept. When the
   game ends before the rename, the mod can still be there, turned off, or with only its script on.
   When a list can't be written or the folder can't be renamed, the mod stays on as it was.
@@ -532,7 +541,7 @@ python -m installer --game PATH --lang CODE --dest DIR [--root DIR] [--temp DIR]
   folder. The game goes to the CLI as `--game`; a folder that is no extracted game (`Form.extracted_game`) and a
   file that is no `.nup` (`Form.nup_game`) are refused in the form.
   `--selftest [--shots DIR]` builds every screen in every style and closes itself. `--mods-index FILE|URL` gives
-  the Mods page another library index (format 2 or 3; an `https://` link or a file), to try entries before they are
+  the Mods page another library index (format 2, 3 or 4; an `https://` link or a file), to try entries before they are
   published; the window says so in the warning color while one is in use.
 - `tests/installer_gui_test.py`: event model, form, catalogs, cancel, the self-closing window and one end-to-end run
   of the CLI in `--verify` mode (needs `build/install-test` and `build/extracted/upd`; see its docstring).
