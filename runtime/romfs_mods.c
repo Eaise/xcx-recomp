@@ -198,10 +198,13 @@ static int keeps_every_copy(const char *key) {
            ends(key, FILE_PATCH_EXT);
 }
 
-// The mod id of a host path <root>/<id>/romfs/..., into id.
+// The mod id of a host path <root>/<id>/romfs/..., into id; a version that waits for the next start is in
+// <root>/.queue/<ready or back>/<id>/ (runtime/mod_journal.h).
 static void id_of(const char *host, char *id, size_t cap) {
     size_t r = strlen(root);
-    const char *p = strlen(host) > r ? host + r + 1 : host, *e = strchr(p, '/');
+    const char *p = strlen(host) > r ? host + r + 1 : host;
+    if (!strncmp(p, ".queue/", 7) && strchr(p + 7, '/')) p = strchr(p + 7, '/') + 1;
+    const char *e = strchr(p, '/');
     size_t n = e ? (size_t)(e - p) : strlen(p);
     if (n >= cap) n = cap - 1;
     memcpy(id, p, n);
@@ -1820,13 +1823,17 @@ static int stale_now(void) {
 
 // ---- merging ahead for the next start
 //
-// The next start's data tables can differ from this run's for two reasons: the list or a mod's files changed (the
-// signatures above: stale_now), or a setting read at the start has another value. The last is in next_other: 0 when none
-// has, else a number that is another one for other values. Looked at by romfs_mods_next alone, and only when the list or a
-// settings page changed since.
+// The next start's data tables can differ from this run's for three reasons: the list or a mod's files changed (the
+// signatures above: stale_now), another version of a mod waits to change places with the one that runs (mod_journal.h),
+// or a setting read at the start has another value. The last two are in next_other: 0 when neither is so, else a number
+// that is another one for other versions or values. Looked at by romfs_mods_next alone, and only when the list, a
+// settings page or the journal changed since.
+
+static RomfsModsWaits waits_fn;
+void romfs_mods_next_waits(RomfsModsWaits fn) { waits_fn = fn; }
 
 static PlatMutex next_lock = PLAT_MUTEX_INIT;   // guards what next_look keeps
-static uint64_t next_seen[2];
+static uint64_t next_seen[3];
 static int next_looked;
 static uint32_t next_other;                     // atomic
 static uint32_t ahead_other;                    // next_other as the merge made ahead was made for; under lock
@@ -1846,19 +1853,27 @@ static uint32_t settings_sig(const char *id, int next) {
 }
 
 static void next_look(void) {
-    uint64_t now[2] = {romfs_mods_generation(), mod_data_pages_version()};
+    uint64_t now[3] = {romfs_mods_generation(), mod_data_pages_version(), 0};
+    if (waits_fn) waits_fn(NULL, 0, &now[2]);
     plat_mutex_lock(&next_lock);
     if (!next_looked || memcmp(now, next_seen, sizeof now)) {
         next_looked = 1;
         memcpy(next_seen, now, sizeof now);
-        static char ids[MOD_CAP][65];                 // under next_lock
+        static char ids[MOD_CAP][65];                 // under next_lock, both
+        static RomfsModsWait w[ROMFS_MODS_WAITS];
         plat_mutex_lock_shared(&lock);
         int n = njudged;
         for (int i = 0; i < n; i++) memcpy(ids[i], judged[i].id, sizeof ids[i]);
         plat_mutex_unlock_shared(&lock);
-        int any = 0;
+        int nw = waits_fn ? waits_fn(w, ROMFS_MODS_WAITS, NULL) : 0, any = 0;
         uint32_t h = 2166136261u;
         for (int i = 0; i < n; i++) {
+            for (int k = 0; k < nw; k++)
+                if (!strcmp(w[k].id, ids[i])) {
+                    h = fnv(fnv(fnv(h, w[k].id, strlen(w[k].id) + 1), w[k].folder, strlen(w[k].folder) + 1), &w[k].mark,
+                            sizeof w[k].mark);
+                    any = 1;
+                }
             uint32_t then = settings_sig(ids[i], 1);
             if (then != settings_sig(ids[i], 0)) h = fnv(fnv(h, ids[i], strlen(ids[i]) + 1), &then, sizeof then), any = 1;
         }
@@ -1869,13 +1884,15 @@ static void next_look(void) {
     plat_mutex_unlock(&next_lock);
 }
 
-// The data tables' files as the next start will find them, from the list as it was last read: variants by the values
-// their mods' settings have now. w is the walk to free (free_walk). A mod whose variants can't be told is in neither, but
-// among unknown.
+// The data tables' files as the next start will find them, from the list as it was last read: a mod with a version that
+// waits by that version's folder, variants by the values its settings have now. w is the walk to free (free_walk). A mod
+// whose next version can't be told (it would be left out, or its variants can't be looked at while it isn't in its place)
+// is in neither, but among unknown.
 static View next_view(Walk *w, char (*unknown)[65], int *nunknown, int cap) {
-    static char ids[MOD_CAP][65];   // one merge ahead at a time, both
+    static RomfsModsWait waits[ROMFS_MODS_WAITS];   // one merge ahead at a time, these three
+    static char ids[MOD_CAP][65];
     static uint8_t left[MOD_CAP];
-    int n = 0;
+    int nw = waits_fn ? waits_fn(waits, ROMFS_MODS_WAITS, NULL) : 0, n = 0;
     memset(w, 0, sizeof *w);
     w->tables = 1;
     plat_mutex_lock_shared(&lock);
@@ -1884,19 +1901,24 @@ static View next_view(Walk *w, char (*unknown)[65], int *nunknown, int cap) {
     plat_mutex_unlock_shared(&lock);
     for (int i = 0; i < nj; i++) {
         char id[65], why[ROMFS_MOD_WHY], vars[MOD_MANIFEST_VARIANTS + 1][MOD_VARIANT_PATH];
-        if (left[i]) continue;
+        const char *folder = NULL;
         memcpy(id, ids[i], sizeof id);
-        int nv = mod_state_variants(id, vars, MOD_MANIFEST_VARIANTS, why, sizeof why);
+        for (int k = 0; k < nw; k++)
+            if (!strcmp(waits[k].id, id)) folder = waits[k].folder;
+        if (!folder && left[i]) continue;
+        int nv = folder && judge(folder, why, sizeof why, NULL, 0) ? -1
+               : mod_state_variants(folder ? folder : id, vars, MOD_MANIFEST_VARIANTS, why, sizeof why);
         if (nv < 0) {
             if (*nunknown < cap) memcpy(unknown[(*nunknown)++], id, sizeof id);
             continue;
         }
+        if (!folder) folder = id;
         snprintf(vars[nv], sizeof vars[nv], "romfs");
         w->id = id;
         for (int v = 0; v <= nv; v++) {
-            int len = snprintf(w->host, sizeof w->host, "%s/%s/%s", root, id, vars[v]);
+            int len = snprintf(w->host, sizeof w->host, "%s/%s/%s", root, folder, vars[v]);
             if (len <= 0 || (size_t)len >= sizeof w->host) continue;
-            if (v < nv ? !mod_state_variant_dir(root, id, vars[v]) : plat_fs_kind(w->host) != PLAT_FS_DIR) continue;
+            if (v < nv ? !mod_state_variant_dir(root, folder, vars[v]) : plat_fs_kind(w->host) != PLAT_FS_DIR) continue;
             w->hlen = (size_t)len;
             w->klen = 0;
             w->key[0] = 0;

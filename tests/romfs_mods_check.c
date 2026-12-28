@@ -183,6 +183,17 @@ BdatSetting *mod_state_setting_values(const char *folder, int *n) {
 }
 static uint32_t pages_version;
 uint32_t mod_data_pages_version(void) { return pages_version; }
+// The versions that wait (runtime/mod_library.c): b's, in .queue/<waits>/b.
+static const char *waits;
+static uint64_t waits_stamp;
+static int waiting(RomfsModsWait *out, int cap, uint64_t *stamp) {
+    if (stamp) *stamp = waits_stamp;
+    if (!waits || !out || !cap) return 0;
+    snprintf(out->id, sizeof out->id, "b");
+    snprintf(out->folder, sizeof out->folder, ".queue/%s/b", waits);
+    out->mark = 1;
+    return 1;
+}
 static int prepared;   // merges made ahead (romfs_mods_next)
 static int prepare_slow;   // each takes a while
 static int preparing;      // how many have begun
@@ -450,6 +461,7 @@ int main(void) {
     game_reads();
     wait_merge();
     romfs_mods_check_files();
+    romfs_mods_next_waits(waiting);
 #define SETTLE() plat_sleep_ms(NEXT_MS + CHECK_MS)
 #define MADE() (romfs_mods_next(), SETTLE(), romfs_mods_next(), wait_merge(), romfs_mods_next())
     int q = prepared;
@@ -468,6 +480,15 @@ int main(void) {
     verify(prepared == q + 1, "no merge while the list still changes");
     verify(MADE() == ROMFS_NEXT_MADE && prepared == q + 2, "one merge for all of it");
     verify(!strncmp(prepare_said, "b=b/", 4), "in the last order");
+    // a version of b waits: its files are the ones, though nothing in the list changed
+    put(".queue/ready/b/romfs/BDAT/x.bdat", "b's next copy");
+    put(".queue/ready/b/romfs/f/other.bin", "no table");
+    waits = "ready", waits_stamp++;
+    verify(romfs_mods_next() == ROMFS_NEXT_CHECKING, "a version that waits is not known yet");
+    verify(MADE() == ROMFS_NEXT_MADE && prepared == q + 3, "merged with the version that waits");
+    verify(!strcmp(prepare_said, "b=.queue/ready/b/romfs/BDAT/x.bdat a=a/romfs/bdat/x.bdat level 1"), prepare_said);
+    waits = NULL, waits_stamp++;
+    verify(MADE() == ROMFS_NEXT_MADE && !strncmp(prepare_said, "b=b/", 4), "called off: its own files again");
     // a setting the next start reads
     setting_now = 4, pages_version++;
     verify(MADE() == ROMFS_NEXT_MADE && strstr(prepare_said, "level 4"), "with the value the next start takes");
@@ -494,6 +515,7 @@ int main(void) {
     verify(romfs_mods_in_tables("a") && !romfs_mods_in_tables("b"), "only a loaded mod with tables is in them");
     put("romfs-enabled.txt", "a\nb\n");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    romfs_mods_next_waits(NULL);
     game_reads();
 
     // placement files (a has gimmick/1501's location and npc files whole, b their records as JSON, and records for

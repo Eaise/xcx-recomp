@@ -2922,6 +2922,7 @@ static void job_thread(void *arg) {
 }
 
 // want: JOB_INSTALL's set. 1 when the job started; 0 when the library is busy or has no folder.
+static int next_waits(RomfsModsWait *out, int cap, uint64_t *stamp);
 static int start(int type, const char *id, const InstallSet *want) {
     if (!root()) return 0;
     // read before the lock: it looks into the folder
@@ -2950,6 +2951,7 @@ static int start(int type, const char *id, const InstallSet *want) {
     } else if (!quiet && set.state == MODLIB_SET_ASKED) set.state = MODLIB_SET_FAILED;   // its question is gone
     snprintf(job->id, sizeof job->id, "%s", id ? id : "");
     busy = 1;
+    if (!started) romfs_mods_next_waits(next_waits);
     started = 1;
     job_kind = kind;
     view.state = type == JOB_INDEX ? MODLIB_LOADING : MODLIB_WORKING;
@@ -2968,6 +2970,32 @@ static int start(int type, const char *id, const InstallSet *want) {
     if (type == JOB_INSTALL) set.state = MODLIB_SET_FAILED, set.why = MODLIB_WHY_OTHER;
     plat_mutex_unlock(&lock);
     return 0;
+}
+
+// What waits for the next start, for the look ahead at its data tables (romfs_mods.h, romfs_mods_next_waits).
+static int next_waits(RomfsModsWait *out, int cap, uint64_t *stamp) {
+    if (!root()) return 0;
+    if (stamp) {   // the journal is written anew with each change
+        char path[4300];
+        int64_t v[2] = {0, 0};
+        join(path, sizeof path, root(), ".queue/journal.txt");
+        plat_file_stat(path, &v[0], &v[1]);
+        *stamp = (uint64_t)v[1] * 31u + (uint64_t)v[0];
+    }
+    ModJournalLine *line = out && cap ? malloc(MOD_JOURNAL_MAX * sizeof *line) : NULL;
+    const int n = line ? mod_journal_lines(root(), line, cap < MOD_JOURNAL_MAX ? cap : MOD_JOURNAL_MAX) : 0;
+    for (int i = 0; i < n; i++) {
+        snprintf(out[i].id, sizeof out[i].id, "%s", line[i].id);
+        snprintf(out[i].folder, sizeof out[i].folder, "%s/%s", line[i].back ? ".queue/back" : ".queue/ready", line[i].id);
+        // which copy of it waits: its library.ini's time, as one update may replace another that waited
+        char path[4400];
+        int64_t v[2] = {0, 0};
+        snprintf(path, sizeof path, "%s/%s/library.ini", root(), out[i].folder);
+        plat_file_stat(path, &v[0], &v[1]);
+        out[i].mark = (uint64_t)v[1] * 31u + (uint64_t)v[0];
+    }
+    free(line);
+    return n;
 }
 
 void modlib_snapshot(ModLibView *v) {
