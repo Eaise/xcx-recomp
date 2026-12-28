@@ -1729,6 +1729,21 @@ int romfs_mod_changed(const char *id) {
 
 int romfs_game_in_world(void) { return __atomic_load_n(&in_world, __ATOMIC_RELAXED) != 0; }   // unknown counts as in
 
+int romfs_mods_start_rank(const char *id) {
+    int at = -1, n = 0;
+    const size_t len = strlen(id);
+    plat_mutex_lock_shared(&lock);
+    for (const char *p = start_list; p && *p && at < 0;) {
+        const size_t line = strcspn(p, "\r\n");
+        if (line == len && !strncmp(p, id, len)) at = n;
+        n += line > 0 && *p != '#';
+        p += line;
+        p += strspn(p, "\r\n");
+    }
+    plat_mutex_unlock_shared(&lock);
+    return at;
+}
+
 int romfs_mods_list_changed(void) {
     maybe_reload();
     plat_mutex_lock_shared(&lock);
@@ -2083,6 +2098,43 @@ int romfs_mods_move(const char *id, int up) {
     int ok = write_lines(lines, n);
     free(lines);
     rt_log("romfs mods: %s moved %s in the priority list from the menu%s", id, up ? "up" : "down",
+           ok ? "" : " (the list could not be written)");
+    __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
+    return ok;
+}
+
+int romfs_mods_move_to(const char *id, int place) {
+    if (!mods_root() || !id) return 0;
+    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines);
+    int n = lines ? read_lines(lines, LINE_CAP) : -1, slot[LINE_CAP], nslots = 0, from = -1;
+    if (n < 0) {
+        free(lines);
+        return 0;
+    }
+    for (int i = 0; i < n; i++) {   // the lines that count: of a mod listed twice the first
+        int first = is_mod_line(lines[i]);
+        for (int j = 0; j < nslots && first; j++) first = strcmp(lines[slot[j]], lines[i]) != 0;
+        if (first && !strcmp(lines[i], id)) from = nslots;
+        if (first) slot[nslots++] = i;
+    }
+    if (place >= nslots) place = nslots - 1;
+    if (place < 0) place = 0;
+    if (from < 0 || from == place) {   // not listed any more, or there already: nothing written
+        free(lines);
+        return -1;
+    }
+    for (int k = from; k != place; k += place > from ? 1 : -1)
+        memcpy(lines[slot[k]], lines[slot[k + (place > from ? 1 : -1)]], LINE_LEN);
+    snprintf(lines[slot[place]], LINE_LEN, "%s", id);
+    int keep = 0;   // another line of it, now above the one that is meant, would count instead: it goes
+    for (int i = 0; i < n; i++) {
+        if (i != slot[place] && !strcmp(lines[i], id)) continue;
+        if (keep != i) memcpy(lines[keep], lines[i], LINE_LEN);
+        keep++;
+    }
+    int ok = write_lines(lines, keep);
+    free(lines);
+    rt_log("romfs mods: %s moved from place %d to %d in the priority list from the menu%s", id, from + 1, place + 1,
            ok ? "" : " (the list could not be written)");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
     return ok;

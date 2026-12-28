@@ -48,6 +48,9 @@
 //   page:<id>                        the player knows the mod, as the window says of one they switch (cat_row_seen): "page <1 the rows changed>"
 //   saved:<id>                       waits until the record of known mods on the disk has the mod: "saved <0|1>"
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   part:<row>:<key>:<0|1>           cat_set_on_part: "part <result>"
+//   left                             "left out <cat_left_out>", "listed <ids>"
+//   names:<id>[,<id>...]             "named <id> <1|0> <cat_mod_name>", and "part <id> <key>" for a part
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -236,13 +239,36 @@ static int set_enabled(const char *id, int on) {
 }
 static char full_at[65], stuck[65];   // full:<id>, stuck:<id>: this one can't be turned on, or off
 int modlib_set_enabled(const char *id, int on) { return strcmp(id, on ? full_at : stuck) && set_enabled(id, on); }
+void modlib_install(const char *id) {   // as the library does it: the mod arrives in the folder, off
+    plat_mutex_lock(&lib_lock);
+    for (int i = 0; i < lib.count; i++)
+        if (!strcmp(lib.rows[i].id, id)) {
+            lib.rows[i].installed = 1, lib.rows[i].enabled = 0;
+            memcpy(lib.rows[i].have_version, lib.rows[i].version, sizeof lib.rows[i].have_version);
+        }
+    lib.generation++;
+    plat_mutex_unlock(&lib_lock);
+}
+static int order_reversed;   // the load order the other way round ("order:reverse")
 int romfs_mods_priority(char (*ids)[65], int cap) {
     int n = 0;
     plat_mutex_lock(&lib_lock);
     for (int i = 0; i < lib.count && n < cap; i++)
         if (!strcmp(lib.rows[i].kind, "romfs") && lib.rows[i].enabled) snprintf(ids[n++], 65, "%s", lib.rows[i].id);
     plat_mutex_unlock(&lib_lock);
+    if (order_reversed)
+        for (int i = 0; i < n / 2; i++) {
+            char t[65];
+            memcpy(t, ids[i], 65), memcpy(ids[i], ids[n - 1 - i], 65), memcpy(ids[n - 1 - i], t, 65);
+        }
     return n;
+}
+static char at_start[16][65];   // the list the game started with ("order:start")
+static int at_start_n;
+int romfs_mods_start_rank(const char *id) {
+    for (int i = 0; i < at_start_n; i++)
+        if (!strcmp(at_start[i], id)) return i;
+    return -1;
 }
 // runtime/mod_state.c's: "globe" is a feature that is off here, "row-keys" is on, this game has no WebAssembly and no answers
 int mod_capability_state(const char *name) {
@@ -365,6 +391,15 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_LIBRARY_GROUP_TAG: return "%d parts, each turned on or off by itself.";
     case UI_CAT_LIBRARY_GROUP_TAG_ONE: return "%d part, turned on or off by itself.";
     case UI_CAT_LIBRARY_PART_DESC: return fr ? "Une partie de %s." : "One part of %s.";
+    case UI_CAT_LIBRARY_TWEAKS_NAME: return fr ? "Retouches de Fhav6X" : "Fhav6X's Tweaks";
+    case UI_CAT_LIBRARY_TWEAKS_P1: return "P1";
+    case UI_CAT_LIBRARY_TWEAKS_P2: return "P2";
+    case UI_CAT_LIBRARY_TWEAKS_P3: return "P3";
+    case UI_CAT_BUNDLE_OLD_DATA: return "Old data.";
+    case UI_CAT_BUNDLE_OLD_DATA_ON: return "Old data: turn it off.";
+    case UI_CAT_BUNDLE_PART_PROBE: return fr ? "Sondes modifi\u00e9es" : "";
+    case UI_CAT_BUNDLE_PART_ALL: case UI_CAT_BUNDLE_PART_TREASURE: case UI_CAT_BUNDLE_PART_TIMEATTACK:
+    case UI_CAT_BUNDLE_PART_APPENDAGES: case UI_CAT_BUNDLE_PART_MULTIGUNS: case UI_CAT_BUNDLE_PART_MISSIONS: return "";
     case UI_CAT_LIBRARY_SRC_BUILTIN: return "Included";
     case UI_CAT_LIBRARY_SRC_NEXUS: return "Nexus Mods";
     case UI_CAT_LIBRARY_SRC_GAMEBANANA: return "GameBanana";
@@ -432,6 +467,7 @@ static void print_rows(void) {
         printf("set %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s%s%s%s\n", cat_row(c->row)->id, c->key, c->label, desc, c->aliases,
                c->value, c->label_en, c->desc_en, c->aliases_en, c->stored, c->def, *c->held_by ? "|" : "",
                *c->held_by ? "held:" : "", c->held_by);
+        if (c->whole) printf("whole %s|%s\n", cat_row(c->row)->id, c->key);
     }
     fflush(stdout);
     plat_mutex_unlock(&out_lock);
@@ -646,6 +682,12 @@ static int run_one(char *a) {
         plat_mutex_unlock(&lib_lock);
         if (!next_set(gen)) return 1;
         settle();
+    } else if (!strcmp(a, "order:start")) {
+        at_start_n = romfs_mods_priority(at_start, 16);
+    } else if (!strcmp(a, "order:reverse")) {
+        order_reversed = !order_reversed;
+    } else if (!strcmp(a, "order")) {
+        printf("order waits=%d\n", cat_load_order_waits());
     } else if (!strncmp(a, "update:", 7)) {
         char *c = strchr(a + 7, ':'), path[1200], text[80];
         if (!c) return 2;
@@ -706,6 +748,36 @@ static int run_one(char *a) {
         plat_mutex_unlock(&lib_lock);
         if (!next_set(gen)) return 1;
         settle();
+    } else if (!strncmp(a, "part:", 5)) {
+        char *c = strchr(a + 5, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        const uint64_t gen = cat_generation();
+        const int row = cat_find(a + 5);
+        int r = -2;
+        for (int i = 0; i < cat_setting_count(); i++)
+            if (cat_setting(i)->row == row && !strcmp(cat_setting(i)->key, c + 1)) r = cat_set_on_part(i, atoi(d + 1));
+        printf("part %d\n", r);
+        if (!r && !next_set(gen)) return 1;
+        settle();
+    } else if (!strcmp(a, "left")) {
+        printf("left out %d\n", cat_left_out());
+        printf("listed");
+        for (int i = 0; i < cat_count(); i++)
+            if (cat_row(i)->flags & CAT_F_LISTED) printf(" %s", cat_row(i)->id);
+        printf("\n");
+    } else if (!strncmp(a, "names:", 6)) {
+        for (const char *p = a + 6; *p;) {
+            char id[CAT_ID], name[CAT_NAME + CAT_LABEL + 2], back[CAT_ID];
+            const size_t n = strcspn(p, ",");
+            snprintf(id, sizeof id, "%.*s", (int)n, p);
+            p += n + (p[n] == ',');
+            const int known = cat_mod_name(id, name, sizeof name), at = cat_part_setting(id);
+            printf("named %s %d %s\n", id, known, name);
+            if (at < 0) continue;
+            const CatSetting *s = cat_setting(at);
+            printf("part %s %s back=%s row=%d\n", id, s->key, cat_part_id(s->row, s->key, back, sizeof back) ? back : "-", cat_folded_row(id) == s->row);
+        }
     } else if (!strncmp(a, "search:", 7)) {
         CatFilter f;
         memset(&f, 0, sizeof f);

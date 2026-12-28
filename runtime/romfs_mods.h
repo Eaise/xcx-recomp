@@ -116,6 +116,8 @@ void romfs_mods_check_files(void);
 // 1 when romfs-enabled.txt is no longer as it was when the game read its data tables (romfs_mods_tables_changed can
 // also be 1 for an updated mod with the list unchanged).
 int romfs_mods_list_changed(void);
+// A mod's place in the list the game started with, 0 the top; -1 when it wasn't on then (or no list was read yet).
+int romfs_mods_start_rank(const char *id);
 // 0 when the game is at the title screen (it loaded the title's scene, at boot or after Return to Title, and no world
 // since), else 1: in the world (a save, or a new game) or not known, from the files it asks the archive for
 // (romfs_mod_declines). Restart now in the Mods tab asks first unless the game is known to be at the title: if the
@@ -174,3 +176,7 @@ int romfs_mods_priority(char (*ids)[65], int cap);
 // the new order the next time the game loads them, as with romfs_mods_set; the game reads its data tables at
 // start-up, so a new order for those applies at the next start.
 int romfs_mods_move(const char *id, int up);
+// Moves the mod to place (0 = the top) of what romfs_mods_priority lists, past the end = the last, in one write: the others
+// keep their order between them, and comments their lines. Returns and takes effect as romfs_mods_move does; -1 too when it is there
+// already.
+int romfs_mods_move_to(const char *id, int place);

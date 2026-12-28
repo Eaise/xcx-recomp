@@ -98,6 +98,7 @@ enum {
     CAT_F_MANUAL = 1u << 13,      // Available, but downloaded from its homepage (the library can't fetch it)
     CAT_F_NO_FILES = 1u << 17,    // CAT_F_DATA by the list it is switched in, but it changes no game files
     CAT_F_UPDATE_PAGE = 1u << 18, // installed, with a newer version on its homepage only (the library can't fetch it)
+    CAT_F_LISTED = 1u << 22,      // installed, and the library lists it (or its entry): once removed, its card stays as Available
     CAT_F_UPDATED = 1u << 23,     // installed, at a newer version than the player saw last (cat_row_seen); never with CAT_F_NEW
 };
 
@@ -209,6 +210,7 @@ typedef struct {
     // On a folded row's part (CAT_F_PARTS), the key of another part that is on and already holds this one (an "All" part's
     // includes). "" otherwise.
     char held_by[CAT_ID];
+    int whole;                    // on a folded row's part: it holds all the others, so the row's switch turns on this one alone
     char version[CAT_VERSION];    // on a folded row's part: its own version (the row has the first part's)
 } CatSetting;
 
@@ -233,7 +235,9 @@ const CatSetting *cat_setting(int i);      // all mods' settings, grouped by row
 int cat_picture_path(int row, const char *rel, char *out, size_t cap);
 
 // Turns a mod on or off as the player asked (after any confirm, cat_plan_toggle). Returns 0 when done or queued (the row then
-// says CAT_F_PENDING if it waits), -1 when refused (health blocked, the lists could not be written, not installed).
+// says CAT_F_PENDING if it waits), -1 when refused (health blocked, the lists could not be written).
+// Turning an Available row on (CAT_F_AVAILABLE) starts its install from the library: the row stays Available until the
+// install lands, then comes back installed and off.
 int cat_set_on(int row, int on);
 // The same for one part of a folded row (CAT_F_PARTS): part is its setting (cat_setting). The other parts stay as they are.
 int cat_set_on_part(int part, int on);
@@ -242,12 +246,48 @@ int cat_set_on_part(int part, int on);
 // or the first and the next capital inside one word ("TechnoOerba" TO). UTF-8; "" for no name.
 void cat_author_initials(const char *name, char *out, size_t cap);
 
+// The row of the folded card (CAT_F_PARTS) a mods-folder id is a part of, or -1 when it is not a part (or there is no
+// source). The parts' ids are "<group>.<part>" as the installers name them, but use this, not the prefix.
+int cat_folded_row(const char *mod_id);
+// The name the list shows for a mods-folder id, in the menu's language: its row's, or "<row>: <part>" for a part of a
+// folded row. 0 and an empty out when there is no such mod.
+int cat_mod_name(const char *mod_id, char *out, size_t cap);
+// The mods-folder id of a folded row's part (part = its setting's key) into out; 0 when the row has no such part.
+int cat_part_id(int row, const char *part, char *out, size_t cap);
 // The name of a CAT_SRC_* in the menu language ("Included", "Nexus Mods", "GameBanana", "Mod library", "Imported").
 const char *cat_source_name(int source);
 // Where a mod came from, from library.ini's "source" (or the library's homepage for it) and whether it ships with the
 // build: CAT_SRC_*. Nexus Mods and GameBanana by their sites; "library" or any other https address is the library's own;
 // anything else (a folder, a zip, a merge) is Imported.
 int cat_source_of(const char *source, int builtin);
+
+// ---- the library's jobs (mod_catalog_job.c). Read every frame: the rows are rebuilt less often than a download moves.
+enum {
+    CAT_JOB_NONE = 0,     // nothing to say about this row
+    CAT_JOB_INSTALLING,   // the running job installs it
+    CAT_JOB_UPDATING,     // the running job updates it
+    CAT_JOB_REMOVING,     // the running job removes it
+    CAT_JOB_FAILED,       // the last job was this row's and failed: why says it
+    CAT_JOB_LEFT,         // the player was asked and kept what was there (MODLIB_WHY_KEPT_YOURS, SAME_ID): why says it, not an error
+};
+typedef struct {
+    int state;            // CAT_JOB_*
+    float progress;       // 0 to 1 while the size is known, -1 when it isn't (waiting for the first bytes, removing)
+    char why[400];        // CAT_JOB_FAILED and CAT_JOB_LEFT: the reason, in the menu language; "" otherwise
+} CatJob;
+// The job of a row (a folded row's too: its group's). Returns out->state.
+int cat_row_job(int row, CatJob *out);
+// 1 while the library works on any mod or reads its list: an install asked for now is dropped, so offer none. name: the
+// name of the mod it works on ("" while it only reads the list); may be NULL.
+int cat_library_busy(char *name, size_t cap);
+// Whether the library's list could be read.
+enum {
+    CAT_LIBRARY_READING = 0, CAT_LIBRARY_OK,
+    CAT_LIBRARY_OFFLINE,   // not reached, or not read for another reason: Retry may help
+    CAT_LIBRARY_TOO_NEW,   // the list has a later format than this build reads: only a newer XCX Recomp helps, so no Retry
+};
+int cat_library_state(void);
+void cat_library_retry(void);   // reads the list again; nothing while busy
 
 // ---- filter, sort, search (mod_catalog_query.c)
 // Filters. They stack: a row passes when it passes every one that is set. On, Off, Needs attention and Update never pass an
