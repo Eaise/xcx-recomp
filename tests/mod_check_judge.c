@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     if (argc < 3) return 2;
     mods_dir = argv[1];
     mod_capabilities_builtin();
-    wasm_make_init(0);
+    wasm_make_init(0, NULL);
     mod_capability_set("game-events", 1), mod_capability_set("mod-rules", 1), mod_rules_capabilities(1), mod_capability_set("creator-hairstyles", 1), mod_capability_set("creator-facial-hair", 1);   // boot.c's
     for (int a = 2; a < argc; a++) {
         const char *folder = argv[a];

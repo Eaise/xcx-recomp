@@ -2370,7 +2370,8 @@ static int set_place(const Entry *e, Placed *at) {
         } else if (rename_folder(at[i].old, dir, 0) != PLAT_FS_OK)
             rt_log("mod library: the copy of %s comes back at the next start", set.id[i]);
     }
-    if (set.stays) romfs_mods_reload(), changed();
+    romfs_mods_reload();   // also when every folder is back: the mods may have been read while one was away or new
+    changed();
     return 0;
 }
 
@@ -2484,6 +2485,8 @@ static int leftover_id(const Leftover *e, char id[160]) {
 static void put_back(const char *path, const char *dir, const char *id, int wait) {
     if ((wait ? rename_folder(path, dir, 1) : plat_fs_rename(path, dir, 1)) == PLAT_FS_OK)
         rt_log("mod library: %s is back: its update was interrupted", id);
+    else return;
+    if (wait) romfs_mods_reload(), changed();   // the game runs already, and has read the mods without it
 }
 
 static int gone_since(const Leftovers *l, const char *id, uint64_t ms) {

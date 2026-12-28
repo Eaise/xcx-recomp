@@ -1664,6 +1664,8 @@ int romfs_mods_set(const char *id, int on) {
     free(lines);
     if (ok) {   // read it now: a feature that follows its mod live must not wait until the game opens a file
         ask_rebuild();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
+        plat_mutex_lock(&check_lock);   // another thread's look, which may have read the list before: over first
+        plat_mutex_unlock(&check_lock);
         maybe_reload();
     }
     rt_log("romfs mods: %s turned %s from the menu%s", id, on ? "on" : "off", ok ? "" : " (the list could not be written)");
