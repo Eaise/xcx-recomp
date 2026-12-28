@@ -34,6 +34,7 @@
 
 static const char *mods_dir;
 const char *romfs_mods_dir(void) { return mods_dir ? mods_dir : getenv("XCX_MOD_DIR"); }
+int mod_tutorials_ask(const char *owner) { return (void)owner, 0; }   // no field here to open one on
 const char *romfs_mount_name(void) { return ""; }   // the game's files aren't mounted: only the mod's own are looked at
 uint8_t *bdat_game_copy(const char *mount, const char *key, size_t *n, char *why, size_t cap) {
     (void)mount, (void)key, *n = 0;

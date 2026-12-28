@@ -36,7 +36,8 @@ It doesn't find everything. These it doesn't tell you about:
 - pictures, the README, data files, and what a script does (of a `.wasm` file it checks the form, not the code in it);
 - `variants` whose `when` names no setting of the mod, or whose folder isn't there: the game leaves out the whole mod;
 - `@setting:` with a setting the mod doesn't have;
-- a `version` in `depends` or `conflicts` that can't be used.
+- a `version` in `depends` or `conflicts` that can't be used;
+- a mistake inside `tutorial`: the game's log says why there is no tutorial, or which page it left out.
 
 So go on to the checks below.
 
