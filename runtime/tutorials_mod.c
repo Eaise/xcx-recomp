@@ -77,8 +77,9 @@ static int read_manifest(const char *dir, Declared *d) {
     }
     for (int i = 0; i < d->npages && i < TUTORIAL_PAGES; i++) text_clean(d->page[i].picture, 0);   // these two are written in log lines
     text_clean(d->opens, 0);
+    const int whole = folder_json_end(&j);   // it still reads the text
     free(s);
-    return folder_json_end(&j);
+    return whole;
 }
 
 static int made_of(const char *s, const char *chars) { return *s && !s[strspn(s, chars)]; }
