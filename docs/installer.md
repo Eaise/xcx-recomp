@@ -9,17 +9,16 @@ holds only the game; the installer and its tools stay outside it.
 1. Downloads Setup from GitHub Releases: on Windows `XCX-Setup-<version>-windows.zip`, unpacks it anywhere and starts
    `XCX-Setup.exe`; on Linux `XCX-Setup-<version>-linux.AppImage`, makes it executable and starts it ("Linux release").
 2. Picks:
-   - the base game (XCI or NSP) and the 2.0.0 update (NSP), or the same compressed (XCZ, NSZ);
-   - their `prod.keys`;
-   - or, in place of those files, a game they already extracted (Folder... next to the base game): `exefs/` and the
-     RomFS of the updated game. It needs no update file, and `prod.keys` only for add-on content (issue #175);
+   - the 2.0.0 game: a folder with the extracted game (Folder...), which holds `exefs/`, the RomFS and any add-on content
+     ("Command line" has the layout), or a `.nup` file. Another install folder that Setup built has the same layout
+     and works too when its game files are complete, for a second install or another PC;
    - the game language and the install folder.
 3. Waits for the setup, one time. The **Build** tab shows each step, its progress and the log. A step ends as Done only
    when it did its work; one that was turned off, does not fit the graphics card or is up to date says Skipped and why
    (`installer/runner.py` `Step.idle`).
 4. Plays: **Play** on the finish screen, `xcx.exe` from the install folder, or `XCX-Setup.exe` again, which opens on
    a Play screen while the folder holds a finished build of its release ([command-line.md](command-line.md),
-   "XCX-Setup"). The source NSP or XCI can be deleted.
+   "XCX-Setup"). The game folder or `.nup` it was built from can be deleted.
 
 On Linux, the **Play** tab has **Create desktop shortcut** and **Add to applications menu**, which each
 create a launcher for the installed `xcx` in its game folder. Neither runs automatically. The first uses
@@ -82,11 +81,11 @@ The player runs a newer installer on the same folder. It reads `xcx-install.json
 `profile/` and `xcx.ini` after checking their hashes, rebuilds `xcx.exe` and re-prepares the shaders. A newer
 release that changes nothing game-derived skips the rebuild.
 
-The window starts filled in from the last install it ran (issue #155): the install folder, the base game, the update,
-the add-on content and the keys file, so an update is one click on Start. A new release unpacks into a new folder, so
+The window starts filled in from the last install it ran (issue #155): the install folder and the
+game, so an update is one click on Start. A new release unpacks into a new folder, so
 the paths live outside it:
 
-- `setup.json` points at the last install folder and keeps the paths of its last Start (`installer/recent.py`). The
+- `setup.json` points at the last install folder and keeps the game path of its last Start (`installer/recent.py`). The
   window writes it when Start passes the form's checks. On Windows it is `%APPDATA%\XCX Recomp\setup.json`. On Linux,
   which writes nothing outside the install folder by default, the unpacked tarball keeps it in its own folder
   (`XCX-Setup/setup.json`), the AppImage keeps none (its folder is a read-only mount), and a repository checkout uses
@@ -97,16 +96,17 @@ the paths live outside it:
 - The install folder's `xcx-install.json` records `"setup"`, the Setup that last built the game or started it with Play: its folder, or the
   `.AppImage` file. The game takes Clang and `wasm2c` from there to make mods with a `.wasm` ready ([wasm-mods.md](wasm-mods.md)). A
   Setup that was moved is found again once Play in it has started the game.
-- The install folder's `xcx-install.json` records `"paths"`, the files the last run named (`--game` as given, not what
-  it resolved to; a run given only `--dest` keeps them). The CLI writes them, so a run from RecompLauncher or a script
-  counts too, and picking another install folder in the window fills the empty fields from that folder.
+- The install folder's `xcx-install.json` records `"paths"`, the game the last run named (a run given only `--dest`
+  keeps it). The CLI writes them, so a run from RecompLauncher or a script
+  counts too, and picking another install folder in the window fills an empty game field from that folder.
 
-The folder's record wins over the per-user file. Only paths are stored, never the contents of the keys file. A path
-that moved or is gone, or an install folder without `xcx-install.json`, leaves its field empty, and the window waits at
+The folder's record wins over the per-user file. A path
+that moved, is gone or names a kind of file Setup does not take (one an earlier release recorded), or an install folder without `xcx-install.json`, leaves its field empty, and the window waits at
 most 1.5 seconds for these checks (a path on a disconnected network share can block). Delete `setup.json` to forget.
 
-Given another supported update file than the recorded one, the installer extracts and builds again from it and keeps
-`profile/`.
+A folder an earlier release built from other game files updates the same way: its `romfs/` and `exefs/` are the ones this
+release makes, so the extraction's recorded key still matches and nothing asks for the game. Only when those files are
+damaged or gone does Setup need the game again, as a folder or a `.nup`.
 
 ## Mods
 
@@ -265,8 +265,8 @@ Setup's look is described in "The window's look" above.
 
 ## Setup steps
 
-1. **Check** before writing anything: the files open with the keys, the update is 2.0.0 (by hash, as
-   `tools/extract.py`), the keys are new enough for the update, enough space is free on the target disk (about 21 GiB for a
+1. **Check** before writing anything: the game is a folder or a `.nup`, its code is the 2.0.0 update's (by
+   hash, `tools/game_check.py`), enough space is free on the target disk (about 21 GiB for a
    first install, 18 GiB after it), the CPU has at least x86-64-v2 (SSE4.2, POPCNT), a Vulkan 1.3 GPU exists. Each
    failure is one clear message. Without AVX2 (x86-64-v3) there is a warning instead: the game is then built for
    x86-64-v2 and runs slower. When any step below is going to change the install folder and that folder's game runs,
@@ -274,7 +274,7 @@ Setup's look is described in "The window's look" above.
    running exe; a run with nothing to change goes on. A first install needs an empty folder, or one that holds only
    `mods/`, `logs/` and `profile/` (`Check.dest_ready`): RecompLauncher's folder buttons can make them before the setup
    has run, and what is in them stays.
-2. **Extract** ExeFS and RomFS into the install folder and verify the hashes.
+2. **Extract**: put the game's ExeFS and RomFS into the install folder and verify the hashes.
 3. **Lift** the ExeFS to C (`recomp/gen.py`, `recomp/patches-upd.txt`) into a temp folder next
    to the installer.
 4. **Compile** the generated C, `modules.c`, `romfs.c`, `patches.c` and `mod_menu_adapter.c` (they bake the per-install layout, RomFS
@@ -446,39 +446,39 @@ python -m installer --rollback --dest GAME [--wait-pid PID] [--relaunch]
 `installer/` (stdlib only; `installer/layout.py` maps the release folder and, in a repository, the dev toolchain):
 
 ```
-python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR [--root DIR] [--temp DIR] [--verify]
+python -m installer --game PATH --lang CODE --dest DIR [--root DIR] [--temp DIR] [--verify]
                     [--play [GAME ARGUMENTS...]]
 ```
 
-- On a folder with `xcx-install.json` only `--dest` is needed; the game files only when the extraction must run again.
-- For a launcher or a script (RecompLauncher passes them, `recomplauncher.json`): `--game PATH` takes the game file or
-  a folder holding the base game, the update and the add-on content in place of `--base`, `--update` and `--dlc`,
-  and sorts the files by content (`installer/game_files.py`); `--lang auto` keeps the language already in `xcx.ini`;
+- On a folder with `xcx-install.json` only `--dest` is needed; the game only when the extraction must run again. A `--game` that
+  Setup cannot use is an error only then, so an old shortcut or launcher entry still updates the folder.
+- `--game PATH` (or `--base PATH`, the same) is a folder with the extracted game or a `.nup` (`installer/game_files.py`).
+  `--update`, `--dlc` and `--keys` of earlier releases are accepted and ignored.
+- For a launcher or a script (RecompLauncher passes them, `recomplauncher.json`): `--lang auto` keeps the language already in `xcx.ini`;
   `--dlss-file PATH` copies a DLSS library, only NVIDIA's release the download takes (`DLSS_SHA256`), instead of
   downloading one; `--fsr4` runs the FidelityFX step (step 7) as the window's row does, on by default there;
   `--progress-lines` prints `progress 0.4 Text` lines instead of JSON events. Empty values
-  (`--dlc=`, `--update=`, a launcher's optional input left empty) count as not given.
+  (`--base=`, a launcher's input left empty) count as not given.
 - `recomplauncher.json` lists `xcx-install.done` as `prepare.done`, so RecompLauncher takes a folder without it as not
-  built. `xcx-install.json` cannot say that by its presence: it is saved after every step.
+  built. `xcx-install.json` cannot say that by its presence: it is saved after every step. `prepare.keeps_copy` and
+  `folders.game` let the launcher update a build without the player's copy: it then leaves out every argument that names
+  the copy, so the copy stays one argument (`--base={input:base}`).
 - `--play` (`installer/play.py`): once the folder holds a finished build of this release, start the game and wait for
   it; the exit code is then the game's. A folder that already holds one, given no game files, starts at once without
   running the steps. With `--play`, arguments the installer does not know and all after a lone `--` go to the game
   (`--fullscreen`, `--set KEY=VALUE`, [command-line.md](command-line.md)); without it they are a usage error.
-- NSZ and XCZ (`installer/nsz.py`): the checks read their NCA headers in place; the extraction first rebuilds each as a
-  plain NSP in the temp folder (every NCA checked against its own name, a SHA-256), then goes on as with an NSP.
-- An extracted game (`installer/extracted.py`): `--game FOLDER`, or a folder as `--base`, holding `exefs/` of the 2.0.0
-  update and its RomFS as an image (`romfs.bin` or `romfs/romfs.bin`, hard-linked into the install when it can be) or as
-  loose files (`romfs/`, an emulator's "Dump RomFS" with the update installed). No update file or keys are needed. The
-  ExeFS and an image are checked by the same hashes as an extraction. Loose files are checked one by one against
+- An extracted game (`installer/extracted.py`): a folder holding `exefs/` of the 2.0.0 update and the updated game's RomFS
+  as an image (`romfs.bin` or `romfs/romfs.bin`, hard-linked into the install when it can be) or as loose files
+  (`romfs/`). Add-on content is optional, as loose files in `aoc/<index>/`. An install folder has this layout, so one can
+  be the game of another; its packed image is accepted by the hash in its own `index.json`. The
+  ExeFS and an image are checked by their hashes. Loose files are checked one by one against
   `tools/data/romfs-files-xcx-<version>.json` (the SHA-256 of each path, size and SHA-256 of each file, written from a
   verified extraction by `tools/romfs_files.py`) and packed into a new `romfs.bin`: `xcx.exe` reads the RomFS only at the
   offsets of its index, so the image need not be the cartridge's byte for byte.
-- A `.nup` (`installer/nup.py`, the NUP container of [github.com/a55uka/nup](https://github.com/a55uka/nup)): `--game
-  FILE`, or the file as `--base`, recognised by its contents. One unencrypted file with the base game, its update and
-  its add-on content, so no update file or keys are needed. It is read in place as an extracted game: the ExeFS of
+- A `.nup` (`installer/nup.py`): recognized by its
+  contents. One file with the base game, its update and its add-on content. It is read in place as an extracted game: the ExeFS of
   its newest update is written to the temp folder and checked by hash, the base game's RomFS files with the updates'
   laid over them go through the loose-file check and packing, and each add-on content's RomFS goes to `aoc/<index>/`.
-  An `--update` file is not used with it; add-on content given with `--dlc` still is, with the keys.
 - stdout: one JSON event per line, types `start`, `plan`, `step` (started, done, skipped), `progress` (step, phase,
   done/total/unit), `space` (bytes needed and free on the install disk and the temp disk), `warning`, `error`, `end` (`installer/events.py`). Messages are ids with parameters;
   `installer/text/en.json` holds their English text. The human-readable log goes to `<temp>/logs/`.
@@ -487,17 +487,14 @@ python -m installer --base FILE --update FILE --keys FILE --lang CODE --dest DIR
 - Each step records a key over its inputs (runner.py). A step with the recorded key and intact output is skipped, so
   resume and update are one rule; output kept from another release is re-hashed first.
 - Space: the check asks for the merged RomFS (13.3 GiB), 4 GiB for the caches and the exe beside it, and 3 GiB in the
-  temp folder. `xcx-builder` copies nothing else. When it does not run on the PC, the merge falls back to hactool, which
-  needs copies of both Program NCAs (13.5 GiB) next to the RomFS while it works; `tools/extract.py`
-  (`merge_update_romfs`) checks for that room then.
+  temp folder.
 - Window (`python -m installer.gui`, `installer/gui.py` draws, `installer/guilogic.py` decides): form, step list with
   progress, space line, live log, Cancel (Ctrl+Break to the CLI's process group, then it waits for the exit),
   the result on the same Build tab with Open folder and Play; the Play tab first when Setup finds a finished build of its release
   (`installer/play.py`, [command-line.md](command-line.md)). The window is in
   English; every sentence is an id in `installer/text/en.json`. A folder with `xcx-install.json` needs only the
-  folder. An extracted game folder as the base game (`Form.extracted_game`, `installer/extracted.py` find) goes to the
-  CLI as `--base FOLDER` without `--update`, and so does a `.nup` (`Form.nup_game`); a folder that is no extracted game
-  is refused in the form.
+  folder. The game goes to the CLI as `--game`; a folder that is no extracted game (`Form.extracted_game`) and a
+  file that is no `.nup` (`Form.nup_game`) are refused in the form.
   `--selftest [--shots DIR]` builds every screen in every style and closes itself. `--mods-index FILE|URL` gives
   the Mods page another library index (format 2 or 3; an `https://` link or a file), to try entries before they are
   published; the window says so in the warning color while one is in use.
@@ -517,12 +514,12 @@ The unpacked release; `tools/make_release.py` assembles it and `--zip` packs it:
 ```
 XCX-Setup.exe        starts python/pythonw.exe -m installer.gui (installer/launcher/launcher.c, no console)
 installer/            the installer: steps, CLI, window, text catalog
-python/               Python 3.14.9 embeddable + numpy, lz4, cryptography, cffi, pycparser (+ tkinter for the window)
-recomp/, tools/       the lifter and the build, extraction and shader scripts the steps run (copied from the repo)
+python/               Python 3.14.9 embeddable + numpy, lz4 (+ tkinter for the window)
+recomp/, tools/       the lifter and the build, check and shader scripts the steps run (copied from the repo)
 llvm/                 llvm-mingw, x86_64-only subset (Apache-2.0 with LLVM exception; mingw-w64 parts permissive)
 runtime/              libxcxrt.a, libxcxrt-v2.a (CPUs without AVX2) and the headers the generated code and
                       modules.c/romfs.c/patches.c include
-bin/                  xcx_xlate.exe, hactool.exe, xcx-builder.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods),
+bin/                  xcx_xlate.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unpack.exe (RAR mods),
                       wasm2c.exe (the game runs it to make mods with a .wasm ready, wasm-mods.md)
 data/                 expected hashes; no shader list (XCX's seed is the census, tools/shader_census.py)
 THIRD_PARTY_NOTICES.md
@@ -564,15 +561,14 @@ llvm/                 LLVM 23 (clang, lld, llvm-ar) and llvm/sysroot: the files 
                       step's C++ build of fsr4up-vk
 runtime/              libxcxrt.a, libxcxrt-v2.a, headers, the install-side sources, xcx.png; deps/ with
                       the Vulkan headers, VMA and a static zstd
-bin/                  xcx_xlate, hactool, xcx-builder, ninja, libSDL3.so.0, xcx-unpack (RAR mods), wasm2c (mods with a .wasm), libffx_fsr3_vk.so (FSR 3.1, built
+bin/                  xcx_xlate, ninja, libSDL3.so.0, xcx-unpack (RAR mods), wasm2c (mods with a .wasm), libffx_fsr3_vk.so (FSR 3.1, built
                       from AMD's open source by tools/fsr3lib/build.py; CI runs tests/fsr3_lib_check.c on it)
 ```
 
-- What we compile is built against the sniper sysroot (glibc 2.31): the game, hostcheck, hactool and the translator
+- What we compile is built against the sniper sysroot (glibc 2.31): the game, hostcheck and the translator
   need no newer glibc. The game links Opus, libvpx, zstd and libstdc++ statically and needs only glibc, the system's
   Vulkan loader and the SDL3 beside it. The setup itself needs glibc 2.34 (Ubuntu 22.04, Debian 12, Fedora 35,
-  SteamOS 3): the official LLVM binaries and the `cryptography` wheel are built against it, and
-  `xcx-builder`, which `tools/build_builder.py` links on the build machine, needs it too. `make_release_linux.py`
+  SteamOS 3): the official LLVM binaries are built against it. `make_release_linux.py`
   checks every ELF file in the folder against that floor (`check_glibc`), and the setup's check step stops with one
   message on an older system.
 - The setup's temp folder is `.setup-temp` inside the install folder (`--temp` changes it): the AppImage is mounted
@@ -605,7 +601,7 @@ Each run builds `XCX-Setup-<version>-windows.zip` on Windows and `XCX-Setup-<ver
 `check_content`, the check-only installer pass and the window's `--selftest` inside `tools/make_release.py` and
 `tools/make_release_linux.py`. Runners have no GPU, so the host check runs on Mesa's CPU Vulkan driver
 (`.github/actions/software-vulkan`). A second runner then unpacks each package and repeats those checks
-(`tools/check_release.py`), and on Linux also starts a fake build with `--play` through `AppRun` and `xcx-setup`. Downloads are kept in `toolchain/release-dl/`, each checked against its pin. A release run restores the PR checks' download cache from `master` (`tools/ci_cache_keys.py`) and saves none; everything in the packages is unpacked and built from those checked downloads in the run. In a local run and in the PR checks, the Linux hactool, `xcx_xlate` and Tcl/Tk builds in `toolchain/release-work/` are reused while their sources, the LLVM and the sysroot are unchanged (each tree's `.built` stamp); delete a tree to build it again.
+(`tools/check_release.py`), and on Linux also starts a fake build with `--play` through `AppRun` and `xcx-setup`. Downloads are kept in `toolchain/release-dl/`, each checked against its pin. A release run restores the PR checks' download cache from `master` (`tools/ci_cache_keys.py`) and saves none; everything in the packages is unpacked and built from those checked downloads in the run. In a local run and in the PR checks, the Linux `xcx_xlate` and Tcl/Tk builds in `toolchain/release-work/` are reused while their sources, the LLVM and the sysroot are unchanged (each tree's `.built` stamp); delete a tree to build it again.
 
 For a test build, push a tag `test-<name>` on the commit to try (`git tag test-issue123 && git push origin
 test-issue123`), or start the Release workflow on a branch from the Actions tab (`gh workflow run release.yml --ref
@@ -653,22 +649,21 @@ For a release (which branch, and what goes into a patch: [releasing.md](releasin
    runs `tools/discord_feed.py`; `python tools/discord_feed.py digest --dry-run` prints the channel's last daily list).
    A release from a tag without that workflow is only in the next daily list there.
 
-Without Actions, the same two scripts build the packages locally; run `tools/build_builder.py` first, on Windows
-also `tools/build_hactool.py` and `tools/build_xlate.py` (the scripts copy their output).
+Without Actions, the same two scripts build the packages locally; on Windows run `tools/build_xlate.py` first (the
+script copies its output).
 
 ## Constraints
 
 - The installer steps contain no Win32 calls: Linux runs the same steps with its own compiler ("Linux release").
-- The keys file path is passed to the tools; key values never appear in the UI, logs or files.
-- The window is a front end over the CLI (`python -m installer --base ... --update ... --keys ... --lang ... --dest
-  ...`), which prints one JSON progress event per line. Tests and CI use the CLI.
+- The window is a front end over the CLI (`python -m installer --game ... --lang ... --dest ...`), which prints one JSON progress event per line. Tests and CI use the CLI.
 - Paths may hold any Unicode characters (a Cyrillic user name puts the temp and install folders under it). Every exe
-  the setup runs or builds reads its arguments and paths as UTF-8 through an `activeCodePage` manifest: hactool
-  (our patch, [building.md](building.md)), xcx.exe (`runtime/xcx.rc`), ninja (upstream). The Python steps write
+  the setup runs or builds reads its arguments and paths as UTF-8 through an `activeCodePage` manifest: xcx.exe (`runtime/xcx.rc`), ninja (upstream). The Python steps write
   their files and logs as UTF-8, and `build_game.py` quotes paths with spaces on its Ninja command lines.
-- A game file whose data fails its hash checks or ends early stops the setup with `check.input_damaged`, which names
-  the file and asks to copy it again (`extract.DamagedFile`). A failed merge checks the base Program NCA alone to tell
-  which file is damaged.
+- A `.nup` whose data fails its hash checks or ends early stops the setup with `check.input_damaged`, which names the file
+  and asks to copy it again. A game that is gone midway (an unplugged drive) stops it with `check.input_missing`, and the
+  installed ExeFS is replaced only by one that is whole. The installed RomFS goes only after the new one matched its
+  hash, so a wrong game costs nothing; a write that fails after that needs the game again. When the install's `aoc` is a
+  link, Setup replaces only the add-on content its record says it put there.
 - Unsigned exe: SmartScreen warns on first start.
 
 ## Later

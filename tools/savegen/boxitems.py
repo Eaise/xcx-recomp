@@ -13,6 +13,7 @@ What a save holds (2.0.0, read off 54 real saves of 7 players):
 """
 from gameconst import CHAR_BASE, CHAR_SIZE, EQUIP_SLOTS, EQUIP_REC, GEAR_ENTRY, GEAR_LISTS, GEAR_SERIALS
 from grants import EQUIP_SLOT
+from shopgear import covers
 
 # DEF_PcList: what a member wears before joining, by item type
 STARTING = {6: '48D89D65', 7: '600A3E79', 2: '210EA692', 1: 'CA2C1323', 3: '8C5AF281', 4: 'D2D5A9C0', 5: 'C25D95D5'}
@@ -37,6 +38,13 @@ def shared(row):
     slots = [0] * row[OPEN_SLOTS] + [0xFFFF] * (6 - row[OPEN_SLOTS])
     halves = [row[c] for c in TRAITS] + slots + [0]
     return [a | b << 16 for a, b in zip(halves[::2], halves[1::2])] + [0] * 6     # no augments
+
+
+def empty_covered(st):
+    """Nothing worn in the places a suit named with --gear covers (grants.Grants.covered)."""
+    for pc, typ in st.covered:
+        at = CHAR_BASE + pc * CHAR_SIZE + EQUIP_SLOTS + EQUIP_SLOT[typ] * EQUIP_REC
+        st.data.update({at + 4 * x: ('u32', v) for x, v in enumerate([0, 0, *shared(NO_PIECE)])})
 
 
 def join(st, tables, named=()):
@@ -65,6 +73,8 @@ def join(st, tables, named=()):
                       [i | typ << 13 | 1 << 19 | SEEN, TIME, FIRST_SERIAL + n, *both, 0, 0])
                 link = FIRST_SERIAL + n << 6 | typ
                 st.data_or[GEAR_SERIALS[base] + COUNT_BIT // 8] = 1 << COUNT_BIT % 8
+            if i and any((pc, ty) in named for ty in covers(pieces[typ][i])):
+                i, link, both = 0, 0, shared(NO_PIECE)       # a suit comes off for a piece named under it
             if (pc, typ) not in named:
                 write(CHAR_BASE + pc * CHAR_SIZE + EQUIP_SLOTS + EQUIP_SLOT[typ] * EQUIP_REC, [i, link, *both])
     return sorted(joined)

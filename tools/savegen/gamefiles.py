@@ -1,7 +1,7 @@
 """Read the game's own data tables from a player's install, for the save generator (tools/savegen/savegen.py).
 
 Nothing of the game is stored here: the tables are read at run time from <game>/romfs (romfs.bin and its
-index.json, as tools/extract.py leaves them). Inside the RomFS the game keeps most files in one archive: sts.arh
+index.json, as tools/import_game.py leaves them). Inside the RomFS the game keeps most files in one archive: sts.arh
 (the index: xxh64 (installer/game_paths.py) of each file's path, packed and unpacked sizes) and sts.ard (the data, each
 file an xbc1 block packed with zstd or zlib). The data tables (.bdat, version 4) are read by BdatTables.
 

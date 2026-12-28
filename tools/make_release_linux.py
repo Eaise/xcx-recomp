@@ -20,7 +20,7 @@ glslangValidator (tools/fsr3lib/build.py), the .NET 10 SDK and Python 3.12+ with
                runtime headers, romfs.c, patches.c and mod_menu_adapter.c (compiled per install),
                xcx.png (the window icon), deps/ (Vulkan headers 1.4.363, VMA, zstd
                built static; SDL3, Opus and libvpx come from the sysroot)
-    bin/       xcx_xlate (+ .id), hactool, ninja, wasm2c (tools/build_wasm2c.py), xcx-unpack (tools/build_unpack.py), libSDL3.so.0 (the sysroot's;
+    bin/       xcx_xlate (+ .id), ninja, wasm2c (tools/build_wasm2c.py), xcx-unpack (tools/build_unpack.py), libSDL3.so.0 (the sysroot's;
                the game finds it beside itself), libffx_fsr3_vk.so (AMD's FSR 3.1, built from the FidelityFX SDK's open
                source by tools/fsr3lib/build.py; the setup copies it beside the game for upscaler = fsr3)
     third_party/fsr4up-vk/   fsr4up-vk's source, which the setup's FidelityFX step builds (installer/fsr4up.py)
@@ -28,7 +28,7 @@ glslangValidator (tools/fsr3lib/build.py), the .NET 10 SDK and Python 3.12+ with
     AppRun, xcx-setup.desktop, xcx-setup.png   the AppImage entry: python/bin/python3 -m installer.gui
     xcx-setup  the start script of the unpacked folder (the tarball): runs AppRun with its arguments
 
-hactool, xcx_xlate and the Xft Tcl/Tk are built under toolchain/release-work and reused while their .built stamp
+xcx_xlate and the Xft Tcl/Tk are built under toolchain/release-work and reused while their .built stamp
 matches (tool_stamp: their sources, the code here that builds them, the LLVM and sysroot pins); delete a tree there to
 build it again.
 
@@ -55,7 +55,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_game  # noqa: E402
-import build_hactool  # noqa: E402
 import build_xlate  # noqa: E402
 import make_release as mr  # noqa: E402
 from fsr3lib.build import SDK_COMMIT  # noqa: E402
@@ -212,11 +211,10 @@ def llvm_sysroot_stamp():
 
 
 def tool_stamp(tool):
-    """A digest of what a tool built under toolchain/release-work reads: its sources (build_hactool.identity(),
-    build_xlate.identity(), the Tcl/Tk pins), the code here that builds it, and the LLVM and sysroot it is compiled with.
+    """A digest of what a tool built under toolchain/release-work reads: its sources (build_xlate.identity(), the
+    Tcl/Tk pins), the code here that builds it, and the LLVM and sysroot it is compiled with.
     The host's make, pkg-config and .NET SDK are not in it. The PR checks cache each tree under a key made from it."""
     own = {
-        'hactool': lambda: build_hactool.identity() + inspect.getsource(build_hactool_linux),
         'xlate': lambda: build_xlate.identity() + inspect.getsource(build_xlate_linux),
         'tcltk': lambda: '\n'.join([mr.PINS['tcl-linux-src'][1], mr.PINS['tk-linux-src'][1],
                                     inspect.getsource(tcltk_member), inspect.getsource(build_tk_xft)]),
@@ -275,15 +273,7 @@ def build_deps(out, llvm, sysroot):
         shutil.copy2(lib / name, d / 'include' / name)
 
 
-HACTOOL_FILES = ['hactool', 'LICENSE']
 XLATE_FILES = ['xcx_xlate', 'xcx_xlate.id']
-
-
-def build_hactool_linux(llvm, sysroot, dest):
-    if not reuse_built(dest, 'hactool', HACTOOL_FILES):
-        run([sys.executable, ROOT / 'tools' / 'build_hactool.py', '--src', WORK / 'hactool-src', '--out', dest,
-             '--cc', sysroot_cc(llvm, sysroot)])
-        mark_built(dest, 'hactool', HACTOOL_FILES)
 
 
 def build_xlate_linux(llvm, sysroot, dest):
@@ -298,10 +288,6 @@ def build_bin(out, llvm, sysroot):
     zip_dir = mr.unpack('ninja-linux')
     shutil.copy2(zip_dir / 'ninja', b / 'ninja')
     (b / 'ninja').chmod(0o755)
-    hac = WORK / 'hactool-linux'
-    build_hactool_linux(llvm, sysroot, hac)
-    shutil.copy2(hac / 'hactool', b / 'hactool')
-    mr.copy_builder(out, 'xcx-builder')
     xl = WORK / 'xlate-linux'
     build_xlate_linux(llvm, sysroot, xl)
     shutil.copy2(xl / 'xcx_xlate', b / 'xcx_xlate')
@@ -561,7 +547,7 @@ def build_python(out, llvm, sysroot):
     # The release folder, tools/ and recomp/ on sys.path, as the Windows python's ._pth does: `python -m installer` and
     # the tools importing their siblings work from any directory
     (site / 'xcx-release.pth').write_text('../../../..\n../../../../tools\n../../../../recomp\n', encoding='utf-8')
-    check = subprocess.run([str(exe), '-c', 'import tkinter, numpy, lz4.block, cryptography, cffi, pycparser; '
+    check = subprocess.run([str(exe), '-c', 'import tkinter, numpy, lz4.block; '
                             'print("python ok: Tcl", tkinter.Tcl().eval("info patchlevel"), "numpy", numpy.__version__)'],
                            cwd='/', capture_output=True, text=True)
     if check.returncode:
@@ -596,7 +582,6 @@ def collect_licenses(out, sysroot):
         (out / 'python' / 'lib' / f'python{sys_version(out)}' / 'LICENSE.txt', 'python-LICENSE.txt'),
         (ROOT / 'runtime' / 'shaders' / 'ffx' / 'LICENSE.txt', 'FidelityFX-FSR-LICENSE.txt'),
         (ffx_sdk() / 'Kits' / 'FidelityFX' / 'docs' / 'license.md', FFX_LICENSE_FILE),   # bin/libffx_fsr3_vk.so
-        (WORK / 'hactool-linux' / 'LICENSE', 'hactool-LICENSE.txt'),
         (mr.mng_license(), 'MacNativeGames-LICENSE.txt'),
     ]
     for src, name in pairs:
@@ -683,8 +668,8 @@ def write_tarball(out, path):
 
 # ---- checks -------------------------------------------------------------------------------------------------------------
 
-# The newest glibc any program or library in the folder may need: the official LLVM binaries and the cryptography
-# wheel are built against 2.34 (Ubuntu 22.04, Debian 12, SteamOS 3 have it); the game itself links the sysroot's 2.31.
+# The newest glibc any program or library in the folder may need: the official LLVM binaries are built
+# against 2.34 (Ubuntu 22.04, Debian 12, SteamOS 3 have it); the game itself links the sysroot's 2.31.
 GLIBC_FLOOR = (2, 34)
 
 
