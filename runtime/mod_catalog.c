@@ -60,13 +60,24 @@ int cat_source_file(int row, const char *rel, char *out, size_t cap) {
     return g_source->file(&g_rows[row], rel, out, cap);
 }
 
+int cat_part_setting(const char *mod_id) { return g_source && g_source->part ? g_source->part(mod_id) : -1; }
+
+int cat_mod_name(const char *mod_id, char *out, size_t cap) {
+    const int part = cat_part_setting(mod_id), row = part >= 0 ? g_settings[part].row : cat_find(mod_id);
+    if (cap) out[0] = 0;
+    if (row < 0) return 0;
+    snprintf(out, cap, "%s%s%s", g_rows[row].name, part >= 0 ? ": " : "", part >= 0 ? g_settings[part].label : "");
+    return 1;
+}
+
 // Turns the row on or off through the source (a test without one: only the copy changes), then shows the change in
 // the copy at once; the source's next set confirms it (or puts it back, when its list could not be written).
 int cat_set_on(int row, int on) {
     if (row < 0 || row >= g_count) return -1;
     CatRow *r = &g_rows[row];
     if (r->on == !!on) return 0;
-    if (r->flags & CAT_F_AVAILABLE) return -1;   // not installed
+    if (r->flags & CAT_F_AVAILABLE)   // not installed: turning on starts the install; the row stays as it is until the
+        return on && g_source && g_source->set_on ? g_source->set_on(r, 1) : -1;   // rows come back with it installed (off)
     if (on && r->health == CAT_HEALTH_BLOCKED) return -1;
     if (g_source && (!g_source->set_on || g_source->set_on(r, !!on) < 0)) return -1;
     r->on = !!on;
@@ -80,6 +91,8 @@ int cat_set_on(int row, int on) {
     g_generation++;
     return 0;
 }
+
+int cat_load_order_waits(void) { return g_source && g_source->order_waits ? g_source->order_waits() : 0; }
 
 int cat_set_on_part(int part, int on) {
     if (part < 0 || part >= g_setting_count || !(g_rows[g_settings[part].row].flags & CAT_F_PARTS)) return -1;

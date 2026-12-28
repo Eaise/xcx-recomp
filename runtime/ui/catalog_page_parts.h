@@ -61,6 +61,18 @@ void note(const char *t);
 bool has_tutorial(const CatRow *r);
 void show_me(const CatRow *r);
 
+// ---- the Parts tab (catalog_parts.cpp), in the place of Settings on a mod that comes in parts
+struct PartAt {
+    char key[CAT_ID];   // the part whose row has the cursor, "" none
+    bool can, on;       // its switch works; it is on
+};
+extern PartAt g_part;
+extern const char *g_row_word;   // the footer's word for A on the row under the cursor, NULL: Change
+static inline bool in_parts(const CatRow *r) { return (r->flags & CAT_F_PARTS) && !(r->flags & CAT_F_AVAILABLE); }
+const CatSetting *part_setting(int row, const char *key);   // NULL: that part isn't here
+void parts_body(int row, const CatRow *r, float scale);
+void ask_remove(const char *part);   // the action bar asks about removing one part (its key), or the whole mod ("")
+
 // ---- small pieces
 void heading(const char *t, float scale);   // a group's heading, with the menu's look
 void wrapped(const char *t, ImU32 col);

@@ -589,6 +589,15 @@ bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value
     return row(id, label, desc, v) == 2;   // A or a click; left and right do nothing
 }
 
+bool opt_button_text(const char *id, const char *label, const char *desc, const char *value) {
+    g_own_label = label;
+    g_own_desc = desc;
+    RowView v = {value, false, false, NULL, false};
+    const int step = row(id, UI_MENU_ON, UI_MENU_ON, v);
+    g_own_label = g_own_desc = NULL;
+    return step == 2;
+}
+
 void opt_group(UiTextId title) { opt_group_raw(menu_text(title)); }
 
 void opt_scale(float scale) { g_scale = scale; }

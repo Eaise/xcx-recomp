@@ -228,7 +228,7 @@ The script waits for the next start when a part of the mod can only be set up th
 
 Started in play, those two answer `nil, "unavailable"` and the script stays off until then.
 Turned off, such a mod keeps running until the next start, hearing no game event, and its actions are refused. The
-Mods tab says under each script mod which of the two it is.
+mod's page in the [Mod Catalog](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-catalog.md) says which of the two it is.
 
 `coop` says whether the mod changes what two games in co-op must agree on. `"shared"`: it does (flags, items, rules),
 so both players need it. `"local"`: its effects stay in this game (a toast, a log, a count only this player sees), so

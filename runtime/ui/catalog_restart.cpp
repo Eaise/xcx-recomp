@@ -13,6 +13,7 @@
 extern "C" {
 #include "mod_catalog.h"
 #include "mod_catalog_restart.h"
+#include "mod_catalog_source.h"   // cat_load_order_waits
 #include "romfs_mods.h"
 #include "ui_plural.h"
 #include "ui_text.h"
@@ -53,7 +54,12 @@ static ImGuiID g_button;   // the button's id at its last draw
 static bool bar_draw(float scale) {
     enum { NAMES = 4 };
     int rows[NAMES];
-    const int n = cat_restart_pending(rows, NAMES);
+    const int nrows = cat_restart_pending(rows, NAMES);
+    // a new load order waits too, as one change; looked at twice a second
+    static double order_look;
+    static bool order_waits;
+    if (ImGui::GetTime() >= order_look) order_waits = cat_load_order_waits() != 0, order_look = ImGui::GetTime() + 0.5;
+    const int n = nrows + order_waits;
     int state = cat_restart_state();
     if ((state == CAT_RESTART_WAIT_SAVE || state == CAT_RESTART_FAILED) && !n) {   // the changes were all put back: nothing to restart for
         cat_restart_cancel();
@@ -67,8 +73,8 @@ static bool bar_draw(float scale) {
     // Looked at twice a second, only while a data mod waits.
     static double next_look;
     static bool merging;
-    bool data = false;
-    for (int i = 0; n && i < cat_count(); i++) data |= cat_row_waits_for_start(cat_row(i)) && (cat_row(i)->flags & CAT_F_DATA);
+    bool data = order_waits;
+    for (int i = 0; nrows && i < cat_count(); i++) data |= cat_row_waits_for_start(cat_row(i)) && (cat_row(i)->flags & CAT_F_DATA);
     if (!data) merging = false;
     else if (g_request || ImGui::GetTime() >= next_look) merging = romfs_mods_premerge_state() == 1, next_look = ImGui::GetTime() + 0.5;
 
@@ -112,7 +118,8 @@ static bool bar_draw(float scale) {
     if (state == CAT_RESTART_IDLE || state == CAT_RESTART_FAILED) {
         size_t k = 0;
         for (int i = 0; i < n && i < NAMES - 1 && k < sizeof names - 2; i++)
-            k += (size_t)snprintf(names + k, sizeof names - k, "%s%s", i ? ", " : "", cat_row(rows[i])->name);
+            k += (size_t)snprintf(names + k, sizeof names - k, "%s%s", i ? ", " : "",
+                                  i < nrows ? cat_row(rows[i])->name : menu_text(UI_CAT_TAB_LOAD_ORDER));
         if (n > NAMES - 1 && k < sizeof names - 2) snprintf(names + k, sizeof names - k, menu_text(UI_CAT_RESTART_MORE), n - (NAMES - 1));
     }
     dl->PushClipRect(a, ImVec2(right, b.y), true);

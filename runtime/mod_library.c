@@ -1769,7 +1769,7 @@ static int flush_entry(const char *name, int kind, uint64_t size, void *ctx) {
 }
 
 typedef struct { int type; char id[65]; } Job;
-enum { JOB_INDEX, JOB_INSTALL, JOB_DROP, JOB_REMOVE };   // INSTALL: set; DROP: the downloads it keeps go
+enum { JOB_INDEX, JOB_INSTALL, JOB_DROP, JOB_REMOVE, JOB_REMOVE_GROUP };   // INSTALL: set; DROP: the downloads it keeps go
 
 // ---- the library's mod authors, for the F1 menu's Credits tab (modlib_authors)
 // Every entry of the library's index-4.json (index-3.json of a library without one), which also lists the mods only XCX Setup installs (downloaded from their
@@ -2757,6 +2757,22 @@ static void job_thread(void *arg) {
         install_set();
     } else if (job.type == JOB_DROP) {
         set_drop(&set);
+    } else if (job.type == JOB_REMOVE_GROUP) {   // every installed part of an entry, one after the other
+        static char ids[MODLIB_ROWS][65];
+        int n = 0;
+        plat_mutex_lock(&lock);
+        for (int i = 0; i < view.count; i++)
+            if (view.rows[i].installed && !view.rows[i].builtin && !strcmp(view.rows[i].group, job.id))
+                snprintf(ids[n++], sizeof ids[0], "%s", view.rows[i].id);
+        plat_mutex_unlock(&lock);
+        int failed = 0;   // the first part's MODLIB_WHY_* that could not go
+        for (int i = 0; i < n; i++) {
+            remove_job(ids[i]);
+            plat_mutex_lock(&lock);
+            if (!failed && last_outcome == MODLIB_DONE_FAILED) failed = last_reason;
+            plat_mutex_unlock(&lock);
+        }
+        set_last(job.id, failed ? MODLIB_DONE_FAILED : MODLIB_DONE_REMOVED, failed);
     } else {
         remove_job(job.id);
     }
@@ -2832,6 +2848,15 @@ void modlib_snapshot(ModLibView *v) {
     memcpy(v->rows, view.rows, (size_t)view.count * sizeof *view.rows);
     memcpy((char *)v + past, (const char *)&view + past, sizeof view - past);
     plat_mutex_unlock(&lock);
+}
+
+int modlib_notes(ModLibNote *out, int *n, uint64_t *generation) {
+    if (!__atomic_load_n(&started, __ATOMIC_RELAXED)) start(JOB_INDEX, NULL, NULL);
+    plat_mutex_lock(&lock);
+    const int changed = view.generation != *generation;
+    if (changed) *generation = view.generation, *n = view.nnotes, memcpy(out, view.notes, (size_t)view.nnotes * sizeof *out);
+    plat_mutex_unlock(&lock);
+    return changed;
 }
 
 void modlib_refresh(void) { start(JOB_INDEX, NULL, NULL); }
@@ -2969,6 +2994,10 @@ void modlib_remove(const char *id) {
         return;
     }
     start(JOB_REMOVE, id, NULL);
+}
+
+void modlib_remove_group(const char *group) {
+    if (group && valid_id(group)) start(JOB_REMOVE_GROUP, group, NULL);
 }
 
 void modlib_reread_enabled(void) {

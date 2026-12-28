@@ -391,7 +391,8 @@ void catalog_settings_confirm(const CatRow *r, float scale) {
 
 void catalog_settings_body(int row, const CatRow *r, float scale) {
     catalog_attention_page(row, scale);   // ui/catalog_attention.cpp: the quiet note, the acknowledgement
-    settings(row, r, scale);
+    if (in_parts(r)) parts_body(row, r, scale);
+    else settings(row, r, scale);
     actions(r, scale);
     ImGui::Dummy(ImVec2(0, px(10, scale)));
 }

@@ -33,7 +33,13 @@ typedef struct {
     // file is there (a file, not a link, at most 4 MB); 0 when not. NULL: no folders.
     int (*file)(const CatRow *row, const char *rel, char *out, size_t cap);
     void (*row_seen)(int row);   // cat_row_seen keeps it; NULL: nothing is kept
+    int (*part)(const char *mod_id);   // cat_part_setting; NULL: no row has parts
+    int (*order_waits)(void);   // cat_load_order_waits; NULL: never
 } CatSource;
+// 1 when the mods that were on at the start of the game stand in another load order now, which waits for the next start.
+int cat_load_order_waits(void);
+// The setting (an index for cat_setting) that switches the folded row's part mod_id; -1 when it is not a part.
+int cat_part_setting(const char *mod_id);
 // cat_picture_path's half in the published set: the source's file call for row.
 int cat_source_file(int row, const char *rel, char *out, size_t cap);
 // Makes s the source of the rows (NULL: none, so no new rows come) and makes room for the published set. 0 without the memory for
@@ -47,6 +53,8 @@ int cat_source_use(const CatSource *s);
 void cat_source_install(void);
 // How many of our own mods have no folder (builtin_mods_missing), as of the last set of rows. Any thread, no disk.
 int cat_missing_ours(void);
+// How many mods the last set of rows has no place for (CAT_MODS_MAX, MODLIB_ROWS). Any thread, no disk.
+int cat_left_out(void);
 // The catalog's window opened. At the first time ever, the mods that are there are the ones the player knows; one that comes
 // later is NEW (mod_catalog_seen.h).
 void cat_showing(void);

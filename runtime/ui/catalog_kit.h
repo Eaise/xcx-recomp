@@ -1,6 +1,6 @@
 // The mod catalog's UI kit (docs/mod-catalog-code.md):
 // the pieces its screens are built from, in the F1 menu's level-2 look (ui/menu_look.h): a full-screen window with a
-// title tab, a box that asks, a card, a filter chip, a slanted button, a footer of button hints, and a grid of cards
+// title tab and sub-tabs, a box that asks, a card, a filter chip, a slanted button, a footer of button hints, and a grid of cards
 // that a pad (D-pad, A, X) and the mouse both drive. Sizes are in pixels at 1080 lines times
 // the menu's scale. The pieces draw the Game look only: the catalog has no Classic style (look::on() is for the F1
 // menu's own pages).
@@ -16,7 +16,7 @@ namespace kit {
 ImU32 health_dot(const CatRow &r);   // red, amber or green; dim while it can't be told yet (CatRow.unsure)
 
 // Colors the catalog adds to the menu's.
-constexpr ImU32 kCaution = IM_COL32(240, 140, 120, 255);        // caution salmon ("Forget this save's data")
+constexpr ImU32 kCaution = IM_COL32(240, 140, 120, 255);        // caution salmon: an install that failed, an action that deletes
 constexpr ImU32 kMakerOurs = IM_COL32(126, 219, 229, 255);      // the maker bar: label cyan = ours
 constexpr ImU32 kMakerCommunity = IM_COL32(155, 127, 214, 255); // violet = community
 constexpr ImU32 kHealthOk = IM_COL32(60, 207, 142, 255);
@@ -25,6 +25,8 @@ constexpr ImU32 kHealthBlocked = IM_COL32(226, 74, 66, 255);    // the game's fa
 constexpr ImU32 kDim = IM_COL32(159, 176, 191, 255);            // a tagline, a crumb, a badge's text
 constexpr ImU32 kBadge = IM_COL32(40, 50, 66, 230);             // a flat badge's plate
 constexpr ImU32 kUpdatedFill = IM_COL32(29, 107, 117, 235);     // UPDATED: a teal plate, its rim the label cyan
+constexpr ImU32 kUpdateFill = IM_COL32(42, 74, 31, 235);        // an update: the mod page's Update button
+constexpr ImU32 kUpdateRim = IM_COL32(127, 208, 96, 255);
 constexpr ImU32 kChipOn = IM_COL32(32, 100, 112, 255);          // a chosen chip (teal; 1 px cyan rim)
 constexpr ImU32 kOnFill = IM_COL32(22, 112, 116, 255);          // the plate of the check mark on a mod that is on (on_mark)
 
@@ -34,6 +36,11 @@ constexpr ImU32 kOnFill = IM_COL32(22, 112, 116, 255);          // the plate of 
 // returns false when ImGui refuses the window. Always pair with window_end. id keeps ImGui state apart per screen.
 bool window_begin(const char *id, const char *title, const char *crumb, float scale);
 void window_end(void);
+
+// The sub-tabs under the title (the map screen's band): LB / RB tiles (Q / E keys) at the ends, the names spread
+// between, the chosen one a slanted teal plate with a cyan underline. LB / RB and clicks change *sel; returns true on
+// the frame it changed. pad: the device used last shows its buttons (LB / RB) or keys (Q / E).
+bool subtabs(const char *const *names, int n, int *sel, float scale, bool pad);
 
 // ---- the box: every modal box of the catalog
 // An opaque box in the middle of the screen over the page, dimmed to 0.72 black behind it; 1 px border, 36 x 28 px
@@ -83,6 +90,7 @@ float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col =
 // The mark of a mod that is on: a white check on a teal plate with a cyan rim, its top right corner at p; returns its
 // width. A mod that is off has no mark.
 float on_mark(ImDrawList *dl, ImVec2 p, float scale);
+float on_mark_height(float scale);
 // The pattern a card with no cover picture shows: a motif (CAT_MOTIF_*) in its hue over a dark field.
 void cover_pattern(ImDrawList *dl, ImVec2 a, ImVec2 b, int hue, int motif, int seed);
 // A card's cover picture: the texture and the part of it the 16:9 cover shows; tex 0 = none (the drawn pattern).
@@ -94,14 +102,26 @@ struct CardCover {
 // (it answers at once from its cache). Until it is set, or while it answers tex 0, a card shows its pattern.
 void set_cover_source(CardCover (*cover_of)(const CatRow *r));
 // What a card says besides its row: the window decides it (set_state_source), card_draw only draws it.
-struct CardState {
-    bool away = false;   // the filter no longer lists it; it stays, dimmed, until the filter changes
+enum {
+    CARD_TAG_SWITCH = 0,   // on_mark on a mod that is on, nothing on one that is off
+    CARD_TAG_GET,          // an action it offers ("Install", "Get it from ..."): label cyan with a 1 px rim
+    CARD_TAG_WAIT,         // the same action while it can't be done: grey, no rim
+    CARD_TAG_JOB,          // the library works on it ("Installing... 42%"): white with a rim, and the bar under the cover
 };
-// Where cards get their state, asked for every card drawn.
+struct CardState {
+    int tag = CARD_TAG_SWITCH;
+    char tag_text[128] = "";    // the tag's words (not for CARD_TAG_SWITCH)
+    float progress = -1;        // 0 to 1: a bar along the cover's lower edge; -1 none
+    char line[480] = "";        // in place of the tagline: why an install failed, why it can't be installed
+    ImU32 line_col = 0;
+    bool away = false;          // the filter no longer lists it; it stays, dimmed, until the filter changes
+};
+// Where cards get their state, asked for every card drawn. Until it is set a card shows its check mark or "Install".
 void set_state_source(void (*state_of)(const CatRow *r, CardState *s));
 // One card, drawn at a, w wide (its height: card_height): the cover with the maker bar at its left edge, the name, up to
 // two lines of its tagline, then the categories (up to two) and the author. focused: the cursor rim. Draw only: grid() makes
-// the nav item. The name is white in every state; the cover of a mod that is off is dimmed.
+// the nav item. The name is white in every state; the cover of a mod that is off is dimmed. An Available row (CAT_F_AVAILABLE: in the
+// library, not installed) is drawn quiet: a darker cover, an "Install" tag in the check mark's place and no health dot.
 void card_draw(ImDrawList *dl, const CatRow *r, ImVec2 a, float w, float scale, bool focused, bool hovered);
 float card_height(float w, float scale);
 // text in one line, cut with "..." to fit w at size fs.
@@ -114,6 +134,9 @@ void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 
 // place in the list ("4 of 23", "" none). before, after: NULL when there is no other mod. Returns -1 or 1 when a side was
 // clicked, else 0; the keys are the caller's.
 int neighbors(const char *before, const char *here, const char *after, const char *place, float scale, bool pad);
+
+// A row that opens something: a dot, the text in its color, the A cap. True when pressed.
+bool link_row(const char *id, const char *text, ImU32 col, float scale);
 
 // ---- the grid of cards
 // rows: indexes for cat_row (cat_query's order). Lays out as many columns as fit min_w-wide cards in the space left
@@ -133,10 +156,12 @@ void grid_take_cursor(bool focused = false);
 
 // ---- the footer: a thin cyan line, then the hints on the left (caps for pad buttons or keys, each with its word).
 struct Hint {
-    const char *pad, *key;   // the cap on a pad ("A", "X", "LB") and on the keyboard ("Enter", "Space")
+    const char *pad, *key;   // the cap on a pad ("A", "X", "LB") and on the keyboard ("Enter", "Space"); "" none: the word is a
+                             // state, not a button, and is drawn dim ("Installing... 42%")
     const char *word;
+    int spare = 0;           // without room for all: the hint with the highest goes first
 };
-// Hints that don't fit are left out, the later ones first. The last, the way back, always shows.
+// Hints that don't fit are left out: by spare, and the later one of two alike. The last, the way back, always shows.
 void footer(const Hint *hints, int n, float scale, bool pad);
 
 // The device used last, for the caps: true once a pad button was pressed, false after a key or a mouse click. The menu's own

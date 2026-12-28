@@ -269,6 +269,11 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertEqual(parts['night'], ('Night', 'One part of Sky Pack.', 'b:1', 'b:0', ''))
         self.assertEqual(parts['rain'][0], 'Rain')
         self.assertEqual(parts['all'][2], 'b:0')
+        out = self.run_check('en', 'names:sky.night,sky-pack,no-such')   # by its folder's id, for a job's messages
+        self.assertIn('named sky.night 1 Sky Pack: Night', out)
+        self.assertIn('part sky.night night back=sky.night row=1', out)
+        self.assertIn('named sky-pack 1 Sky Pack', out)
+        self.assertRegex(out, r'(?m)^named no-such 0 ?$')
         o = rows['other-pack']
         self.assertEqual(o['name'], 'Other pack')
         self.assertEqual(o['tagline'], '2 parts, each turned on or off by itself.')
@@ -299,6 +304,12 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertEqual(parts['night'][4], 'all')
         self.assertEqual(parts['rain'][4], 'all')
         self.assertEqual(parts['all'][4], '')
+
+    def test_the_part_the_switch_turns_on_is_marked(self):
+        out = self.run_check('en', 'set:sky-pack:0', 'rows', 'set:sky-pack:1', 'rows')   # the same while all are off
+        self.assertEqual(out.count('whole sky-pack|all\n'), 2)
+        self.assertEqual(out.count('\nwhole '), 2)
+        self.assertEqual({k: v[2] for k, v in self.parts(out, 'sky-pack').items()}, {'all': 'b:1', 'night': 'b:0', 'rain': 'b:0'})
 
     def test_available_entry_in_parts_and_long_line(self):
         long = ('Quality-of-life changes: every chance shown as a percentage, shorter waits at the counter, '
@@ -337,6 +348,11 @@ class ModCatalogAvailTest(unittest.TestCase):
         out = self.run_check('en', 'rows', 'update:potato:1', 'rows', 'switch:potato:0', 'rows', 'switch:potato:1', 'rows')
         # off, nothing of the update matters: only the switch waits; on again, the update still does
         self.assertEqual(self.waits(out, 'potato'), [0, 4, 1, 4])
+
+    def test_a_new_load_order_waits(self):
+        out = self.run_check('en', 'switch:potato:1', 'switch:by-hand:1', 'rows', 'order:start', 'order', 'order:reverse', 'order',
+                             'order:reverse', 'order', 'switch:potato:0', 'rows', 'order', 'switch:potato:1', 'rows', 'order')
+        self.assertEqual([l[-1] for l in out.splitlines() if l.startswith('order waits=')], list('01000'))
 
     def test_an_update_taken_back_waits_for_nothing(self):
         (self.mods / 'potato' / 'library.ini').write_text('version=0.9\n', encoding='utf-8', newline='\n')
@@ -434,6 +450,67 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertEqual(len(named), 1, named)
         self.assertRegex(named[0], r'^cheats other-pack\|[^,]+$')
         self.assertNotIn('cheats', rows['sky-pack']['cats'])
+
+    # ---- installing from a row
+    def test_turning_an_available_row_on_installs_it(self):
+        out = self.run_check('en', 'left', 'set:hello:1', 'rows', 'left')
+        self.assertIn('set 0', out)
+        h = self.rows(out)['hello']
+        self.assertNotIn('A', h['flags'])               # installed now, and off
+        self.assertIn('R', h['flags'])
+        self.assertEqual(h['on'], '0')
+        listed = [l.split()[1:] for l in out.splitlines() if l.startswith('listed')]
+        self.assertEqual(listed, [['potato'], ['potato', 'hello']])   # what the library has again once it is removed
+
+    def test_a_row_the_game_cannot_install(self):
+        (self.mods / 'hello.unmet').write_text('globe')
+        for mod in ('far-pack', 'hello'):                # only on its own page; needs what this game hasn't got
+            out = self.run_check('en', f'set:{mod}:1', 'rows')
+            self.assertIn('set -1', out)
+            self.assertIn('A', self.rows(out)[mod]['flags'])
+
+    def test_mods_past_the_list_are_counted(self):
+        def left(n):
+            self.write_lib([['m%03d' % i, 'romfs', '0', '0', '0', '', 'M', '', '', '', '', '', 'folder', '', '', '', ''] for i in range(n)])
+            return next(l for l in self.run_check('en', 'left').splitlines() if l.startswith('left out '))
+        self.assertEqual(left(1), 'left out 0')
+        self.assertEqual(left(512), 'left out 0')
+
+    # ---- an entry the game knows (mod_catalog_withdrawn.h, mod_catalog_part_names.h)
+    TWEAKS = [['tw.' + part, 'romfs', on, '0', '0', 'fhav6x-tweaks', 'Tweaks mod: ' + name, 'Fhav6X', '1.0', '', '', 'Tweaks mod', NEXUS,
+               part, includes, '', ''] for part, name, on, includes in
+              (('all', 'All tweaks', '0', 'probe,multiguns'), ('probe', 'Probe tweak', '1', ''), ('multiguns', 'More multiguns', '0', ''))]
+
+    def known(self, **on):
+        rows = [r[:2] + [on.get(r[13], r[2])] + r[3:] for r in self.TWEAKS]
+        self.write_lib(LIB + rows)
+        for r in rows:
+            (self.mods / r[0] / 'romfs').mkdir(parents=True, exist_ok=True)
+            (self.mods / r[0] / 'library.ini').write_text(f'group = fhav6x-tweaks\npart = {r[13]}\nsource = {NEXUS}\n', encoding='utf-8')
+
+    def test_a_known_entry_has_our_card(self):
+        self.known()
+        out = self.run_check('fr', 'rows')
+        t = self.rows(out)['fhav6x-tweaks']
+        self.assertEqual((t['name'], t['cat'], t['points']), ('Retouches de Fhav6X', 'quality-of-life', 'P1;P2;P3'))
+        self.assertEqual(self.parts(out, 'fhav6x-tweaks')['probe'][0], 'Sondes modifi\u00e9es')
+        self.assertEqual(self.parts(out, 'fhav6x-tweaks')['multiguns'][0], 'More multiguns')   # no name of ours: the library's
+
+    def test_a_part_no_longer_offered(self):
+        self.known()
+        out = self.run_check('en', 'part:fhav6x-tweaks:all:1', 'rows')
+        self.assertIn('part -1', out)
+        self.assertTrue(self.parts(out, 'fhav6x-tweaks')['all'][1].startswith('Old data.\\n\\n'))
+        out = self.run_check('en', 'set:fhav6x-tweaks:0', 'set:fhav6x-tweaks:1', 'rows')   # not with the entry's switch either
+        self.assertEqual({k: v[2] for k, v in self.parts(out, 'fhav6x-tweaks').items()}, {'all': 'b:0', 'probe': 'b:1', 'multiguns': 'b:1'})
+        self.write_lib([r for r in LIB + [t[:2] + ['0'] + t[3:] for t in self.TWEAKS] if r[0] not in ('tw.probe', 'tw.multiguns')])
+        self.assertIn('set -1', self.run_check('en', 'set:fhav6x-tweaks:1', 'rows'))   # the only part here: nothing goes on
+        self.known(all='1')                             # on from an older version: it says so, and can be turned off
+        out = self.run_check('en', 'rows')
+        self.assertEqual(self.rows(out)['fhav6x-tweaks']['health'], '1:All tweaks: Old data: turn it off.')
+        out = self.run_check('en', 'part:fhav6x-tweaks:all:0', 'rows')
+        self.assertIn('part 0', out)
+        self.assertEqual(self.rows(out)['fhav6x-tweaks']['health'], '0:')
 
 
 if __name__ == '__main__':
