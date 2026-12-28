@@ -180,6 +180,17 @@ int main(void) {
     CHECK(cat_set_on(photo, 0) == 0 && r->waits == CAT_WAITS_SWITCH, "a mod in parts goes on waiting when the rest is turned off");
     CHECK(cat_set_on(-1, 1) == -1 && cat_set_on(cat_count(), 1) == -1, "no such row");
 
+    // a mod in parts: off is every part off, so one of them can go on again alone
+    int part[2], np = 0;
+    for (int i = 0; i + 1 < cat_setting_count() && np < 2; i++)
+        if (g_settings[i].row == g_settings[i + 1].row) part[0] = i, part[1] = i + 1, np = 2;
+    CHECK(np == 2, "the fixture has a mod with two settings");
+    CatRow *pack = (CatRow *)cat_row(g_settings[part[0]].row);
+    pack->flags |= CAT_F_PARTS, pack->on = 1, pack->health = CAT_HEALTH_OK;
+    for (int i = 0; i < 2; i++) strcpy(g_settings[part[i]].stored, "b:1");
+    CHECK(cat_set_on(g_settings[part[0]].row, 0) == 0 && !strcmp(g_settings[part[1]].stored, "b:0"), "off: no part is on");
+    CHECK(cat_set_on_part(part[1], 1) == 0 && pack->on && !strcmp(g_settings[part[0]].stored, "b:0"), "one part on again, not the other");
+
     if (!failed) printf("ok\n");
     return failed;
 }

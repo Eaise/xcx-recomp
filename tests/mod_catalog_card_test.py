@@ -305,6 +305,14 @@ class ModCatalogCardTest(unittest.TestCase):
         r = self.rows(self.run_check('en', 'rows', extra=('lua:lua-camera:1:', 'unmet:lua-camera:x')))['lua-camera']
         self.assertEqual(r['health'], '0:')
 
+    def test_a_mod_in_parts_goes_on_whole_or_not_at_all(self):
+        lib = [[f'pack-{x}', 'romfs', '0', '0', '0', 'pack', f'Pack {x}', 'X', '1.0.0', '', ''] for x in 'abc']
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
+        out = self.run_check('en', 'rows', 'full:pack-b', 'set:pack:1', 'on', 'full:', 'set:pack:1', 'on',
+                             'stuck:pack-b', 'set:pack:0', 'on', 'stuck:', 'set:pack:0', 'on').splitlines()
+        self.assertEqual([x.rstrip() for x in out if x in ('set -1', 'set 0') or x.split(' ')[0] == 'on'],
+                         ['set -1', 'on', 'set 0', 'on pack-a pack-b pack-c', 'set -1', 'on pack-a pack-b pack-c', 'set 0', 'on'])
+
     def test_a_mod_json_over_1_mb_is_named_once(self):
         self.write('pose-kit/mod.json', json.dumps({'card': {'tagline': 'Too much'}, 'x-notes': 'x' * (1 << 20)}))
         out = self.run_check('en', 'rows', 'switch:old-pose:1', 'switch:old-pose:0', 'rows')
