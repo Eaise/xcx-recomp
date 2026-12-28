@@ -187,6 +187,12 @@ int main(void) {
     CHECK(cat_plan_toggle(weather, 1, &plan) == 1 && plan.blocked[0], "a missing need blocks");
     const uint64_t gen = cat_generation();
     CHECK(cat_set_on(photo, 1) == 0 && cat_row(photo)->on && cat_generation() != gen, "a switch changes the row");
+    CatRow *r = (CatRow *)cat_row(photo);   // a mod whose switch waits for the next start
+    r->applies = CAT_APPLIES_RESTART, r->flags = 0, r->waits = 0;
+    CHECK(cat_set_on(photo, 0) == 0 && r->waits == CAT_WAITS_SWITCH, "turned off: waits");
+    CHECK(cat_set_on(photo, 1) == 0 && !r->waits, "turned back: nothing waits");
+    r->flags = CAT_F_PARTS, r->waits = CAT_WAITS_SWITCH;   // in parts, one of them turned off before and waiting
+    CHECK(cat_set_on(photo, 0) == 0 && r->waits == CAT_WAITS_SWITCH, "a mod in parts goes on waiting when the rest is turned off");
     CHECK(cat_set_on(-1, 1) == -1 && cat_set_on(cat_count(), 1) == -1, "no such row");
 
     // a mod in parts: off is every part off, so one of them can go on again alone

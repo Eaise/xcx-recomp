@@ -18,8 +18,10 @@
 // the cards) and B back are the window's (catalog_window.cpp), which asks catalog_page_holds_keys first.
 #include "ui/catalog_page.h"
 #include "ui/catalog_page_parts.h"
+#include "ui/catalog_restart.h"
 #include "ui/catalog_window.h"
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,10 +32,13 @@
 
 #include "ui/catalog_covers.h"
 #include "ui/catalog_readme.h"
+#include "ui/catalog_settings.h"
 #include "ui/catalog_tutorial.h"
 #include "ui/menu_look.h"
 
 extern "C" {
+#include "mod_catalog_job.h"
+#include "mod_catalog_restart.h"
 #include "builtin_mods.h"
 #include "mod_catalog_card.h"
 #include "mod_catalog_deps.h"
@@ -63,6 +68,13 @@ int catpage::g_moved = -1;
 bool catpage::g_right;
 bool catpage::g_pad;
 float catpage::g_scroll_to = -1;
+char catpage::g_focus_key[CAT_ID + 8];
+bool catpage::g_focus_new;
+bool catpage::g_focus_btn;
+bool catpage::g_has_rows;
+bool catpage::g_forget_ask;
+char catpage::g_note[256];
+double catpage::g_note_until;
 std::vector<Stop> catpage::g_stops;
 int catpage::g_stop = STOP_NONE;
 
@@ -82,32 +94,63 @@ static int g_took_back = -1;         // the frame the page used B itself (the wi
 static char g_say[512];              // the action bar's line for a while (catalog_page_note)
 static double g_say_until;
 static bool g_say_plain;             // it is no fault: dim, not amber
+static double g_page_until;          // ... or, after "Open its page", whether the browser started, and the address
+static int g_opened;                 // Open page was pressed: 1 the browser started, -1 it did not, 0 not pressed
+static int g_copied;                 // Copy link was pressed: 1 it is on the clipboard, -1 it is not; the later of the two shows
+enum { BAR_NONE, BAR_SWITCH, BAR_X, BAR_ACTION, BAR_REMOVE, BAR_PAGE };   // PAGE: over the bar, beside the byline (page_btn)
+static int g_bar_at;                 // AT_BAR: the piece under it
+static bool g_remove_ask;            // the action bar asks "Remove ...?"
+static char g_remove_part[CAT_ID];   // ... about this part alone; "" the mod
+static int g_remove_sel;             // ... the choice under the cursor: 0 No, 1 Remove
+static double g_hold_from = -1;      // when Y went down on a mod that can go: held for kHold, it asks
+static const double kHold = 0.6;
 // A box over the page shows Dear ImGui's cursor (kit::box_begin). Once it is gone the page's A is the page's again, not a button's over it.
 static bool g_boxed, g_cursor_was;
 static ImGuiID g_owner_id;           // the page's id as the owner of the X button
 static int g_body_tab = -1;          // the tab whose body was drawn last (a tab change starts at the top)
 static bool g_up_held;               // UP brought the cursor to the tabs or the bar and is still down: it goes no further until pressed again
 static float g_page_top;             // where the page starts on the screen: what is above it is the window's
+static bool g_up_wait;               // UP was pressed on a row, g_up_from (0: Dear ImGui took the cursor off a row its window cuts):
+static ImGuiID g_up_from;            // ... when the cursor is still there at the next frame, it was the first
+static bool g_body_nav;              // the body had Dear ImGui's cursor at the last frame
 static float g_head_y = -1;          // the heading the D-pad went to last, which may be too far down to stand at the top
 static bool g_pane_top;              // a picture was stepped to: the right pane shows it
 void catpage::cursor_to(int at) {
     g_at = at, g_stop = STOP_NONE, g_moved = ImGui::GetFrameCount(), g_up_held = true;
     if (at != AT_BODY) ImGui::SetNavCursorVisible(false);
 }
+void catpage::note(const char *t) {
+    snprintf(g_note, sizeof g_note, "%s", t);
+    g_note_until = ImGui::GetTime() + 5.0;
+}
+catpage::PartAt catpage::g_part;
+const char *catpage::g_row_word;
+void catpage::ask_remove(const char *part) {
+    snprintf(g_remove_part, sizeof g_remove_part, "%s", part);
+    g_remove_ask = true, g_remove_sel = 0, g_hold_from = -1;
+}
+// The cursor is on a part's row: X switches that part, not the mod.
+static bool on_part(void) { return g_tab == TAB_SETTINGS && g_at == AT_BODY && g_part.key[0] && GImGui->NavCursorVisible; }
 void catalog_page_note(const char *text, bool plain) {
     g_say_plain = plain;
     snprintf(g_say, sizeof g_say, "%s", text);
     g_say_until = ImGui::GetTime() + 8.0;
 }
 
-void catalog_page_open(int row) {
+void catalog_page_open(int row, const char *key) {
     const CatRow *r = cat_row(row);
     if (!r) return;
     g_row = row;
     g_opening = true;
     snprintf(g_id, sizeof g_id, "%s", r->id);
-    g_say[0] = 0;
-    g_tab = TAB_OVERVIEW, g_at = AT_BODY, g_stop = STOP_NONE, g_head_y = -1;
+    g_say[0] = 0, g_page_until = 0;
+    g_opened = g_copied = 0;
+    g_remove_ask = false;
+    g_part.key[0] = 0;
+    g_hold_from = -1;   // a Y still down is the last page's
+    snprintf(g_focus_key, sizeof g_focus_key, "%s", key ? key : "");
+    g_focus_new = true, g_focus_btn = false, g_up_wait = false, g_note[0] = 0;
+    g_tab = key && *key ? TAB_SETTINGS : TAB_OVERVIEW, g_at = AT_BODY, g_stop = STOP_NONE, g_head_y = -1;   // a settings search hit opens on its row
     g_shot = 0;
     g_right = false, g_right_item = 0;
     g_notes_all = false;
@@ -115,8 +158,8 @@ void catalog_page_open(int row) {
     g_files_again = true;
     g_boxed = false;
     g_scroll_to = -1, g_body_tab = -1;
-    ImGui::SetNavCursorVisible(false);   // the keys start on the page, not on a button above it that had them last
-    rt_log("catalog: page %s", r->id);
+    if (g_tab != TAB_SETTINGS) ImGui::SetNavCursorVisible(false);   // the keys start on the page, not on a button above it that had them last
+    rt_log("catalog: page %s%s%s", r->id, key && *key ? " at " : "", key ? key : "");
 }
 
 void catalog_page_close(void) {
@@ -133,19 +176,20 @@ static bool above_page(void) {
     ImGuiWindow *w = GImGui->NavWindow;
     return cursor_shown() && w && ImGui::WindowRectRelToAbs(w, w->NavRectRel[GImGui->NavLayer]).Max.y <= g_page_top + 1;
 }
-static bool has_switch(const CatRow *r);
+static bool bar_empty(void), bar_at_top(void);
 
 // The keys the page itself answers to are kept from Dear ImGui, which would move its cursor to that button, or press it, with the
 // same press.
-static void keep_keys(const CatRow *r) {
+static void keep_keys(void) {
     if (ImGui::GetIO().WantTextInput) return;
     const auto keep = [](std::initializer_list<ImGuiKey> keys) { for (ImGuiKey k : keys) ImGui::SetKeyOwner(k, g_owner_id); };
     if (!ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) && !ImGui::IsKeyDown(ImGuiKey_UpArrow)) g_up_held = false;
+    if (g_tab == TAB_SETTINGS && g_at == AT_BODY && !g_remove_ask) return;   // there they are the rows'
     const bool above = above_page();
-    if (!above) keep({ImGuiKey_GamepadFaceDown, ImGuiKey_Enter, ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow});
+    if (g_remove_ask || !above) keep({ImGuiKey_GamepadFaceDown, ImGuiKey_Enter, ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow});
     keep({ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow});
-    const bool top = !g_up_held && (g_at == AT_BAR || (g_at == AT_TABS && !has_switch(r)));   // UP goes on to what is over the page
-    if (!above && !top) keep({ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow});
+    const bool top = !g_up_held && ((g_at == AT_BAR && bar_at_top()) || (g_at == AT_TABS && bar_empty()));   // UP goes on to what is over the page
+    if (g_remove_ask || (!above && !top)) keep({ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow});
     // after a click in a pane, which takes no keys of Dear ImGui's, UP starts from the window
     if (!above && top && GImGui->NavWindow && (GImGui->NavWindow->Flags & ImGuiWindowFlags_NoNavInputs)) ImGui::FocusWindow(ImGui::GetCurrentWindow());
 }
@@ -156,7 +200,7 @@ int catalog_page_row(void) {   // by its id: the rows may have been built anew s
     const CatRow *r = cat_row(g_row);
     return r && !strcmp(r->id, g_id) ? g_row : cat_find(g_id);
 }
-bool catalog_page_holds_keys(void) { return g_row >= 0 && g_took_back == ImGui::GetFrameCount(); }
+bool catalog_page_holds_keys(void) { return g_row >= 0 && (g_remove_ask || g_took_back == ImGui::GetFrameCount()); }
 
 bool catpage::popup_open(void) { return ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId); }
 bool catpage::pressed(ImGuiKey pad, ImGuiKey key, bool repeat) {
@@ -609,12 +653,21 @@ static int author_notes(float scale) {
     return items;
 }
 
+// What it needs isn't here yet, but the library is bringing it.
+static bool need_comes(const CatDep &d) {
+    const int row = cat_dep_row(&d);
+    CatJob job;
+    return d.state == CAT_DEP_MISSING && row >= 0 && cat_row_job(row, &job) == CAT_JOB_INSTALLING;
+}
+
 static void dep_line(const CatDep &d, char *out, size_t cap) {
-    char words[CAT_VERSION * 4];
+    char words[CAT_VERSION * 4], name[CAT_NAME], missing[300];
     cat_range_words(d.range, words, sizeof words);
+    snprintf(name, sizeof name, "%s", d.name[0] ? d.name : d.id);
     const char *st = menu_text(d.state == CAT_DEP_MET ? UI_CAT_PAGE_DEP_ON : d.state == CAT_DEP_OFF ? UI_CAT_PAGE_DEP_OFF
-                               : d.state == CAT_DEP_WRONG_VERSION ? UI_CAT_PAGE_DEP_VERSION : UI_CAT_P_WORKS_MISSING);
-    snprintf(out, cap, "%s%s%s  ·  %s", d.name[0] ? d.name : d.id, words[0] ? " " : "", words, st);
+                               : d.state == CAT_DEP_WRONG_VERSION ? UI_CAT_PAGE_DEP_VERSION : UI_CAT_PAGE_DEP_CLASH);
+    if (d.state == CAT_DEP_MISSING) cat_missing_need(&d, name, sizeof name, missing, sizeof missing), st = need_comes(d) ? menu_text(UI_CAT_QUEUE_COMING) : missing;
+    snprintf(out, cap, "%s%s%s  ·  %s", name, words[0] ? " " : "", words, st);
 }
 
 static ImU32 dep_col(int state) {
@@ -651,7 +704,8 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
     for (int k = 0; r->health_why[0] && k < r->need_count; k++)
         if (r->needs[k].state != CAT_DEP_MET && (strstr(r->health_why, r->needs[k].id) || (r->needs[k].name[0] && strstr(r->health_why, r->needs[k].name))))
             said_below = true;
-    if (r->health == CAT_HEALTH_OK) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
+    if (r->health == CAT_HEALTH_OK && r->unsure) dot_line(menu_text(r->unsure == CAT_UNSURE_CHECKING ? UI_CAT_QUEUE_CHECKING : UI_CAT_QUEUE_CHECK_LATER), kit::kDim, look::kText, scale);
+    else if (r->health == CAT_HEALTH_OK) dot_line(menu_text(UI_CAT_PAGE_HEALTH_OK), kit::kHealthOk, look::kText, scale);
     else if (!said_below) dot_line(r->health_why[0] ? r->health_why : menu_text(UI_CAT_PAGE_HEALTH_NOTE), health_col(r->health), look::kText, scale);
     if (r->fyi[0]) dot_line(r->fyi, kit::kDim, kit::kDim, scale);
     if (const char *says = language_line(row, r); says[0]) dot_line(says, kit::kHealthNote, look::kText, scale);
@@ -665,7 +719,7 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         const int i = cat_dep_row(&r->needs[k]);
         ImGui::PushID(k);
         if (g_right_item == ++link) g_right_opens = i >= 0;
-        if ((link_line("##need", t, dep_col(r->needs[k].state), g_right && g_right_item == link, scale) || g_link_hit == link) && i >= 0) catalog_page_open(i);
+        if ((link_line("##need", t, need_comes(r->needs[k]) ? kit::kHealthNote : dep_col(r->needs[k].state), g_right && g_right_item == link, scale) || g_link_hit == link) && i >= 0) catalog_page_open(i);
         ImGui::PopID();
     }
     for (int k = 0; k < r->conflict_count; k++) {
@@ -683,6 +737,10 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         ImGui::PopID();
     }
     g_right_links = link;
+    if (r->cheat_parts[0]) {
+        snprintf(t, sizeof t, menu_text(UI_CAT_P_CASUAL_PARTS), r->cheat_parts);
+        dot_line(t, kit::kHealthNote, look::kText, scale);
+    } else if (cat_row_in(r, CAT_CATEGORY_CHEATS)) dot_line(menu_text(UI_CAT_P_CASUAL), kit::kHealthNote, look::kText, scale);
     dot_line(menu_text(r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
     const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
     dot_line(menu_text(kAppliesText[ap]), ap == CAT_APPLIES_LIVE ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
@@ -703,6 +761,8 @@ static void performance(const CatRow *r, float scale) {
 
 // ---- the action bar
 
+enum { BTN_NONE, BTN_INSTALL, BTN_UPDATE, BTN_RESTART, BTN_OPEN };
+
 struct Bar {
     int sw;                 // the switch: 0 none (not installed), 1 on, 2 off, 3 waits (amber), 4 can't turn on (grey)
     bool sw_right;          // the knob at the right (on, or a wait to turn on)
@@ -711,19 +771,119 @@ struct Bar {
     const char *cap;        // a button cap before the line ("X"), NULL none
     char line[CAT_LINK + 300];
     ImU32 line_col;
+    char url[400];          // under the line: the address Open page opens, to type where no browser starts (a Steam Deck in game mode)
+    const char *then;       // under the address: what to do with the download, NULL none
+    bool copy;              // Copy link on X, before the button
+    float progress;         // >= 0: a bar in place of the line
+    int button;             // BTN_*, the button at the right (A)
+    bool button_greyed;
+    bool remove;            // Y Remove at the right
 };
 
-// Its switch waits: for the next start, or for the next load of a save.
+static const char *pct_head(UiTextId with, UiTextId without, const CatJob &job, char *buf, size_t cap) {
+    if (job.progress >= 0) snprintf(buf, cap, menu_text(with), (int)(100.0f * job.progress));
+    else snprintf(buf, cap, "%s", menu_text(without));
+    return buf;
+}
+
+static void append(char *out, size_t cap, const char *t) {
+    if (!t || !t[0]) return;
+    const size_t n = strlen(out);
+    snprintf(out + n, cap - n, "%s%s", n ? " · " : "", t);
+}
+
+static const char *opened_line(void) {
+    return menu_text(g_copied > 0 ? UI_CAT_GET_COPIED : g_copied < 0 ? UI_CAT_GET_COPY_FAILED
+                     : g_opened > 0 ? UI_CAT_JOB_OPENED : g_opened < 0 ? UI_CAT_JOB_NOT_OPENED : UI_CAT_JOB_OTHER_SITE);
+}
+
+// The library works on another mod (its name, "" while it reads its list): Install and Update are greyed, and this says why.
+static void busy_line(const char *with, Bar *b) {
+    if (with[0]) snprintf(b->line, sizeof b->line, menu_text(UI_CAT_GRID_BUSY), with);
+    else snprintf(b->line, sizeof b->line, "%s", menu_text(UI_CAT_GRID_BUSY_READING));
+    b->cap = NULL, b->line_col = kSub;
+}
+
+// Its switch waits: for the next start, or for the next load of a save. A setting that waits is no switch.
 static bool switch_waits(const CatRow *r) {
-    return (r->flags & CAT_F_PENDING) && (r->applies == CAT_APPLIES_RESTART || r->applies == CAT_APPLIES_LOAD);
+    return r->applies == CAT_APPLIES_RESTART ? (r->waits & CAT_WAITS_SWITCH) != 0
+           : r->applies == CAT_APPLIES_LOAD && (r->flags & CAT_F_PENDING) && !(r->waits & CAT_WAITS_SETTING);
 }
 
 static Bar bar_of(const CatRow *r) {
     Bar b = {};
-    b.line_col = kSub, b.head_col = kOffText;
+    b.progress = -1, b.line_col = kSub, b.head_col = kOffText;
+    CatJob job;
+    cat_row_job(g_row, &job);
+    const bool job_here = job.state != CAT_JOB_NONE && job.state != CAT_JOB_FAILED && job.state != CAT_JOB_LEFT;
+    char busy_with[CAT_NAME + CAT_LABEL];   // a part's name is its entry's and its own (cat_mod_name)
+    const bool busy = cat_library_busy(busy_with, sizeof busy_with) != 0;
+    char t[CAT_LINE + 64];
     if (r->flags & CAT_F_AVAILABLE) {
+        if (job_here) {
+            snprintf(b.head, sizeof b.head, "%s", pct_head(UI_CAT_P_INSTALLING, UI_CAT_P_INSTALLING_WAIT, job, t, sizeof t));
+            b.head_col = look::kText;
+            b.progress = fmaxf(job.progress, 0);
+            return b;
+        }
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_P_NOT_INSTALLED));
         b.head_col = look::kText;
+        if (r->flags & CAT_F_MANUAL) {   // the library can't fetch it: where to get it
+            char site[CAT_LINK];
+            cat_row_site(r, site, sizeof site);
+            if (site[0]) snprintf(b.head, sizeof b.head, menu_text(UI_CAT_JOB_GET_FROM), site);
+            else snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_JOB_GET_PAGE));
+            snprintf(b.line, sizeof b.line, "%s", opened_line());
+            snprintf(b.url, sizeof b.url, "%s", r->homepage);
+            b.then = menu_text(UI_CAT_GET_THEN);
+            if (r->homepage[0]) b.button = BTN_OPEN, b.copy = true;
+            return b;
+        }
+        if (r->size) snprintf(t, sizeof t, menu_text(UI_CAT_P_SIZE), std::max(0.1, r->size / 1048576.0)), append(b.line, sizeof b.line, t);
+        for (int k = 0; k < r->need_count; k++)   // what it needs that is not here: Install asks about it
+            if (r->needs[k].state == CAT_DEP_MISSING) {
+                char name[CAT_NAME], why[300];
+                cat_missing_need(&r->needs[k], name, sizeof name, why, sizeof why);
+                snprintf(t, sizeof t, menu_text(UI_CAT_P_NEEDS_FIRST), name);
+                append(b.line, sizeof b.line, t);
+            }
+        // where it installs from: the site it is on, or the mod library itself
+        if (r->source == CAT_SRC_NEXUS || r->source == CAT_SRC_GAMEBANANA) snprintf(t, sizeof t, menu_text(UI_CAT_P_FROM), cat_source_name(r->source));
+        else snprintf(t, sizeof t, "%s", menu_text(UI_CAT_P_FROM_LIBRARY));
+        append(b.line, sizeof b.line, t);
+        if (job.why[0]) {   // failed, or the player kept what was there
+            b.line_col = cat_job_line(&job, b.line, sizeof b.line) ? kit::kCaution : kSub;
+        } else {
+            cat_library_offline_text(t, sizeof t);
+            if (t[0]) snprintf(b.line, sizeof b.line, "%s", t), b.line_col = kit::kHealthNote;
+        }
+        if (r->unmet[0]) {   // it needs something this game lacks: the library refuses it, so the reason shows first
+            const bool newer = !strcmp(r->unmet, "install") || !strcmp(r->unmet, "needs");
+            snprintf(b.line, sizeof b.line, menu_text(newer ? UI_CAT_LIBRARY_NEWER : UI_CAT_LIBRARY_UNMET), r->unmet);
+            b.line_col = kit::kHealthNote;
+        }
+        if (busy && !r->unmet[0]) busy_line(busy_with, &b);
+        b.button = BTN_INSTALL, b.button_greyed = r->unmet[0] != 0 || busy;   // one at a time
+        return b;
+    }
+    const bool ours = (r->flags & CAT_F_BUILTIN) != 0;
+    b.remove = (r->flags & CAT_F_REMOVABLE) && !ours;
+    // its switch waits: for the next start, or for the next load of a save
+    const bool pending = switch_waits(r);
+    if (job_here && job.state == CAT_JOB_REMOVING) {
+        snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_JOB_REMOVING));
+        b.head_col = look::kText;
+        b.remove = false;
+        return b;
+    }
+    if (job_here) {   // an update downloading
+        b.sw = r->on ? 1 : 2, b.sw_right = r->on;
+        snprintf(b.head, sizeof b.head, "%s", job.state == CAT_JOB_INSTALLING   // in another mod's place
+                 ? pct_head(UI_CAT_P_INSTALLING, UI_CAT_P_INSTALLING_WAIT, job, t, sizeof t)
+                 : pct_head(UI_CAT_P_UPDATING, UI_CAT_JOB_UPDATING, job, t, sizeof t));
+        b.head_col = look::kText;
+        b.progress = fmaxf(job.progress, 0);
+        b.remove = false;
         return b;
     }
     if (!r->on && r->health == CAT_HEALTH_BLOCKED) {   // can't turn on: the reason in red
@@ -731,9 +891,7 @@ static Bar bar_of(const CatRow *r) {
         snprintf(b.head, sizeof b.head, "%s", r->health_why[0] ? r->health_why : menu_text(UI_CAT_P_CANT_ON));
         b.head_col = kBadText;
         snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_SEE_COMPAT));
-        return b;
-    }
-    if (switch_waits(r)) {   // amber, X again undoes it
+    } else if (pending) {   // waits for the next start or load: amber, X again undoes it
         b.sw = 3, b.sw_right = r->on;
         const bool start = r->applies == CAT_APPLIES_RESTART;
         snprintf(b.head, sizeof b.head, "%s", menu_text(r->on ? (start ? UI_CAT_P_ON_NEXT_START : UI_CAT_P_ON_NEXT_LOAD)
@@ -741,11 +899,12 @@ static Bar bar_of(const CatRow *r) {
         b.head_col = kPendText;
         b.cap = g_pad ? "X" : "Space";
         snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_UNDO));
+        if (cat_row_waits_for_start(r) && cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;
     } else if (r->on) {
         b.sw = 1, b.sw_right = true;
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_MENU_ON));
         b.head_col = kOnText;
-        if (r->flags & CAT_F_BUILTIN) snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_BUILTIN_LINE));
+        if (ours) snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_BUILTIN_LINE));
         else {
             static const UiTextId kAt[] = {UI_CAT_P_AT_ONCE, UI_CAT_P_AT_AREA, UI_CAT_P_AT_LOAD, UI_CAT_P_AT_START};
             const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
@@ -758,22 +917,84 @@ static Bar bar_of(const CatRow *r) {
     } else {
         b.sw = 2;
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_MENU_OFF));
+        b.head_col = kOffText;
         b.cap = g_pad ? "X" : "Space";
         snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_OFF_LINE));
     }
-    if (r->flags & CAT_F_PARTS) {   // this switch is every part's, and says so
-        char t[sizeof b.head];
+    if ((r->flags & CAT_F_PARTS) && b.sw && b.sw != 4) {   // this switch is every part's, and says so
         snprintf(t, sizeof t, menu_text(UI_CAT_PN_WHOLE), b.head);
         snprintf(b.head, sizeof b.head, "%s", t);
+        if (b.cap && on_part()) b.cap = NULL, snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_PN_WHOLE_LINE));   // X is the part's
     }
+    if (!pending && cat_waits_line(r, t, sizeof t)) {   // an update that came, or a setting read at start
+        snprintf(b.line, sizeof b.line, "%s", t);   // through t: without a wait it empties what it is given
+        b.cap = NULL, b.line_col = kPendText;
+        if (cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;
+    }
+    if (cat_update_line(r, t, sizeof t)) {   // the library has another version: both, and Update
+        snprintf(b.line, sizeof b.line, "%s", t);
+        b.cap = NULL, b.line_col = kSub;
+        b.button = BTN_UPDATE, b.button_greyed = busy;
+        if (busy) busy_line(busy_with, &b);
+    }
+    else if ((r->flags & CAT_F_UPDATE_PAGE) && !b.button && r->homepage[0]) {   // the newer version is on its page only
+        snprintf(b.line, sizeof b.line, "%s", g_opened || g_copied ? opened_line() : menu_text(UI_CAT_FILE_PAGE_NEWER));
+        if (g_opened) snprintf(b.url, sizeof b.url, "%s", r->homepage);
+        b.cap = NULL, b.line_col = kSub;
+        b.button = BTN_OPEN;
+    }
+    ModLibStatus st;
+    modlib_status(&st);
+    if (!busy && job.why[0]) {
+        b.cap = NULL, b.line_col = cat_job_line(&job, b.line, sizeof b.line) ? kit::kCaution : kSub;
+    } else if (!busy && !(r->waits & CAT_WAITS_UPDATE) && !(r->flags & CAT_F_UPDATE) && !strcmp(st.last_id, r->id) && st.last_outcome == MODLIB_DONE_UPDATED &&
+               st.last_kind == MODLIB_JOB_UPDATE) {
+        if (r->version[0]) snprintf(b.line, sizeof b.line, menu_text(UI_CAT_JOB_UPDATED), r->version);   // off: nothing waits
+        else snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_LIBRARY_UPDATED));
+        b.cap = NULL, b.line_col = kit::kHealthOk;
+    }
+    if (busy) b.remove = false;
     return b;
 }
 
-// The cursor can go to the bar: it has a switch that works.
-static bool has_switch(const CatRow *r) {
-    const int sw = bar_of(r).sw;
-    return sw && sw != 4;
+// "Open its page", beside the byline: a mod that isn't ours and has a page. Not while the action bar has that button.
+static bool page_btn(const CatRow *r, const Bar &b) {
+    return r->homepage[0] && !(r->flags & CAT_F_BUILTIN) && b.button != BTN_OPEN;
 }
+// Its words, with the site's name where that is known.
+static const char *page_btn_word(const CatRow *r, char *buf, size_t cap) {
+    static const struct { const char *host, *name; } kSites[] = {{"gamebanana.com", "GameBanana"}, {"nexusmods.com", "Nexus Mods"}, {"github.com", "GitHub"}};
+    const char *h = strncmp(r->homepage, "https://", 8) ? "" : r->homepage + 8;
+    if (!strncmp(h, "www.", 4)) h += 4;
+    for (const auto &s : kSites) {
+        const size_t n = strlen(s.host);
+        if (strncmp(h, s.host, n) || (h[n] && !strchr("/?#:", h[n]))) continue;
+        snprintf(buf, cap, menu_text(UI_CAT_PN_SITE_PAGE), s.name);
+        return buf;
+    }
+    return menu_text(UI_CAT_PN_ITS_PAGE);
+}
+
+// What the cursor can go to in the bar, from left to right, then the button over it; returns how many.
+static int bar_items(const CatRow *r, const Bar &b, int out[5]) {
+    int n = 0;
+    if (b.sw && b.sw != 4) out[n++] = BAR_SWITCH;
+    if (b.copy) out[n++] = BAR_X;
+    if (b.button && !b.button_greyed) out[n++] = BAR_ACTION;
+    if (b.remove) out[n++] = BAR_REMOVE;
+    if (page_btn(r, b)) out[n++] = BAR_PAGE;
+    return n;
+}
+static bool bar_empty(void) {
+    const CatRow *r = cat_row(g_row);
+    int items[5];
+    return !r || !bar_items(r, bar_of(r), items);
+}
+static bool bar_at_top(void) {   // no "Open its page" over the piece under the cursor
+    const CatRow *r = cat_row(g_row);
+    return !r || g_bar_at == BAR_PAGE || !page_btn(r, bar_of(r));
+}
+static bool bar_on(int item) { return g_at == AT_BAR && g_bar_at == item; }
 
 // The switch: a rounded track and knob; green and glowing when on, amber while a change waits, greyed when
 // it can't turn on. A click turns the mod on or off (through the window's confirm).
@@ -798,52 +1019,268 @@ static bool draw_switch(ImDrawList *dl, ImVec2 a, const Bar &b, float scale) {
     dl->AddRectFilled(a, e, track, r);
     const float kr = r - px(5, scale), kx = b.sw_right ? e.x - r : a.x + r;
     dl->AddCircleFilled(ImVec2(kx, a.y + r), kr, knob, 24);
-    if (g_at == AT_BAR) dl->AddRect(ImVec2(a.x - px(5, scale), a.y - px(5, scale)), ImVec2(e.x + px(5, scale), e.y + px(5, scale)), look::kRim, r + px(5, scale), 0, 2.0f * scale);
+    if (bar_on(BAR_SWITCH)) dl->AddRect(ImVec2(a.x - px(5, scale), a.y - px(5, scale)), ImVec2(e.x + px(5, scale), e.y + px(5, scale)), look::kRim, r + px(5, scale), 0, 2.0f * scale);
     return clicked;
+}
+
+// A button at the bar's right: primary (Install, cyan; Update, green) or quiet (Restart now; Remove in salmon), with
+// its pad cap. Returns true on a click.
+static float bar_button_w(const char *label, const char *cap, float scale) {
+    return ImGui::CalcTextSize(label).x + (cap ? look::cap_width(cap, scale, cap[1] == 0) + px(8, scale) : 0) + px(36, scale);
+}
+static bool bar_btn(const char *id, ImVec2 a, ImVec2 b, const char *label, const char *cap, int kind, bool greyed, bool focus, float scale) {
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(b.x - a.x, b.y - a.y)) && !greyed;
+    ImGui::PopItemFlag();
+    const bool hov = ImGui::IsItemHovered();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    // kind: 0 primary cyan, 1 update green, 2 quiet, 3 remove (salmon)
+    ImU32 fill = kind == 0 ? IM_COL32(29, 107, 117, 255) : kind == 1 ? IM_COL32(42, 74, 31, 255) : IM_COL32(21, 28, 38, 255);
+    ImU32 rim = kind == 0 ? IM_COL32(67, 198, 212, 255) : kind == 1 ? IM_COL32(127, 208, 96, 255) : kind == 3 ? IM_COL32(106, 58, 54, 255) : IM_COL32(58, 70, 82, 255);
+    ImU32 text = kind == 3 ? IM_COL32(255, 176, 160, 255) : look::kText;
+    if (focus) rim = look::kRim;
+    if (hov && !greyed) fill = (fill & 0x00FFFFFF) | 0xFF000000, fill += IM_COL32(12, 14, 16, 0);
+    if (greyed) fill = (fill & 0x00FFFFFF) | IM_COL32(0, 0, 0, 110), rim = (rim & 0x00FFFFFF) | IM_COL32(0, 0, 0, 110), text = look::kDisabled;
+    dl->AddRectFilled(a, b, fill);
+    dl->AddRect(a, b, rim, 0, 0, (kind <= 1 || focus ? 2.0f : 1.0f) * scale);
+    const float cy = (a.y + b.y) * 0.5f;
+    float x = a.x + px(16, scale);
+    if (cap) x += look::cap(dl, x, cy, cap, scale, cap[1] == 0) + px(8, scale);
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    dl->AddText(ImVec2(x, roundf(cy - ts.y * 0.5f)), text, label);
+    return clicked;
+}
+
+static const char *button_label(int button) {
+    return menu_text(button == BTN_INSTALL ? UI_MODS_INSTALL : button == BTN_UPDATE ? UI_MODS_UPDATE : button == BTN_OPEN ? UI_CAT_JOB_OPEN_PAGE : UI_MODS_RESTART);
+}
+
+static void open_page(const CatRow *r) {
+    g_opened = plat_open_url(r->homepage) ? 1 : -1, g_copied = 0;
+    rt_log("catalog: %s's page %s%s", r->id, r->homepage, g_opened > 0 ? "" : ": could not start the browser");
+}
+
+static void do_button(int row, const CatRow *r, int button, void (*toggle)(int)) {
+    if (button == BTN_INSTALL) {
+        rt_log("catalog: install %s", r->id);
+        if (toggle) toggle(row);
+        else cat_set_on(row, 1);
+    } else if (button == BTN_UPDATE) {
+        rt_log("catalog: update %s", r->id);
+        cat_job_update(r);
+    } else if (button == BTN_OPEN) {
+        open_page(r);
+    } else if (button == BTN_RESTART) {
+        rt_log("catalog: restart now from %s's page", r->id);
+        catalog_restart_request();
+    }
+}
+
+static void open_its_page(const CatRow *r) {   // the button beside the byline; the action bar says for a while how it went
+    g_say[0] = 0;
+    open_page(r);
+    g_page_until = ImGui::GetTime() + 8.0;
+}
+
+static void do_copy(const CatRow *r) {
+    g_copied = plat_clipboard_set(r->homepage) ? 1 : -1;
+    rt_log("catalog: %s's link copied%s", r->id, g_copied > 0 ? "" : ": no clipboard");
+}
+
+// Remove's word on its button: a pad's Y is held, a click or Del is not.
+// brief: where the bar has no room for it (the footer says it too).
+static const char *remove_word(bool brief = false) { return menu_text(g_pad && !brief ? UI_CAT_HOLD_REMOVE : UI_MODS_REMOVE); }
+
+// Nothing is left of the mod to install again once its files are gone (a merged or hand-copied one), so its card goes too.
+// While the library's list hasn't been read, what the mod says of where it came from decides.
+static bool leaves_no_card(const CatRow *r) {
+    if (r->flags & CAT_F_LISTED) return false;
+    return cat_library_state() == CAT_LIBRARY_OK || (r->source == CAT_SRC_IMPORTED && !r->homepage[0]);
+}
+
+static void do_remove(const CatRow *r) {
+    rt_log("catalog: remove %s%s%s accepted", r->id, g_remove_part[0] ? " part " : "", g_remove_part);
+    if (g_remove_part[0]) {
+        cat_job_remove_part(g_row, g_remove_part);
+    } else {
+        if (leaves_no_card(r)) catalog_window_leaves(r->id, r->name);
+        cat_job_remove(r);
+    }
+    g_remove_ask = false;
+}
+
+// The Remove question's line about the mods that need this one, "" when none does. Built anew only when the rows are: the
+// search goes over every row's needs.
+static const char *needed_by_line(int row) {
+    static char line[400];
+    static uint64_t at;
+    static int of = -1;
+    static const char *in;   // the text's own words: another one in another language
+    static char part[CAT_ID];
+    if (at == cat_generation() && of == row && !strcmp(part, g_remove_part) && in == menu_text(UI_CAT_JOB_NEEDS_IT)) return line;
+    at = cat_generation(), of = row, in = menu_text(UI_CAT_JOB_NEEDS_IT);
+    snprintf(part, sizeof part, "%s", g_remove_part);
+    int who[CATP_MISSING_NAMED];
+    const int n = cat_part_needed_by(row, part[0] ? part : NULL, who, CATP_MISSING_NAMED), shown = n < CATP_MISSING_NAMED ? n : CATP_MISSING_NAMED;
+    line[0] = 0;
+    if (!n) return line;
+    char names[CATP_MISSING_NAMED][CAT_NAME], text[300];
+    for (int i = 0; i < shown; i++) {
+        const CatRow *r = cat_row(who[i]);
+        char mark[32] = "", name[CAT_NAME];
+        if (!r->on) snprintf(mark, sizeof mark, " %s", menu_text(UI_CAT_JOB_NEEDS_OFF));
+        cat_text_copy(name, sizeof name - strlen(mark), r->name);   // a long name is cut, not its mark
+        snprintf(names[i], sizeof names[i], "%s%s", name, mark);
+    }
+    cat_names_text(names, shown, n, text, sizeof text);
+    snprintf(line, sizeof line, menu_text(n == 1 ? UI_CAT_JOB_NEEDS_IT_ONE : UI_CAT_JOB_NEEDS_IT), text);
+    return line;
 }
 
 static void action_bar(int row, const CatRow *r, float scale, void (*toggle)(int)) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImFont *f = ImGui::GetFont();
-    const float w = ImGui::GetContentRegionAvail().x, F = ImGui::GetFontSize(), pad = px(18, scale);
+    const float w = ImGui::GetContentRegionAvail().x, F = ImGui::GetFontSize(), pad = px(18, scale), bh = px(44, scale);
     const float hs = roundf(F * 1.05f), ls = roundf(F * 0.78f);
-    Bar b = bar_of(r);
-    if (g_say[0] && ImGui::GetTime() < g_say_until) {
+    Bar b = g_remove_ask ? Bar{} : bar_of(r);
+    if (g_say[0] && ImGui::GetTime() < g_say_until && b.progress < 0) {
         snprintf(b.line, sizeof b.line, "%s", g_say);
-        b.line_col = g_say_plain ? kit::kDim : kit::kHealthNote, b.cap = NULL;
+        b.line_col = g_say_plain ? kit::kDim : kit::kHealthNote, b.cap = NULL, b.url[0] = 0, b.then = NULL;
     }
-    // as tall as its text needs: one row each, more for a state or a reason that wraps beside the switch
-    const float room = w - pad * 2 - (b.sw ? px(84, scale) + px(18, scale) : 0), head_step = roundf(hs * 1.15f);
-    const bool head_two = f->CalcTextSizeA(hs, FLT_MAX, 0, b.head).x > room;
+    else if (ImGui::GetTime() < g_page_until && b.progress < 0 && !g_remove_ask && g_opened) {
+        snprintf(b.line, sizeof b.line, "%s", opened_line());
+        snprintf(b.url, sizeof b.url, "%s", r->homepage);
+        b.line_col = kSub, b.cap = NULL;
+    }
+    // the cap of the button at the right: none while the cursor is on another piece of the bar or a stop of the document, which A then takes
+    const char *a_cap = b.button == BTN_RESTART || (g_at == AT_BAR && g_bar_at != BAR_ACTION) ? NULL : g_pad ? "A" : "Enter";
+    // what is left of the row for the mod's state once its switch and buttons have theirs
+    const auto room_beside = [&](bool brief) {
+        float room = w - pad * 2 - px(12, scale);
+        if (b.sw) room -= px(84, scale) + px(18, scale);
+        if (b.remove) room -= bar_button_w(remove_word(brief), g_pad ? "Y" : "Del", scale) + px(12, scale);
+        if (b.copy) room -= bar_button_w(menu_text(UI_CAT_GET_COPY), g_pad ? "X" : "Space", scale) + px(12, scale);
+        if (b.button) room -= bar_button_w(button_label(b.button), a_cap, scale);
+        return room;
+    };
+    const bool brief = b.remove && ImGui::GetFont()->CalcTextSizeA(hs, FLT_MAX, 0, b.head).x > room_beside(false);
+    // as tall as its text needs: one row each as ever, more for a state or a reason that wraps beside the buttons
+    const float head_step = roundf(hs * 1.15f);
+    const bool head_two = b.progress < 0 && ImGui::GetFont()->CalcTextSizeA(hs, FLT_MAX, 0, b.head).x > room_beside(brief);
     const float head_h = head_two ? hs + head_step : hs;
     float h = px(82, scale), line_h = 0;
-    if (b.line[0]) {
-        const float text_w = room - (b.cap ? look::cap_width(b.cap, scale * 0.85f, b.cap[1] == 0) + px(6, scale) : 0);
-        line_h = f->CalcTextSizeA(ls, FLT_MAX, text_w, b.line).y;
+    if (b.line[0] && b.progress < 0) {
+        float text_w = room_beside(brief);
+        if (b.cap) text_w -= look::cap_width(b.cap, scale * 0.85f, b.cap[1] == 0) + px(6, scale);
+        line_h = ImGui::GetFont()->CalcTextSizeA(ls, FLT_MAX, text_w, b.line).y;
         if (line_h <= ls * 1.5f && !head_two) line_h = 0;
     }
     if (head_two || line_h > 0) h = fmaxf(h, head_h + line_h + px(34, scale));
+    // under that row, as wide as the bar: the address and what to do with the download
+    float below = 0, url_h = 0;
+    if (b.url[0]) below += url_h = ImGui::GetFont()->CalcTextSizeA(ls, FLT_MAX, w - pad * 2, b.url).y + px(4, scale);
+    if (b.then) below += ImGui::GetFont()->CalcTextSizeA(ls, FLT_MAX, w - pad * 2, b.then).y + px(4, scale);
+    if (below > 0) h += below += px(8, scale);
+    // the Remove question: who needs the mod, then where it comes back from
+    const float small = roundf(F * 0.72f), gap = px(5, scale);
+    enum { ASKS = 2 };
+    char ask[ASKS][400] = {"", ""};
+    float ask_w = 0, ask_h[ASKS] = {0, 0}, asks_h = 0;
+    if (g_remove_ask) {
+        snprintf(ask[0], sizeof ask[0], "%s", needed_by_line(row));
+        // where it can be had again from; a mod whose card goes with it can't be brought back from here, which is said louder
+        snprintf(ask[1], sizeof ask[1], "%s", menu_text(g_remove_part[0] ? UI_CAT_PARTS_KEEPS : leaves_no_card(r) ? UI_CAT_P_REMOVE_HAND : UI_CAT_P_REMOVE_LIB));
+        ask_w = w - pad * 2 - px(24, scale) - bar_button_w(menu_text(UI_MODS_REMOVE), NULL, scale) - bar_button_w(menu_text(UI_CAT_NO), NULL, scale);
+        for (int i = 0; i < ASKS; i++)
+            if (ask[i][0]) asks_h += ask_h[i] = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, ask_w, ask[i]).y + gap;
+        h = fmaxf(h, hs + asks_h + px(30, scale));
+    }
     const ImVec2 a = ImGui::GetCursorScreenPos(), e(a.x + w, a.y + h);
     dl->AddRectFilled(a, e, kBarFill);
     dl->AddRect(a, e, kBarRim);
-    const float cy = (a.y + e.y) * 0.5f, right = e.x - pad;
+    const float cy = (a.y + e.y - below) * 0.5f;
+    float right = e.x - pad;
+    char t[CAT_NAME + CAT_LABEL + 64];
+    if (g_remove_ask) {   // Remove: asks first, starting on Cancel
+        const CatSetting *part = g_remove_part[0] ? part_setting(row, g_remove_part) : NULL;
+        snprintf(t, sizeof t, menu_text(UI_CAT_P_REMOVE_ASK), part ? part->label : r->name);
+        const char *rm = menu_text(UI_MODS_REMOVE), *no = menu_text(UI_CAT_NO);
+        const float rw = bar_button_w(rm, NULL, scale), nw = bar_button_w(no, NULL, scale);
+        const ImVec2 ra(right - rw, cy - bh * 0.5f), na(ra.x - px(14, scale) - nw, ra.y);
+        if (bar_btn("##rm_yes", ra, ImVec2(ra.x + rw, ra.y + bh), rm, NULL, 3, false, g_remove_sel == 1, scale)) do_remove(r);
+        else if (bar_btn("##rm_no", na, ImVec2(na.x + nw, na.y + bh), no, NULL, 2, false, g_remove_sel == 0, scale)) {
+            rt_log("catalog: remove %s cancelled", r->id);
+            g_remove_ask = false;
+        }
+        dl->PushClipRect(a, ImVec2(na.x - px(10, scale), e.y), true);
+        float y = roundf(cy - (hs + asks_h) * 0.5f);
+        dl->AddText(ImGui::GetFont(), hs, ImVec2(a.x + pad, y), kBadText, t);
+        y += hs;
+        for (int i = 0; i < ASKS; i++) {
+            const bool warn = i != 1 || (!g_remove_part[0] && leaves_no_card(r));
+            if (ask[i][0]) look::draw_wrapped(dl, ImVec2(a.x + pad, y + gap), ask_w, small, warn ? kit::kHealthNote : kSub, ask[i]);
+            y += ask_h[i];
+        }
+        dl->PopClipRect();
+        ImGui::SetCursorScreenPos(a);
+        ImGui::Dummy(ImVec2(w, h));
+        return;
+    }
     float x = a.x + pad;
     if (b.sw) {
         if (draw_switch(dl, ImVec2(x, cy - px(17, scale)), b, scale) && toggle) toggle(row);
         x += px(84, scale) + px(18, scale);
     }
+    // the buttons at the right: Remove (Y), then the action's (A) before it
+    if (b.remove) {
+        const char *rm = remove_word(brief), *cap = g_pad ? "Y" : "Del";
+        const float bw = bar_button_w(rm, cap, scale);
+        const ImVec2 ba(right - bw, cy - bh * 0.5f);
+        if (bar_btn("##remove", ba, ImVec2(right, ba.y + bh), rm, cap, 3, false, bar_on(BAR_REMOVE), scale)) ask_remove("");
+        if (g_hold_from >= 0) {   // how far the hold is
+            const float k = fminf((float)((ImGui::GetTime() - g_hold_from) / kHold), 1.0f);
+            dl->AddRectFilled(ba, ImVec2(ba.x + bw * k, ba.y + bh), IM_COL32(255, 176, 160, 70));
+        }
+        right = ba.x - px(12, scale);
+    }
+    if (b.button) {
+        const char *label = button_label(b.button);
+        const float bw = bar_button_w(label, a_cap, scale);
+        const ImVec2 ba(right - bw, cy - bh * 0.5f);
+        if (bar_btn("##action", ba, ImVec2(right, ba.y + bh), label, a_cap, b.button == BTN_INSTALL || b.button == BTN_OPEN ? 0 : b.button == BTN_UPDATE ? 1 : 2,
+                    b.button_greyed, bar_on(BAR_ACTION), scale))
+            do_button(row, r, b.button, toggle);
+        right = ba.x - px(12, scale);
+    }
+    if (b.copy) {
+        const char *label = menu_text(UI_CAT_GET_COPY), *cap = g_pad ? "X" : "Space";
+        const float bw = bar_button_w(label, cap, scale);
+        const ImVec2 ba(right - bw, cy - bh * 0.5f);
+        if (bar_btn("##copy", ba, ImVec2(right, ba.y + bh), label, cap, 2, false, bar_on(BAR_X), scale)) do_copy(r);
+        right = ba.x - px(12, scale);
+    }
+    // the state and the line under it
     dl->PushClipRect(a, ImVec2(right, e.y), true);
     const float top = roundf(cy - (head_h + (line_h > 0 ? px(6, scale) + line_h : 0)) * 0.5f);   // several rows: all of them centered together
-    const float hy = head_two || line_h > 0 ? top : b.line[0] ? cy - hs - px(1, scale) : cy - hs * 0.5f;
-    if (head_two) kit::fit_text2(dl, f, hs, ImVec2(x, hy), head_step, b.head_col, b.head, right - x);
-    else kit::fit_text(dl, f, hs, ImVec2(x, hy), b.head_col, b.head, right - x);
-    if (b.line[0]) {
+    const float hy = head_two || line_h > 0 ? top : b.line[0] || b.progress >= 0 ? cy - hs - px(1, scale) : cy - hs * 0.5f;
+    if (head_two) kit::fit_text2(dl, ImGui::GetFont(), hs, ImVec2(x, hy), head_step, b.head_col, b.head, right - x);
+    else kit::fit_text(dl, ImGui::GetFont(), hs, ImVec2(x, hy), b.head_col, b.head, right - x);
+    if (b.progress >= 0) {
+        const float bw = right - x, by = cy + px(8, scale), th = px(8, scale);
+        dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + th), IM_COL32(38, 48, 60, 255));
+        dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw * fminf(fmaxf(b.progress, 0), 1), by + th), kTabLine);
+    } else if (b.line[0]) {
         float lx = x;
         const float ly = line_h > 0 ? top + head_h + px(6, scale) : cy + px(5, scale);
-        if (b.cap) lx += look::cap(dl, lx, ly + ls * 0.55f, b.cap, scale * 0.85f, b.cap[1] == 0) + px(6, scale);   // "X turns it on": the cap the player presses
-        dl->AddText(f, ls, ImVec2(lx, ly), b.line_col, b.line, NULL, right - lx);
+        if (b.cap) {   // "X turns it on", "X again to undo": the cap the player presses
+            lx += look::cap(dl, lx, ly + ls * 0.55f, b.cap, scale * 0.85f, b.cap[1] == 0) + px(6, scale);
+        }
+        dl->AddText(ImGui::GetFont(), ls, ImVec2(lx, ly), b.line_col, b.line, NULL, right - lx);
     }
     dl->PopClipRect();
+    const float uy = e.y - below;
+    if (b.url[0]) dl->AddText(ImGui::GetFont(), ls, ImVec2(a.x + pad, uy), look::kLabel, b.url, NULL, w - pad * 2);
+    if (b.then) dl->AddText(ImGui::GetFont(), ls, ImVec2(a.x + pad, uy + url_h), kSub, b.then, NULL, w - pad * 2);
     ImGui::SetCursorScreenPos(a);
     ImGui::Dummy(ImVec2(w, h));
 }
@@ -862,11 +1299,28 @@ static void head(const CatRow *r, float scale) {
     const float F = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x;
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const float ns = roundf(F * 1.55f), ts = roundf(F * 0.9f);
-    const float bs = r->author[0] ? roundf(F * 1.05f) : 0, bh = r->author[0] ? roundf(F * 1.45f) : 0;   // the byline
+    const bool page = page_btn(r, bar_of(r));
+    const float bs = r->author[0] ? roundf(F * 1.05f) : 0, bh = page || r->author[0] ? roundf(F * (page ? 1.6f : 1.45f)) : 0;   // the byline
     const float by = a.y + ns + px(4, scale), ty = by + bh + (bh ? px(2, scale) : 0);
     dl->PushClipRect(a, ImVec2(a.x + w, ty + ts + px(6, scale)), true);
     dl->AddText(ImGui::GetFont(), ns, a, look::kText, r->name);
-    const float edge = a.x + w;
+    float edge = a.x + w;   // where the byline ends
+    if (page) {   // "Open its page" at the right of that row
+        char buf[CAT_LABEL + 32];
+        const char *t = page_btn_word(r, buf, sizeof buf);
+        const float fs = roundf(F * 0.82f), tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, t).x, bw = tw + px(28, scale);
+        const ImVec2 back = ImGui::GetCursorScreenPos(), ba(a.x + w - bw - px(1, scale), by), be(a.x + w - px(1, scale), by + bh);
+        ImGui::SetCursorScreenPos(ba);
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+        if (ImGui::InvisibleButton("##its_page", ImVec2(be.x - ba.x, bh))) open_its_page(r);
+        ImGui::PopItemFlag();
+        const bool focus = bar_on(BAR_PAGE);
+        dl->AddRectFilled(ba, be, ImGui::IsItemHovered() ? IM_COL32(33, 42, 54, 255) : IM_COL32(21, 28, 38, 255));
+        dl->AddRect(ba, be, focus ? look::kRim : IM_COL32(58, 70, 82, 255), 0, 0, (focus ? 2.0f : 1.0f) * scale);
+        dl->AddText(ImGui::GetFont(), fs, ImVec2(ba.x + px(14, scale), roundf(by + (bh - fs) * 0.5f)), look::kText, t);
+        ImGui::SetCursorScreenPos(back);
+        edge = ba.x - px(12, scale);
+    }
     if (r->author[0]) {   // the author, a size below the name: a monogram, the name in the accent, how many mods they have
         const float d = bh - px(4, scale), cy = by + bh * 0.5f;
         monogram(dl, ImVec2(a.x + d * 0.5f, cy), d, r->author, scale);
@@ -908,6 +1362,11 @@ static void chips(const CatRow *r, float scale) {
     if (r->version[0]) snprintf(text[nb++], 96, menu_text(UI_CAT_PAGE_VERSION), r->version);
     if (r->flags & CAT_F_BUILTIN) snprintf(text[nb++], 96, "%s", menu_text(UI_CAT_BADGE_BUILTIN));
     else if (r->source == CAT_SRC_NEXUS || r->source == CAT_SRC_GAMEBANANA) snprintf(text[nb++], 96, menu_text(UI_CAT_LIBRARY_BADGE_SOURCE), cat_source_name(r->source));
+    else if (r->flags & CAT_F_MANUAL) {   // the library only lists it: the site it is downloaded from
+        char site[CAT_LINK];
+        cat_row_site(r, site, sizeof site);
+        if (site[0]) snprintf(text[nb++], 96, menu_text(UI_CAT_LIBRARY_BADGE_SOURCE), site);
+    }
     else snprintf(text[nb++], 96, "%s", r->source == CAT_SRC_LIBRARY ? menu_text(UI_CAT_LIBRARY_BADGE_LIBRARY) : cat_source_name(r->source));
     if (r->saves_safe) col[nb] = kit::kHealthOk, snprintf(text[nb++], 96, "%s", menu_text(UI_CAT_BADGE_SAVE_SAFE));
     if (r->flags & CAT_F_LIBRARY) snprintf(text[nb++], 96, "%s", menu_text(UI_CAT_BADGE_LIBRARY));
@@ -928,6 +1387,9 @@ static void chips(const CatRow *r, float scale) {
 // the changelog changed since the player last read it.
 static void tab_to(const CatRow *r, int tab) {
     g_tab = tab, g_stop = STOP_NONE, g_head_y = -1;
+    if (g_tab == TAB_SETTINGS) g_right = false;
+    g_focus_new = g_focus_btn = g_at == AT_BODY;   // the rows' cursor (or a button's), unless it stays on the tabs
+    ImGui::SetNavCursorVisible(g_tab == TAB_SETTINGS && g_at == AT_BODY);
     rt_log("catalog: page %s tab %d", r->id, g_tab);
 }
 
@@ -937,6 +1399,9 @@ static void page_tabs(const CatRow *r, bool dot, float scale) {
     const ImVec2 o = ImGui::GetCursorScreenPos();
     char names[PAGE_TABS][64];
     snprintf(names[TAB_OVERVIEW], 64, "%s", menu_text(UI_CAT_P_TAB_OVERVIEW));
+    if (in_parts(r)) snprintf(names[TAB_SETTINGS], 64, "%s", menu_text(UI_CAT_FILE_PARTS));
+    else if (r->setting_count) snprintf(names[TAB_SETTINGS], 64, menu_text(UI_CAT_P_TAB_SETTINGS), r->setting_count);
+    else snprintf(names[TAB_SETTINGS], 64, "%s", menu_text(UI_CAT_P_TAB_SETTINGS_NONE));
     snprintf(names[TAB_CHANGELOG], 64, "%s", menu_text(UI_CAT_P_TAB_CHANGELOG));
     snprintf(names[TAB_CREDITS], 64, "%s", menu_text(UI_CAT_P_TAB_CREDITS));
     dl->AddRectFilled(ImVec2(o.x, o.y + h - px(2, scale)), ImVec2(o.x + w, o.y + h), kRuleDim);
@@ -1076,6 +1541,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
     // a built-in part that ships no game files (live, mod_catalog_source.c) is a feature of the runtime too
     const bool files = (r->flags & CAT_F_DATA) && !((r->flags & CAT_F_BUILTIN) && r->applies < CAT_APPLIES_RESTART);
     if ((r->flags & CAT_F_DATA) && !files) tiles[nt].title = UI_CAT_PAGE_ADDS_FEATURE, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_FEATURE_TEXT));
+    if (r->setting_count && !(r->flags & CAT_F_PARTS)) tiles[nt].title = UI_CAT_PAGE_ADDS_SETTINGS, snprintf(tiles[nt++].text, 160, menu_text(ui_plural_id(menu_lang(), r->setting_count, UI_CAT_PAGE_ADDS_SETTINGS_ONE, UI_CAT_PAGE_ADDS_SETTINGS_TEXT)), r->setting_count);
     if (r->flags & CAT_F_TUTORIAL) tiles[nt].title = UI_CAT_PAGE_ADDS_TUTORIAL, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_TUTORIAL_TEXT));
     if (r->flags & CAT_F_LUA) tiles[nt].title = UI_CAT_PAGE_ADDS_SCRIPT, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_SCRIPT_TEXT));
     if (files && !(r->flags & CAT_F_NO_FILES)) {
@@ -1253,44 +1719,75 @@ static void full_screen(int row, const CatRow *r, float scale, kit::CardCover (*
 
 // ---- "Show me how"
 
-static bool has_tutorial(const CatRow *r) { return (r->flags & CAT_F_TUTORIAL) && !(r->flags & CAT_F_AVAILABLE); }
-static void show_me(const CatRow *r) {
-    if (has_tutorial(r) && !catalog_tutorial_open(g_row, r)) catalog_page_note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));
+bool catpage::has_tutorial(const CatRow *r) { return (r->flags & CAT_F_TUTORIAL) && !(r->flags & CAT_F_AVAILABLE); }
+void catpage::show_me(const CatRow *r) {
+    if (!has_tutorial(r) || catalog_tutorial_open(g_row, r)) return;
+    if (g_tab == TAB_SETTINGS) note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));   // under its button
+    else catalog_page_note(menu_text(UI_CAT_PAGE_TUT_UNREADABLE));
 }
 
 // ---- keys the page takes itself (the window's are LB / RB and B; X, Y and the rest are here)
 
-// The cursor on the tabs or on the action bar's switch: the page's own (g_at).
-static void cursor_keys(int row, const CatRow *r, void (*toggle)(int)) {
+// The cursor on the tabs or on a piece of the action bar: the page's own (g_at).
+static void cursor_keys(int row, const CatRow *r, const Bar &b, void (*toggle)(int)) {
     const bool left = pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, true), right = pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow, true);
-    const bool up = pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow), down = pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow);
-    const bool bar = has_switch(r);
-    if (g_at == AT_BAR && !bar) g_at = AT_TABS;   // what it was on has gone
+    const bool up = pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow), down = pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow), a = pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter);
+    int items[5], n = bar_items(r, b, items), at = 0;
+    if (g_at == AT_BAR && !n) g_at = AT_TABS;   // what it was on has gone
     if (g_at == AT_TABS) {
         const int to = g_tab + (right ? 1 : 0) - (left ? 1 : 0);
         if (to != g_tab && to >= 0 && to < PAGE_TABS) tab_to(r, to);
-        else if (down) cursor_to(AT_BODY);
-        else if (up && bar) cursor_to(AT_BAR);
+        else if (down) {
+            cursor_to(AT_BODY);
+            if (g_tab == TAB_SETTINGS) g_focus_key[0] = 0, g_focus_new = g_focus_btn = true;
+        } else if (up && n) cursor_to(AT_BAR), g_bar_at = items[0];
+        else if (a && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);
         return;
     }
-    if (down) cursor_to(AT_TABS);
-    else if (pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter) && toggle) toggle(row);
+    while (at < n && items[at] != g_bar_at) at++;
+    if (at == n) at = 0;
+    if (right && at + 1 < n) at++;
+    if (left && at > 0) at--;
+    g_bar_at = items[at];
+    if (up && items[n - 1] == BAR_PAGE && g_bar_at != BAR_PAGE) cursor_to(AT_BAR), g_bar_at = BAR_PAGE;
+    else if (down && g_bar_at == BAR_PAGE && n > 1) g_bar_at = items[0];
+    else if (down) cursor_to(AT_TABS);
+    else if (a && g_bar_at == BAR_PAGE) open_its_page(r);
+    else if (a && g_bar_at == BAR_SWITCH) { if (toggle) toggle(row); }
+    else if (a && g_bar_at == BAR_X) do_copy(r);
+    else if (a && g_bar_at == BAR_ACTION) do_button(row, r, b.button, toggle);
+    else if (a && g_bar_at == BAR_REMOVE) ask_remove("");
 }
 
 static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
     g_link_hit = -1;
+    // Y is the page's (catalog_page_draw): asked for as its owner
+    if (!ImGui::IsKeyDown(ImGuiKey_GamepadFaceLeft, g_owner_id) || g_remove_ask || popup_open()) g_hold_from = -1;
     if (popup_open()) {
         g_boxed = true;
         return;
     }
     const bool closed = g_boxed;   // a box of the page was up in the last frame
-    if (g_boxed) ImGui::SetNavCursorVisible(g_cursor_was);
+    if (g_boxed && (g_tab != TAB_SETTINGS || g_at != AT_BODY)) ImGui::SetNavCursorVisible(g_cursor_was);
     g_boxed = false, g_cursor_was = GImGui->NavCursorVisible;
     if (closed && pressed(ImGuiKey_GamepadFaceRight, ImGuiKey_Escape)) {   // Dear ImGui shut it before this frame: the press was the box's
         g_took_back = ImGui::GetFrameCount();
         return;
     }
     if (ImGui::GetIO().WantTextInput) return;
+    if (g_remove_ask) {   // the remove question: LEFT / RIGHT choose, A takes, B is Cancel
+        if (pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow) || pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) g_remove_sel ^= 1;
+        if (pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter)) {
+            if (g_remove_sel) do_remove(r);
+            else g_remove_ask = false, rt_log("catalog: remove %s cancelled", r->id);
+        }
+        if (pressed(ImGuiKey_GamepadFaceRight, ImGuiKey_Escape)) {
+            g_remove_ask = false;
+            g_took_back = ImGui::GetFrameCount();
+            rt_log("catalog: remove %s cancelled", r->id);
+        }
+        return;
+    }
     // the right stick is the right pane's from anywhere: the pictures here, its scroll in right_pane
     if (const int step = stick_step()) {
         const int to = g_shot + step;
@@ -1298,9 +1795,15 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
         g_pane_top = true;
     }
     if (stick_pressed() && !video_slot(r, g_shot)) g_full_ask = true;
-    // X turns the mod on or off from anywhere on the page (one that can't turn on: the window says why)
-    if ((ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false) || (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !ImGui::GetIO().KeyCtrl)) &&
-        toggle && !(r->flags & CAT_F_AVAILABLE)) toggle(row);
+    // X turns the mod on or off from anywhere on the page, installs one that is not here, or copies the address of one from another
+    // site (the window says why when it can't)
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false) || (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !ImGui::GetIO().KeyCtrl)) {
+        if (on_part()) {
+            if (g_part.can) catalog_window_set_part(row, g_part.key, !g_part.on);
+        } else if ((r->flags & CAT_F_AVAILABLE) && (r->flags & CAT_F_MANUAL)) {
+            if (bar_of(r).copy) do_copy(r);
+        } else if (toggle) toggle(row);
+    }
     // LT / RT: the tabs
     const int tab = pressed(ImGuiKey_GamepadR2, ImGuiKey_C) ? 1 : pressed(ImGuiKey_GamepadL2, ImGuiKey_Z) ? -1 : 0;
     if (tab) {
@@ -1312,23 +1815,45 @@ static void page_keys(int row, const CatRow *r, void (*toggle)(int)) {
         catalog_window_more_by(r->author);
         return;
     }
-    // Y is the page's (catalog_page_draw): asked for as its owner
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_None, g_owner_id) || (ImGui::IsKeyPressed(ImGuiKey_H, false) && !ImGui::GetIO().KeyCtrl)) show_me(r);
+    // Y: held, Remove where it can go (a short press does nothing: among the cards Y is Search); else Show me how
+    const Bar b = bar_of(r);
+    const bool y = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_None, g_owner_id);
+    if (y && b.remove) g_hold_from = ImGui::GetTime();
+    if (!b.remove) g_hold_from = -1;
+    if ((g_hold_from >= 0 && ImGui::GetTime() - g_hold_from >= kHold) || (b.remove && ImGui::IsKeyPressed(ImGuiKey_Delete, false))) {
+        ask_remove("");
+        return;
+    }
+    if ((y && !b.remove) || (ImGui::IsKeyPressed(ImGuiKey_H, false) && !ImGui::GetIO().KeyCtrl)) show_me(r);
+    if (g_tab == TAB_SETTINGS && g_at == AT_BODY) {   // there the D-pad and A are the rows'; UP on the first one goes to the tabs
+        const bool up = pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow), above = above_page(), was = g_up_wait;
+        g_up_wait = false;
+        if (was && (GImGui->NavId == g_up_from || above)) cursor_to(AT_TABS);
+        else if (up && above) (void)0;
+        else if (up && g_body_nav) g_up_wait = GImGui->NavCursorVisible, g_up_from = GImGui->NavId;   // hidden (the mouse was used): it shows again first
+        else if (up) ImGui::NavMoveRequestCancel(), cursor_to(AT_TABS);
+        return;
+    }
     if (above_page() && ImGui::GetFrameCount() - g_moved > 2) {   // the keys are its own; DOWN comes back
-        if (pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow)) cursor_to(has_switch(r) ? AT_BAR : AT_TABS);
+        if (pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow)) {
+            int items[5];
+            const int n = bar_items(r, b, items);
+            cursor_to(n ? AT_BAR : AT_TABS), g_bar_at = !n ? BAR_NONE : items[n - 1] == BAR_PAGE ? BAR_PAGE : items[0];
+        }
         return;
     }
     if (GImGui->NavCursorVisible) ImGui::SetNavCursorVisible(false);
-    if (g_at != AT_BODY) return cursor_keys(row, r, toggle);
+    if (g_at != AT_BODY) return cursor_keys(row, r, b, toggle);
+    const bool take = pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter);
     if (!g_right) {
-        if (g_stop >= 0 && pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter)) {   // the works-with card under the cursor
+        if (take && g_stop >= 0) {   // the works-with card under the cursor
             const int to = catalog_readme_partner(g_stop, g_tab == TAB_CHANGELOG);
             if (to >= 0) catalog_page_open(to);
-        } else if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) g_right = true, g_right_item = 0;
+        } else if (take && b.button && !b.button_greyed) do_button(row, r, b.button, toggle);   // the action bar's button
+        else if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) g_right = true, g_right_item = 0;
         return;
     }
     // the right pane: LEFT / RIGHT the pictures (LEFT on the first: back), UP / DOWN its items, A takes one, B back
-    const bool take = pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter);
     if (g_right_item == 0) {
         if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow, true) && g_shot + 1 < gallery_slots(r)) g_shot++;
         if (pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, true)) {
@@ -1400,6 +1925,12 @@ static void right_pane(int row, const CatRow *r, float scale, kit::CardCover (*c
     g_rows_prev.swap(g_rows);
 }
 
+// Dear ImGui's cursor is on something of the page's own, shown or not (a click hides it). After the page is drawn.
+static bool cursor_in_body(void) {
+    const ImGuiWindow *w = GImGui->NavWindow;
+    return GImGui->NavId && GImGui->NavIdIsAlive && w && ImGui::WindowRectRelToAbs((ImGuiWindow *)w, w->NavRectRel[GImGui->NavLayer]).Max.y > g_page_top + 1;
+}
+
 void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int row), kit::CardCover (*cover_of)(const CatRow *r)) {
     g_pad = pad;
     // the rows may have been built again: follow the mod by its id; gone (removed), back to the grid
@@ -1422,7 +1953,8 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     ImGui::SetKeyOwner(ImGuiKey_GamepadFaceUp, g_owner_id);
     ImGui::SetKeyOwner(ImGuiKey_GamepadFaceLeft, g_owner_id, ImGuiInputFlags_LockUntilRelease);   // held, it is Dear ImGui's window list
     ImGui::SetKeyOwner(ImGuiKey_Space, g_owner_id);   // the keyboard's X (Space activates as Enter does)
-    if (!popup_open()) keep_keys(r);
+    if (g_remove_ask && g_remove_part[0] && !part_setting(row, g_remove_part)) g_remove_ask = false;   // the part it asks about went
+    if (!popup_open()) keep_keys();
     page_keys(row, r, toggle);
     if (g_row != row || g_row < 0) return;   // More by closed it, or a card opened another (drawn next frame)
     info_of(row, r);
@@ -1437,13 +1969,16 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     chips(r, scale);
     page_tabs(r, dot, scale);
     if (g_body_tab != g_tab) g_scroll_to = -1;
-    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoNavInputs);
+    const bool rows = g_tab == TAB_SETTINGS;   // Dear ImGui's cursor goes through them
+    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, rows ? 0 : ImGuiWindowFlags_NoNavInputs);
     if (g_body_tab != g_tab) ImGui::SetScrollY(0), g_body_tab = g_tab;
-    body_scroll(ImGui::GetWindowHeight());
+    if (g_at != AT_BODY) g_focus_new = g_focus_btn = false;   // no row takes the cursor from the tabs
+    if (!rows) body_scroll(ImGui::GetWindowHeight());
     switch (g_tab) {
     case TAB_OVERVIEW:
         if (!catalog_readme_overview(r, scale)) overview_card(r, scale);
         break;
+    case TAB_SETTINGS: catalog_settings_body(row, r, scale); break;
     case TAB_CHANGELOG: versions_body(r, scale); break;
     default: credits_body(r, scale); break;
     }
@@ -1455,33 +1990,55 @@ void catalog_page_draw(float scale, bool pad, float height, void (*toggle)(int r
     ImGui::EndChild();
     ImGui::EndChild();
     if (g_right_item > g_right_links) g_right_item = g_right_links;
+    g_body_nav = cursor_in_body();
     full_screen(row, r, scale, cover_of);
     if (catalog_tutorial_draw(scale, g_pad)) g_took_back = ImGui::GetFrameCount();
+    catalog_settings_confirm(r, scale);
 }
 
 // The footer leaves out the later ones first when they don't fit, so the least needed stand last; Back always shows.
 int catalog_page_hints(kit::Hint *out, int cap) {
     const CatRow *r = cat_row(g_row);
     if (!r) return 0;
-    kit::Hint h[12];
+    kit::Hint h[14];
     int n = 0;
+    const Bar b = bar_of(r);
+    const bool avail = (r->flags & CAT_F_AVAILABLE) != 0;
     const bool pictures = gallery_slots(r) > 1, large = !video_slot(r, g_shot);
-    const auto x_hint = [&]() {
-        if (!(r->flags & CAT_F_AVAILABLE)) h[n++] = {"X", "Space", menu_text((r->flags & CAT_F_PARTS) ? UI_CAT_PN_HINT_WHOLE : UI_CAT_PAGE_HINT_ON_OFF)};
+    const auto x_hint = [&]() {   // what X does: the part under the cursor, the whole mod, or an available one's address or Install
+        if (on_part()) {
+            if (g_part.can) h[n++] = {"X", "Space", menu_text(UI_CAT_PN_HINT_PART)};
+        } else if (b.copy) h[n++] = {"X", "Space", menu_text(UI_CAT_GET_COPY)};
+        else if (!avail) h[n++] = {"X", "Space", menu_text((r->flags & CAT_F_PARTS) ? UI_CAT_PN_HINT_WHOLE : UI_CAT_PAGE_HINT_ON_OFF)};
+        else if (b.button == BTN_INSTALL && !b.button_greyed && g_right) h[n++] = {"X", "Space", menu_text(UI_CAT_LIBRARY_HINT_INSTALL)};
+    };
+    const auto a_hint = [&]() {   // the action bar's button
+        if (b.button && !b.button_greyed)
+            h[n++] = {"A", "Enter", b.button == BTN_INSTALL ? menu_text(UI_CAT_LIBRARY_HINT_INSTALL)
+                                    : b.button == BTN_RESTART ? menu_text(UI_CAT_JOB_HINT_RESTART) : button_label(b.button)};
     };
     // the right stick's, from anywhere on the page: a pad's alone, as the keyboard goes into the pane for them (RIGHT)
     const auto pane_hints = [&]() {
         if (g_pad && pictures) h[n++] = {"RS", "", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         else if (g_pad && g_right_scrolls) h[n++] = {"RS", "", menu_text(UI_CAT_P_HINT_SCROLL)};
-        else if (!g_pad && g_at == AT_BODY) h[n++] = {"", "Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
+        else if (!g_pad && g_at == AT_BODY && g_tab != TAB_SETTINGS) h[n++] = {"", "Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         if (g_pad && large) h[n++] = {"R3", "", menu_text(UI_CAT_P_HINT_FULL)};
     };
-    if (g_at != AT_BODY && !above_page()) {   // on the tabs, or on the action bar
+    if (g_remove_ask) {
+        h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
+        h[n++] = {"A", "Enter", menu_text(g_remove_sel ? UI_MODS_REMOVE : UI_CAT_NO)};
+    } else if (g_at != AT_BODY && !above_page()) {   // on the tabs, or on the action bar
+        int items[5];
+        const int many = bar_items(r, b, items);
         if (g_at == AT_TABS) {
             h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_TABS)};
+            a_hint();
             x_hint();
         } else {
-            h[n++] = {"A", "Enter", menu_text((r->flags & CAT_F_PARTS) ? UI_CAT_PN_HINT_WHOLE : UI_CAT_PAGE_HINT_ON_OFF)};
+            if (many > 1) h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
+            if (g_bar_at == BAR_ACTION) a_hint();
+            else if (many) h[n++] = {"A", "Enter", menu_text(g_bar_at == BAR_PAGE ? UI_CAT_JOB_OPEN_PAGE : g_bar_at == BAR_X ? UI_CAT_GET_COPY : g_bar_at == BAR_REMOVE ? UI_MODS_REMOVE
+                                                             : (r->flags & CAT_F_PARTS) ? UI_CAT_PN_HINT_WHOLE : UI_CAT_PAGE_HINT_ON_OFF)};
             h[n++] = {"LT/RT", "Z/C", menu_text(UI_CAT_P_HINT_TABS)};
         }
         pane_hints();
@@ -1495,12 +2052,16 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         if (g_pad && g_right_item && large) h[n++] = {"R3", "", menu_text(UI_CAT_P_HINT_FULL)};
         if (g_right_scrolls) h[n++] = {"RS", "Wheel", menu_text(UI_CAT_P_HINT_SCROLL)};
     } else {
-        if (g_stop >= 0) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
+        if (g_tab == TAB_SETTINGS && !(r->flags & CAT_F_AVAILABLE) && (g_has_rows || cursor_shown()))   // no settings: only while the cursor is on a button
+            h[n++] = {"A", "Enter", in_parts(r) && g_row_word ? g_row_word : menu_text(g_has_rows ? UI_CAT_PAGE_HINT_CHANGE : UI_CAT_P_HINT_CHOOSE)};
+        else if (g_stop >= 0) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
+        else if (g_tab != TAB_SETTINGS) a_hint();
         x_hint();
         h[n++] = {"LT/RT", "Z/C", menu_text(UI_CAT_P_HINT_TABS)};
-        if (has_tutorial(r)) h[n++] = {"Y", "H", menu_text(UI_CAT_PAGE_HINT_SHOW_ME)};
+        if (b.remove) h[n++] = {"Y", "Del", remove_word()};
+        if (has_tutorial(r) && !(b.remove && g_pad)) h[n++] = {"Y", "H", menu_text(UI_CAT_PAGE_HINT_SHOW_ME)};
         pane_hints();
-        h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
+        if (g_tab != TAB_SETTINGS) h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
         if (g_tab == TAB_OVERVIEW && catalog_readme_jumps()) h[n++] = {"UP/DOWN", "Up/Down", menu_text(UI_CAT_P_HINT_SECTIONS)};
         static char more_by[160];
         if (author_mods(r->author) > 1) {   // as long as the author's name, and a click on the byline does it too
@@ -1508,7 +2069,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
             h[n++] = {"View", "M", more_by};
         }
     }
-    h[n++] = {"B", "Esc", menu_text(UI_CAT_HINT_BACK)};   // LB / RB are in the strip over the page, with the mods they lead to
+    h[n++] = {"B", "Esc", menu_text(g_remove_ask ? UI_CAT_NO : UI_CAT_HINT_BACK)};   // LB / RB are in the strip over the page, with the mods they lead to
     if (n > cap) h[cap - 1] = h[n - 1], n = cap;
     for (int i = 0; i < n; i++) out[i] = h[i];
     return n;

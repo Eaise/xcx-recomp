@@ -6,7 +6,7 @@
 #include "ui/catalog_kit.h"
 
 // Opens the page of a row (cat_row).
-void catalog_page_open(int row);
+void catalog_page_open(int row, const char *key = NULL);   // key: on the Settings tab, the cursor on that setting
 // Back to the grid (B): the row the page showed stays the grid's cursor.
 void catalog_page_close(void);
 bool catalog_page_shown(void);

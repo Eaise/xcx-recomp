@@ -383,7 +383,13 @@ int main(int argc, char **argv) {
     normalise();
     rescan();
     for (int i = 0; i < view.nnotes; i++) printf("note %d %s\n", view.notes[i].error, view.notes[i].text);
-    for (int i = 0; i < view.nnotes; i++) printf("what %d|%s|%s\n", view.notes[i].kind, view.notes[i].name, view.notes[i].more);
+    ModLibNote copy[MODLIB_NOTES];
+    int copied = 0;
+    uint64_t seen = 0;
+    started = 1;   // no library thread
+    if (!modlib_notes(copy, &copied, &seen) || modlib_notes(copy, &copied, &seen)) printf("the notes are not copied once\n");
+    for (int i = 0; i < copied; i++) printf("what %d|%s|%s\n", copy[i].kind, copy[i].name, copy[i].more);
+    started = 0;
     for (int i = 0; i < view.count; i++) printf("row %s %s %s\n", view.rows[i].id, view.rows[i].kind, view.rows[i].name);
     for (int i = 0; i < view.count; i++) if (view.rows[i].over_limit) printf("over %s\n", view.rows[i].id);
     for (int i = 0; i < view.count; i++) if (view.rows[i].builtin) printf("ours %s, no files %d\n", view.rows[i].id, view.rows[i].no_files);
@@ -440,6 +446,7 @@ int main(int argc, char **argv) {
             else if (!strncmp(verb, "start", 5)) {   // on the library's thread, as the menu does it
                 ModLibStatus st;
                 if (!strcmp(verb, "start-remove")) modlib_remove(id);
+                else if (!strcmp(verb, "start-group")) modlib_remove_group(id);
                 else if (!strcmp(verb, "start-list")) modlib_refresh();
                 else if (!strcmp(verb, "start-yes") || !strcmp(verb, "start-no")) modlib_answer(verb[6] == 'y');
                 else if (!strcmp(verb, "start-stop")) cancel();

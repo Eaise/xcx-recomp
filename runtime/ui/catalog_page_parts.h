@@ -34,7 +34,7 @@ static const ImU32 kTabLine = IM_COL32(67, 198, 212, 255);
 extern const UiTextId kAppliesText[4];   // by CAT_APPLIES_*
 
 // ---- the page's state
-enum { TAB_OVERVIEW, TAB_CHANGELOG, TAB_CREDITS, PAGE_TABS };
+enum { TAB_OVERVIEW, TAB_SETTINGS, TAB_CHANGELOG, TAB_CREDITS, PAGE_TABS };
 // Where the pad's cursor is on the left side: in the tab's body, on the tabs, or on the action bar.
 enum { AT_BODY, AT_TABS, AT_BAR };
 extern int g_row;            // the row shown, -1 none
@@ -56,6 +56,31 @@ struct Head { float y; int block; int level; };   // a document's heading: its t
 bool popup_open(void);
 bool pressed(ImGuiKey pad, ImGuiKey key, bool repeat = false);
 void cursor_to(int at);
+
+// ---- the Settings tab (catalog_settings.cpp)
+extern char g_focus_key[CAT_ID + 8];   // the row the cursor goes to at the next draw ("" the first one)
+extern bool g_focus_new;               // the tab was just shown: the cursor goes to the settings
+extern bool g_focus_btn;               // DOWN from the tabs into a Settings tab without rows: its first button takes the cursor
+extern bool g_has_rows;                // the tab drew settings (none: A changes nothing there)
+extern bool g_forget_ask;              // open the forget confirm at the next popup point
+extern char g_note[256];               // a line under the buttons (a tutorial that can't be read, data forgotten)
+extern double g_note_until;
+void take_cursor(void);                // after a button of the tab: the cursor that came down from the tabs, while g_focus_btn
+void note(const char *t);
+bool has_tutorial(const CatRow *r);
+void show_me(const CatRow *r);
+
+// ---- the Parts tab (catalog_parts.cpp), in the place of Settings on a mod that comes in parts
+struct PartAt {
+    char key[CAT_ID];   // the part whose row has the cursor, "" none
+    bool can, on;       // its switch works; it is on
+};
+extern PartAt g_part;
+extern const char *g_row_word;   // the footer's word for A on the row under the cursor, NULL: Change
+static inline bool in_parts(const CatRow *r) { return (r->flags & CAT_F_PARTS) && !(r->flags & CAT_F_AVAILABLE); }
+const CatSetting *part_setting(int row, const char *key);   // NULL: that part isn't here
+void parts_body(int row, const CatRow *r, float scale);
+void ask_remove(const char *part);   // the action bar asks about removing one part (its key), or the whole mod ("")
 
 // ---- small pieces
 void heading(const char *t, float scale);   // a group's heading, with the menu's look

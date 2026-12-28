@@ -27,11 +27,14 @@ void rt_log(const char *fmt, ...) {
 // real locks, for two_threads(): a lock taken twice by one thread hangs here as it would in the game
 void plat_mutex_lock(PlatMutex *m) { while (__atomic_exchange_n(&m->p, (void *)1, __ATOMIC_ACQUIRE)) sched_yield(); }
 void plat_mutex_unlock(PlatMutex *m) { __atomic_store_n(&m->p, NULL, __ATOMIC_RELEASE); }
+void plat_sleep_ms(uint32_t ms) { (void)ms; }
 static uint64_t now_ns = 1;
 uint64_t kern_now_ns(void) { return now_ns; }
 static uint32_t loads = 1;
 uint32_t mod_state_loads(void) { return loads; }
 uint32_t mod_state_save_loads(void) { return loads; }
+static int tutorials_asked;
+int mod_tutorials_ask(const char *owner) { return tutorials_asked += !strcmp(owner, "reef"), 1; }
 uint32_t mod_state_switches(void) { return 0; }
 static int current = 1;   // 0: a load under way
 int mod_state_current(void) { return current; }
@@ -135,6 +138,14 @@ int mod_state_value(const char *owner, const char *name, uint32_t *v) {
         if (!strcmp(kept[i].owner, owner) && !strcmp(kept[i].name, name)) return *v = kept[i].v, 1;
     return 0;
 }
+int mod_state_forget(const char *owner) {
+    int n = 0, k = 0;
+    for (int i = 0; i < nkept; i++)
+        if (!strcmp(kept[i].owner, owner)) n++;
+        else kept[k++] = kept[i];
+    nkept = k;
+    return n;
+}
 void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
     value_writes++;
     for (int i = 0; i < nkept; i++)
@@ -181,6 +192,7 @@ static void errors(void) {
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"z\"]}]}", "rule 1 does nothing"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"jump z 1\"]}]}", "\"jump\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"toast hello\"]}]}", "\"hello\" is no text"},
+        {"{\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"tutorial now\"]}]}", "\"tutorial\" is no action"},
         {"{\"values\": {\"z\": {}}, \"rules\": [{\"on\": \"enemy.defeated\", \"if\": [\"chance 101\"], \"do\": [\"set z 1\"]}]}",
          "chance takes a number from 0 to 100"},
         {"{\"values\": {\"Z\": {}}}", "a name is a lower case letter"},
@@ -369,7 +381,7 @@ static void vocabulary(void) {
         "  {\"on\": \"enemy.defeated\", \"if\": [\"kills >= 3\", \"paid == 0\"],"
         "   \"do\": [\"set paid 1\", \"flag badge 1\", \"give 3 1201 1\", \"toast badge kills\"]},"
         "  {\"on\": \"enemy.defeated\", \"if\": [\"chance 30\"], \"do\": [\"add luck 1\"]},"
-        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\"]}"
+        "  {\"on\": \"zone.moved\", \"if\": [\"not flag:badge\"], \"do\": [\"sub kills 100\", \"tutorial\"]}"
         " ]}";
     WANT(load("reef", reef, err), "reef did not load: %s", err);
     loads++, mod_events_update();   // a load: values start
@@ -395,6 +407,7 @@ static void vocabulary(void) {
     // flag: reads the mod state; the queued flag has not been set yet (the safe point does it)
     fire(MOD_EV_ZONE_MOVED, 1601, 1501, 0);
     WANT(val("reef", "kills") == 0, "not flag:badge while the flag is still asked for");
+    WANT(tutorials_asked == 1, "the tutorial asked for %d times", tutorials_asked);
     badge_flag = 1;
     mod_state_set_value("reef", "logic/kills", 5);
     loads++, mod_events_update();   // kept values back from the save, unkept ones gone
@@ -573,6 +586,14 @@ static void answers_and_loads(void) {
     current = 1;
     mod_rules_update();
     WANT(mod_answer(BONUS) == 6, "the save in place, no event yet: %u", mod_answer(BONUS));
+    // the save's data forgotten: the rules start over, and the next event doesn't bring the old value back
+    WANT(mod_rules_forget("nobody") == 0 && mod_answer(BONUS) == 6, "another owner's");
+    const uint32_t before = mod_rules_version();
+    WANT(mod_rules_forget("kept") == 1 && mod_answer(BONUS) == 0, "forgotten: %u", mod_answer(BONUS));
+    WANT(mod_rules_version() != before, "a mod's drawing isn't told that the values are gone");
+    uint32_t left;
+    WANT(!mod_state_value("kept", "logic/n", &left), "nothing written back");
+    mod_state_set_value("kept", "logic/n", 6);
     // the mod state reads a mod turned on in play a moment later
     owner_off = "kept", loads++;
     mod_rules_update();
@@ -878,14 +899,49 @@ static void updated_in_place(void) {
     WANT(!swapped.wrong, "%u of %u answers neither the old nor the new one", swapped.wrong, swapped.asks);
 }
 
+// A mod's next version finds the kept values of the one before in the save: a new one starts at 0, a dropped one stays there,
+// a lower "max" caps what is read and not what is kept, and the version before finds all of it again.
+static void updated_values(void) {
+#define COUNTS "\"rules\": [{\"on\": \"enemy.defeated\", \"do\": [\"add kills 1\"]}]}"
+    static const char V1[] = "{\"values\": {\"kills\": {\"keep\": \"save\"}, \"old\": {\"keep\": \"save\"}}, " COUNTS;
+    static const char V2[] = "{\"values\": {\"new\": {\"keep\": \"save\"}, \"kills\": {\"keep\": \"save\", \"max\": 20}}, " COUNTS;
+    static const char V3[] = "{\"values\": {\"kills\": {}}, " COUNTS;   // counted, no longer kept
+    char err[300];
+    uint32_t v = 0;
+    mod_state_set_value("ledger", "logic/kills", 50), mod_state_set_value("ledger", "logic/old", 7);
+    WANT(load("ledger", V1, err), "%s", err);
+    loads++, mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 51 && val("ledger", "old") == 7, "the first version: %u, %u", val("ledger", "kills"), val("ledger", "old"));
+    WANT(load("ledger", V2, err), "%s", err);   // in the middle of play: no load in between
+    mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 20 && val("ledger", "new") == 0, "the next one: %u, %u", val("ledger", "kills"), val("ledger", "new"));
+    WANT(mod_state_value("ledger", "logic/kills", &v) && v == 51, "a lower max leaves the kept value: %u", v);
+    WANT(mod_state_value("ledger", "logic/old", &v) && v == 7, "a dropped value stays: %u", v);
+    WANT(!mod_state_value("ledger", "logic/new", &v), "a new value is not kept before it changes");
+    WANT(load("ledger", V3, err), "%s", err);
+    loads++, mod_events_update();
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 2, 3);
+    WANT(val("ledger", "kills") == 1 && mod_state_value("ledger", "logic/kills", &v) && v == 51, "no longer kept: the save's stays: %u", v);
+    WANT(load("ledger", V1, err), "%s", err);   // back to the first version
+    loads++, mod_events_update();
+    WANT(val("ledger", "kills") == 51 && val("ledger", "old") == 7, "back: %u, %u", val("ledger", "kills"), val("ledger", "old"));
+    drop_logic("ledger");
+#undef COUNTS
+}
+
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
-static void example(const char *path) {
+static const char *file_text(const char *path) {
     static char text[8192];
     FILE *f = fopen(path, "rb");
     WANT(f, "no %s", path);
-    if (!f) return;
-    text[fread(text, 1, sizeof text - 1, f)] = 0;
-    fclose(f);
+    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
+    if (f) fclose(f);
+    return text;
+}
+static void example(const char *path) {
+    const char *text = file_text(path);
     mods_on(1, (const char *const[]){"kill-chain-rules"}, (const char *const[]){text});
     WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
     WANT(strstr(text, "\"requires\": [\"mod-rules\", \"answer-chest-bonus\"]"), "it names what it needs");
@@ -925,6 +981,41 @@ static void example(const char *path) {
     }
     mods_on(0, NULL, NULL);
     WANT(mod_answer(BONUS) == 0, "off: 0");
+}
+
+// examples/mods/gold-chests/mod.json: the player's own defeats since the last gold chest, told as one drops (argument "gold <file>").
+static void gold_chests(const char *path) {
+    mods_on(1, (const char *const[]){"gold-chests"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    for (uint32_t i = 0; i < 9; i++) mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, 610, 610, i % 3 != 0}, 4);   // three are another player's
+    ModActionStats a, b;
+    mod_actions_stats(&a);
+    fire(MOD_EV_CHEST_DROPPED, 1, 2, 0), fire(MOD_EV_CHEST_DROPPED, 1, 3, 0);
+    mod_actions_stats(&b);
+    WANT(b.queued == a.queued && val("gold-chests", "defeats") == 6, "silver and bronze: %u notices, %u", b.queued - a.queued, val("gold-chests", "defeats"));
+    fire(MOD_EV_CHEST_DROPPED, 1, 1, 0), fire(MOD_EV_CHEST_DROPPED, 1, 1, 0);   // two of one enemy: told once
+    mod_actions_stats(&b);
+    WANT(b.queued - a.queued == 1 && !strcmp(queue[(qtail - 1) % MOD_ACT_QUEUE].text, "A gold chest. Defeats it took: 6") && !val("gold-chests", "defeats"),
+         "gold: %u notices, %s", b.queued - a.queued, queue[(qtail - 1) % MOD_ACT_QUEUE].text);
+    mods_on(0, NULL, NULL);
+}
+
+// examples/mods/same-kind/mod.json: defeats of one family in a row, a partner's left out (argument "row <file>").
+static void same_kind(const char *path) {
+    mods_on(1, (const char *const[]){"same-kind"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    static const struct { uint32_t family, own, row, kept; } s[] = {
+        {610, 1, 1, 610}, {610, 1, 2, 610}, {0, 0, 2, 610}, {610, 1, 3, 610},   // the third is a partner's
+        {600, 1, 1, 600}, {600, 1, 2, 600}, {0, 1, 0, 0}, {0, 1, 0, 0}, {600, 1, 1, 600}};   // one the game counts under no family ends the row
+    for (unsigned i = 0; i < sizeof s / sizeof *s; i++) {
+        mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, s[i].family, s[i].family, s[i].own}, 4);
+        WANT(val("same-kind", "row") == s[i].row && val("same-kind", "family") == s[i].kept, "defeat %u: %u of %u", i, val("same-kind", "row"), val("same-kind", "family"));
+    }
+    fire(MOD_EV_PARTY_WIPED, 0, 0, 0);
+    WANT(!val("same-kind", "row"), "a wipe ends the row");
+    mods_on(0, NULL, NULL);
 }
 
 // ---- 3. several mods at once: each its own values and order, one event heard by all; the limit
@@ -1203,6 +1294,17 @@ static void left_out_test(void) {
     // a mods switch that leaves a mod's logic as it was keeps its values (a switch is no load)
     fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
     WANT(val("fine", "z") == 1, "fine ran");
+    // what a mod's drawing reads: all values at once, -1 while they are not there, and the version moves when they come
+    static ModRulesValues drawn;
+    WANT(mod_rules_values("fine", &drawn) >= 1 && mod_rules_values("data-only", &drawn) == -1, "the values for a drawing");
+    owner_off = "fine", generation++;
+    logics[logic_of("fine")]->started = 0;
+    mod_rules_update();
+    WANT(mod_rules_values("fine", &drawn) == -1, "values before the mod state knows the mod");
+    const uint32_t version_was = mod_rules_version();
+    owner_off = NULL, start_when_ready(logics[logic_of("fine")], mod_state_save_loads());
+    WANT(mod_rules_version() != version_was && mod_rules_values("fine", &drawn) >= 1, "they came and nothing said so");
+    fire(MOD_EV_ENEMY_DEFEATED, 1, 0, 0);
     generation++;
     mod_rules_update();
     WANT(val("fine", "z") == 1 && nlogics == 3, "an unchanged logic keeps its values across a switch: %u", val("fine", "z"));
@@ -1259,8 +1361,9 @@ int main(int argc, char **argv) {
         bench();
         return fails != 0;
     }
-    if (argc > 2 && !strcmp(argv[1], "example")) {
-        example(argv[2]);
+    void (*const file)(const char *) = argc < 3 ? NULL : !strcmp(argv[1], "gold") ? gold_chests : !strcmp(argv[1], "row") ? same_kind : !strcmp(argv[1], "example") ? example : NULL;
+    if (file) {
+        file(argv[2]);
         printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
         return fails != 0;
     }
@@ -1276,6 +1379,7 @@ int main(int argc, char **argv) {
     off_is_never();
     two_threads();
     updated_in_place();
+    updated_values();
     sums();
     asked_now();
     many();

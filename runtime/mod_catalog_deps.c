@@ -344,3 +344,47 @@ void cat_plan_name(int row, int part, char *out, size_t cap) {
 }
 
 int cat_dep_row(const CatDep *d) { return cat_find(cat_dep_row_id(d)); }
+
+// ---- who needs a mod
+static int needed_before(int a, int b) {   // the ones that are on first, then by name, whatever the case
+    const CatRow *x = cat_row(a), *y = cat_row(b);
+    if (!x->on != !y->on) return x->on;
+    for (const char *p = x->name, *q = y->name;; p++, q++) {
+        const int c = *p >= 'A' && *p <= 'Z' ? *p + 32 : (unsigned char)*p, d = *q >= 'A' && *q <= 'Z' ? *q + 32 : (unsigned char)*q;
+        if (c != d) return c < d;
+        if (!c) return strcmp(x->id, y->id) < 0;
+    }
+}
+// Whether d is met by this part of row: it is the part, or one that this part holds.
+static int by_part(int row, const char *part, const CatDep *d) {
+    if (!strcmp(d->part, part)) return 1;
+    for (int i = 0; i < cat_setting_count(); i++) {
+        const CatSetting *s = cat_setting(i);
+        if (s->row == row && !strcmp(s->key, d->part)) return !strcmp(s->held_by, part);
+    }
+    return 0;
+}
+int cat_needed_by(int row, int *out, int cap) { return cat_part_needed_by(row, 0, out, cap); }
+int cat_part_needed_by(int row, const char *part, int *out, int cap) {
+    if (!cat_row(row)) return 0;
+    unsigned char seen[CAT_MODS_MAX] = {0};
+    int found[CAT_MODS_MAX], n = 0;
+    seen[row] = 1;
+    for (int k = -1; k < n; k++) {   // the mod itself, then each one found, once: a cycle ends
+        const char *id = cat_row(k < 0 ? row : found[k])->id;
+        for (int i = 0; i < cat_count(); i++) {
+            const CatRow *r = cat_row(i);
+            if (seen[i] || (r->flags & CAT_F_AVAILABLE)) continue;
+            for (int d = 0; d < r->need_count && !seen[i]; d++)
+                if (!strcmp(cat_dep_row_id(&r->needs[d]), id) && (k >= 0 || !part || by_part(row, part, &r->needs[d]))) seen[i] = 1, found[n++] = i;
+        }
+    }
+    for (int i = 1; i < n; i++) {
+        const int f = found[i];
+        int at = i;
+        for (; at && needed_before(f, found[at - 1]); at--) found[at] = found[at - 1];
+        found[at] = f;
+    }
+    for (int i = 0; i < n && i < cap; i++) out[i] = found[i];
+    return n;
+}

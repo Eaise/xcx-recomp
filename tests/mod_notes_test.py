@@ -173,9 +173,9 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(self.one({'credits': [{'group': 'art', 'names': ['A'] * 17}]}).effect, 'cut')
         n = self.one({'saves_need': {'which': 'never'}})
         self.assertEqual((n.code, n.effect), ('unknown-word', 'value'))
-        # words of our own folders (docs/mod-folders.md): the page shows nothing of them for another mod, and the author hears it
+        # a word of our own folders (docs/mod-folders.md): the page shows nothing of it for another mod, and the author hears it
         self.assertEqual(self.one({'card': {'perf_deck': '0.1 ms'}}).code, 'unknown-key')
-        self.assertEqual(self.one({'tutorial': {'id': 'x'}}).code, 'unknown-key')
+        self.assertEqual(self.notes({'tutorial': {'tab': 'menu'}}), [])   # any mod may have one; the game's log says what is wrong in it
 
     def test_an_unknown_key_says_what_it_costs(self):
         """Inside "logic" the game drops every rule for one unknown part, "x-" too, and on the settings page the page."""
