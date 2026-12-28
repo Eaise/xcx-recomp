@@ -3,6 +3,8 @@
 The Mod Catalog shows every mod you have as a card with a picture. You can search and filter them, and turn them on and off
 without leaving the game. It holds the mods that come with XCX Recomp and the ones you installed.
 
+![The Mod Catalog: nine mods as cards with pictures, four of them with a tick because they are on, under the filters and the search box.](images/mod-catalog-grid.webp)
+
 Open it with F1 > **Mods** > **Open the Mod Catalog**. On a controller, press - and + together (View and Menu on an Xbox
 controller) to open the F1 menu. The catalog works with a controller, or with a mouse and keyboard.
 
