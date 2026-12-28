@@ -521,6 +521,8 @@ typedef enum {
     UI_CAT_CHECK_WASM_REQUIRES,
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DRAW_NAME,             // %s: as written
+    UI_CAT_CHECK_DRAW_REQUIRES,
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     UI_TEXT_COUNT
 } UiTextId;

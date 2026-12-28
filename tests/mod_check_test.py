@@ -206,6 +206,25 @@ class GameTest(Laid, unittest.TestCase):
                     self.assertEqual(game['whole'], 'lost')
                     self.assertEqual([x.split(' ')[:3] for x in notes], want)
 
+    def test_a_mod_that_draws(self):
+        """"draw" (mod_draw.c): a wrong name or no "wasm-draw" costs the box, a file the game can't use the whole mod (wasm_make.c)."""
+        need = {'requires': ['wasm-draw']}
+        for n, (data, body, want) in enumerate((
+                ({'draw': 'box.wasm', **need}, WASM, []), ({'draw': 'box.wasm'}, WASM, [['error', 'draw-requires', 'value']]),
+                ({'draw': 'box.wasm', 'requires': ['wasm-mods']}, WASM, [['error', 'draw-requires', 'value']]),
+                *(({'draw': bad, **need}, WASM, [['error', 'bad-draw-name', 'value']]) for bad in ('Box.wasm', 'box.lua', '.wasm', '../box.wasm', 'b' * 70 + '.wasm', 5)),
+                ({'draw': 'box.wasm', **need}, None, [['error', 'script-missing', 'mod']]),
+                ({'draw': 'box.wasm', **need}, b'hello', [['error', 'wasm-file', 'mod']]),
+                ({'draw': 'box.wasm', **need}, b'\0' * ((1 << 20) + 1), [['error', 'script-big', 'mod']]),
+                # one file for both: what is wrong with it is said once
+                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, WASM, []),
+                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, b'hello', [['error', 'wasm-file', 'mod']]))):
+            with self.subTest(data, n=n):
+                folder = self.made(f'draw-{n}', data, 'box.wasm' if body is not None else None, body)
+                game, notes = self.ask(self.exe, self.env, folder)
+                self.assertEqual([x.split(' ')[:3] for x in notes], want)
+                self.assertEqual(game['whole'], 'lost' if any(w[2] == 'mod' for w in want) else 'used')
+
     def link(self, at, to):
         """1 when it could be made: Windows lets anybody link a folder (a junction), a file only some."""
         try:
