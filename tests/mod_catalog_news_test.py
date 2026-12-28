@@ -17,7 +17,7 @@ class ModCatalogNewsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ('mod_catalog_news_check' + ('.exe' if os.name == 'nt' else ''))
             subprocess.run([clang(), '-O1', '-w', f'-I{ROOT / "runtime"}', str(ROOT / 'tests/mod_catalog_news_check.c'),
-                            str(ROOT / 'runtime/sha256.c'), '-o', str(exe)], check=True)
+                            str(ROOT / 'runtime/sha256.c'), str(ROOT / 'runtime/mod_catalog_text.c'), '-o', str(exe)], check=True)
             r = subprocess.run([str(exe)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn('ok', r.stdout)

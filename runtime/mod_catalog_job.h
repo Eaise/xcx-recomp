@@ -20,8 +20,7 @@ int cat_job_line(const CatJob *job, char *out, size_t cap);
 // Why the library can't be read now (cat_library_state is OFFLINE or TOO_NEW), for a line on a page; "" when it can be.
 void cat_library_offline_text(char *out, size_t cap);
 
-// The page's Update and Remove (a folded row's parts together). cat_row_job says how it goes.
-void cat_job_update(const CatRow *r);
+// The page's Remove (a folded row's parts together). cat_row_job says how it goes.
 void cat_job_remove(const CatRow *r);
 // Removes one part of a folded row (part: its setting's key); the last one that is here is the whole mod. 0: no such part.
 int cat_job_remove_part(int row, const char *part);

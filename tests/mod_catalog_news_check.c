@@ -3,6 +3,9 @@
 #include "../runtime/mod_catalog_docs.c"
 #include "../runtime/mod_catalog_news.c"
 
+#include "../runtime/ui_text.h"
+const char *menu_text(UiTextId id) { (void)id; return ""; }   // mod_catalog_text.c has it in lines this doesn't ask for
+
 static int failed;
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s (line %d)\n", what, __LINE__); failed = 1; } } while (0)
 #define SAYS(got, want) do { if (strcmp(got, want)) { printf("FAIL line %d: \"%s\", not \"%s\"\n", __LINE__, got, want); failed = 1; } } while (0)

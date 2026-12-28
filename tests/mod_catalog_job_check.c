@@ -195,8 +195,6 @@ int main(void) {
     cat_row_job(1, &job);
     SAYS(job.why, "Hello was not installed: no room.");
     lang = "ru";
-    cat_job_update(&rows[0]);
-    SAYS(asked, "install potato");
     finished("potato", MODLIB_DONE_FAILED, "");
     lib.last_kind = MODLIB_JOB_UPDATE;
     cat_row_job(0, &job);
@@ -212,7 +210,6 @@ int main(void) {
     lib.last_kind = MODLIB_JOB_REMOVE;
     cat_row_job(0, &job);
     SAYS(job.why, "not removed. Why: x");
-    cat_job_update(&rows[0]);
     memset(&lib, 0, sizeof lib);
     lib.state = MODLIB_WORKING, strcpy(lib.job, "potato"), lib.done = 1, lib.total = 4;
     lib.job_kind = MODLIB_JOB_UPDATE;

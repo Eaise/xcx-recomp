@@ -46,8 +46,8 @@ extern bool g_right;         // the right pane has the pad's focus
 extern bool g_pad;           // this frame: the device used last is a pad (the caps the page's lines name)
 extern float g_scroll_to;    // the body's scroll it moves to, -1 none
 
-// What A can take in a document, as the D-pad stops at it: a works-with card (its block).
-enum { STOP_NONE = -1 };
+// What A can take in a document, as the D-pad stops at it: a works-with card (its block), or the version before (STOP_BACK).
+enum { STOP_NONE = -1, STOP_BACK = -2 };
 struct Stop { float y, h; int id; };
 extern std::vector<Stop> g_stops;   // this frame's, by their place in the scrolling body
 extern int g_stop;                  // the one under the cursor

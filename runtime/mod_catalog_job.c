@@ -12,10 +12,6 @@
 #include "romfs_mods.h"
 #include "ui_text.h"
 
-void cat_job_update(const CatRow *r) {
-    modlib_install(r->id);
-}
-
 void cat_job_remove(const CatRow *r) {
     if (r->flags & CAT_F_PARTS) modlib_remove_group(r->id);
     else modlib_remove(r->id);

@@ -196,7 +196,16 @@ int cat_row_job(int row, CatJob *j) {
 int cat_job_line(const CatJob *j, char *out, size_t cap) { return snprintf(out, cap, "%s", job_says.c_str()), j->state == CAT_JOB_FAILED; }
 void cat_job_remove(const CatRow *r) { removed = r->id; }
 int cat_job_remove_part(int, const char *part) { return removed = std::string("part ") + part, 1; }
-void cat_job_update(const CatRow *r) { updated = r->id; }
+static int backs, stays;
+int cat_back_label(const CatRow *r, char *out, size_t cap) {
+    *out = 0;
+    if (r->waits & CAT_WAITS_QUEUED) return snprintf(out, cap, menu_text(UI_CAT_QUEUE_STAY), r->version), 1;
+    return r->kept ? snprintf(out, cap, "%s", menu_text(UI_CAT_QUEUE_BACK_PLAIN)), 1 : 0;
+}
+void modlib_back(const char *) { backs++; }
+void modlib_unwait(const char *) { stays++; }
+static std::string queued;   // the mod that waits in the queue
+int cat_queue_waits(const char *id) { return queued == id; }
 int cat_library_state(void) { return library; }
 int cat_library_busy(char *name, size_t cap) { return name ? snprintf(name, cap, "%s", busy_with.c_str()) : 0, busy; }
 void cat_library_offline_text(char *out, size_t cap) { snprintf(out, cap, "%s", offline.c_str()); }
@@ -259,6 +268,11 @@ int opt_choice_text(const char *id, const char *label, const char *desc, const c
 static float left_stick_y;   // up +y
 static int left_stick_dir;   // it holds a D-pad direction
 extern "C" int menu_left_stick(float *x, float *y) { return *x = 0, *y = left_stick_y, left_stick_dir; }
+
+// The queue's box and its answers are tests/mod_catalog_grid_check.cpp's.
+static int gets_asked;
+bool catalog_queue_ask(int) { return gets_asked++, true; }
+void catalog_queue_update(int row) { updated = rows[row].id; }
 
 // ---- driving it
 static int checks, failures;
@@ -742,7 +756,9 @@ static void a_need_on_its_way() {
     coming = 1;
     frames(2);
     check(seen("being installed") && !seen("open its page"), "the library brings it: nothing to do");
-    coming = 0;
+    coming = 0, queued = "core", frames(2);
+    check(seen("being installed") && !seen("open its page"), "the same while it waits in the queue");
+    queued = "";
 }
 
 static void remove_names_who_needs_it() {
@@ -877,12 +893,15 @@ static void an_install_from_the_page() {
     check(toggles == 2, "X too");
     busy = true, busy_with = "Other Mod", frames(2);
     press(A);
-    check(toggles == 2 && seen("Other Mod"), "the library works on another mod: greyed, and why");
-    busy = false, busy_with = "";
+    check(toggles == 3 && !seen("Other Mod"), "the library works on another mod: the install waits its turn");
+    queued = r->id, frames(2);
+    press(A);
+    check(toggles == 3 && seen("Waiting") && !seen("Install"), "in the queue: said, and nothing to press");
+    busy = false, busy_with = "", queued = "";
     job.state = CAT_JOB_INSTALLING, job.progress = 0.4f, frames(2);
     check(seen("40%") && !seen("Remove") && times("Install") == times("Installing"), "while it comes: how far it is, and no button");
     press(A);
-    check(toggles == 2, "and A does nothing");
+    check(toggles == 3, "and A does nothing");
     job.progress = -1, frames(2);
     check(seen("Installing") && !seen("%"), "no size known: no number");
     memset(&job, 0, sizeof job), job.progress = -1, job.state = CAT_JOB_FAILED, snprintf(job.why, sizeof job.why, "x"), job_says = "That didn't work: no room.";
@@ -897,13 +916,69 @@ static void an_install_from_the_page() {
     offline = "", r->unmet[0] = 0;
 }
 
+// The Versions tab: the one in use, and the one before with the way back to it.
+static void the_version_before() {
+    CatRow *r = start("back", CAT_F_DATA | CAT_F_REMOVABLE);
+    snprintf(r->version, sizeof r->version, "1.4"), r->applies = CAT_APPLIES_RESTART;
+    changelog = "# Changes\n\nNo version is named here.\n";
+    open();
+    const char *use = "Use this version";
+    check(times("Versions") == 1 && !seen("Changelog"), "the tab's name");
+    g_tab = TAB_CHANGELOG, frames(3);
+    check(seen("On this PC") && seen("v1.4") && seen("Active") && !seen("Downloaded") && !seen(use), "a changelog without its version: the one in use, none before");
+    changelog.clear(), gen++, frames(3);
+    check(seen("v1.4") && seen("Active"), "and so without a changelog");
+    r->kept = 1, snprintf(r->kept_version, sizeof r->kept_version, "1.2"), gen++;
+    g_tab = TAB_OVERVIEW, frames(3);
+    check(!seen(use) && !seen("1.2"), "nothing of it beside the other tabs");
+    const float tabs = y_of(menu_text(UI_CAT_P_TAB_OVERVIEW));
+    press(ImGuiKey_GamepadR2), press(ImGuiKey_GamepadR2);
+    check(g_tab == TAB_CHANGELOG && y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)) == tabs, "the bar is as it was");
+    check(times(use) == 1 && seen("v1.2") && seen("Downloaded") && y_of("v1.4") < y_of("v1.2") && seen("keeps the mod's settings"), "under the one in use");
+    press(A);
+    check(!backs, "A alone is not it");
+    press(DOWN);
+    check(times(use) == 2, "the pad reaches it, and the footer says what A does");
+    press(A);
+    check(backs == 1 && !stays, "A: back");
+    press(UP), press(A);
+    check(backs == 1, "UP leaves it");
+    open(), g_tab = TAB_CHANGELOG, frames(3);
+    press(UP), press(DOWN), press(ImGuiKey_Enter);
+    check(backs == 2, "down from the tabs it is under the cursor, and Enter is A");
+    r->waits = CAT_WAITS_UPDATE | CAT_WAITS_QUEUED | CAT_WAITS_BACK, r->kept = 0, snprintf(r->wait_version, sizeof r->wait_version, "1.2"), waits_says = "Goes back to 1.2", gen++;
+    frames(3);
+    check(times("Stay on 1.4") == 2 && !seen(use) && times("Goes back to 1.2") == 2 && seen("Next start") && seen("Active"), "while it waits: the way to call it off, in its place");
+    busy = true, busy_with = "Fog Lamps";
+    press(A);
+    check(!stays && times("Stay on 1.4") == 1 && seen("busy with Fog Lamps"), "the library works: greyed, with the reason");
+    busy_with = "";
+    frames(2);
+    check(seen("list is being read"), "or reads its list");
+    busy = false;
+    press(A);
+    check(stays == 1 && backs == 2, "A: it stays");
+    hold(ImGuiKey_GamepadFaceLeft, 45);
+    check(seen("Remove The Mod?"), "Remove asks as ever while a version waits");
+    press(ImGuiKey_GamepadFaceRight);
+    r->waits = CAT_WAITS_UPDATE, gen++, frames(3);
+    check(seen("Next start") && !seen("Active"), "files that were replaced while the mod runs are not in use yet");
+    waits_says = "";
+    r->waits = 0, r->kept = 1, changelog = "## 1.4\n\n- x\n", gen++, frames(3);
+    check(times("Active") == 2 && seen("Downloaded"), "with a changelog that marks it too");
+    r->flags |= CAT_F_AVAILABLE, r->kept = 0, changelog.clear(), gen++, frames(3);
+    check(!seen("On this PC") && !seen("Active"), "a mod that isn't here has no version here");
+}
+
 static void an_update_from_the_page() {
     CatRow *r = start("up", CAT_F_DATA | CAT_F_REMOVABLE | CAT_F_UPDATE);
     update_says = "Version 2.0 is in the library. You have 1.0.", updated = "";
     open();
     check(times("Update") == 2 && seen(update_says.c_str()), "both versions, the button and its hint");
-    busy = true, busy_with = "Other Mod", frames(2), press(A);
-    check(updated.empty() && seen("Other Mod") && !seen("Hold to remove"), "not while the library works on another");
+    queued = "up", frames(2), press(A);
+    check(updated.empty() && seen("Waiting"), "in the queue already: greyed, and why");
+    queued = "", busy = true, busy_with = "Other Mod", frames(2);
+    check(!seen("Hold to remove"), "the library works on another: no Remove");
     busy = false, busy_with = "", frames(2), press(A);
     check(updated == "up", "A starts it");
     job.state = CAT_JOB_UPDATING, job.progress = 0.25f, frames(2);
@@ -1788,6 +1863,7 @@ int main(void) {
     a_mod_from_another_site();
     an_install_from_the_page();
     an_update_from_the_page();
+    the_version_before();
     performance_only_when_measured();
     the_version_that_is_here();
     a_changelog_by_version();

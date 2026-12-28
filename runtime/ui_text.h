@@ -952,6 +952,7 @@ typedef enum {
     UI_CAT_JOB_AUTHOR_MORE,       // under them all: %d that found no room
     UI_CAT_LIBRARY_BADGE_LIBRARY,   // the same on the mod's page
     UI_CAT_BACK_HEAD,   // a mod's page, Versions: over the versions that are on this PC
+    UI_CAT_BACK_LINE,   // under it
     UI_CAT_FILE_INSTALLED,   // beside the mod's name
     UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
     UI_CAT_HINT_OPEN,

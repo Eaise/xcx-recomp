@@ -47,6 +47,9 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_language.c` | the line for a mod whose text is of one language only |
 | `mod_catalog_text.c` | text, names and JSON for the catalog's files |
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
+| `mod_catalog_need.c`, `_queue.c`, `_many.c` | what comes along with a mod, the line of installs, several at once |
+| `mod_journal.c` | what changes at the next start, and the version kept to go back to |
+| `mod_catalog_news.c` | the changelog of an update before it is installed |
 | `mod_catalog_job.c` | installs, updates and removals: what the library does with a row, its texts, and the reasons it gives |
 | `mod_catalog_known.c` | mods that aren't for co-op and whose own files don't say so, by id, page and files |
 | `mod_catalog_running.c` | what runs in this start: a cheat for achievements, a mod that isn't for co-op |
@@ -64,6 +67,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
+| `catalog_queue.cpp`, `catalog_updates.cpp` | the strip of a running install with its questions, and the Updates list |
 | `catalog_replace.cpp` | the question before a folder that may be the only copy is replaced |
 | `mods_page.cpp`, `catalog_folder.cpp` | F1 > Mods with its mods folder, the notes about that folder (there and in a box of the catalog), and the Load order tab |
 | `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |
@@ -90,9 +94,17 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 
 ## One job at a time
 
-`mod_library.c` has one worker, and the catalog asks it for one thing at a time. `cat_set_on` on a mod that isn't here, `cat_job_update`
-and `cat_job_remove` hand it over; `cat_row_job` gives what it does with a row, or how the last one ended. While
-`cat_library_busy` says yes, the window and the page don't start another: they name the mod it is at.
+`mod_library.c` has one worker, and it takes one job at a time. Installs and updates go to it through a line
+(`mod_catalog_queue.c`): up to 64, one after another, each with the mods it needs (at most 32 together). `cat_get_plan` and
+`cat_get_update` (`mod_catalog_need.c`) make the plan the player is asked about, from the library's list; when its turn comes the
+plan is made again, and the player is asked once more if it now brings something else. `cat_queue_tick` runs every frame of the
+menu's thread, so the line goes on while the catalog is closed. `cat_row_job` gives what the library does with a row, or how the
+last job ended.
+
+A mod and what it needs are downloaded and checked first, and only then put in place, all of them or none. A running mod's
+folder can't change under it: its new version waits in `mods/.queue`, and the next start puts it in before anything reads the
+mods (`mod_journal.c`). That is done with renames alone, each written down before it is made, so a start cut off anywhere
+leaves the old version or the new one and never half of each. The version before goes to `mods/.versions`.
 
 `modlib_ask` holds the worker until the player answers whether a folder may be replaced. The question has its box in the menu's
 own frame (`catalog_replace_draw` in `ui/menu.cpp`), so it shows wherever the player is by then. A menu that is closed under it
@@ -106,6 +118,8 @@ Beside `xcx.exe`:
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
+| Changes that wait for the next start | `mods/.queue/` |
+| The version before an update | `mods/.versions/<id>/`, 2 GB in all |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
 
 A folder of the player's that an install replaced goes to `mods/.previous/<id>/`, and nothing of ours deletes it.
@@ -179,6 +193,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_card_test.py`, `mod_catalog_card_test.py` | the card reader, or how a row is built |
 | `mod_catalog_avail_test.py` | the library's mods in the list |
 | `mod_catalog_job_test.py`, `mod_library_keep_test.py` | installs, updates and removals; that no folder of the player's is lost |
+| `mod_catalog_queue_test.py`, `mod_catalog_news_test.py`, `mod_journal_test.py` | the line of installs, what is new in an update, going back. The last one ends the process at every step of a change |
 | `mod_catalog_running_test.py` | what counts as running: cheats, mods that aren't for co-op |
 | `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
