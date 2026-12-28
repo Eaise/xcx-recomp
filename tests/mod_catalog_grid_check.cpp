@@ -247,6 +247,8 @@ static void x_switches_and_a_opens() {
     check(page_row == 2, "and Enter");
     refuse_id = "gamma", press(X);
     check(page_note.find("Gamma stayed as it was") != std::string::npos && rows[2].on, "a refusal is told on the page");
+    refuse_id.clear(), press(X);
+    check(page_note.empty() && !rows[2].on, "and gone once the switch works");
 }
 
 // LB / RB on a page go through the order the grid had when it opened, whatever changes under it.
