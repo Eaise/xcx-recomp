@@ -1372,8 +1372,8 @@ static void stick_view(float scale) {
     opt_text(UI_MENU_STICK_LEGEND);
 }
 
-// The deadzone steps: whole percents 0..40 and 7.63, the default (2500 of 32767, the runtime's original deadzone).
-enum { DEAD_STEPS = 42 };
+// The deadzone steps: whole percents 0..50 and 7.63, the default (2500 of 32767, the runtime's original deadzone).
+enum { DEAD_STEPS = 52 };
 static const char *const *dead_list(bool names) {
     static char text[2][DEAD_STEPS][12];
     static const char *ptr[2][DEAD_STEPS];
