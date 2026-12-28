@@ -13,6 +13,7 @@
 #include "ui/menu_look.h"
 
 extern "C" {
+#include "mod_catalog_restart.h"   // cat_row_waits_for_start
 #include "ui_text.h"
 int menu_pad_last(void);   // ui/menu.h, which needs Vulkan's headers
 }
@@ -88,6 +89,34 @@ bool box_begin(const char *id, float width, float scale) {
     // show it. The A that opened the box can't answer it, held or not: a press counts in the frame it begins
     else if (ImGui::IsWindowAppearing()) ImGui::SetNavCursorVisible(true);
     return up;
+}
+
+// A button of the bar at the right end of a..b: the cursor's plate when it is on it, its A cap (Enter) then. Returns
+// whether it was pressed. disabled: drawn dim, never pressed.
+bool bar_button(const char *id, const char *label, ImVec2 a, ImVec2 b, float scale, bool disabled) {
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+    ImGui::BeginDisabled(disabled);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(b.x - a.x, b.y - a.y), ImGuiButtonFlags_EnableNav);
+    ImGui::EndDisabled();
+    ImGui::PopStyleColor();
+    const bool foc = !disabled && ImGui::IsItemFocused() && GImGui->NavCursorVisible, hov = !disabled && ImGui::IsItemHovered();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    look::row_plate(dl, a, b, px(8, scale), scale, foc, hov);
+    if (foc) look::rim(dl, a, b, px(8, scale), look::kRim, 2.0f * scale);
+    const bool pad = pad_last();
+    const char *cap = pad ? "A" : "Enter";
+    const float cw = foc ? look::cap_width(cap, scale, pad) + px(8, scale) : 0;
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    const float x = roundf((a.x + b.x - ts.x - cw) * 0.5f), cy = (a.y + b.y) * 0.5f;
+    if (foc) look::cap(dl, x, cy, cap, scale, pad);
+    dl->AddText(ImVec2(x + cw, roundf(cy - ts.y * 0.5f)), disabled ? kDim : look::kText, label);
+    return pressed && !disabled;
+}
+
+// The width a bar button needs for label (with its cap shown).
+float bar_button_width(const char *label, float scale) {
+    return ImGui::CalcTextSize(label).x + look::cap_width(pad_last() ? "A" : "Enter", scale, pad_last()) + px(44, scale);
 }
 
 void box_end(void) {
@@ -536,7 +565,9 @@ void card_draw(ImDrawList *dl, const CatRow *r, ImVec2 a, float w, float scale, 
     const int nc = cat_row_categories(r, cats);
     for (int k = 0; k < nc && k < 2; k++) add(menu_text((UiTextId)(UI_CAT_CATEGORY_OTHER + cats[k])), 0, k);
     if (r->author[0]) add(r->author, 0, AUTHOR);
-    if (r->flags & CAT_F_PENDING) add(menu_text(r->applies == CAT_APPLIES_RESTART ? UI_CAT_PAGE_NEXT_START : UI_CAT_BADGE_NEXT_LOAD), kHealthNote, 0);
+    const bool at_start = cat_row_waits_for_start(r) != 0;
+    if ((r->flags & CAT_F_PENDING) || at_start)
+        add(menu_text(at_start || r->applies == CAT_APPLIES_RESTART ? UI_CAT_PAGE_NEXT_START : UI_CAT_BADGE_NEXT_LOAD), kHealthNote, 0);
     int lacks = 0;
     for (int d = 0; d < r->need_count; d++) lacks += r->needs[d].state == CAT_DEP_MISSING || r->needs[d].state == CAT_DEP_WRONG_VERSION;
     if (lacks) {

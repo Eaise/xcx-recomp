@@ -90,6 +90,7 @@ int cat_plan_switch(const CatPlan *p, int i, int on) { return cat_set_on(p->turn
 void cat_plan_name(int row, int, char *out, size_t cap) { snprintf(out, cap, "%s", cat_row(row) ? cat_row(row)->name : ""); }
 void cat_row_seen(int row) { seen_calls++; if (row >= 0) rows[row].flags &= ~(unsigned)CAT_F_NEW, gen++; }
 int cat_missing_ours(void) { return missing_ours; }
+int cat_row_waits_for_start(const CatRow *r) { return r->waits != 0; }
 const char *cfg_value(const char *) { return "en"; }
 const char *ov_language(void) { return "en-US"; }
 const char *plat_ui_language(void) { return "en"; }
@@ -102,6 +103,12 @@ int menu_text_poll(char *out, size_t cap) { snprintf(out, cap, "%s", entry_text.
 }
 static bool covers_wait;   // the picture thread is still at them
 CatCover catalog_cover(const char *) { return CatCover{0, ImVec2(0, 0), ImVec2(1, 1), !covers_wait}; }
+
+static bool bar_waits;   // the restart bar has something to say
+bool catalog_restart_bar(float, bool) {
+    if (bar_waits) ImGui::TextUnformatted("[restart bar]");
+    return bar_waits;
+}
 
 #include "menu_pad_last_stub.h"
 
@@ -441,6 +448,16 @@ static void a_cards_words() {
     check(times("Quality of life") == cat + 1, "the first category stays with a long author");
 }
 
+static void what_waits_for_a_restart() {
+    start();
+    check(!seen("Next start") && !seen("[restart bar]"), "nothing waits");
+    rows[0].waits = CAT_WAITS_SETTING, bar_waits = true;
+    gen++, frames(3);
+    check(times("Next start") == 1, "a setting that waits shows Next start on a row that applies live");
+    check(times("[restart bar]") == 1, "the restart bar over the cards");
+    bar_waits = false;
+}
+
 static void x_presses_nothing_else() {
     start();
     for (int i = 0; i < 5 && g_ctl_word != UI_CAT_FILTER; i++) press(UP);   // from the cards up to the chips
@@ -497,6 +514,7 @@ int main(void) {
     a_setting_leads_to_its_mod();
     our_missing_folder_is_said();
     a_cards_words();
+    what_waits_for_a_restart();
     x_presses_nothing_else();
     the_keyboard_finds_the_search();
     ImGui::DestroyContext();

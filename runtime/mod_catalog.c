@@ -71,6 +71,7 @@ int cat_set_on(int row, int on) {
     if (g_source && (!g_source->set_on || g_source->set_on(r, !!on) < 0)) return -1;
     r->on = !!on;
     if (r->applies >= CAT_APPLIES_LOAD) r->flags ^= CAT_F_PENDING;   // back to where it was clears the pending mark
+    if (r->applies == CAT_APPLIES_RESTART) r->waits ^= CAT_WAITS_SWITCH;
     cat_deps_apply(g_rows, g_count);   // dependencies on it follow
     g_generation++;
     return 0;

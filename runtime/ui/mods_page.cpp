@@ -26,6 +26,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #include "test_hooks.h"
 #include "imgui_internal.h"   // SetFocusID, NavMoveRequestCancel
 #include "ui/catalog_window.h"   // catalog_launch_pad
+#include "ui/catalog_restart.h"
 #include "ui/option_rows.h"   // opt_section: the menu's section heading
 #ifdef XCX_MOD_UI_TESTING
 struct ModsWidget {ImGuiID id;ImGuiWindow *window;ImVec2 low,high;char mod[65],field[65];bool disabled;};
@@ -923,6 +924,7 @@ void mods_page(float scale,float bottom,bool focus_first) {
     bool first_try=focus_first;
     if(ImGui::BeginChild("##mods_page",ImVec2(0,ImGui::GetContentRegionAvail().y-bottom),ImGuiChildFlags_NavFlattened)) {
         if(focus_first)ImGui::SetScrollY(0);   // the page's top, as the other tabs
+        catalog_restart_bar(scale,true);
         if(catalog_launch_pad(scale,focus_first))focus_first=false;   // the banner that opens the catalog first
         // Lua mod author mode (docs/lua-mods.md): said at the top, where nobody misses it
         if(rt_mods_author_on()){ImGui::PushTextWrapPos(0);ImGui::TextColored(ImVec4(1.0f,0.85f,0.4f,1),"%s",menu_text(UI_MODS_AUTHOR_MODE));ImGui::PopTextWrapPos();}
