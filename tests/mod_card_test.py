@@ -329,6 +329,24 @@ class ModCardTest(unittest.TestCase):
         self.assertEqual(w['health'], '2:missing weather-core >=1.2 <2')
         self.assertTrue(w['tagline'].startswith('Des orages'))
 
+    def test_the_cards_we_ship(self):
+        """Each folder of tools/data/builtin-mods is read with nothing left out: what the card and mod.json say is in the row."""
+        for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
+            doc = json.loads(f.read_text(encoding='utf-8'))
+            card = doc.get('card')
+            for lang in ('en', 'zh-Hans'):
+                with self.subTest(f.parent.name, lang=lang):
+                    self.write(f'{f.parent.name}/mod.json', f.read_bytes())
+                    row = self.rows(lang, f.parent.name)[f.parent.name]
+                    self.assertEqual(self.log, '')
+                    if not card:
+                        continue
+                    text = {**card, **card.get('text', {}).get(lang, {})}
+                    self.assertEqual((row['tagline'], row['points'].split(';'), row['author']), (text['tagline'], text['points'], card['author']))
+                    self.assertEqual((row['tags'].split(','), row['cover'], int(row['hue'])), (card['tags'], card['cover'], card['hue']))
+                    self.assertEqual([s.split(':')[0] for s in row['shots'].split(',')], card['gallery'])
+                    self.assertEqual(row['cat'], card['category'])
+
     def test_hostile_files(self):
         """Cut at every byte and with every byte changed to 19 others: read or refused, never past the end or a list's room."""
         mod = json.loads(json.dumps(WEATHER))

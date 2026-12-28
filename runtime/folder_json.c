@@ -131,6 +131,13 @@ static int number(FolderJson *j, long *out) {
     return *out = (long)v, 1;
 }
 
+int folder_json_int(FolderJson *j, long *out) {
+    const char c = j->bad ? 0 : peek(j);
+    if (c == '-' || (c >= '0' && c <= '9')) return number(j, out);
+    folder_json_skip(j);
+    return 0;
+}
+
 int folder_json_opens(FolderJson *j, char kind) {
     if (!j->bad && peek(j) == kind) return folder_json_open(j, kind);
     folder_json_skip(j);

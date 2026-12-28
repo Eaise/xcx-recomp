@@ -6,13 +6,12 @@
 // row, that bdat_merge_auto waits until the files have stayed put, and that a merge made ahead isn't made again and
 // again. Then the rules between file patches and whole copies (the test's mods hold f/...; a above b), the other parts'
 // claims on the archive's lookups (twenty parts, any number; asked when no mod has a file, and when no mod has any file
-// at all), the world raster's paint files, and a facial hair head mod's files: the game's in a build without the facial
-// hair hooks, a mod's in one with them (ROMFS_CHECK_BEARD_HOOKS=1: tests/romfs_mods_test.py links the check with the
-// avatar_beard_hooks_built gen.py writes into main_table.c). Prints "ok <checks>" or a FAIL line per check that fails.
+// at all), the world raster's paint files, and which avatar_beard_hooks_built is linked (ROMFS_CHECK_BEARD_HOOKS=1:
+// tests/romfs_mods_test.py links the check with the one gen.py writes into main_table.c). Prints "ok <checks>" or a FAIL line per check that fails.
 #include <stdarg.h>
 #include "../runtime/romfs_mods.c"
 
-static char logged[4096];   // every log line since the check last cleared it, one per line
+static char logged[65536];   // every log line since the check last cleared it, one per line
 // the last of the log's lines about patches of placement files
 static char gimk_patch_line[600];
 void rt_log(const char *fmt, ...) {
@@ -59,6 +58,13 @@ int mod_requires_unmet(const char *folder, char *why, size_t cap) {
     if (why && cap) snprintf(why, cap, "%s", unmet == 1 ? "globe" : "");
     return unmet;
 }
+static int maker_says, again_asked;
+static int maker_state(const char *dir, char *why, size_t cap) {
+    const int s = strstr(dir, "/made") ? maker_says : 0;
+    snprintf(why, cap, "%s", s == 1 ? "wait" : s ? "it is broken" : "");
+    return s;
+}
+static void maker_again(const char *dir) { again_asked += strstr(dir, "/made") != NULL; }
 // Numbers (runtime/mod_strict.c's mod_strict_refused) stand in: mod numbered has one; mod waits needs the game's tables
 // to tell, which are there once game_there is set.
 static int game_there, strict_asked, slow;   // slow: 1 takes a while over mod waits; 2 it is at it
@@ -80,6 +86,7 @@ const char *mod_whole_game_version(void) { return "2.0.0"; }
 int mod_whole_reason(int unmet, const char *why, char *out, size_t cap) {   // as runtime/mod_whole.c says it
     if (unmet == ROMFS_MOD_VERSION) snprintf(out, cap, "made for game version %s; this game is 2.0.0", why);
     else if (unmet == ROMFS_MOD_UNFIT) snprintf(out, cap, "all or nothing, and not all of it fits: %s", why);
+    else if (unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT) snprintf(out, cap, "%s", why);
     else return 0;
     return 1;
 }
@@ -240,6 +247,135 @@ static void game_reads(void) {   // the game opening a file now and then: maybe_
 
 static void wait_merge(void) {
     for (int i = 0; i < 500 && __atomic_load_n(&ahead_busy, __ATOMIC_ACQUIRE); i++) plat_sleep_ms(10);
+}
+
+// ---- many mods on at once: the first ROMFS_MODS_MAX of the list count, one past them is left out and said so
+
+static int list_has(const char *text) {   // romfs-enabled.txt holds exactly text
+    char path[4200];
+    uint64_t n = 0;
+    snprintf(path, sizeof path, "%s/romfs-enabled.txt", getenv("XCX_MOD_DIR"));
+    char *got = (char *)plat_file_read(path, &n);
+    int same = got && n == strlen(text) && !memcmp(got, text, (size_t)n);
+    free(got);
+    return same;
+}
+
+static int status_has(const char *line) {
+    char path[4200];
+    uint64_t n = 0;
+    snprintf(path, sizeof path, "%s/mod-status.txt", getenv("XCX_MOD_DIR"));
+    char *got = (char *)plat_file_read(path, &n);
+    int has = got && strstr(got, line) != NULL;
+    free(got);
+    return has;
+}
+
+// The list with mods 1 to n on, "m001" the top one, comments among them; without the mod skip (0: none).
+static void many_list(char *text, size_t cap, int n, int skip) {
+    size_t w = (size_t)snprintf(text, cap, "# the top mod wins\n");
+    for (int k = 1; k <= n; k++) {
+        if (k % 50 == 0) w += (size_t)snprintf(text + w, cap - w, "# after %d\n", k - 1);
+        if (k != skip) w += (size_t)snprintf(text + w, cap - w, "m%03d\n", k);
+    }
+}
+
+static void many_mods(void) {
+    static char ids[2 * ROMFS_MODS_MAX][65], text[LIST_CAP * 2], want[LIST_CAP];
+    char out[ROMFS_MOD_PATH_CAP], rel[200], why[200];
+    enum { MOST = ROMFS_MODS_MAX, ALL = MOST + 1 };
+    for (int k = 1; k <= ALL; k++) {
+        snprintf(rel, sizeof rel, "m%03d/romfs/many/own%03d.bin", k, k);
+        put(rel, "own");
+        snprintf(rel, sizeof rel, "m%03d/romfs/many/shared.bin", k);
+        put(rel, "shared");
+        snprintf(rel, sizeof rel, "m%03d/romfs/bdat/many.bdat", k);
+        put(rel, "a table");
+    }
+    static const int counts[] = {32, 33, 64, 65, MOST, ALL};
+    for (size_t c = 0; c < sizeof counts / sizeof *counts; c++) {
+        int n = counts[c], loaded = n < MOST ? n : MOST;
+        char what[120];
+        many_list(text, sizeof text, n, 0);
+        put("romfs-enabled.txt", text);
+        logged[0] = 0;
+        romfs_mods_reload();
+        game_reads();
+        int own = 0;
+        for (int k = 1; k <= n; k++) {
+            char path[80], tail[80];
+            snprintf(path, sizeof path, "rom:/many/own%03d.bin", k);
+            snprintf(tail, sizeof tail, "/m%03d/romfs/many/own%03d.bin", k, k);
+            own += romfs_mod_file(path, out, sizeof out) && ends(out, tail);
+        }
+        snprintf(what, sizeof what, "%d mods on: the own file of each of the first %d is served, not of more", n, loaded);
+        verify(own == loaded, what);
+        snprintf(what, sizeof what, "%d mods on: the top one's shared file is served", n);
+        verify(romfs_mod_file("rom:/many/shared.bin", out, sizeof out) && ends(out, "/m001/romfs/many/shared.bin"), what);
+        snprintf(what, sizeof what, "%d mods on: a merged file is made from every loaded one", n);
+        verify(romfs_mod_file("rom:/bdat/many.bdat", out, sizeof out) && served_n == loaded, what);
+        int m = romfs_mods_enabled(ids, 2 * MOST), order_ok = m == loaded;
+        for (int k = 0; k < m; k++) order_ok &= atoi(ids[k] + 1) == k + 1;
+        snprintf(what, sizeof what, "%d mods on: the loaded ones, in the list's order", n);
+        verify(order_ok, what);
+        m = romfs_mods_priority(ids, 2 * MOST);
+        order_ok = m == n;
+        for (int k = 0; k < m; k++) order_ok &= atoi(ids[k] + 1) == k + 1;
+        snprintf(what, sizeof what, "%d mods on: the Mods tab lists every one, in order", n);
+        verify(order_ok, what);
+        snprintf(what, sizeof what, "%d mods on: the list's text is untouched", n);
+        verify(list_has(text), what);
+        snprintf(what, sizeof what, "%d mods on: only one past the most is left out, and the log says so", n);
+        verify(!strstr(logged, "left out") == (n <= MOST), what);
+    }
+    // the 257th: its verdict, the log, mod-status.txt
+    verify(romfs_mods_unmet("m256", why, sizeof why) == 0 && romfs_mods_unmet("m257", why, sizeof why) == ROMFS_MOD_OVER &&
+               strstr(why, "256 mods of game files are on above it") && !romfs_mods_not_applied(ROMFS_MOD_OVER),
+           "the last of the first 256 is loaded, the next one's verdict says why it is not");
+    verify(strstr(logged, "romfs mods: m257 left out: 256 mods of game files are on above it, the most at once") != NULL,
+           "the log names it");
+    verify(status_has("m256\tapplied\t\n") && status_has("m257\tleft out\t256 mods of game files are on above it, the most at once\n"),
+           "mod-status.txt has both");
+    verify(romfs_mods_unmet("not-listed", NULL, 0) == 0, "a mod that is not on is not past the most");
+    // turned off and on again: the place comes back, the comments stay, and the 257th is loaded meanwhile
+    many_list(want, sizeof want, ALL, 200);
+    verify(romfs_mods_set("m200", 0) && list_has(want), "one turned off: its line alone goes");
+    game_reads();
+    verify(romfs_mod_file("rom:/many/own257.bin", out, sizeof out) && !romfs_mods_unmet("m257", NULL, 0) &&
+               !romfs_mod_file("rom:/many/own200.bin", out, sizeof out),
+           "one turned off above it: the 257th is loaded");
+    verify(!status_has("left out"), "and mod-status.txt no longer names it");
+    verify(romfs_mods_set("m200", 1) == 1 && romfs_mods_priority(ids, 2 * MOST) == ALL && !strcmp(ids[199], "m200"),
+           "turned on again: back in its place");
+    // moved up past one: that one is the 257th now
+    put("romfs-enabled.txt", text);
+    verify(romfs_mods_move("m257", 1) == 1, "the 257th moved up");
+    game_reads();
+    verify(!romfs_mods_unmet("m257", NULL, 0) && romfs_mods_unmet("m256", NULL, 0) == ROMFS_MOD_OVER,
+           "it is loaded, and the one it passed is not");
+    // a mod left out for its own reason, and a line listed twice: the first counts among the first 256, the second doesn't
+    size_t w = (size_t)snprintf(text, sizeof text, "badlist\nm001\nm001\n");
+    for (int k = 2; k <= MOST; k++) w += (size_t)snprintf(text + w, sizeof text - w, "m%03d\n", k);
+    put("romfs-enabled.txt", text);
+    game_reads();
+    verify(romfs_mods_enabled(ids, 2 * MOST) == MOST - 1 && !strcmp(ids[MOST - 2], "m255") &&
+               !romfs_mods_unmet("m255", NULL, 0) && romfs_mods_unmet("m256", NULL, 0) == ROMFS_MOD_OVER &&
+               romfs_mods_unmet("badlist", NULL, 0) == 2,
+           "a mod left out for its own reason keeps its place among the 256, a repeated line takes none");
+    // a list longer than is read ends at its last whole line, said in the log
+    w = (size_t)snprintf(text, sizeof text, "m001\n");
+    while (w < LIST_CAP - 3) w += (size_t)snprintf(text + w, sizeof text - w, "# %.*s\n", LIST_CAP - 3 - w > 200 ? 200 : (int)(LIST_CAP - 3 - w),
+        "------------------------------------------------------------------------------------------------------------------"
+        "--------------------------------------------------------------------------------------------------------");
+    snprintf(text + w, sizeof text - w, "m002\nm003\n");
+    put("romfs-enabled.txt", text);
+    logged[0] = 0;
+    game_reads();
+    verify(romfs_mods_enabled(ids, 2 * MOST) == 1 && romfs_mod_file("rom:/many/own001.bin", out, sizeof out) &&
+               !romfs_mod_file("rom:/many/own002.bin", out, sizeof out) && strstr(logged, "is longer than 32768 bytes"),
+           "a list longer than is read: its last whole line within that ends it");
+    put("romfs-enabled.txt", "b\n");
+    game_reads();
 }
 
 int main(void) {
@@ -584,36 +720,30 @@ int main(void) {
     verify(romfs_mods_enabled(ids, ROMFS_MODS_MAX) == 1 && !strcmp(ids[0], "a"), "nor loaded");
     verify(strstr(logged, "romfs mods: badlist left out: its mod.json's requires is not a list of names") != NULL,
            "and the log says why in its own words");
-    // a facial hair head mod (its manifest beside romfs/): its files are the game's in a build without the facial hair
-    // hooks (the runtime library's weak avatar_beard_hooks_built) and a mod's in one with them; the other mods' files
-    // are served either way, and the same folder without the manifest is an ordinary mod
+    // the build's facial hair hooks, which runtime/boot.c sets the creator's capabilities by, are the ones linked: the
+    // runtime library's weak copy, or the generated side's
     const char *want = getenv("ROMFS_CHECK_BEARD_HOOKS");
-    int hooks = want && !strcmp(want, "1");
-    verify(avatar_beard_hooks_built() == hooks, "the build's facial hair hooks are the ones linked");
-    put("c/romfs/chr/fc/fc111002.wimdo", "c's head");
-    put("c/facial-hair-styles.txt", "xcx-facial-hair-styles 1\nupper 4\nlower 8\n");
-    put("romfs-enabled.txt", "a\nc\n");
-    game_reads();
-    char head[1026] = "chr/fc/fc111002.wimdo", other[1026] = "f/whole.bin";
-    if (hooks) {
-        verify(declines_key(head, 77) == (uint64_t)(uintptr_t)head, "with the hooks, a facial hair head mod's file is a mod's");
-        verify(romfs_mod_file("rom:/chr/fc/fc111002.wimdo", out, sizeof out) && strstr(out, "/c/romfs/chr/fc/fc111002.wimdo"),
-               "with the hooks, a direct open gets the head mod's file");
-    } else {
-        verify(declines_key(head, 77) == 77, "without the hooks, a facial hair head mod's file is the game's");
-        verify(!romfs_mod_file("rom:/chr/fc/fc111002.wimdo", out, sizeof out),
-               "without the hooks, a direct open gets the game's head too");
-    }
-    verify(declines_key(other, 77) == (uint64_t)(uintptr_t)other, "the other mods are served beside a facial hair head mod");
-    char manifest[4200];
-    snprintf(manifest, sizeof manifest, "%s/c/facial-hair-styles.txt", getenv("XCX_MOD_DIR"));
-    remove(manifest);
-    put("romfs-enabled.txt", "c\na\n");
-    game_reads();
-    snprintf(head, sizeof head, "chr/fc/fc111002.wimdo");
-    verify(declines_key(head, 77) == (uint64_t)(uintptr_t)head, "the same mod without its manifest is served");
+    verify(avatar_beard_hooks_built() == (want && !strcmp(want, "1")), "the build's facial hair hooks are the ones linked");
 
     // a mod that numbers what it adds: left out the same way, with the file and the fix
+    // a mod whose .wasm is made into a library first (runtime/wasm_make.c stands in): left out whole meanwhile and after a failure, with its
+    // numbers kept; asked again when the player turns it on. Made after the game read its tables: out until the next start, so that no table of it
+    // is served beside another that was read without it
+    static const RomfsModsBuilder maker = {maker_state, maker_again};
+    romfs_mods_builder(&maker);
+    put("romfs-enabled.txt", "made\na\n");
+    static const struct { int state, unmet; const char *said; } steps[] = {{1, ROMFS_MOD_BUILDING, "made left out: "}, {2, ROMFS_MOD_UNBUILT, "made not applied: "}, {3, ROMFS_MOD_READY, "made left out: "}, {0, 0, ""}};
+    for (int k = 0; k < 4; k++) {
+        maker_says = steps[k].state, logged[0] = 0;
+        romfs_mods_reload(), romfs_mods_check_files();
+        char ids2[ROMFS_MODS_MAX][65];
+        verify(romfs_mods_unmet("made", why, sizeof why) == steps[k].unmet && (!k == !!strstr(why, "wait") || k > 1), "what the maker says is the mod's answer");
+        verify(!!romfs_mod_file("rom:/f/made_only.bin", out, sizeof out) == (k == 3), "its files are served when the maker lets it in, not before");
+        verify(strstr(logged, steps[k].said) != NULL, "the log says so");
+        verify(romfs_mods_numbered(ids2, ROMFS_MODS_MAX) == 2 && romfs_mods_enabled(ids2, ROMFS_MODS_MAX) == (k == 3 ? 2 : 1), "it keeps its numbers while it is left out");
+    }
+    verify(!again_asked && romfs_mods_set("made", 0) && !again_asked && romfs_mods_set("made", 1) && again_asked == 1, "turned on by the player: tried again");
+    romfs_mods_builder(NULL);
     put("romfs-enabled.txt", "numbered\na\n");
     logged[0] = 0;
     game_reads();
@@ -777,6 +907,8 @@ int main(void) {
         romfs_mods_restore_list();
         game_reads();
     }
+
+    many_mods();
 
     if (!failures) printf("ok %d\n", checks);
     return failures;

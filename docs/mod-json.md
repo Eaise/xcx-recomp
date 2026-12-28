@@ -1,7 +1,8 @@
 # mod.json, field by field
 
 Every file a mod can describe itself with, and every key in them: what it takes, what happens without it, and what happens
-when it's wrong. This page is for looking things up.
+when it's wrong. This page is for looking things up. [`xcx.exe --check-mod`](mods/06-test-your-mod.md#check-the-files) finds the mistakes in
+a mod's files.
 
 | File | For |
 |---|---|
@@ -15,8 +16,8 @@ when it's wrong. This page is for looking things up.
 **Ids** start with `a-z` and go on with `a-z`, `0-9`, `.`, `_` and `-`. A folder's name may have 64 bytes; keep it to 63,
 the most the per-save state takes. Don't end one with a dot.
 
-**Save files as UTF-8 without a byte order mark.** With one, a mod's features, flags, regions and rules are left out, and a
-`mod.ini` is refused.
+**Save files as UTF-8 without a byte order mark.** The game skips one in `mod.json`, but older
+versions leave out such a mod's features, flags, regions and rules. A `mod.ini` that starts with one is refused.
 
 **Unknown keys** in `mod.json` are skipped, so a mod for a newer build still loads on an older one. The exceptions:
 
@@ -25,6 +26,8 @@ the most the per-save state takes. Don't end one with a dot.
 - in `mod.ini`, it rejects the mod.
 
 In `"variants"` and a version 2 `"settings"`, keys that start with `x-` are yours, for notes.
+
+**Write keys and ids as they are**, not with a `\u` escape in them: most of the game's readers compare them as written.
 
 ## What makes a folder a mod
 
@@ -39,7 +42,7 @@ A folder with both `romfs` and a `script` is listed as a game-file mod, and its 
 
 ## mod.json
 
-At most 64 KiB when it names a `script`.
+At most 64 KiB when it names a `script`, else 1 MB: past that the rules and the settings page are left out.
 
 ### What it is
 
@@ -59,7 +62,7 @@ in a mod with a `script`, so they can be written now and change nothing. The two
 |---|---|---|---|
 | `card` | an object, [below](#card) | a plain card | that part is left off |
 | `scope` | `"all"`, `"save"` | `"all"` | the default |
-| `coop` | `"shared"`, `"local"` | unknown, counted as shared | the default; a mod with a `script` isn't started |
+| `coop` | `"shared"`, `"local"`; `"never"` is accepted, but this version doesn't keep the mod out of co-op yet | unknown, counted as shared | the default; a mod with a `script` isn't started |
 | `applies` | `"live"`, `"area"`, `"load"`, `"restart"` | `"live"` | the default |
 | `depends` | up to 16 mods: the name of the mod's folder, or `{"id", "version"}` with that name in `id` | none | an entry without a usable `id` is left out; one whose `version` can't be used stays and counts as not met |
 | `conflicts` | the same | none | an entry without a usable `id` is left out, and so is one for the mod itself; one whose `version` can't be used matches every version |
@@ -143,7 +146,7 @@ after the `=`. Any mistake rejects the mod.
 | `language` | `lua55-basic-v1` | rejected |
 | `version` | three numbers, such as `1.0.0` | rejected |
 | `name` | 1 to 96 bytes | the id |
-| `coop` | `shared`, `local` | `shared` |
+| `coop` | `shared`, `local`, `never` (as in `mod.json`) | `shared` |
 | `requires` | the folder names of up to 16 other Lua mods, with commas and no spaces | none |
 
 `requires` means something else here than in `mod.json`: these are mods, not capabilities.
@@ -161,8 +164,12 @@ too long is ignored.
 | `description` | 399 bytes; `description.zh-Hans` takes 799 |
 | `group`, `group_name` | the id (64 bytes) and name (95 bytes) of the entry this mod is a part of: the Mods tab lists its parts together |
 
+An install ends the file with `content`, a SHA-256 over the names and contents of the mod's
+other files. A folder that still matches it is replaced without a question; one that doesn't, or that has no `content`, is
+asked about first and kept. Leave it out of a file written by hand.
+
 XCX Setup and the game's Mods tab also write `kind` and `source`, and Setup writes `part` and `includes` for a mod that comes in
-parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](builtin-mods.md).
+parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](https://github.com/jmars125/xcx-recomp/blob/master/docs/builtin-mods.md).
 
 ## Other files and folders
 
@@ -173,7 +180,8 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `cheats/` | cheat files | yes |
 | `minimap/`, `mapscreen/` | map tiles | yes |
 | `collectopedia/` | pictures for the Collectopedia | yes |
-| `card/` | the card's pictures | not yet |
+| `text/`, `tutorial/`, `art/` | words, tutorial and artwork of the mods that come with XCX Recomp ([their format](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-folders.md)) | yes |
+| `card/` | the card's pictures | yes |
 | `main.lua`, or the file `script` names | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things
@@ -182,8 +190,9 @@ The game writes these in `mods` or beside it. They are the player's, so leave th
 
 | File | Holds |
 |---|---|
-| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 32 |
+| `mods/romfs-enabled.txt` | game-file mods that are on, the winner first; at most 256 |
 | `mods/enabled.txt` | Lua mods that are on, at most 64 |
+| `mods/.previous/` | folders of mods the player had put there or changed, which an install replaced after a question |
 | `mods/mod-status.txt` | mods that aren't applied, and why |
 | `mods/capabilities.txt` | what this build has, for `requires` |
 | `mod-settings/<folder>.ini` | the player's settings for a mod |

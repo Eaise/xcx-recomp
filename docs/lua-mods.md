@@ -164,7 +164,7 @@ mods. Write against them, not against what one build happens to do:
 
 ### Author mode
 
-F1 > Advanced > Diagnostics > **Lua mod author mode** (off by default, applies after a restart) runs Lua mods under
+F1 > Advanced > Diagnostics > **Script mod author mode** (off by default, applies after a restart) runs script mods under
 everything the rules above leave open, so a mod that leans on one build's habits shows it on the author's own PC first:
 
 - **The order between mods is shuffled at every event.** Each mod still hears its own events in order.
@@ -207,8 +207,9 @@ a build without game events leaves its data out too.
 
 `coop` says whether the mod changes what two games in co-op must agree on. `"shared"`: it does (flags, items, rules),
 so both players need it. `"local"`: its effects stay in this game (a toast, a log, a count only this player sees), so
-co-op may leave it out of what the two games compare. A `mod.ini` package says the same with `coop=shared` or
-`coop=local`. Any other value rejects the package.
+co-op may leave it out of what the two games compare. A mod that
+says `"never"` is accepted; this version doesn't keep it out of co-op yet and treats it as `"shared"`. A `mod.ini`
+package says the same with `coop=shared`, `coop=local` or `coop=never`. Any other value rejects the package.
 
 ## Language profile
 

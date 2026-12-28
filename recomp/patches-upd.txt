@@ -967,6 +967,48 @@ site xcx60 main 9f1590 11000529 @page:x11 b940ad6b 2a4b056b 1200016b 0b0b0129
 site xcx60 main 9f15d0 11000509 @page:x10 b940ad4a 1200150b 0b0a0169
 site xcx60 main 9f15ec 6b0a011f 5101012c 5100fd6b 0a2c016b 2a8b7d4a 1200154a 6b0a011f
 site xcx60 main 9f1c44 11000508 @page:x10 b940ad4a 2a4a054a 1200014a 0b0a0108
+# Field camera dispatcher (main+0xa7e24): scale the camera-bob vector EMA gain (v2.s[0]) at main+0xa817c via
+# runtime/patch_math.h ema_gain into dead scratch s16 so v2.s[1] stays intact for the threshold extraction at
+# main+0xa818c and comparison at main+0xa8190 (NZCV overwritten at main+0xa8190). At main+0xa841c, scale the
+# look-at XZ (s1) and Y (s2) EMA gains in place via ema_gain; @c:ema_gain leaves NZCV untouched for fcsel at
+# main+0xa8420 (live from cmp w8,#0 at main+0xa8400) and keeps s0 (1.0f) intact. Both sites preserve 30 fps
+# (0 ULP), g <= 0, g >= 1, and NaN.
+site xcx60 main a817c 4f829021 @c:s16=ema_gain(s2,p+0x4c) 4f909021
+site xcx60 main a841c 1f012061 1f012061 @c:s1=ema_gain(s1,p+0x4c) @c:s2=ema_gain(s2,p+0x4c)
+# Overhead-obstruction / indoor camera preset delay (main+0xa89d8): decrement [x19+0x1f8] (1 or 12 ticks) by whole
+# global 30 Hz ticks from page[+0x90] (frame_rate.c frame_step_game_tick) instead of 1.0 so the timer counts 30 Hz
+# tick crossings without float subtraction residuals above 30 fps. x10 is dead here.
+site xcx60 main a8e7c 1e3e1001 @page:x10 b940914a 1e230141 1e214021
+# Manual L+R-stick camera zoom in/out (main+0xa9260, main+0xa9370): scale zoom_step (+0xb0) by page[+0x4c] using
+# non-argument scratch s16 (avoiding v2 before the call to main+0xa8910) and dead x8.
+site xcx60 main a9278 1e203820 @page:x8 bd404d10 1e300800 1e203820
+site xcx60 main a9390 1e212800 @page:x8 bd404d10 1e300800 1e212800
+# Field follow camera (main+0xa982c): increment the follow-delay gate [x19+0x150] (<= 2.0) by whole global 30 Hz ticks
+# from page[+0x90] so the gate spans 3 global 30 Hz tick crossings at high fps (phase-aligned to frame_step_game_tick);
+# keep the landing-dip countdown [x19+0xcc] at main+0xaa0b8 on continuous page[+0x4c] because it is divided by [x19+0xc8]
+# each frame (dormant on stock 2.0.0 CAM_FixedParams where LandingHeight/LandingFrame are 0, active for custom params).
+# Scale EMA gains via runtime/patch_math.h: main+0xa9b38 writes dead scratch s16 (leaving s2 untouched before
+# bl main+0xaaae4), main+0xa9c44 updates s2 in place via nlerp_gain using the XYZ chord distance |t - u| already
+# in s0 from main+0xa9c24 (compensating for the unit-vector renormalization at main+0xa9c6c..0xa9c9c that
+# otherwise causes plain ema_gain to under-rotate large swings; s2 is overwritten at main+0xa9c54, NZCV dead),
+# and main+0xa9e88 (+0x1b0), main+0xa9fac (+0x1b4), and main+0xaa000 (+0x1b8) scale in place via ema_gain with
+# zero scratch regs and NZCV overwritten on the next instruction. x10 is dead at a9abc and aa0b8.
+site xcx60 main a9abc 1e2e1001 @page:x10 b940914a 1e230141
+site xcx60 main a9b38 1f020400 @c:s16=ema_gain(s2,p+0x4c) 1f100400
+site xcx60 main a9c44 4f829080 @c:s2=nlerp_gain(s2,s0,p+0x4c) 4f829080
+site xcx60 main a9e88 bd41b260 bd41b260 @c:s0=ema_gain(s0,p+0x4c)
+site xcx60 main a9fac bd41b663 bd41b663 @c:s3=ema_gain(s3,p+0x4c)
+site xcx60 main aa000 bd41ba63 bd41ba63 @c:s3=ema_gain(s3,p+0x4c)
+site xcx60 main aa0b8 1e3e1000 @page:x10 bd404d40 1e214000
+# Camera roll smoother (main+0xab514): scale the constant 0x3d888880 (~1/15) roll-offset gain on [x21+0x88] via
+# runtime/patch_math.h ema_gain to preserve the 30 fps exponential decay rate across frame rates (zero scratch
+# regs, NZCV dead; existing right-stick turn-speed patch at main+0xab700 is unchanged above).
+site xcx60 main ab5b0 1e270102 1e270102 @c:s2=ema_gain(s2,p+0x4c)
+# Event-start (startVip) actor/group opacity fade duration helper (main+0xb4250, passes duration to main+0x398854 and
+# main+0x393820 -> main+0x1fcae8 fade setup): replace 3 * dt (which shrank below 0.1 s above 30 fps) with the exact
+# 30 fps float32 value float32(float32(1/30) * 3) = 0x3dccccce while preserving a 0.0 return from main+0x13a250c
+# branchlessly via fcmeq/bit without touching NZCV. w9 and s1 are dead after main+0xb4268.
+site xcx60 main b426c 1e210808 5ea0d801 529999c9 72a7b989 1e270128 2ea11c08
 
 # Grass distance (runtime/grass.c, XCX_GRASS_DISTANCE). runtime/grass.c writes three floats to the patch page: +0x100
 # the scale, +0x104 the fine window (30 m x scale; 30 m with Far grass Lighter) and +0x108 the minimum range (30 m x
@@ -1181,6 +1223,38 @@ site sim_online main 4deba0 d10603ff @page:x16 f9422e10 d61f0200   # -> sim_onli
 site sim_online main 4de770 d10583ff @page:x16 f9423210 d61f0200   # -> sim_online.c sim_create_private
 site sim_online main 4dd368 a9be7bfd @page:x16 f9423610 d61f0200   # -> sim_online.c sim_squad_passcode
 site sim_online main 4de9b0 d10543ff @page:x16 f9423a10 d61f0200   # -> sim_online.c sim_join_passcode
+
+# The squad screen's first card (runtime/native_ui_adapter.c rt_native_ui_first_card): in Co-op it starts on the first
+# card the add-on serves. The four-card screen's object keeps the selected card at +0x90 (0 Quick
+# Assignment, 1 Play with Friends, 2 Create, 3 Private; the input moves it, and the setup at main+0x718170 draws the
+# highlight and description from it). Its constructor zeroes it once per screen, with str wzr, [x19, #0x90] at
+# main+0x716090: here a call to sim_squad_card (slot 23) does that store with the card to start on, and returns to the
+# next instruction. The constructor saved x30 in its prologue and calls on after this; x16 is not read before its next
+# call; the host function changes no register. Its own set, on in every Online mode whenever this game build has the
+# sim_online set (sim_online_init turns it off without it), apart from the prompt's.
+set coop_card XCX_COOP_CARD 1
+site coop_card main 716090 b900927f @page:x16 f9425e10 d63f0200   # -> sim_online.c sim_squad_card
+
+# The load's online prompt (runtime/sim_online.c sim_prompt_answer; docs/sim-online/settings.md): the Connect to
+# Server sequence (update main+0x78b180), which a save's load starts too, builds the game's Online / Offline box in its
+# state 3; here it gets three choices, Simulated Online (the game's Online row, first), Co-op (row 0x140a, a row of the main message table the DE leaves blank and no code
+# shows; grayed, the box's disabled flag, while the patch page's +0x4c8 says no co-op add-on is present) and Offline.
+# Its own set, on in every Online mode (the prompt replaces the game's box in Off too); sim_text.c writes the rows.
+set online_prompt XCX_ONLINE_PROMPT 1
+# The Offline choice's add becomes Co-op's (mov w2 #0x140a; w3 from the page; the call). Next, Hybrid's (row 0x140b,
+# the other blank row) only while the page's +0x4cc says the Online mode row is Hybrid (cbz past the call otherwise),
+# grayed by the same flag as Co-op; then w2 and x0 go back to Offline's for the game's own add after them. The flag as
+# read is also stored at +0x4d0 for the answer (a settings change while the box is up rewrites +0x4cc). x17 is
+# scratch here. Page +0x4c8..+0x4d7 are data: slots 25 and 26 stay free (sim_online_init checks).
+site online_prompt main 78b290 52825c02 52828142 9100a3e0 aa1403e1 @page:x3 b944c863 2a1503e4 97f8c5c6
+site online_prompt main 78b294 9100a3e0 @page:x16 b944ce11 b904d211 34000011@10 52828162 9100a3e0 aa1403e1 b944ca03 2a1503e4 97f8c5c5
+site online_prompt main 78b298 aa1403e1 52825c02 9100a3e0 aa1403e1
+# State 4, the answer (w20: the choice, 1-based; Offline is 3, or 4 after a Hybrid row): sim_prompt_answer sets the
+# Online mode from it, applies it in the run and returns w0 = 1 for an online choice, 2 for Offline. The next site
+# moves that to w20 for the game's "Online" test below, then does the first site's original load of x0 (the box's owner,
+# [x21]) and its own call, which closes the box. The update saved x30 in its prologue. Slot 24.
+site online_prompt main 78b2dc f94002a0 @page:x16 f9426210 d63f0200   # -> sim_online.c sim_prompt_answer
+site online_prompt main 78b2e0 94067b71 2a0003f4 f94002a0 94067b71
 
 # Squad tasks (runtime/squad_local.c): the squad task manager's "task live" check (main+0x17c740: a
 # task is set at M+0x1c and the online layer holds a squad session) answers yes whenever a task is set, so a task

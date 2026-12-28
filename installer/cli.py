@@ -1,8 +1,7 @@
-"""Command line: python -m installer --base FILE --update FILE --keys FILE [--dlc FILE ...] --lang CODE --dest DIR
+"""Command line: python -m installer --game PATH --lang CODE --dest DIR
                                      [--root DIR] [--temp DIR] [--verify] [--play [GAME ARGUMENTS...]]
 
---game PATH replaces --base, --update and --dlc: a game file or a folder holding them, sorted by content, or a .nup
-(the game with its update and add-on content in one unencrypted file, no --keys needed).
+--game PATH (or --base PATH, as launchers pass it) is a folder with the extracted 2.0.0 game or a .nup.
 A first install needs every option. On a folder with xcx-install.json (resume after a cancel or failure, or update
 with a newer release) only --dest is needed: --lang defaults to the recorded language, and the game files are needed
 only when the extraction has to run again. Prints JSON events on stdout (events.py). Exit code: 0 done, 1 failed,
@@ -28,12 +27,11 @@ from . import game_files
 from . import guilogic
 from . import ini
 from . import layout as layouts
-from . import nup
 from . import play as plays
 from . import recent
 from . import state as statefile
 from .events import Reporter
-from .runner import Context, InstallError, run_steps
+from .runner import Context, run_steps
 from .shaders import CHOICES
 from .steps import all_steps
 
@@ -72,13 +70,13 @@ def cancel(signum, frame):
 
 def main(argv=None):
     ap = Parser(prog='python -m installer', description=__doc__.splitlines()[0], allow_abbrev=False)
-    ap.add_argument('--game', type=Path, help='a game file or a folder holding the base game, the update and any '
-                                              'add-on content (XCI or NSP), found by content, or a .nup, which needs '
-                                              'no --keys; --base, --update and --dlc win over it')
-    ap.add_argument('--base', type=Path, help='base game, XCI or NSP (or a .nup, read as --game)')
-    ap.add_argument('--update', type=Path, help='2.0.0 update NSP')
-    ap.add_argument('--dlc', type=Path, nargs='*', help='add-on content NSPs (optional)')
-    ap.add_argument('--keys', type=Path, help='prod.keys')
+    ap.add_argument('--game', '--base', type=Path, help='a folder with the extracted 2.0.0 game (exefs, romfs and any '
+                                                        'aoc), or a .nup')
+    # Command lines of earlier releases (a shortcut, a launcher's saved one) name these too: accepted and ignored, so an
+    # update of a finished install still goes on
+    for old in ('--update', '--keys'):
+        ap.add_argument(old, dest='ignored', help=argparse.SUPPRESS)
+    ap.add_argument('--dlc', dest='ignored', nargs='*', help=argparse.SUPPRESS)
     ap.add_argument('--lang', help='game language, a Switch language code (en-US, en-GB, ja, de, ...), or auto')
     ap.add_argument('--dest', type=Path, required=True, help='install folder')
     ap.add_argument('--root', type=Path, help='release folder or repository (default: the folder above installer/)')
@@ -129,7 +127,7 @@ def main(argv=None):
     updating = bool(actions)
     if len(actions) > 1:
         ap.error('--apply-update, --stage, --apply-staged and --rollback go one at a time')
-    if updating and (args.play or any(getattr(args, n) for n in ('game', 'base', 'update', 'dlc', 'keys'))):
+    if updating and (args.play or args.game):
         ap.error('the update options take no game files and no --play')
     # an update keeps the folder's language, shader choice and DLSS library (update.options): these would be ignored
     given = [o for o in ('--lang', '--prepare-shaders', '--dlss-file')
@@ -163,17 +161,11 @@ def main(argv=None):
     if unknown and not args.play:
         ap.error(f'unrecognized arguments: {" ".join(unknown)}')
     game_args = unknown + after
-    # A launcher fills optional inputs the player left empty with nothing (--dlc=, --update=, --dlss-file=), which Path
-    # reads as the current folder: treat those as not given
-    if args.dlc is not None:
-        args.dlc = [p for p in args.dlc if str(p) not in ('', '.')] or None
-    for name in ('base', 'update', 'keys', 'dlss_file'):
+    # A launcher fills inputs the player left empty with nothing (--base=, --dlss-file=), which Path reads as the current
+    # folder: treat those as not given
+    for name in ('game', 'dlss_file'):
         if getattr(args, name) is not None and str(getattr(args, name)) in ('', '.'):
             setattr(args, name, None)
-    # A folder as the base game (RecompLauncher's folder input): an extracted game, read as --game; so is a .nup, which
-    # RecompLauncher passes as the base game too
-    if args.base and (Path(args.base).is_dir() or nup.is_nup(args.base)) and not args.game:
-        args.game, args.base = args.base, None
 
     # The window cancels with Ctrl+Break to the installer's process group (CREATE_NEW_PROCESS_GROUP), which also reaches
     # the tools it runs; Python's default for it ends the process without recording anything.
@@ -185,7 +177,7 @@ def main(argv=None):
     if updating:
         from . import update
         return update.main(args, layout, dest)
-    given = any(getattr(args, n) for n in ('game', 'base', 'update', 'dlc', 'keys')) or args.verify
+    given = args.game or args.verify
     if args.play and not given and plays.playable(dest, layout.release):
         return plays.run(dest, game_args)
     result, _ = build(args, layout, dest)
@@ -229,12 +221,11 @@ def build(args, layout, dest, also=None, env=None):
     if args.game:
         try:
             game_files.resolve(args, temp)
-        except InstallError as e:
-            rep.error(e.id, e.params)
-            rep.emit('end', result='failed', seconds=0)
-            return 'failed', rep
-        except OSError as e:   # a .nup's ExeFS is written here: a full disk
-            return unexpected(rep, e)
+        except KeyboardInterrupt:   # a .nup takes a while to read
+            rep.log('cancelled while the game given was read')
+            rep.emit('end', result='cancelled', seconds=round(time.monotonic() - t0, 1))
+            rep.close()
+            return 'cancelled', rep
     ctx = Context(layout, dest, temp, rep, args, state=state, verify=args.verify)
     ctx.state['paths'] = paths   # saved with the first finished step
     steps = all_steps()

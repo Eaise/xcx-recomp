@@ -11,6 +11,7 @@
 #include "ov.h"
 #include "platform/platform.h"
 #include "spoils_list.h"
+#include "stack_size.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,7 +24,7 @@ enum {
     CLOSING = 21, MAX_CHESTS = 32, TEXT = 0x3de0e4, TABLE_LISTS = 0x2705c80, RECORDS = (N_ITEMS - ITEMS) / ITEM,
     C_GROUPS = 0x14508, C_GROUP = 0x1040, C_RECS = 0x1038, C_REC = 0x178, C_N = 0x168, C_TAKEN = 0x170,
     MAX_GROUPS = C_GROUPS / C_GROUP, MAX_RECS = (C_RECS - 0x10) / C_REC, MAX_ENTRIES = (C_N - 8) / 32, TABLES = 24,
-    G_DATA = 0x1dc1408, BOX_STACKS = 0x69000, BOX_END = 0x72e00, HOLD_MAX = 99, LEGENDARY = 5, PRECIOUS = 29,
+    G_DATA = 0x1dc1408, BOX_STACKS = 0x69000, BOX_END = 0x72e00, LEGENDARY = 5, PRECIOUS = 29,
     CHESTS = 0x1f7ac48, LINES = 64, SHOWN = SPOILS_SHOWN, PASSED = 3, DELAY_MS = 500, IN_MS = 250, HOLD_MS = 500,
     OUT_MS = 450, STEP_MS = 800, MIN_RUN_MS = 2400, MAX_RUN_MS = 20000, AWAY_MS = 150, BACK_MS = 250,
     G_FLAGS = 0x1df5960, TRAVEL = 0x80000, FULL_BAG = 0x400, LAND_FRAMES = 6, SCREEN_OBJ = 0x1fefb70, SCREEN_MENU = 4,
@@ -483,6 +484,14 @@ static void gear_read(Cpu *c, uint32_t type, uint32_t id, const uint16_t traits[
     }
 }
 
+// Of n more copies of an item of type ty, how many the game sells: those past a full stack. Stacked kinds only; precious
+// items (29, 30) never. A stack already past it (held since the mod was on) loses nothing.
+static uint32_t copies_sold(uint32_t ty, uint32_t had, uint32_t n) {
+    const uint32_t most = stack_size_of(ty), got = had + n;
+    const uint32_t over = got > most && ty >= 20 && ty != 29 && ty != 30 ? got - most : 0;
+    return over > n ? n : over;
+}
+
 static void take(Cpu *c, uint64_t win) {
     uint64_t piece = win + PIECE;
     int chests = 0;
@@ -511,18 +520,15 @@ static void take(Cpu *c, uint64_t win) {
         if (s) list_add((const char *)s, rare >= 1 && rare <= 5 ? (int)rare : 1, w, rd32(r + 0x68), key, (int)(rd32(r + 0x64) & 0xffff),
                           &gear);
     }
-    // what the box holds before the hand-over: past 99 the game sells the copies
+    // what the box holds before the hand-over: past a full stack (99, or Bigger Item Stacks) the game sells the copies
     uint64_t gd = rd64(base + G_DATA);
     uint32_t had[LINES];
     held(gd, had);
     uint64_t some_left = rt_call(c, base + GIVE, 2, win, 0ull);
-    // copies sold: what went over 99, at the record's price (+0x68; Fleecy Fur 10, matching the funds' rise, which
+    // copies sold: what went over a full stack, at the record's price (+0x68; Fleecy Fur 10, matching the funds' rise, which
     // comes later, by battle step 0)
     for (int i = 0; i < n_list; i++) {
-        uint32_t ty = list[i].word >> 13 & 63;   // stacked kinds sell past 99; precious items (29, 30) never do
-        uint32_t got = had[i] + list[i].n;
-        uint32_t over = got > HOLD_MAX && ty >= 20 && ty != 29 && ty != 30 ? got - HOLD_MAX : 0;
-        list[i].sold = over > list[i].n ? list[i].n : over;
+        list[i].sold = copies_sold(list[i].word >> 13 & 63, had[i], list[i].n);
         list[i].credits = list[i].sold * list[i].price;
     }
     for (int i = 0; i < n_list; i++)

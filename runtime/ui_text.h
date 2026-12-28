@@ -68,7 +68,7 @@ typedef enum {
     UI_MENU_WATER_REFL, UI_MENU_WATER_REFL_DESC, UI_MENU_WATER_REFL_INLAND, UI_MENU_WATER_REFL_ALL,   // Effects: Water reflections (Off / Lakes and rivers / All water)
     UI_MENU_SIM_ONLINE_GROUP,  // group heading over the Game tab's simulated online rows
     UI_MENU_SIM_ONLINE, UI_MENU_SIM_ONLINE_DESC,   // the Online mode row
-    UI_MENU_ONLINE_OFF, UI_MENU_ONLINE_SIMULATED, UI_MENU_ONLINE_COOP, UI_MENU_ONLINE_HYBRID, UI_MENU_ONLINE_SOON,
+    UI_MENU_ONLINE_OFF, UI_MENU_ONLINE_SIMULATED, UI_MENU_ONLINE_COOP, UI_MENU_ONLINE_HYBRID, UI_MENU_ONLINE_SOON, UI_MENU_ONLINE_PENDING, UI_MENU_ONLINE_RESTART,
     UI_MENU_SIM_ACTIVITY, UI_MENU_SIM_ACTIVITY_DESC, UI_MENU_SIM_ACTIVITY_QUIET, UI_MENU_SIM_ACTIVITY_STEADY,
     UI_MENU_SIM_ACTIVITY_LIVELY, UI_MENU_SIM_ACTIVITY_OFF, UI_MENU_SIM_COOP_NOTE,
     UI_MENU_COOP_PLAYERS, UI_MENU_COOP_PLAYERS_DESC, UI_MENU_COOP_PLAYERS_NOTE,
@@ -105,8 +105,8 @@ typedef enum {
     UI_MENU_DARK_NIGHTS, UI_MENU_DARK_NIGHTS_DESC, UI_MENU_DARK_NIGHTS_DARKER, UI_MENU_DARK_NIGHTS_DARKEST,
     UI_MENU_BATTLE_GROUP, UI_MENU_BATTLE_RESULTS, UI_MENU_BATTLE_RESULTS_DESC, UI_MENU_BATTLE_RESULTS_STREAMLINED,
     UI_MENU_BATTLE_SPOILS, UI_MENU_BATTLE_SPOILS_DESC, UI_MENU_BATTLE_SPOILS_STREAMLINED,
-    UI_MENU_TARGET_LINES, UI_MENU_TARGET_LINES_DESC, UI_MENU_TARGET_LINES_ON_YOU, UI_MENU_TARGET_LINES_ENEMIES,
-    UI_MENU_TARGET_LINES_ALL,
+    UI_MENU_TARGET_LINES,
+    UI_MENU_MOVED, UI_MENU_MOVED_DESC,   // where the row of a feature that is a mod now was
 
     // Sound
     UI_MENU_VOLUME, UI_MENU_VOLUME_DESC,
@@ -139,13 +139,14 @@ typedef enum {
 
     // Controls tab: the remapping rows (ui/binds_page.cpp)
     UI_BINDS_HELP, UI_BINDS_COL_KEY1, UI_BINDS_COL_KEY2, UI_BINDS_COL_PAD,
-    UI_BINDS_GROUP_BUTTONS, UI_BINDS_GROUP_MOVE, UI_BINDS_GROUP_CAMERA, UI_BINDS_GROUP_OTHER,
+    UI_BINDS_GROUP_BUTTONS, UI_BINDS_GROUP_MOVE, UI_BINDS_GROUP_CAMERA, UI_BINDS_GROUP_ACTIONS, UI_BINDS_GROUP_OTHER,
     UI_BINDS_PRESS_KEY,       // "Press a key or mouse button for %s"
     UI_BINDS_PRESS_PAD,       // "Press a controller button for %s"
     UI_BINDS_CANCEL_HINT,     // "Esc cancels, or wait %d s"
     UI_BINDS_TAKEN,           // "%s was taken from %s": the key, the action that lost it
     UI_BINDS_NEEDED,          // "This menu needs %s, ...": the controller button that stays where it is
     UI_BINDS_SWAPPED,         // "%s swapped with %s": the two actions
+    UI_KEY_LAYOUT, UI_KEY_LAYOUT_DESC, UI_KEY_LAYOUT_XCX, UI_KEY_LAYOUT_CLASSIC,
     UI_BINDS_RESET_KEYS, UI_BINDS_RESET_KEYS_DESC, UI_BINDS_RESET_PAD, UI_BINDS_RESET_PAD_DESC,
     UI_BINDS_RESET_SURE, UI_BINDS_NO_PAD,
     UI_BINDS_GROUP_PAD, UI_BINDS_HELP_PAD,   // %s: the controller button that clears a cell
@@ -155,10 +156,19 @@ typedef enum {
     UI_BIND_LSTICK_LEFT, UI_BIND_LSTICK_UP, UI_BIND_LSTICK_RIGHT, UI_BIND_LSTICK_DOWN,
     UI_BIND_RSTICK_LEFT, UI_BIND_RSTICK_UP, UI_BIND_RSTICK_RIGHT, UI_BIND_RSTICK_DOWN,
     UI_BIND_SCREENSHOT,
+    // what each button does, the name its row leads with, and its second use (battle, Skell) or a detail,
+    // both in action order up to D-pad down
+    UI_BIND_DO_A, UI_BIND_DO_B, UI_BIND_DO_X, UI_BIND_DO_Y, UI_BIND_DO_LCLICK, UI_BIND_DO_RCLICK, UI_BIND_DO_L,
+    UI_BIND_DO_R, UI_BIND_DO_ZL, UI_BIND_DO_ZR, UI_BIND_DO_PLUS, UI_BIND_DO_MINUS, UI_BIND_DO_LEFT, UI_BIND_DO_UP,
+    UI_BIND_DO_RIGHT, UI_BIND_DO_DOWN,
+    UI_BIND_ALSO_A, UI_BIND_ALSO_B, UI_BIND_ALSO_X, UI_BIND_ALSO_Y, UI_BIND_ALSO_LCLICK, UI_BIND_ALSO_RCLICK,
+    UI_BIND_ALSO_L, UI_BIND_ALSO_R, UI_BIND_ALSO_ZL, UI_BIND_ALSO_ZR, UI_BIND_ALSO_PLUS, UI_BIND_ALSO_MINUS,
+    UI_BIND_ALSO_LEFT, UI_BIND_ALSO_UP, UI_BIND_ALSO_RIGHT, UI_BIND_ALSO_DOWN,
+    UI_BIND_DESC_LEFT, UI_BIND_DESC_UP, UI_BIND_DESC_RIGHT, UI_BIND_DESC_DOWN,
     // what an action does in the world, in action order up to Minus
     UI_BIND_DESC_A, UI_BIND_DESC_B, UI_BIND_DESC_X, UI_BIND_DESC_Y, UI_BIND_DESC_LCLICK, UI_BIND_DESC_RCLICK,
     UI_BIND_DESC_L, UI_BIND_DESC_R, UI_BIND_DESC_ZL, UI_BIND_DESC_ZR, UI_BIND_DESC_PLUS, UI_BIND_DESC_MINUS,
-    UI_BIND_DESC_DPAD, UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA, UI_BIND_DESC_SCREENSHOT,
+    UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA, UI_BIND_DESC_SCREENSHOT,
     // key names, in key id order KEY_SPACE .. KEY_PAGEDOWN (letters, digits, F keys and punctuation show as themselves)
     UI_KEY_SPACE, UI_KEY_TAB, UI_KEY_LSHIFT, UI_KEY_LCTRL, UI_KEY_UP, UI_KEY_DOWN, UI_KEY_LEFT, UI_KEY_RIGHT,
     UI_KEY_MOUSE_L, UI_KEY_MOUSE_R, UI_KEY_MOUSE_M, UI_KEY_MOUSE_X1, UI_KEY_MOUSE_X2,
@@ -273,10 +283,23 @@ typedef enum {
     UI_MODS_LIBRARY, UI_MODS_LOADING, UI_MODS_DOWNLOADING, UI_MODS_WORKING, UI_MODS_REFRESH, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_REMOVE_CONFIRM, UI_MODS_BUILTIN, UI_MODS_ON, UI_MODS_STATE_AVAILABLE, UI_MODS_STATE_ON, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_STATE_OFF, UI_MODS_STATE_UPDATE, UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
-    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
+    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED, UI_MODS_BY,
     UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA,
     UI_MODS_EMPTY, UI_MODS_LUA, UI_MODS_NO_LUA, UI_MODS_STATE_PARTS, UI_MODS_HIDDEN,
+    // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
+    // ui/mods_page.cpp). %s: the names, in the order of the English text
+    UI_CAT_COPY_TITLE,          // the heading: the library's mod and its version
+    UI_CAT_COPY_OTHER,          // another mod with the same id: its name and author
+    UI_CAT_COPY_OTHER_NOBODY,   // the same with no author known
+    UI_CAT_COPY_HAND,           // put in the mods folder by hand
+    UI_CAT_COPY_CHANGED,        // files changed after the install
+    UI_CAT_COPY_UNKNOWN,        // installed before installs kept a record of the files
+    UI_CAT_COPY_KEPT,           // where the old folder goes
+    UI_CAT_COPY_REPLACE,        // the choice beside UI_MODS_RESTART_NO (Cancel)
+    // Why a mod of the library can't be installed here: beside a grayed Install
+    UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
+    UI_CAT_LIBRARY_NEWER,
     // A mod's settings page (docs/mod-settings.md)
     UI_MODS_SETTINGS, UI_MODS_SETTINGS_OFF, UI_MODS_SETTINGS_NEXT_START, UI_MODS_SETTINGS_CHANGED, UI_MODS_SETTINGS_REFUSED,
     // a page's note about its stored settings (runtime/mod_settings.h, MOD_NOTE_*)
@@ -339,6 +362,7 @@ typedef enum {
     UI_UPD_TITLE,             // "Update to %s": the window's title tab
     UI_UPD_YOU_HAVE, UI_UPD_NEW, UI_UPD_SIZE_MB,   // the window's version rows; "%s · %.0f MB"
     UI_UPD_SKIP, UI_UPD_RELEASE_PAGE,
+    UI_UPD_PAGE_SCAN,         // over the release page's QR code and address, where no browser can show (Steam's game mode)
     UI_UPD_NOTES_FOR,         // "What's new in %s": the newest release's notes
     UI_UPD_ALSO_SINCE,        // heading over the notes of the releases between the installed one and the newest
     UI_UPD_NO_NOTES,
@@ -385,6 +409,9 @@ typedef enum {
     UI_UPD_CARD_PRESS,        // "Press %s to see what's new": %s is where the F1 cap (a pad: Minus and Plus) is drawn
     UI_UPD_CARD_IMPORTANT,    // the second line for a release marked critical
     UI_UPD_CARD_READY, UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS,   // the card when the background build is done
+    // The character creator's Modify row and the rows of its window (runtime/creator_modify.c): drawn by the game, so in
+    // the game's language (ui_text), every game language. Short: a row of the list holds about 20 Latin letters.
+    UI_CREATOR_MODIFY, UI_CREATOR_SIZE, UI_CREATOR_SIDE, UI_CREATOR_UP, UI_CREATOR_FORWARD, UI_CREATOR_TILT, UI_CREATOR_RESET,
     // What's new (runtime/ui/update_ui.cpp upd_ui_whats_new): menu text, the window over F1 and the Game tab's row
     UI_WN_TITLE,              // "What's new in %s": the window's title tab
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
@@ -401,6 +428,99 @@ typedef enum {
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
+    // The list of mods (runtime/mod_catalog.h): menu text. UI_CAT_CATEGORY_* follow CatCategory's order.
+    UI_CAT_CATEGORY_OTHER, UI_CAT_CATEGORY_BATTLE, UI_CAT_CATEGORY_EXPLORATION, UI_CAT_CATEGORY_STORY,
+    UI_CAT_CATEGORY_CHARACTERS, UI_CAT_CATEGORY_GEAR, UI_CAT_CATEGORY_VISUALS, UI_CAT_CATEGORY_AUDIO,
+    UI_CAT_CATEGORY_INTERFACE, UI_CAT_CATEGORY_QOL, UI_CAT_CATEGORY_CHEATS, UI_CAT_CATEGORY_ONLINE, UI_CAT_CATEGORY_CLASSIC,
+    UI_CAT_LIBRARY_SRC_BUILTIN,   // the CAT_SRC_* names (cat_source_name)
+    UI_CAT_LIBRARY_SRC_NEXUS,
+    UI_CAT_LIBRARY_SRC_GAMEBANANA,
+    UI_CAT_LIBRARY_SRC_IMPORTED,
+    UI_CAT_LIBRARY_LIBRARY,       // cat_source_name of a mod from the library's own list
+    UI_CAT_LIBRARY_PART_DESC,     // a part of an entry folded into one row (%s: the entry's name)
+    UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
+    UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
+    UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
+    // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
+    UI_CAT_NOTE_JSON_EMPTY,
+    UI_CAT_NOTE_JSON_TOP,
+    UI_CAT_NOTE_JSON_COMMA,          // %s: } or ]
+    UI_CAT_NOTE_JSON_LAST_COMMA,     // %s: } or ]
+    UI_CAT_NOTE_JSON_KEY,
+    UI_CAT_NOTE_JSON_COLON,          // %s: the key
+    UI_CAT_NOTE_JSON_VALUE,
+    UI_CAT_NOTE_JSON_QUOTE,
+    UI_CAT_NOTE_JSON_CONTROL,
+    UI_CAT_NOTE_JSON_ESCAPE,         // %s: as written
+    UI_CAT_NOTE_JSON_NUMBER,         // %s: as written
+    UI_CAT_NOTE_JSON_COMMENT,
+    UI_CAT_NOTE_JSON_OPEN,           // %s: { or [
+    UI_CAT_NOTE_JSON_AFTER,
+    UI_CAT_NOTE_JSON_DEEP,           // %s: a number
+    UI_CAT_NOTE_FILE_BIG,            // %s: a size, 1 MB
+    UI_CAT_NOTE_FILE_NUL,
+    UI_CAT_NOTE_FILE_BOM,            // in mod.ini, which is refused
+    UI_CAT_NOTE_FILE_BOM_JSON,       // in mod.json, which is read
+    UI_CAT_NOTE_FILE_UTF8,
+    UI_CAT_NOTE_UNKNOWN,             // %s: a key
+    UI_CAT_NOTE_MISSPELLED,          // %s: a key, %s: the likely one
+    UI_CAT_NOTE_IN_CARD,             // %s: a key
+    UI_CAT_NOTE_NOT_IN_CARD,         // %s: a key
+    UI_CAT_NOTE_TWICE,               // %s: a key
+    UI_CAT_NOTE_MISSING,             // %s: a key
+    UI_CAT_NOTE_TYPE,                // %s: one of the eight below
+    UI_CAT_NOTE_KIND_TEXT,
+    UI_CAT_NOTE_KIND_WHOLE,
+    UI_CAT_NOTE_KIND_BOOL,
+    UI_CAT_NOTE_KIND_LIST,
+    UI_CAT_NOTE_KIND_OBJECT,
+    UI_CAT_NOTE_KIND_TEXT_LIST,
+    UI_CAT_NOTE_KIND_TEXT_OBJECT,
+    UI_CAT_NOTE_KIND_OPTION,
+    UI_CAT_NOTE_LONG,                // %s: a number
+    UI_CAT_NOTE_EMPTY_TEXT,
+    UI_CAT_NOTE_MANY,                // %s: a number
+    UI_CAT_NOTE_FEW,                 // %s: a number
+    UI_CAT_NOTE_RANGE,               // %s, %s: the lowest and highest
+    UI_CAT_NOTE_WORD,                // %s: as written
+    UI_CAT_NOTE_WORD_LIST,           // %s: as written, %s: the words
+    UI_CAT_NOTE_WORD_LIKELY,         // %s: as written, %s: the likely one
+    UI_CAT_NOTE_ID,                  // %s: as written
+    UI_CAT_NOTE_NAME,                // %s: as written
+    UI_CAT_NOTE_TAG,                 // %s: as written
+    UI_CAT_NOTE_LINK,
+    UI_CAT_NOTE_PICTURE,             // %s: as written
+    UI_CAT_NOTE_WEBP,                // %s: the file
+    UI_CAT_NOTE_VERSION,             // %s: as written
+    UI_CAT_NOTE_FORM,                // %s: as written, %s: the form
+    UI_CAT_NOTE_NUMBERED,            // %s: a key
+    UI_CAT_NOTE_SETTINGS,            // %s: why, English
+    UI_CAT_NOTE_FOLDER_ID,           // %s: the id, %s: the folder
+    UI_CAT_NOTE_SCRIPT_NAME,         // %s: as written
+    UI_CAT_NOTE_SCRIPT_MISSING,      // %s: the file
+    UI_CAT_NOTE_SCRIPT_BIG,          // %s: the file, %s: a size
+    UI_CAT_NOTE_SCRIPT_COMPILED,     // %s: the file
+    UI_CAT_NOTE_INI_LINE,
+    UI_CAT_NOTE_DOES_NONE,           // what the game does because of it
+    UI_CAT_NOTE_DOES_CUT,
+    UI_CAT_NOTE_DOES_DEFAULT,
+    UI_CAT_NOTE_DOES_VALUE,
+    UI_CAT_NOTE_DOES_ENTRY,
+    UI_CAT_NOTE_DOES_PAGE,
+    UI_CAT_NOTE_DOES_RULES,
+    UI_CAT_NOTE_DOES_STATE,
+    UI_CAT_NOTE_DOES_SCRIPT,
+    UI_CAT_NOTE_DOES_FILE,
+    UI_CAT_NOTE_DOES_MOD,
+    UI_CAT_CHECK_WAS,                   // %s: why, English
+    UI_CAT_CHECK_RULES,                 // %s: why, English
+    UI_CAT_CHECK_REQUIRES,              // %s: names
+    UI_CAT_CHECK_OTHER_ID,              // %s: the id, %s: the folder
+    UI_CAT_CHECK_SCRIPT_LINK,           // %s: a folder or file
+    UI_CAT_CHECK_WASM_REQUIRES,
+    UI_CAT_CHECK_WASM_API,
+    UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     UI_TEXT_COUNT
 } UiTextId;
 

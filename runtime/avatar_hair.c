@@ -80,6 +80,8 @@ static uint32_t own_face(uint32_t row) {
 static int all_rows;                          // the feature, as of this creator's opening
 static uint32_t kept_row, kept_face = FACES;  // the kept row (0: none) and the face it is listed on
 
+int avatar_hair_all_rows(void) { return all_rows; }
+
 // The kept row when the feature is off and face lists it, else 0.
 static uint32_t kept_on(uint32_t face) { return !all_rows && kept_face == face ? kept_row : 0; }
 
@@ -239,7 +241,7 @@ void avatar_hair_setcursor(Cpu *c) {
 
 int avatar_hair_test_cursor(uint64_t ui, uint32_t res) {
     uint64_t grid = LD64(ui + CREATOR_UI_GRID);
-    if (!grid || LD16(ui + CREATOR_UI_TAB) != CREATOR_TAB_HAIR || LD32(ui + CREATOR_UI_CATEGORY) != 0) return 0;
+    if (!grid || LD16(ui + CREATOR_UI_TAB) != CREATOR_TAB_HAIR || creator_ui_kind(ui) != CREATOR_KIND_STYLE) return 0;
     uint64_t b = LD64(grid + GRID_ITEMS), e = LD64(grid + GRID_ITEMS + 8);
     for (uint32_t i = 0; b && e > b && i < (e - b) / ITEM_BYTES; i++) {
         uint32_t row = LD32(b + ITEM_BYTES * (uint64_t)i + 4);
@@ -257,9 +259,6 @@ void avatar_hair_picked(uint64_t ui, uint32_t row) {
 // The hair tab's category list (UI + CREATOR_UI_CATS) is a widget over 36-byte items. The Style row shows the worn
 // hairstyle's icon from an item of its own: kind 6 at +0xa, the row at +4, icon kind 5 (a hair icon) at +0xc, the gender
 // flags byte at +0xe.
-#define CAT_ITEMS 0x498   // u64: the first item, then (+8) the end
-#define CAT_BYTES 36
-#define CAT_KIND_STYLE 6
 #define CAT_ICON_HAIR 5
 // The hair tab lists at most seven categories (Style, Special, the three colors, Mustache and Beard). A list longer than
 // this is not that list (a bad end pointer) and is left alone, so the hook writes nothing past a real list's end.
@@ -269,13 +268,13 @@ void avatar_hair_cats(uint64_t ui) {
     uint32_t face = LD32(ui + CREATOR_UI_FACE);
     uint64_t w = LD64(ui + CREATOR_UI_CATS);
     if (face >= FACES || !w || (!all_rows && !kept_on(face))) return;
-    uint64_t b = LD64(w + CAT_ITEMS), e = LD64(w + CAT_ITEMS + 8);
-    if (e < b || (e - b) % CAT_BYTES) return;
-    if (e - b > CAT_MAX_ITEMS * CAT_BYTES) return;
+    uint64_t b = LD64(w + CREATOR_LIST_ITEMS), e = LD64(w + CREATOR_LIST_ITEMS + 8);
+    if (e < b || (e - b) % CREATOR_ITEM_BYTES) return;
+    if (e - b > CAT_MAX_ITEMS * CREATOR_ITEM_BYTES) return;
     uint32_t wf = LD32(ui + CREATOR_UI_GENDER) & 0xffu;
-    for (uint64_t it = b; it < e; it += CAT_BYTES) {
+    for (uint64_t it = b; it < e; it += CREATOR_ITEM_BYTES) {
         int rg = row_gender(LD32(it + 4));
-        if (LD16(it + 0xa) == CAT_KIND_STYLE && LD16(it + 0xc) == CAT_ICON_HAIR && rg >= 0)
+        if (LD16(it + CREATOR_ITEM_KIND) == CREATOR_KIND_STYLE && LD16(it + 0xc) == CAT_ICON_HAIR && rg >= 0)
             ST8(it + 0xe, rg == face_gender(face) ? wf : wf ^ 1u);
     }
 }
@@ -549,7 +548,7 @@ void avatar_hair_pose(uint64_t wrap, uint64_t chr) {
 // worn one.
 static uint32_t shown_row(uint64_t ui, uint32_t face) {
     uint64_t grid = LD64(ui + CREATOR_UI_GRID);
-    if (grid && LD16(ui + CREATOR_UI_TAB) == CREATOR_TAB_HAIR && LD32(ui + CREATOR_UI_CATEGORY) == 0 && LD32(ui + CREATOR_UI_FOCUS) == 1) {
+    if (grid && LD16(ui + CREATOR_UI_TAB) == CREATOR_TAB_HAIR && creator_ui_kind(ui) == CREATOR_KIND_STYLE && LD32(ui + CREATOR_UI_FOCUS) == 1) {
         uint64_t b = LD64(grid + GRID_ITEMS), e = LD64(grid + GRID_ITEMS + 8);
         uint32_t i = LD32(grid + GRID_CURSOR);
         if (b && e > b && i < (e - b) / ITEM_BYTES) return LD32(b + ITEM_BYTES * (uint64_t)i + 4);

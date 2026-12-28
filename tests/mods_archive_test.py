@@ -16,6 +16,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -484,7 +485,8 @@ class ManualTest(unittest.TestCase):
     def test_a_mod_without_game_files(self):
         # a mod.json with rules or settings alone installs; one that names a script does not, and leaves nothing behind
         path = Path(self.tmp.name) / 'Rules.zip'
-        for card, script in ((b'{"rules": []}', False), (b'{"script": "a.lua"}', True)):
+        for card, script in ((b'{"rules": []}', False), (b'{"script": "a.lua"}', True),
+                             (b'{"script": "a.wasm"}', True)):
             with zipfile.ZipFile(path, 'w') as z:
                 z.writestr('Rules/mod.json', card)
                 z.writestr('Rules/readme.txt', b'read me')
@@ -841,9 +843,28 @@ class ZipExtractTest(unittest.TestCase):
             self.assertFalse(mods.valid_id(mid), mid)
 
 
+class RarMoveTest(unittest.TestCase):
+    def test_a_fresh_file_held_for_a_moment_is_waited_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, real, tries = Path(tmp) / 'staged' / 'romfs', os.replace, []
+
+            def unpack(_tool, _verb, _path, files, *_rest):
+                (files / 'x.bin').write_bytes(b'1')
+
+            def replace(src, dst):   # a virus scanner reads what was just written
+                tries.append(dst)
+                if len(tries) < 3:
+                    raise PermissionError(13, 'in use')
+                return real(src, dst)
+            with mock.patch.multiple(archive, kind_of=lambda _p: 'rar', unpack_tool=lambda _l: None, run_tool=unpack), \
+                    mock.patch.object(os, 'replace', replace):
+                self.assertEqual(archive.extract('a.rar', None, {'x.bin': 'bdat/x.bin'}, out, 9), 1)
+            self.assertEqual(((out / 'bdat/x.bin').read_bytes(), len(tries)), (b'1', 3))
+
+
 class IndexTest(unittest.TestCase):
-    """The two lists the library publishes (index.json, format 2; index-3.json, format 3) and what --mods-index
-    takes."""
+    """The lists the library publishes (index.json, format 2; index-3.json, format 3; index-4.json, format 4) and what
+    --mods-index takes."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -860,11 +881,11 @@ class IndexTest(unittest.TestCase):
         return str(path)
 
     def test_both_formats_and_the_default(self):
-        self.assertEqual(mods.INDEX_FILE, 'index-3.json')
-        for fmt in (2, 3):
+        self.assertEqual(mods.INDEX_FILE, 'index-4.json')
+        for fmt in (2, 3, 4):
             self.assertEqual([e['id'] for e in mods.fetch_index(self.index({'format': fmt, 'mods': [self.entry]}))],
                              ['plain'])
-        for data in ({'format': 4, 'mods': []}, {'format': 3},
+        for data in ({'format': 5, 'mods': []}, {'format': 3},
                      {'format': 3, 'mods': [self.entry] * (mods.INDEX_MAX_ENTRIES + 1)}):
             with self.assertRaises(mods.ModError) as e:
                 mods.fetch_index(self.index(data))
@@ -906,14 +927,14 @@ class IndexTest(unittest.TestCase):
         got = mods.fetch_index(self.index({'format': 3, 'mods': [foo, other, self.entry, again]}))
         self.assertEqual([e['id'] for e in got], ['foo', 'plain'])
 
-    def test_the_default_library_falls_back_to_index_json(self):
-        # a library that has no index-3.json yet: Setup reads index.json, which every library has
+    def test_the_default_library_falls_back_to_the_older_lists(self):
+        # a library that has no index-4.json yet: Setup reads index-3.json, or index.json, which every library has
         import urllib.error
         asked = []
 
         def read(url):
             asked.append(url.rsplit('/', 1)[1])
-            if url.endswith(mods.INDEX_FILE):
+            if not url.endswith('/index.json'):
                 raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
             return io.BytesIO(json.dumps({'format': 2, 'mods': [self.entry]}).encode())
         real = mods.opener
@@ -922,7 +943,7 @@ class IndexTest(unittest.TestCase):
             got = mods.fetch_index()
         finally:
             mods.opener = real
-        self.assertEqual((asked, [e['id'] for e in got]), (['index-3.json', 'index.json'], ['plain']))
+        self.assertEqual((asked, [e['id'] for e in got]), (['index-4.json', 'index-3.json', 'index.json'], ['plain']))
 
     def test_a_redirect_to_plain_http_is_refused(self):
         class Answer(io.BytesIO):
