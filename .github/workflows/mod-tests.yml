@@ -136,3 +136,13 @@ jobs:
       - name: WABT pins
         if: runner.os == 'Linux'
         run: python tools/check_wabt_pins.py
+      # tools/data/builtin-mods/*/main.wasm: compiled again from the main.c beside it by the one compiler that makes them, and
+      # compared byte for byte. The version is make_ours.py's VERSION; the hash is the one in ziglang.org's index.json.
+      - name: Our script mods are made of their source
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/zig"
+          tar xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          python tools/wasm_mod/make_ours.py --zig "$RUNNER_TEMP/zig/zig" --check
