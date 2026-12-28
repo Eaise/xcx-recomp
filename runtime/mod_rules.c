@@ -216,7 +216,7 @@ typedef struct {
                               memcpy((x)->fail_at, (x)->at, sizeof (x)->at); \
                           (x)->failed = 1; } while (0)
 // How much of s to quote when it is longer than max: whole characters.
-static int whole(const char *s, size_t n, size_t max) {
+static int whole_chars(const char *s, size_t n, size_t max) {
     if (n <= max) return (int)n;
     while (max && ((unsigned char)s[max] & 0xc0) == 0x80) max--;
     return (int)max;
@@ -450,7 +450,7 @@ static int string_list(Ctx *x, J *j, const char *which, int rule, uint32_t on, R
     do {
         if (!jstr(j, &s, &n, &esc)) { FAIL(x, "rule %d: \"%s\" is a list of texts", rule, which); return 0; }
         char where[200];
-        snprintf(where, sizeof where, "rule %d, %s %d \"%.*s\"", rule, which, count + 1, whole(s, n, QUOTE), s);
+        snprintf(where, sizeof where, "rule %d, %s %d \"%.*s\"", rule, which, count + 1, whole_chars(s, n, QUOTE), s);
         const int cap = which[0] == 'i' ? MOD_RULE_CONDS : MOD_RULE_ACTS;
         AT(x, "rules[%d].%s[%d]", rule - 1, which, count);
         if (count == cap) { FAIL(x, "rule %d: more than %d in \"%s\"", rule, cap, which); return 0; }
@@ -518,7 +518,7 @@ static int values_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"values\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
-        AT(x, "values.%.*s", whole(k, kn, 64), k);
+        AT(x, "values.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) {
             FAIL(x, "value \"%.*s\": a name is a lower case letter, then lower case letters, digits, '-', '_' and '.' (47 bytes"
                     " at most)", (int)kn, k);
@@ -562,7 +562,7 @@ static int texts_obj(Ctx *x, J *j) {
     int first = 1, esc;
     if (!jlit(j, '{')) { FAIL(x, "\"texts\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
-        AT(x, "texts.%.*s", whole(k, kn, 64), k);
+        AT(x, "texts.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) { FAIL(x, "text \"%.*s\": not a name", (int)kn, k); return 0; }
         if (text_index(x->L, k, kn) >= 0) { FAIL(x, "text \"%.*s\" twice", (int)kn, k); return 0; }
         if (x->L->ntexts == MOD_RULES_TEXTS) { FAIL(x, "more than %d texts", MOD_RULES_TEXTS); return 0; }
@@ -573,7 +573,7 @@ static int texts_obj(Ctx *x, J *j) {
         const char *k2; size_t kn2;
         if (!jlit(j, '{')) { FAIL(x, "text \"%s\" is an object of languages ({\"en\": \"...\"})", t->key); return 0; }
         while (jmember(j, &f2, &k2, &kn2)) {
-            AT(x, "texts.%s.%.*s", t->key, whole(k2, kn2, 32), k2);
+            AT(x, "texts.%s.%.*s", t->key, whole_chars(k2, kn2, 32), k2);
             if (t->n == LANGS) { FAIL(x, "text \"%s\": more than %d languages", t->key, LANGS); return 0; }
             if (!kn2 || kn2 >= sizeof t->lang[0]) {
                 FAIL(x, "text \"%s\": a language code is 1 to %d bytes", t->key, (int)sizeof t->lang[0] - 1);
@@ -615,7 +615,7 @@ static int tables_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"tables\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
-        AT(x, "tables.%.*s", whole(k, kn, 64), k);
+        AT(x, "tables.%.*s", whole_chars(k, kn, 64), k);
         if (!name_ok(k, kn)) { FAIL(x, "table \"%.*s\": not a name", (int)kn, k); return 0; }
         for (int i = 0; i < x->L->ntables; i++)
             if (jeq(k, kn, x->L->tables[i].name)) { FAIL(x, "table \"%.*s\" twice", (int)kn, k); return 0; }
@@ -761,7 +761,7 @@ static int answers_obj(Ctx *x, J *j) {
     int first = 1;
     if (!jlit(j, '{')) { FAIL(x, "\"answers\" is an object of names"); return 0; }
     while (jmember(j, &first, &k, &kn)) {
-        AT(x, "answers.%.*s", whole(k, kn, 64), k);
+        AT(x, "answers.%.*s", whole_chars(k, kn, 64), k);
         const int q = question_of(k, kn);
         if (q < 0) {
             FAIL(x, "answer \"%.*s\": the game asks no such question in this build; a newer build's needs its capability in"
