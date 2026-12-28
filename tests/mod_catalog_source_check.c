@@ -51,6 +51,7 @@
 //   part:<row>:<key>:<0|1>           cat_set_on_part: "part <result>"
 //   left                             "left out <cat_left_out>", "listed <ids>"
 //   names:<id>[,<id>...]             "named <id> <1|0> <cat_mod_name>", and "part <id> <key>" for a part
+//   pageput:<id>:<field>:<n>         mod_data_page_set alone, without pageset's waits for a regular refresh: "pageput <set>"
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -733,6 +734,14 @@ static int run_one(char *a) {
         const int ok = mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1);
         if (!next_set(cat_generation())) return 1;
         printf("pageset %d soon=%d\n", ok, plat_now_ms() - from < 2000);
+    } else if (!strncmp(a, "pageput:", 8)) {
+        char *c = strchr(a + 8, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        const uint64_t gen = cat_generation();
+        printf("pageput %d\n", mod_data_page_set(a + 8, c + 1, atoi(d + 1), 1));
+        if (!next_set(gen)) return 1;
+        settle();
     } else if (!strncmp(a, "idle:", 5)) {
         const uint64_t gen = cat_generation(), ms = strtoull(a + 5, NULL, 10);
         plat_sleep_ms(3500);
