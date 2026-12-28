@@ -25,6 +25,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
 #include "test_hooks.h"
 #include "imgui_internal.h"   // SetFocusID, NavMoveRequestCancel
+#include "ui/catalog_window.h"   // catalog_launch_pad
 #include "ui/option_rows.h"   // opt_section: the menu's section heading
 #ifdef XCX_MOD_UI_TESTING
 struct ModsWidget {ImGuiID id;ImGuiWindow *window;ImVec2 low,high;char mod[65],field[65];bool disabled;};
@@ -655,8 +656,6 @@ static void replace_question(const ModLibAsk &q,bool update) {
     pane_item(false);   // Left from it goes to Replace
 }
 
-static bool lib_focusable;   // the library drew something the tab's first focus can take: a row, or Refresh enabled
-static bool library_focusable() { return lib_focusable; }
 // The mod library (runtime/mod_library.c): its mods and the installed ones on the left, the picked one's text and
 // buttons on the right. Jobs run on the library's thread; this only reads its view and asks. Returns whether a row
 // took the first focus.
@@ -665,7 +664,6 @@ static bool library(float scale,bool focus_first) {
     int kept=0;   // without the entries that only their own page or XCX Setup installs
     for(int i=0;i<v.count;++i)if(v.rows[i].installed||!v.rows[i].manual){if(kept!=i)v.rows[kept]=v.rows[i];kept++;}
     v.count=kept;
-    lib_focusable=v.count>0||v.state==MODLIB_IDLE;
     static char picked[65],confirm_remove[65];
     opt_section(menu_text(UI_MODS_LIBRARY));
     bool idle=v.state==MODLIB_IDLE;
@@ -925,6 +923,7 @@ void mods_page(float scale,float bottom,bool focus_first) {
     bool first_try=focus_first;
     if(ImGui::BeginChild("##mods_page",ImVec2(0,ImGui::GetContentRegionAvail().y-bottom),ImGuiChildFlags_NavFlattened)) {
         if(focus_first)ImGui::SetScrollY(0);   // the page's top, as the other tabs
+        if(catalog_launch_pad(scale,focus_first))focus_first=false;   // the banner that opens the catalog first
         // Lua mod author mode (docs/lua-mods.md): said at the top, where nobody misses it
         if(rt_mods_author_on()){ImGui::PushTextWrapPos(0);ImGui::TextColored(ImVec4(1.0f,0.85f,0.4f,1),"%s",menu_text(UI_MODS_AUTHOR_MODE));ImGui::PopTextWrapPos();}
         if(library(scale,focus_first))focus_first=false;
@@ -1003,7 +1002,7 @@ void mods_page(float scale,float bottom,bool focus_first) {
         }
     }
     ImGui::EndChild();
-    can_focus=snapshot.count>0||library_focusable();
+    can_focus=true;   // the catalog's banner is always there to take the focus
     if(first_try){   // held when the focus is now in this page, else tried again next frame
         ImGuiWindow *nav=GImGui->NavWindow;
         bool held=GImGui->NavId&&nav&&strstr(nav->Name,"##mods_page");
