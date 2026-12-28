@@ -49,7 +49,7 @@ class ShippedToolsTest(unittest.TestCase):
                     '        print(m, e.name)\n')
             out = subprocess.run([sys.executable, '-I', '-c', code], cwd=tmp, capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        # Only our own modules count: a third-party package (cryptography, lz4) is in the release's python
+        # Only our own modules count: a third-party package (numpy, lz4) is in the release's python
         # (tools/requirements-installer.txt) but may be missing from the python running this test.
         left_out = [line for line in out.stdout.splitlines()
                     if self.is_ours(line.split()[1].split('.')[0])]

@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shopgear  # noqa: E402
 from didyoumean import fail, is_number, number, unknown  # noqa: E402
 from gameconst import (  # noqa: E402
     CHAR_BASE, CHAR_SIZE, EQUIP_SLOTS, EQUIP_REC, LICENSE_ITEM, SKELL_PRESETS)
@@ -117,11 +118,33 @@ class Grants:
                 fail('item type %d is not supported (precious resources are 25)' % typ)
             self.item(typ, *_count(rest))
 
+    def equip(self, who, typ, i):
+        self.lines.append('equip %d %d %d' % (who, typ, i))
+        at = CHAR_BASE + who * CHAR_SIZE + EQUIP_SLOTS + EQUIP_SLOT[typ] * EQUIP_REC
+        self.expect['equip'].append({'who': who, 'type': typ, 'id': i, 'offset': at})
+
+    def covered(self):
+        """{(who, armor type)} of the places a worn suit takes besides its own. Real saves have no piece in those."""
+        worn = {(e['who'], e['type']): e['id'] for e in self.expect['equip']}
+        out = {(who, ty) for (who, own), i in worn.items() if own < 6
+               for ty in shopgear.covers(self.rows('AMR_PcList')[i]) - {own}}
+        for who, ty in sorted(out & worn.keys()):
+            fail('gear: armor %d is in a place that a suit of the same character covers' % worn[who, ty])
+        return out
+
+    def add_shop_gear(self, levels, cross_class):
+        """Shop gear (shopgear.py) for {who: level}, in the places --gear names no piece for."""
+        named = {(e['who'], e['type']) for e in self.expect['equip']} | self.covered()
+        for who, typ, i in shopgear.choose(self.t, self.gear_type, levels, cross_class):
+            if (who, typ) not in named:
+                self.item(typ, i)
+                self.equip(who, typ, i)
+
     def add_gear(self, specs):
         for spec in specs:
             parts = str(spec).split(':')
             if len(parts) != 3:
-                fail('gear "%s" is not <who>:<kind>:<id> or keep' % spec)
+                fail('gear "%s" is not <who>:<kind>:<id>, keep or shop' % spec)
             who, kind, i = self.who(parts[0]), parts[1].strip().lower(), number('gear id', parts[2], 1, 65535)
             typ = self.gear_type(kind, i)
             self.item(typ, i)
@@ -129,9 +152,7 @@ class Grants:
                 continue
             if typ not in EQUIP_SLOT:
                 fail('%s is Skell gear: it comes on a Skell preset, or goes to the bag' % spec)
-            self.lines.append('equip %d %d %d' % (who, typ, i))
-            at = CHAR_BASE + who * CHAR_SIZE + EQUIP_SLOTS + EQUIP_SLOT[typ] * EQUIP_REC
-            self.expect['equip'].append({'who': who, 'type': typ, 'id': i, 'offset': at})
+            self.equip(who, typ, i)
             if who and kind == 'weapon':
                 self.notes.append('gear %s: a weapon on a member is not checked against the class (the menu would '
                                   'refuse other weapon kinds)' % spec)
@@ -179,8 +200,9 @@ class Grants:
         return out
 
 
-def apply(st, tables, members, items=(), key_items=(), probes=(), gear=(), skells=(), fuel=None):
-    """Add grant lines and checks to a savegen State (st.grants, st.expect, st.notes)."""
+def apply(st, tables, members, items=(), key_items=(), probes=(), gear=(), skells=(), fuel=None, shop=None):
+    """Add grant lines and checks to a savegen State (st.grants, st.expect, st.notes, st.covered).
+    shop: what add_shop_gear takes."""
     g = Grants(tables, members)
     g.add_items(items)
     if skells and not any(_count(str(k))[0] == LICENSE_ITEM for k in key_items):
@@ -190,6 +212,9 @@ def apply(st, tables, members, items=(), key_items=(), probes=(), gear=(), skell
     for p in probes:
         g.item(28, *_count(str(p)))
     g.add_gear(gear)
+    st.covered = g.covered()
+    if shop:
+        g.add_shop_gear(*shop)
     g.add_skells(skells)
     if fuel not in (None, ''):
         if not skells:

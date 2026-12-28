@@ -86,9 +86,10 @@ def after(mod, address):
 
 
 # Written into main_table.c of a build that has these hooks and the hairstyles' (avatar_hair.py: same main; gen.py table_text), which the install step compiles next to
-# the generated code: runtime/romfs_mods.c asks it at start-up, and its weak copy in the runtime library, built before
-# any game is lifted, answers 0 for every other build.
-TABLE_TEXT = ('\n// runtime/romfs_mods.c: this build has the Mustache and Beard hooks, so facial hair head mods are served\n'
+# the generated code: runtime/boot.c asks it at start-up to set the creator's capabilities (creator-hairstyles,
+# creator-facial-hair), and its weak copy in the runtime library (runtime/romfs_mods.c), built before any game is lifted,
+# answers 0 for every other build.
+TABLE_TEXT = ('\n// runtime/boot.c: this build has the character creator hooks, so its capabilities are on\n'
               'int avatar_beard_hooks_built(void) { return 1; }\n')
 
 
