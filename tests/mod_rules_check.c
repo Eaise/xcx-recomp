@@ -873,13 +873,16 @@ static void updated_in_place(void) {
 }
 
 // examples/mods/kill-chain-rules/mod.json, the file itself, against a model of what its page says (argument "example <file>").
-static void example(const char *path) {
+static const char *file_text(const char *path) {
     static char text[8192];
     FILE *f = fopen(path, "rb");
     WANT(f, "no %s", path);
-    if (!f) return;
-    text[fread(text, 1, sizeof text - 1, f)] = 0;
-    fclose(f);
+    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
+    if (f) fclose(f);
+    return text;
+}
+static void example(const char *path) {
+    const char *text = file_text(path);
     mods_on(1, (const char *const[]){"kill-chain-rules"}, (const char *const[]){text});
     WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
     WANT(strstr(text, "\"requires\": [\"mod-rules\", \"answer-chest-bonus\"]"), "it names what it needs");
@@ -919,6 +922,24 @@ static void example(const char *path) {
     }
     mods_on(0, NULL, NULL);
     WANT(mod_answer(BONUS) == 0, "off: 0");
+}
+
+// examples/mods/gold-chests/mod.json: the player's own defeats since the last gold chest, told as one drops (argument "gold <file>").
+static void gold_chests(const char *path) {
+    mods_on(1, (const char *const[]){"gold-chests"}, (const char *const[]){file_text(path)});
+    WANT(nlogics == 1 && !nlines, "the example loads (%d, %d lines)", nlogics, nlines);
+    loads++, mod_events_update();
+    for (uint32_t i = 0; i < 9; i++) mod_event_fire(MOD_EV_ENEMY_DEFEATED, (const uint32_t[]){1, 610, 610, i % 3 != 0}, 4);   // three are another player's
+    ModActionStats a, b;
+    mod_actions_stats(&a);
+    fire(MOD_EV_CHEST_DROPPED, 1, 2, 0), fire(MOD_EV_CHEST_DROPPED, 1, 3, 0);
+    mod_actions_stats(&b);
+    WANT(b.queued == a.queued && val("gold-chests", "defeats") == 6, "silver and bronze: %u notices, %u", b.queued - a.queued, val("gold-chests", "defeats"));
+    fire(MOD_EV_CHEST_DROPPED, 1, 1, 0), fire(MOD_EV_CHEST_DROPPED, 1, 1, 0);   // two of one enemy: told once
+    mod_actions_stats(&b);
+    WANT(b.queued - a.queued == 1 && !strcmp(queue[(qtail - 1) % MOD_ACT_QUEUE].text, "A gold chest, after 6 defeats") && !val("gold-chests", "defeats"),
+         "gold: %u notices, %s", b.queued - a.queued, queue[(qtail - 1) % MOD_ACT_QUEUE].text);
+    mods_on(0, NULL, NULL);
 }
 
 // ---- 3. several mods at once: each its own values and order, one event heard by all; the limit
@@ -1250,8 +1271,9 @@ int main(int argc, char **argv) {
         bench();
         return fails != 0;
     }
-    if (argc > 2 && !strcmp(argv[1], "example")) {
-        example(argv[2]);
+    const int gold = argc > 2 && !strcmp(argv[1], "gold");
+    if (gold || (argc > 2 && !strcmp(argv[1], "example"))) {
+        gold ? gold_chests(argv[2]) : example(argv[2]);
         printf("%s: %d failure(s)\n", fails ? "FAIL" : "ok", fails);
         return fails != 0;
     }

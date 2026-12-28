@@ -101,9 +101,13 @@ int main(void) {
         Cpu c = {0};
         c.x[0] = (uint64_t)(uintptr_t)enemy;
         rt_watch_family(&c);
-        WANT(game_watch_family_take() == 610 && game_watch_family_take() == 0, "the family");
+        int counted = 7;
+        WANT(game_watch_family_take(&counted) == 610 && counted == 1, "the family");
+        WANT(game_watch_family_take(&counted) == 0 && !counted, "taken once");
+        memset(enemy + GW_FAMILY_AT, 0, 2), rt_watch_family(&c);
+        WANT(game_watch_family_take(&counted) == 0 && counted, "counted, without a family");
         c.x[0] = 0, rt_watch_family(&c);
-        WANT(game_watch_family_take() == 0, "a family without an enemy");
+        WANT(game_watch_family_take(&counted) == 0, "a family without an enemy");
     }
 
     // nobody listens again: travels made then are not told once a listener is back; the title stops it too

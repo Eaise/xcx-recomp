@@ -750,6 +750,8 @@ class Emitter:
                     emit(i, '    ' + hook)
                 if self.grass_empty and (hook := grass_empty.after(mod, a)):
                     emit(i, '    ' + hook)
+                if self.field and (hook := field.after(mod, a)):
+                    emit(i, '    ' + hook)
             elif k == 'trap':
                 emit(i, f'    {spill}{fx(i, ins.code)}')
             elif k in ('b', 'bcond'):
@@ -1159,6 +1161,7 @@ def main():
     render_lists.validate_patches(table)
     layout_files.validate_patches(table)
     enemy_index.validate_patches(table)
+    field.validate_patches(table)
     regions.validate_patches(table)
     session_test.validate_patches(table)
     coop_hooks.validate_patches(table)

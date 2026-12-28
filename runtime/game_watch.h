@@ -15,8 +15,9 @@ extern "C" {
 int game_watch_running(void);   // a mod listens for one of its events
 
 // The family the game counted the defeat being reported under (main+0x1d45f0 runs just before the report): the
-// enemy's family play statistic id, 0 when it counted none. Taking it clears it for the next defeat.
-uint32_t game_watch_family_take(void);
+// enemy's family play statistic id, 0 when it has none. *counted: 1 when the game counted this defeat at all, which it
+// does not for one another player made. Taking it clears both for the next defeat.
+uint32_t game_watch_family_take(int *counted);
 
 // Every present (runtime/boot.c): the fast travel count, the wipe flag, a map jump
 // under way and the zone, while it runs.
