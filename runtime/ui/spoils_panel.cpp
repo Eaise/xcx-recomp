@@ -77,6 +77,14 @@ static void assets_up(void) {   // the icon sheet and the frame's pieces, once B
     if (ui_pieces_pool_need()) ui_pieces_up(g_phys, g_dev, g_queue, g_family, g_format);
 }
 
+// The mod catalog's tutorial window draws the game's buttons: the sheets alone, the first time it asks.
+static bool g_sheets;
+bool spoils_panel_icons(void) {
+    if (!g_dev) return false;
+    if (!g_sheets && !g_icons) game_icons_up(g_phys, g_dev, g_queue, g_family);
+    return g_sheets = true;
+}
+
 // Only kept here at Original: the icons and pieces go up with the font made once Battle spoils is Streamlined.
 void spoils_panel_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t queue_family, VkFormat format) {
     g_phys = phys, g_dev = dev, g_queue = q, g_family = queue_family, g_format = format, g_icons = false;
@@ -84,8 +92,9 @@ void spoils_panel_up(VkPhysicalDevice phys, VkDevice dev, VkQueue q, uint32_t qu
 }
 
 void spoils_panel_down(VkDevice dev) {
-    if (g_icons) ui_pieces_down(dev), game_icons_down(dev);
-    g_icons = false, g_dev = VK_NULL_HANDLE;
+    if (g_icons) ui_pieces_down(dev);
+    if (g_icons || g_sheets) game_icons_down(dev);
+    g_icons = g_sheets = false, g_dev = VK_NULL_HANDLE;
 }
 
 static void names_font(ImFontAtlas *fa, float px, const void *latin, int latin_size) {

@@ -4,6 +4,7 @@
 #include "mod_catalog_fixture.c"
 #include "../runtime/mod_catalog_category.c"
 #include "../runtime/mod_catalog_query.c"
+#include "../runtime/mod_catalog_deps.c"
 #include "mod_catalog_deps_stub.h"   // menu_text: a category's name, for the search
 
 #include <stdio.h>
@@ -70,9 +71,24 @@ int main(void) {
               "no list: the primary one");
     }
     f.category = -1;
-    {   // one author however it is spelled (case and spaces)
+    {   // one author however it is spelled (case and spaces), and the byline's initials
         CHECK(cat_same_author("Vela Ferrante", "vela ferrante ") && cat_same_author(" A  B", "ab"), "same author: case and spaces");
         CHECK(!cat_same_author("Vela", "Velas") && !cat_same_author("", "x") && cat_same_author("", " "), "same author: different names");
+        char in[16];
+        cat_author_initials("Vela Ferrante", in, sizeof in);
+        CHECK(!strcmp(in, "VF"), "initials: two words");
+        cat_author_initials("TechnoOerba", in, sizeof in);
+        CHECK(!strcmp(in, "TO"), "initials: one word and its capital");
+        cat_author_initials("threethan", in, sizeof in);
+        CHECK(!strcmp(in, "T"), "initials: one lower-case word");
+        cat_author_initials("  xcx_recomp", in, sizeof in);
+        CHECK(!strcmp(in, "XR"), "initials: _ splits words, leading spaces skipped");
+        cat_author_initials("\xd0\x98\xd0\xb2\xd0\xb0\xd0\xbd \xd0\x9f\xd0\xb5\xd1\x82\xd1\x80\xd0\xbe\xd0\xb2", in, sizeof in);
+        CHECK(!strcmp(in, "\xd0\x98\xd0\x9f"), "initials: whole UTF-8 letters");
+        cat_author_initials("Ab Cd", in, 2);
+        CHECK(!strcmp(in, "A"), "initials: a letter that doesn't fit is left out");
+        cat_author_initials("", in, sizeof in);
+        CHECK(!in[0], "initials: empty name");
         strcpy(f.author, "A TEXTURE modder");
         CHECK(cat_query(&f, CAT_SORT_NAME, rows, CAT_MODS_MAX) == 1, "author filter ignores case and spaces");
     }
@@ -162,6 +178,16 @@ int main(void) {
     n = cat_query(&f, CAT_SORT_DEFAULT, rows, CAT_MODS_MAX);
     CHECK(n == 1 && rows[0] == cat_find("mira-weather"), "the available chip shows them alone");
     av->flags &= ~(unsigned)CAT_F_AVAILABLE;
+
+    // switching: the fixture's stand-in for the real source
+    CatPlan plan;
+    const int photo = cat_find("photo-plus"), weather = cat_find("mira-weather");
+    CHECK(cat_plan_toggle(photo, 1, &plan) == 1 && plan.turn_on_count == 1 && !strcmp(cat_row(plan.turn_on[0])->id, "pose-kit"),
+          "turning on lists the needed mod that is off");
+    CHECK(cat_plan_toggle(weather, 1, &plan) == 1 && plan.blocked[0], "a missing need blocks");
+    const uint64_t gen = cat_generation();
+    CHECK(cat_set_on(photo, 1) == 0 && cat_row(photo)->on && cat_generation() != gen, "a switch changes the row");
+    CHECK(cat_set_on(-1, 1) == -1 && cat_set_on(cat_count(), 1) == -1, "no such row");
 
     if (!failed) printf("ok\n");
     return failed;

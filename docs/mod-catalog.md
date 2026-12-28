@@ -1,0 +1,114 @@
+# The Mod Catalog
+
+The Mod Catalog shows every mod you have as a card with a picture. You can search and filter them, and turn them on and off
+without leaving the game. Every card opens a page with more about the mod. It holds the mods that come with XCX Recomp and the ones you installed.
+
+Open it with F1 > **Mods** > **Open the Mod Catalog**. On a controller, press - and + together (View and Menu on an Xbox
+controller) to open the F1 menu. The catalog works with a controller, or with a mouse and keyboard.
+
+The list of mods under that button is still there, with everything it does: installing, updating, removing and each mod's
+settings. [Installing a mod](installing-a-mod.md) goes through it step by step.
+
+## Controls
+
+The letters are the ones on an Xbox or a Nintendo controller. On a PlayStation controller, A is Cross, B is Circle, X is
+Square and Y is Triangle.
+
+| Action | Controller | Keyboard and mouse |
+| --- | --- | --- |
+| Open a mod's page | A | Enter or click |
+| Turn a mod on or off, on its card or its page | X | Space, or click the switch on its page |
+| Search | Y | Ctrl+F or /, or click the search box |
+| On a page: the mod before or after it | LB / RB | Q / E |
+| On a page: change the tab | LT / RT | Z / C |
+| On a page: the next picture, and the picture large | right stick, and press it | click it |
+| On a page: Show me how | Y | H |
+| On a page: more by the same author | View or - | M |
+| Back | B | Esc |
+
+The bottom of the window shows what the buttons do where you are.
+
+## Finding a mod
+
+**The buttons above the grid** narrow the list, and each shows how many mods it holds: **On**, **Off**, **Has settings**,
+**Needs attention** and **New**. You can combine them, except **On** and **Off**: the one you picked last holds. **All**
+clears them, and the catalog always opens without filters.
+
+**The lists beside them** pick a category, an author or a source. A mod can be in more than one category. The source is
+where a mod came from: **Included**, **Mod library**, **Nexus Mods**, **GameBanana**, or **Imported** for a mod you put in by
+hand.
+
+**Sort** sets the order of the cards. **Default** puts mods that can't run first, then new ones, then the ones that are on.
+
+**Search** looks through names, descriptions, authors, categories and tags, and through every mod's settings. When a setting
+matches, it is listed above the mods with the mod it belongs to, and picking it opens that mod's page. The other filters count
+for these too. So you can search for what you want to change without knowing which mod does it. In the **Default** order, mods with
+your words in their name come first.
+
+A card you turn on or off stays where it is, dimmed with **Not in this filter** when it no longer fits, until you change the
+filter or the sort order.
+
+### What a card tells you
+
+| On the card | Meaning |
+| --- | --- |
+| A check mark at the top right | the mod is on. A card without one is off |
+| **NEW** | you got it after your first visit to the catalog, and it wasn't in the mod library then either. It goes when you open the mod's page or turn the mod on or off in the catalog |
+| **UPDATED** | a newer version is installed than the one you saw last. It goes the same way |
+| A category or two, and a name | what kind of mod it is, and who made it |
+| **Next start** / **Next load** | your change is waiting for the next start of the game, or for the next time you load a save |
+| **Needs** and a number | that many other mods it needs are missing, or are the wrong version |
+| A dot in the corner | green: fine; amber: worth a look; red: it can't run |
+
+A mod without a picture gets a drawn pattern in a color of its own. For a mod from the library that brings no card, the
+catalog downloads the library's picture once, when its card is first shown, and keeps it in `catalog-cache` beside `xcx.exe`
+(256 MB at most; you can delete the folder).
+
+## A mod's page
+
+Open a card to see the mod's page. The strip at the top names the mods before and after it, in the order of the cards. A page opened
+from a link on another mod's page, or from a setting that Search found, has no strip. B goes back to where you came from: in the grid, to the card of the mod you looked
+at last.
+
+The line under **On** or **Off** at the top says what the switch does and what else to know, such as that a mod is included and can't
+be removed. Below it are the tabs:
+
+- **Overview**: what the mod does, and what it adds to the game.
+- **Versions**: the version you have, marked **Active** (**Installed** while the mod is off).
+- **Credits**: who made it, who helped, and its links.
+
+The panel on the right shows the mod's pictures, whether it is healthy, which mods it needs or clashes with, whether co-op partners
+need it too, and when a change takes effect. A mod that has something to say about your loaded save says it there as well. Pick a
+mod it needs to go to that mod's page.
+
+**Show me how**, on Y or H when the mod has a tutorial, shows that tutorial page by page, whether the mod is on or
+off and with or without a save loaded. **Save safe** on a page means that your saves keep working without the mod, as its author
+says. The settings of a mod are in F1 > **Mods**, on the mod's row.
+
+## Turning mods on and off
+
+Press X on a card or a page. Most of the time that is all. The catalog asks first when:
+
+- **the mod needs other mods**: it lists what it would turn on along with it;
+- **other mods need the one you turn off**: it lists what would go off too;
+- **the mod clashes with one that is on**: it lists what it would turn off;
+- **it can't run**: it tells you why.
+
+When one of the mods it needs can't be turned on, none of them is, and a line over the cards says which one and why.
+
+Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
+**Next start** until then, and putting the change back takes that off again.
+
+At most 64 script mods and 256 mods that change game files can be on at once. The catalog says so when one more doesn't fit.
+
+If the catalog says that some of the mods that come with XCX Recomp are missing, run XCX Setup to put them back.
+
+## Languages
+
+The catalog is in the language of the F1 menu. A mod's own texts are in the languages its author wrote, and otherwise in
+English.
+
+## For mod authors
+
+[The mod author guide](mods/README.md) shows how to make a mod, and [Mod catalog cards](mod-catalog-cards.md) how to give it a
+card.

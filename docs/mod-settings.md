@@ -56,7 +56,7 @@ with "Turn <mod> on to change these"; its values are kept.
 | `description` | optional: a greyed line under the row, also its tooltip. An enum shows the chosen option's description too. |
 | `applies` | optional: `live` (the default) or `next-start`. A next-start field says "Applies at the next start of the game" under its row, and the mod reads the value the page had when the game started until the next start. |
 | `shown_when` | optional: `"<field>=<option>"` or `"<field>=true"` / `"=false"`, naming an earlier enum or bool field. The row shows only while that field holds that value: for choices that only mean something under another one. Its value is kept while it is hidden. |
-| `aliases` | optional: up to 8 other words for this setting, each at most 32 bytes, as `["zoom", "fov"]`. An enum with an option whose id is `aliases` can't have any. The list of mods the game keeps (`runtime/mod_catalog.h`) searches them; nothing in the menu shows them yet. |
+| `aliases` | optional: up to 8 other words for this setting, each at most 32 bytes, as `["zoom", "fov"]`. An enum with an option whose id is `aliases` can't have any. They also find this setting in the Mod Catalog's search (F1 > Mods). |
 | `needs` | optional: a mod this setting needs, as `"weather-core"` or `"weather-core>=2.0"`. The row is grayed, with the reason, while that mod is off or missing. |
 
 Builds from before `aliases` or `needs` refuse a version 2 page that has it, and one with translated words (`<field>.aliases`,
