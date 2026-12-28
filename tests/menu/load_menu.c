@@ -35,6 +35,8 @@ static int load_screen;   // the Load screen is up; a load is told before it end
 void mod_state_menu_load(void) { assert(load_screen); menu_loads++; }
 void mod_state_load_screen(int up) { load_screen = up; }
 void *mem_kernel_alloc(uint64_t n, uint64_t align) { (void)align; assert(n == 0x70); allocs++; return aligned_alloc(16, 0x1000); }
+int kern_host_track;
+void kern_host_left(void *thread) { (void)thread; }
 
 // ---- recorded guest calls
 typedef struct { uint64_t fn, a0, a1, a2, a3; int n; } Call;
@@ -51,6 +53,7 @@ uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) {
     va_end(a);
     if (fn == RUN_SCRIPT) formation_at_script = (int32_t)LD32(MAP_JUMP + 0x40);
     for (int i = 0; i < 19; i++) c->x[i] = 0xdead0000 + i;   // a guest call clobbers the caller-saved registers
+    if (fn == SHOW_ROW) { c->nzcv ^= 0xf0000000u; c->v[0] ^= 0x1234ull; }
     c->x[30] = 0xbad;
     return fn == SAVE_HANDLER ? ended_answer : 0;
 }
@@ -167,7 +170,9 @@ int main(void) {
     ST64(v + 0xb8 + 6 * 0xb8 + 0x10, 0xaaa); ST64(v + 0x680 + 1 * 0xb8 + 0x10, 0xbbb);
     ncalls = 0;
     c = cpu(v, 0); c.x[1] = 0; c.x[2] = 6; c.x[3] = (uint64_t)span;                 // the Data row of the main list
-    assert(rt_load_menu_label(&c) && c.x[30] == 0x1234 && c.x[2] == 6 && c.x[5] == 0x5005 && ncalls == 2);
+    c.nzcv = 0x60000000u; c.v[0] = 0xabcdefull;
+    assert(rt_load_menu_label(&c) && c.x[30] == 0x1234 && c.x[2] == 6 && c.x[5] == 0x5005 &&
+           c.nzcv == 0x60000000u && c.v[0] == 0xabcdefull && ncalls == 2);
     assert(calls[0].fn == SHOW_ROW && calls[0].a0 == v + 0xb8 + 6 * 0xb8 && calls[0].a1 == 1);
     assert(calls[1].fn == SET_TEXT && calls[1].a0 == 0xaaa && !strcmp((char *)calls[1].a1, "Data"));
     ncalls = 0; span[1] = 0x120f;
@@ -182,6 +187,11 @@ int main(void) {
     assert(!rt_load_menu_label(&c) && !ncalls);
     span[0] = 1; c = cpu(v, 0); c.x[1] = 2; c.x[2] = 6; c.x[3] = (uint64_t)span;        // another list level
     assert(!rt_load_menu_label(&c) && !ncalls);
+    // null text pane at row+0x10: consume the call without showing the row, setting text, or falling through
+    ncalls = 0; ST64(v + 0xb8 + 6 * 0xb8 + 0x10, 0);
+    span[0] = 0x1234; span[1] = 0x60d;
+    c = cpu(v, 0); c.x[1] = 0; c.x[2] = 6; c.x[3] = (uint64_t)span;
+    assert(rt_load_menu_label(&c) == 1 && !ncalls);
     puts("load menu runtime: table, handler hook, load request, fld_continue only after a positive result, labels");
     return 0;
 }

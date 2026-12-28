@@ -807,6 +807,10 @@ static struct {
     uint32_t rows[20];              // the list's rows, as the game keeps them: a handle once, at most 20
     unsigned row_count, counter;    // and the owner's player's battle counter, one for each row that names it
     unsigned defeats, defeated;     // main+0xef690: "this enemy was defeated", and the last enemy data id told
+    unsigned starts;                // main+0x1f07dc for an enemy: its events, and the last one
+    uint64_t start_actor, start_parameter;
+    uint32_t start_event;
+    uint16_t start_movement;
 } foe;
 static uint64_t foe_object_at(unsigned i) { return GAME(FOES_AT) + FOE_OBJECT_BYTES * (uint64_t)i + 0x20; }
 static uint64_t foe_list(void) { return GAME(FOES_AT + 0x40000); }
@@ -959,6 +963,11 @@ static int foe_call(Cpu *c, uint64_t fn, const uint64_t *a, uint64_t x8, uint64_
     case 0xef690:           // the game's "this enemy was defeated"
         CHECK(!a[1] && !a[2], "the defeat call's other arguments");
         foe.defeats++, foe.defeated = (unsigned)a[0];
+        return 1;
+    case 0x1f07dc:          // an event handed to an actor (the players' Skells' events are answered elsewhere)
+        if (get8(a[0] + 0xb4) != 5) return 0;
+        foe.starts++, foe.start_actor = a[0], foe.start_event = get32(a[1]), foe.start_movement = get16(a[1] + 4);
+        foe.start_parameter = get64(a[1] + 8);
         return 1;
     case 0x52050:           // an enemy's AI adds a row to its list of who fights it
         if (foe.appends < 4) {
@@ -3219,6 +3228,7 @@ static void enemies(void) {
         rt_coop_enemy_defeated(&death);
         CHECK(foe.defeats == 1 && foe.defeated == 4032 && death.x[0] == dying && death.x[19] == 77,
               "a copy this game fought: %u calls, data %u", foe.defeats, foe.defeated);
+        CHECK(log_has("enemy (4032) died: battle flags 0020, combat manager 4"), "the death's line: %s", logged);
         put8(dying + 0xb6, 0);
         rt_coop_enemy_defeated(&death);
         CHECK(foe.defeats == 1, "a copy whose battle this game was not in was told defeated");
@@ -3277,6 +3287,154 @@ static void enemies(void) {
     CHECK(foe.retired >= retired + 2 && log_has("copies of the owner's enemies retired"), "the joining game's end");
     CHECK(!foe_spawn(&network, 0x384bac), "a spawn refused after the end");
     CHECK(!foe_placement(0x382aac), "a joining game's placement held after the end");
+    foe.on = 0;
+}
+
+// ---- fights that began before a game joined (14b)
+// The owner's list of its fighting enemies as it arrives here.
+static void owner_fights(uint32_t sequence, const uint64_t *ids, unsigned n) {
+    uint8_t m[HEADER + 8 * 8] = {DOMAIN_WORLD, TYPE_FIGHTS};
+    memcpy(m + 4, &sequence, 4);
+    if (n) memcpy(m + HEADER, ids, 8 * n);
+    coop_game_message(&members[HOST], COOP_WIRE_STATE, m, HEADER + 8 * n);
+    steps(2);
+}
+// The copy of that object in the list of remote enemies; its handle in *handle.
+static uint64_t copy_of(uint64_t object, uint32_t *handle) {
+    uint64_t found = 0;
+    for (unsigned i = 0; i < 64; i++) {
+        uint32_t h = get32(foe_list() + 0xe40 + 8ull * i);
+        uint64_t a = h ? coop_actor(h) : 0;
+        if (a && get64(a + 0x1c8) == object) {
+            found = a;
+            if (handle) *handle = h;
+        }
+    }
+    return found;
+}
+// The ids the owner's last list for that station holds; -1 when none was sent.
+static int fights_told(unsigned station, uint64_t *first) {
+    int at = sent_world_type(station, TYPE_FIGHTS);
+    if (!at) return -1;
+    if (first && sent[at - 1].size > HEADER) memcpy(first, sent[at - 1].bytes + HEADER, 8);
+    return (int)(sent[at - 1].size - HEADER) / 8;
+}
+static void fights_of_the_owner(void) {
+    party_reset(0);
+    foes_reset();
+    cpu.sp = GAME(FOES_AT + 0x5f000);
+    uint64_t a = foe_body(4025, 39, 700, 10, 0), b = foe_body(4027, 45, 900, 20, 0), id = 0;
+    foe_spawned(a, 7, 4, 100), foe_spawned(b, 7, 3, 100);
+    players_room(2);
+    put8(GAME(CTRL + 0x10e8), 1);
+    steps(12);
+    CHECK(foe.made == 2 && fights_told(2, NULL) == 0 && fights_told(3, NULL) == 0,
+          "a list with no fight for each other game: %d %d", fights_told(2, NULL), fights_told(3, NULL));
+    // one takes up a fight: told at once, with its object's id
+    put8(a + 0xb6, 0x20), sent_count = 0, steps(1);
+    CHECK(fights_told(2, &id) == 1 && id == get64(get64(a + 0x1c8) + 0x20) && fights_told(3, NULL) == 1,
+          "the fighting enemy: %d %llx", fights_told(2, &id), (unsigned long long)id);
+    sent_count = 0, steps(3);
+    CHECK(fights_told(2, NULL) == -1, "an unchanged list sent every update");
+    steps(8);
+    CHECK(fights_told(2, NULL) == 1, "an unchanged list not repeated");
+    // the other fights too, the first dies: only the living one
+    put8(b + 0xb6, 0x20), put32(get64(a + 0x200) + 0x250, 0), steps(1);
+    CHECK(fights_told(2, &id) == 1 && id == get64(get64(b + 0x1c8) + 0x20), "a dead enemy is still listed");
+    put8(b + 0xb6, 0), steps(1);
+    CHECK(fights_told(2, NULL) == 0, "a fight that ended is still listed");
+    sent_count = 0, steps(12);
+    CHECK(fights_told(2, NULL) == 0, "an empty list not repeated");
+    coop_game_room(0, 0);
+    steps(30);
+    foe.on = 0;
+}
+static void fights_on_a_joined_game(void) {
+    party_reset(0);
+    foes_reset();
+    logged[0] = 0;
+    joined_room(2, 1);
+    put8(GAME(CTRL + 0x10e8), 0);
+    uint64_t o[6], ids[6];
+    for (unsigned i = 0; i < 6; i++) {
+        ids[i] = 0x1000000000010ull + i;
+        o[i] = foe_object(i, ids[i], 1, 0, (uint16_t)(4020 + i), 45);
+    }
+    foe.objects = 4;
+    for (unsigned i = 0; i < 4; i++) foe_arrived(o[i]), foe_read(o[i], 0x3b00d8);
+    steps(1);
+    uint32_t h0 = 0;
+    uint64_t c0 = copy_of(o[0], &h0), c1 = copy_of(o[1], NULL), c2 = copy_of(o[2], NULL), c3 = copy_of(o[3], NULL);
+    CHECK(foe.built == 4 && c0 && c1 && c2 && c3, "the copies: %u", foe.built);
+    sk.animation = 0x21;
+    // the first list names fights that began before: the ready copy gets the start, one not ready waits, one with its
+    // flag set needs none, one whose enemy is dead gets none
+    parts_of(c0, 0x196400), parts_of(c2, 0x196400), parts_of(c3, 0x196400);
+    put8(c2 + 0xb6, 0x20), put32(get64(c3 + 0x200) + 0x250, 0);
+    owner_fights(1, ids, 4);
+    CHECK(foe.starts == 1 && foe.start_actor == c0 && foe.start_event == 0x14 && foe.start_movement == 0x21 &&
+          foe.start_parameter == 1, "the start of a running fight: %u, event %x %x %llu", foe.starts,
+          (unsigned)foe.start_event, foe.start_movement, (unsigned long long)foe.start_parameter);
+    CHECK(log_has("the fight of the owner's enemy 4020 is started on its copy here"), "its line: %s", logged);
+    steps(10);
+    CHECK(foe.starts == 1, "a copy started twice: %u", foe.starts);
+    put8(c2 + 0xb6, 0), steps(3);
+    CHECK(foe.starts == 1, "a copy that had its flag was started when it lost it");
+    parts_of(c1, 0x196400), steps(1);
+    CHECK(foe.starts == 2 && foe.start_actor == c1, "a copy that became ready: %u", foe.starts);
+    // a copy built again (this game travelled) needs the start again
+    actor_gone(h0), own_player(), steps(40);
+    uint64_t again = copy_of(o[0], NULL);
+    CHECK(again && again != c0 && foe.starts == 2, "a copy not ready yet was started");
+    parts_of(again, 0x196400), steps(1);
+    CHECK(foe.starts == 3 && foe.start_actor == again, "a copy built again: %u", foe.starts);
+    // a fight that begins while this game listens: a copy that is ready gets the game's own record, one that is built
+    // after that does not
+    foe.objects = 6;
+    foe_arrived(o[4]), foe_read(o[4], 0x3b00d8), steps(1);
+    uint64_t c4 = copy_of(o[4], NULL);
+    parts_of(c4, 0x196400);
+    uint64_t list2[6] = {ids[0], ids[1], ids[4], ids[5]};
+    owner_fights(2, list2, 4);
+    steps(3);
+    CHECK(foe.starts == 3, "a new fight's ready copy was started here: %u", foe.starts);
+    foe_arrived(o[5]), foe_read(o[5], 0x3b00d8), steps(1);
+    uint64_t c5 = copy_of(o[5], NULL);
+    parts_of(c5, 0x196400), steps(1);
+    CHECK(foe.starts == 4 && foe.start_actor == c5, "a copy built after its fight began: %u", foe.starts);
+    // an older list changes nothing; an id that leaves the list is logged when its start came from a list, and one that
+    // comes back is a new fight
+    uint64_t without[2] = {ids[1], ids[4]};
+    owner_fights(1, without, 2);
+    CHECK(!log_has("left that list"), "an older list was taken");
+    owner_fights(3, without, 2);
+    CHECK(log_has("left that list after"), "no line for a start whose fight left the list: %s", logged);
+    put8(again + 0xb6, 0), owner_fights(4, list2, 4);
+    steps(3);
+    CHECK(foe.starts == 4, "a new fight's copy that was ready was started here: %u", foe.starts);
+    // a release below 0 on a character of this party: left out; a release it can count, a new row and another actor
+    // stay as the game has them
+    uint64_t ally = place(1, 0), skell;
+    put32(entry_at(3) + 0x10, actor_new(&skell));
+    Cpu change = {0};
+    change.x[30] = GAME(0x441554), change.x[0] = ally, change.x[2] = (uint32_t)-1;
+    rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == 0, "a copy's release below 0 was kept: %d", (int32_t)change.x[2]);
+    change.x[0] = skell, change.x[2] = (uint32_t)-1, rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == 0, "a Skell's release below 0 was kept: %d", (int32_t)change.x[2]);
+    put32(ally + 0x2c0, 1), change.x[0] = ally, change.x[2] = (uint32_t)-2, rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == -1, "a release of more rows than counted: %d", (int32_t)change.x[2]);
+    change.x[2] = (uint32_t)-1, rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == -1, "a release that can be counted was changed: %d", (int32_t)change.x[2]);
+    put32(ally + 0x2c0, 0), change.x[2] = 1, rt_coop_enemy_counted(&change);
+    CHECK(change.x[2] == 1, "a new row was changed");
+    change.x[0] = ally + 0x1000, change.x[2] = (uint32_t)-1, rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == -1, "an actor outside the party was changed");
+    change.x[0] = ally, change.x[30] = GAME(0x441000), change.x[2] = (uint32_t)-1, rt_coop_enemy_counted(&change);
+    CHECK((int32_t)change.x[2] == -1, "another caller's change was changed");
+    put32(entry_at(1) + 0xc, 0), put32(entry_at(3) + 0x10, 0);
+    coop_game_room(0, 0);
+    steps(30);
     foe.on = 0;
 }
 
@@ -3734,6 +3892,8 @@ int main(void) {
     travel_with_owner();
     lifts();
     enemies();
+    fights_of_the_owner();
+    fights_on_a_joined_game();
     bosses();
     printf("coop_game_check: %d checks, %d failed\n", checks, failures);
     return failures != 0;

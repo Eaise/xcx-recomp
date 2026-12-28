@@ -41,6 +41,8 @@ class ControlsPages(unittest.TestCase):
         body = self.funcs[name]
         if name == 'reset_row':   # one function for both pages, a line each
             body = re.sub(r'\belse hit = .*' if page == 'CTL_PAD' else r'\bif \(pad\) hit = .*', '', body)
+        if page == 'CTL_PAD':   # a row of the shared binds_rows for the keyboard page only
+            body = re.sub(r'\bif \(!pad\) \w+\(.*', '', body)
         keys = ROW.findall(body)
         for call in re.findall(r'\b([a-z]\w+)\(', body):
             if re.search(r'_rows?$', call) and not call.startswith('opt_'):

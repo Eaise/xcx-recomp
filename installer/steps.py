@@ -1,14 +1,14 @@
 """The eleven setup steps of docs/installer.md: check, extract, dlc, lift, compile, mods, prepare, dlss, ffx, fsr3, cleanup.
 
-Extraction runs in this process through tools/extract.py (the package's sibling tools/, which ships with it) and the
-bundled hactool; lift and compile run the bundled Python on recomp/gen.py and tools/build_game.py, whose output goes to
+The extraction step copies the game the player gives (installer/game_files.py) and checks it with tools/game_check.py
+(the package's sibling tools/, which ships with it). Lift and compile run the bundled Python on recomp/gen.py and tools/build_game.py, whose output goes to
 <temp>/logs/<step>-<tool>.log and is read for progress. No Win32 call here: the host check is a small C program built
 with the bundled clang (hostcheck.c).
 
 Install folder: exefs/, romfs/ (romfs.bin, index.json), aoc/<index>/ (the add-on content's RomFS), profile/, xcx.exe
 and its DLLs, nvngx_dlss.dll (with --dlss), the FidelityFX library (with --fsr4) and licenses/, on Linux
 libffx_fsr3_vk.so, romfs-index.bin, xcx_xlate.exe, xcx.ini, xcx-install.json.
-Temp folder (<temp>/<dest name>-<hash>): check/ (ExeFS of both inputs, the host check), gen/ (C), build/ (objects),
+Temp folder (<temp>/<dest name>-<hash>): check/ (the host check), nup/ (a .nup's ExeFS), gen/ (C), build/ (objects),
 logs/ (kept by the cleanup).
 """
 import hashlib
@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -25,18 +26,15 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import extracted, ini, mod_folders, nsz, nup, whats_new
-from .layout import APP_ID, BASE, EXE, FFX_LICENSE_FILE, GAME_EXE, SUPPORTED, ffx_windows, version_tag
+from . import extracted, game_files, ini, mod_folders, nup, whats_new
+from .layout import APP_ID, EXE, FFX_LICENSE_FILE, GAME_EXE, SUPPORTED, ffx_windows, version_tag
 from .shaders import (CHOICES, CLEAR_MARK, PREPARED, SEED_FILES, clear_cache, prepared_intact,  # noqa: F401
                       prepared_missing, shader_cache)
 from .runner import InstallError, Step
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
-import extract  # noqa: E402
+import game_check  # noqa: E402
 from mod_support import source_files  # noqa: E402
-from extract_exefs import (common_tickets, container_entries, load_keys, nca_ctr_key, nca_inventory)  # noqa: E402
-from package_select import program_nca  # noqa: E402
-from extract_update_romfs import copy_range, hactool_prod_keys  # noqa: E402
 
 GiB = 1 << 30
 DEST_EXTRA = 4 * GiB      # beside the RomFS: shader and pipeline caches (about 2 GB), exefs, xcx.exe
@@ -138,11 +136,39 @@ def game_running(exe):
     return False
 
 
+def writable(func, path, exc):
+    """shutil.rmtree's onexc: Windows deletes no read-only file, and earlier releases copied the mark with the game's
+    files. Not through a link: os.chmod follows none on Windows. A hard link is the file itself, so a romfs.bin that is
+    also the player's loses the mark there too, never its contents."""
+    if os.name != 'nt' or not isinstance(exc, PermissionError):
+        raise exc
+    os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    func(path)
+
+
+def unlock_folders(path):
+    """Give the owner back the right to change each folder under path. Off Windows a file goes only from a folder that
+    may be changed, and earlier releases copied a read-only folder's mode with the game's files. Follows no link."""
+    for folder, _, _ in os.walk(path):
+        os.chmod(folder, stat.S_IMODE(os.stat(folder).st_mode) | stat.S_IRWXU)
+
+
 def remove(path):
-    if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    elif path.exists() or path.is_symlink():
+    if path.is_junction():   # the link, not what it points at
         path.unlink()
+    elif path.is_dir() and not path.is_symlink():
+        try:
+            shutil.rmtree(path, onexc=writable)
+        except PermissionError:
+            if os.name == 'nt':
+                raise
+            unlock_folders(path)
+            shutil.rmtree(path)
+    elif path.exists() or path.is_symlink():
+        try:
+            path.unlink()
+        except PermissionError as e:
+            writable(os.unlink, path, e)
 
 
 def rename(src, dst):
@@ -304,7 +330,7 @@ def linux_glibc():
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
-# The bundled clang, lld and the cryptography wheel are built against glibc 2.34 (tools/make_release_linux.py
+# The bundled clang and lld are built against glibc 2.34 (tools/make_release_linux.py
 # GLIBC_FLOOR); on an older one they cannot start
 GLIBC_NEEDED = (2, 34)
 
@@ -323,7 +349,7 @@ def run_tool(ctx, step, script, args, parse=None, cwd=None):
     logs = ctx.temp / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f'{step}-{Path(script).stem}.log'
-    command = [str(ctx.layout.python), '-c', extract.RUN_SCRIPT, str(script), *map(str, args)]
+    command = [str(ctx.layout.python), '-c', game_check.RUN_SCRIPT, str(script), *map(str, args)]
     ctx.reporter.log('run ' + ' '.join(command[3:]))
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
     if STOPPING.is_set():   # no new tool once a stop was asked for (a fallback after a killed one, say)
@@ -364,88 +390,18 @@ def free_bytes(path):
     return shutil.disk_usage(p).free, os.stat(p).st_dev
 
 
-def raise_if_damaged(error, name, path):
-    """InstallError check.input_damaged when a reader's ValueError says the file's data fails its hashes or ends early
-    (extract.DAMAGE_TEXT)."""
-    if extract.DAMAGE_TEXT.search(str(error)):
-        raise InstallError('check.input_damaged', input=name, path=str(path), detail=str(error)) from None
-
-
-def plain_input(ctx, path):
-    """The game file at path as the extraction reads it: the file itself, or for an NSZ or XCZ the plain NSP rebuilt
-    from it in the temp folder (installer/nsz.py), made once per run. The options keep the player's own file, which the
-    state records and the step keys hash."""
-    path = Path(path)
-    cache = ctx.__dict__.setdefault('plain_inputs', {})
-    if path not in cache:
-        rep = ctx.reporter
-        try:
-            cache[path] = nsz.plain_path(path, ctx.temp, lambda d, t: rep.progress('check', 'decompress', d, t, 'bytes'))
-        except nsz.NszError as e:
-            raise InstallError('check.input_damaged', input=path.name, path=str(path), detail=str(e)) from None
-        if cache[path] != path:
-            rep.log(f'nsz: {path.name} -> {cache[path].name}')
-    return cache[path]
-
-
 def game_version(ctx):
     """The update this install is built from: what the check identified, else the recorded one."""
     return ctx.state.get('version', SUPPORTED[0])
 
 
 def expected_of(ctx, version):
-    """The expected hashes of the base game (BASE) or an update (tools/data/expected-xcx-<version>.json)."""
+    """The expected hashes of an update (tools/data/expected-xcx-<version>.json)."""
     return json.loads(ctx.layout.expected(version).read_text(encoding='utf-8'))
 
 
 def expected_update(ctx):
     return expected_of(ctx, game_version(ctx))
-
-
-TITLE_KEY_LINE = re.compile(r'[0-9a-fA-F]{32}\s*=\s*[0-9a-fA-F]{32}')
-
-
-def is_title_keys(path):
-    """Whether the keys file is a title.keys (each line a 32-digit hex rights ID = a 32-digit hex title key) rather
-    than prod.keys: the two come from the same console dump and get mixed up. Only the shape is looked at."""
-    try:
-        with path.open('r', encoding='utf-8-sig', errors='replace') as f:
-            lines = [line.strip() for line in f.read(1 << 20).splitlines()]
-    except OSError:
-        return False
-    lines = [line for line in lines if line and not line.startswith(('#', ';'))]
-    return bool(lines) and all(TITLE_KEY_LINE.fullmatch(line) for line in lines)
-
-
-class Watch(threading.Thread):
-    """Polls a measure() of bytes written while a long call runs and reports it as progress."""
-
-    def __init__(self, reporter, step):
-        super().__init__(daemon=True)
-        self.reporter, self.step = reporter, step
-        self.phase, self.measure, self.total = None, None, None
-        self.stopped = threading.Event()
-
-    def set(self, phase, measure=None, total=None):
-        self.phase, self.measure, self.total = phase, measure, total
-        self.reporter.progress(self.step, phase, 0 if total else None, total, 'bytes' if total else None, force=True)
-
-    def run(self):
-        while not self.stopped.wait(1.0):
-            phase, measure, total = self.phase, self.measure, self.total
-            if phase and measure:
-                try:
-                    done = min(measure(), total)
-                except OSError:
-                    continue
-                self.reporter.progress(self.step, phase, done, total, 'bytes')
-
-    def stop(self):
-        self.stopped.set()
-
-
-def size_of(paths):
-    return sum(p.stat().st_size for p in paths if p.is_file())
 
 
 # ---- 1. check
@@ -478,11 +434,10 @@ class Check(Step):
         self.ffx_gpu_added(ctx)
         rep.progress('check', 'verify', force=True)
         ctx.verify_kept('check')
-        ncas = 0
         if ctx.will_run('extract'):
             rep.progress('check', 'inputs', force=True)
-            ncas = self.inputs(ctx)
-        self.space(ctx, ncas)
+            self.inputs(ctx)
+        self.space(ctx)
         if ctx.will_run('extract'):
             rep.progress('check', 'versions', force=True)
             self.versions(ctx)
@@ -566,99 +521,20 @@ class Check(Step):
         ctx.host = host
 
     def inputs(self, ctx):
-        """Open both files with the keys as the extraction will. Returns the bytes the extraction copies beside the
-        RomFS: both Program NCAs for hactool, none for xcx-builder. When xcx-builder turns out not to run, the merge
-        checks the space for hactool itself (tools/extract.py merge_update_romfs)."""
-        o = ctx.options
-        if getattr(o, 'extracted', None):
-            return self.extracted_inputs(ctx)
-        for name in ('base', 'update', 'keys'):
-            path = getattr(o, name)
-            if not path:
-                raise InstallError('check.inputs_needed')
-            if not Path(path).is_file():
-                raise InstallError('check.input_missing', input=name, path=str(path))
-        try:
-            keys = load_keys(Path(o.keys))
-        except (ValueError, OSError, UnicodeDecodeError):
-            raise InstallError('check.keys_unreadable') from None
-        if 'header_key' not in keys:
-            raise InstallError('check.keys_title_keys' if is_title_keys(Path(o.keys)) else 'check.keys_no_header_key')
-        total = 0
-        for name, is_update in (('base', False), ('update', True)):
-            path = Path(getattr(o, name))
-            with path.open('rb') as f:
-                total += self.open_input(f, path, keys, name, is_update)
-        for path in dlc_inputs(ctx):   # optional: each must hold this game's add-on content
-            if not path.is_file():
-                raise InstallError('check.input_missing', input='dlc', path=str(path))
-            with path.open('rb') as f:
-                dlc_record(f, path, keys)
-        del keys
-        return 0 if extract.find_builder(ctx.layout.hactool) else total
-
-    @staticmethod
-    def open_input(f, path, keys, name, is_update):
-        try:
-            kind, entries = container_entries(f, path.stat().st_size)
-        except ValueError as e:
-            raise_if_damaged(e, name, path)
-            raise InstallError('check.not_game_file', input=name) from None
-        entries = nsz.nca_entries(f, entries)   # an NSZ's headers read in place
-        if is_update and kind != 'nsp':
-            raise InstallError('check.update_not_nsp')
-        try:
-            tickets = common_tickets(f, entries)
-        except ValueError as e:
-            if 'Personalized' in str(e):
-                raise InstallError('check.ticket_personalized', input=name) from None
-            raise_if_damaged(e, name, path)
-            raise InstallError('check.file_unreadable', input=name, detail=str(e)) from None
-        try:
-            records = nca_inventory(f, entries, keys)
-        except ValueError as e:
-            if 'NCA3' in str(e):
-                raise InstallError('check.keys_wrong', input=name) from None
-            raise_if_damaged(e, name, path)
-            raise InstallError('check.file_unreadable', input=name, detail=str(e)) from None
-        try:
-            record, header = program_nca(records, update=is_update)
-        except ValueError as e:
-            if is_update and 'BKTR' in str(e):
-                raise InstallError('check.update_is_base') from None
-            raise InstallError('check.update_not_game' if is_update else 'check.base_not_game', detail=str(e)) from None
-        try:
-            nca_ctr_key(header, keys, tickets)
-        except ValueError as e:
-            if 'ticket' in str(e):
-                raise InstallError('check.ticket_missing', input=name) from None
-            raise InstallError('check.keys_too_old', input=name,
-                               generation=max(header[0x206], header[0x220])) from None
-        return record['size']
-
-    def extracted_inputs(self, ctx):
-        """An extracted game (installer/extracted.py): loose RomFS files need their table; add-on content still opens
-        with the keys. Returns 0: no NCA is copied out."""
-        o = ctx.options
-        if 'loose' in o.extracted and not extracted.table_of(ctx.layout, SUPPORTED[0]):
+        """The extraction needs the game: a folder or a .nup (installer/game_files.py). Loose RomFS files need their
+        table."""
+        found = getattr(ctx.options, 'extracted', None)
+        if not found:
+            raise getattr(ctx.options, 'game_error', None) or InstallError('check.inputs_needed')
+        refuse_own_files(ctx)
+        if 'loose' in found and not extracted.table_of(ctx.layout, SUPPORTED[0]):
             raise InstallError('check.romfs_no_table', version=SUPPORTED[0])
-        files = dlc_inputs(ctx)
-        if files:
-            if not o.keys or not Path(o.keys).is_file():
-                raise InstallError('check.inputs_needed')
-            keys = load_keys(Path(o.keys))
-            for path in files:
-                if not path.is_file():
-                    raise InstallError('check.input_missing', input='dlc', path=str(path))
-                with path.open('rb') as f:
-                    dlc_record(f, path, keys)
-        return 0
 
-    def space(self, ctx, ncas):
+    def space(self, ctx):
         dest_need = temp_need = 0
         if ctx.will_run('extract'):
             # the update is identified after this estimate: the larger RomFS of the supported ones
-            dest_need += max(expected_of(ctx, v)['romfs']['size'] for v in SUPPORTED) + ncas
+            dest_need += max(expected_of(ctx, v)['romfs']['size'] for v in SUPPORTED)
             romfs = ctx.dest / 'romfs' / 'romfs.bin'
             if romfs.is_file():   # a resumed extraction replaces it
                 dest_need -= romfs.stat().st_size
@@ -666,9 +542,6 @@ class Check(Step):
             dest_need += DEST_EXTRA
         if ctx.will_run('lift') or ctx.will_run('compile'):
             temp_need += TEMP_NEED
-        if ctx.will_run('extract'):   # an NSZ or XCZ is rebuilt as a plain NSP in the temp folder first
-            o = ctx.options
-            temp_need += sum(nsz.plain_size(p) for p in (o.base, o.update, *dlc_inputs(ctx)) if p)
         dest_free, dest_dev = free_bytes(ctx.dest)
         temp_free, temp_dev = free_bytes(ctx.temp)
         ctx.reporter.log(f'space: install folder needs {dest_need / GiB:.1f} GiB of {dest_free / GiB:.1f} free, '
@@ -684,44 +557,30 @@ class Check(Step):
                                    free_gb=round(free / 1e9, 1))
 
     def versions(self, ctx):
-        """Extract both ExeFS into the temp folder (verifying every block) and identify the versions by hash."""
-        o, work = ctx.options, ctx.temp / 'check'
-        logs = ctx.temp / 'logs'
-        logs.mkdir(parents=True, exist_ok=True)
+        """Identify the update by the hash of its main."""
+        found = ctx.options.extracted
         versions = {v: expected_of(ctx, v) for v in SUPPORTED}
-        if getattr(o, 'extracted', None):   # the update's ExeFS as it is, identified by the same hashes
-            try:
-                found = extract.identify_update(o.extracted['exefs'], versions)['version']
-            except ValueError:
-                found = 'unknown'
-            if found not in SUPPORTED and o.extracted.get('nup'):
-                raise InstallError('check.nup_wrong_version', path=str(o.extracted['nup']),
-                                   wanted=' / '.join(SUPPORTED))
-            if found not in SUPPORTED:
-                raise InstallError('check.exefs_wrong_version', path=str(o.extracted['exefs']),
-                                   wanted=' / '.join(SUPPORTED))
-            self.set_version(ctx, found)
-            return
-        for name, is_update in (('base', False), ('update', True)):
-            out = work / name
-            remove(out)
-            try:
-                extract.extract_exefs(plain_input(ctx, getattr(o, name)), Path(o.keys), out, logs, update=is_update)
-            except extract.DamagedFile as e:
-                raise InstallError('check.input_damaged', input=name, path=str(e.path), detail=e.detail) from None
-            except ValueError:
-                raise InstallError('check.exefs_failed', input=name, log=str(logs / f'extract_exefs-{name}.log')) \
-                    from None
-        problems = extract.exefs_problems(work / 'base' / 'exefs', expected_of(ctx, BASE))
-        if problems:
-            raise InstallError('check.base_wrong_version', modules=', '.join(problems))
         try:
-            found = extract.identify_update(work / 'update' / 'exefs', versions)['version']
-        except ValueError:
-            found = 'unknown'
-        if found not in SUPPORTED:
-            raise InstallError('check.update_wrong_version', found=found, wanted=' / '.join(SUPPORTED))
-        self.set_version(ctx, found)
+            version = game_check.identify_update(found['exefs'], versions)['version']
+        except (ValueError, FileNotFoundError):   # another build's main, or none
+            version = 'unknown'
+        except OSError as e:
+            raise game_files.unreadable(e, ctx.options.game) from None
+        if version not in SUPPORTED:
+            game_files.still_there(found)
+        if version not in SUPPORTED and found.get('nup'):
+            raise InstallError('check.nup_wrong_version', path=str(found['nup']), wanted=' / '.join(SUPPORTED))
+        if version not in SUPPORTED:
+            raise InstallError('check.exefs_wrong_version', path=str(found['exefs']), wanted=' / '.join(SUPPORTED))
+        # the game stops at its start on another main.npdm (runtime/boot.c check_npdm): better said before the build
+        try:
+            problems = game_check.exefs_problems(found['exefs'], versions[version],
+                                                 (*game_check.EXEFS_CODE, 'main.npdm'))
+        except OSError as e:
+            raise game_files.unreadable(e, ctx.options.game) from None
+        if problems:
+            raise InstallError('extract.exefs_mismatch', version=version, modules=', '.join(problems))
+        self.set_version(ctx, version)
 
     @staticmethod
     def set_version(ctx, found):
@@ -743,161 +602,118 @@ class Extract(Step):
         return fingerprint('extract-1', ctx.layout.expected(game_version(ctx)))
 
     def current(self, ctx, record):
-        # Another update file than the recorded one extracts again; the check then identifies it.
-        update, known = getattr(ctx.options, 'update', None), ctx.state['inputs'].get('update')
-        if update and known and Path(update).is_file():
-            st = Path(update).stat()
-            if (st.st_size, st.st_mtime_ns) != (known.get('size'), known.get('mtime_ns')) \
-                    and file_sha256(Path(update)) != known.get('sha256'):
-                return False
         expected = expected_update(ctx)
         romfs = ctx.dest / 'romfs'
-        if extract.exefs_problems(ctx.dest / 'exefs', expected) or not extract.romfs_verified(romfs, expected):
+        if game_check.exefs_problems(ctx.dest / 'exefs', expected) or not game_check.romfs_verified(romfs, expected):
             return False
-        st = (romfs / 'romfs.bin').stat()
-        return st.st_size == record.get('romfs_size') and st.st_mtime_ns == record.get('romfs_mtime_ns')
+        return (romfs / 'romfs.bin').stat().st_size == record.get('romfs_size')
+
+    def unsure(self, ctx, record):
+        """Another date than the recorded one, as a copy to another disk or a restored backup leaves: the hash decides,
+        so a moved install does not ask for the game."""
+        return (ctx.dest / 'romfs' / 'romfs.bin').stat().st_mtime_ns != record.get('romfs_mtime_ns')
 
     def verify(self, ctx, record):
+        good = self.image_matches(ctx)
+        if good:
+            record['romfs_mtime_ns'] = (ctx.dest / 'romfs' / 'romfs.bin').stat().st_mtime_ns
+        return good
+
+    @staticmethod
+    def image_matches(ctx):
         image = ctx.dest / 'romfs' / 'romfs.bin'
         rep = ctx.reporter
         digest = file_sha256(image, lambda d, t: rep.progress('check', 'verify_romfs', d, t, 'bytes'))
         report = json.loads((ctx.dest / 'romfs' / 'index.json').read_text())
         if report.get('source_sha256'):   # packed from loose files (installer/extracted.py): its own hash
-            return digest == report['romfs_sha256'] and extract.romfs_matches(report, expected_update(ctx))
+            return digest == report['romfs_sha256'] and game_check.romfs_matches(report, expected_update(ctx))
         return digest == expected_update(ctx)['romfs']['sha256']
 
     def run(self, ctx):
-        if getattr(ctx.options, 'extracted', None):
-            return self.run_extracted(ctx)
-        o, dest, rep = ctx.options, ctx.dest, ctx.reporter
-        expected = expected_update(ctx)
-        base, update, keys = Path(o.base), Path(o.update), Path(o.keys)   # the player's files: what the state records
-        inputs = {}
-        for name, path in (('base', base), ('update', update)):
-            known = ctx.state['inputs'].get(name, {})
-            st = path.stat()
-            if known.get('size') == st.st_size and known.get('mtime_ns') == st.st_mtime_ns and known.get('sha256'):
-                inputs[name] = known
-                continue
-            digest = file_sha256(path, lambda d, t, n=name: rep.progress('extract', 'hash_' + n, d, t, 'bytes'))
-            inputs[name] = {'name': path.name, 'size': st.st_size, 'mtime_ns': st.st_mtime_ns, 'sha256': digest}
-        ctx.state['inputs'] = inputs
-        ctx.save()
-
-        dest.mkdir(parents=True, exist_ok=True)
-        for stale in dest.glob('update-merge-*'):   # a killed merge leaves its NCA copies (and key copies) behind
-            remove(stale)
-        rep.progress('extract', 'exefs', force=True)
-        staged = ctx.temp / 'check' / 'update' / 'exefs'
-        if not staged.is_dir():
-            remove(ctx.temp / 'check' / 'update')
-            try:
-                extract.extract_exefs(plain_input(ctx, update), keys, ctx.temp / 'check' / 'update', ctx.temp / 'logs',
-                                      update=True)
-            except extract.DamagedFile as e:
-                raise InstallError('check.input_damaged', input='update', path=str(e.path), detail=e.detail) from None
-            except ValueError:
-                raise InstallError('check.exefs_failed', input='update',
-                                   log=str(ctx.temp / 'logs' / 'extract_exefs-update.log')) from None
-        remove(dest / 'exefs')
-        shutil.move(staged, dest / 'exefs')
-        problems = extract.exefs_problems(dest / 'exefs', expected)
-        if problems:
-            raise InstallError('extract.exefs_mismatch', version=game_version(ctx), modules=', '.join(problems))
-        if extract.sha256(dest / 'exefs' / 'main.npdm') != expected['exefs_sha256']['main.npdm']:
-            rep.warning('warn.npdm_differs', version=game_version(ctx))
-
-        romfs = dest / 'romfs'
-        if self.id in ctx.forced:
-            remove(romfs)   # the full hash failed: index.json still claims the extraction's hash
-        if not extract.romfs_verified(romfs, expected):
-            self.merge(ctx, plain_input(ctx, base), plain_input(ctx, update), keys, romfs, expected)
-        report = json.loads((romfs / 'index.json').read_text())
-        if report['romfs_size'] != expected['romfs']['size'] or report['romfs_sha256'] != expected['romfs']['sha256']:
-            raise InstallError('extract.romfs_mismatch', version=game_version(ctx), size=report['romfs_size'],
-                               sha256=report['romfs_sha256'][:16])
-        (dest / 'profile').mkdir(exist_ok=True)
-        st = (romfs / 'romfs.bin').stat()
-        return {'romfs_size': st.st_size, 'romfs_mtime_ns': st.st_mtime_ns}
-
-    def run_extracted(self, ctx):
-        """An extracted game (installer/extracted.py): its ExeFS copied, its RomFS image taken or its loose files
-        checked and packed."""
+        """The game (installer/extracted.py): its ExeFS copied, its RomFS image taken or its loose files checked and
+        packed."""
         found, dest, rep = ctx.options.extracted, ctx.dest, ctx.reporter
         expected = expected_update(ctx)
+        refuse_own_files(ctx)   # what is in the way is removed below
         dest.mkdir(parents=True, exist_ok=True)
+        for stale in dest.glob('update-merge-*'):   # left by a run of an older release that was killed
+            remove(stale)
         rep.progress('extract', 'exefs', force=True)
-        remove(dest / 'exefs')
-        shutil.copytree(found['exefs'], dest / 'exefs')
-        problems = extract.exefs_problems(dest / 'exefs', expected)
-        if problems:
-            raise InstallError('extract.exefs_mismatch', version=game_version(ctx), modules=', '.join(problems))
+        # the installed one steps aside only once the new one is whole, and comes back when the swap fails
+        exefs, part, old = dest / 'exefs', dest / 'exefs.part', dest / 'exefs.old'
+        self.put_back(old, exefs)   # a killed run's
+        remove(part)
+        try:
+            # the contents of its files only: not a read-only mark, nor a folder in it (the install itself, at worst)
+            extracted.copy_files({p.name: p for p in found['exefs'].iterdir() if p.is_file()}, part)
+            problems = game_check.exefs_problems(part, expected)
+            if problems:
+                raise InstallError('extract.exefs_mismatch', version=game_version(ctx), modules=', '.join(problems))
+            if os.path.lexists(exefs):
+                rename(exefs, old)
+            rename(part, exefs)
+        except BaseException as e:   # a cancel too
+            self.put_back(old, exefs)
+            if isinstance(e, OSError):
+                game_files.still_there(found)
+            raise
+        finally:   # what cannot go now goes at the next run, and must not hide the error
+            shutil.rmtree(part, ignore_errors=True)
+        try:
+            remove(old)
+        except OSError as e:   # a file of it held open: put_back() drops it at the next run
+            rep.log(f'extract: {old} is left: {e}')
+        try:
+            self.romfs(ctx, found, expected)
+        except OSError:
+            game_files.still_there(found)
+            raise
+        ctx.state['inputs'] = {'extracted': str(found.get('nup') or found['exefs'].parent)}
+        (dest / 'profile').mkdir(exist_ok=True)
+        st = (dest / 'romfs' / 'romfs.bin').stat()
+        return {'romfs_size': st.st_size, 'romfs_mtime_ns': st.st_mtime_ns}
+
+    @staticmethod
+    def put_back(old, exefs):
+        """Undo a swap that stopped between its two renames; else drop what a finished one left."""
+        if os.path.lexists(old):
+            if os.path.lexists(exefs):
+                remove(old)
+            else:
+                rename(old, exefs)
+
+    def romfs(self, ctx, found, expected):
+        """dest/romfs from the game, unless the one there is already right. The game's is checked first: a wrong one must
+        not cost the installed data, which may still play."""
+        dest, rep = ctx.dest, ctx.reporter
         romfs = dest / 'romfs'
-        if self.id in ctx.forced:
-            remove(romfs)
-        if not extract.romfs_verified(romfs, expected):
-            remove(romfs)
+        if self.id in ctx.forced or not game_check.romfs_verified(romfs, expected):
             if 'image' in found:
-                from extract_romfs import index_romfs
-                report = extracted.take_image(found['image'], romfs, index_romfs,
-                                              lambda d, t: rep.progress('extract', 'index', d, t, 'bytes'))
-                if not extract.romfs_matches(report, expected):
-                    remove(romfs)
+                on_prog = lambda d, t: rep.progress('extract', 'index', d, t, 'bytes')   # noqa: E731
+                report = extracted.image_report(found['image'], game_check.index_romfs, on_prog)
+                if not game_check.romfs_matches(report, expected) or (
+                        report.get('source_sha256') and not extracted.packed_files_match(
+                            found['image'], report, extracted.table_of(ctx.layout, game_version(ctx)), on_prog)):
                     raise InstallError('extract.romfs_mismatch', version=game_version(ctx), size=report['romfs_size'],
                                        sha256=report['romfs_sha256'][:16])
+                remove(romfs)
+                extracted.take_image(found['image'], romfs, report, on_prog)
             else:
                 table = extracted.table_of(ctx.layout, game_version(ctx))
                 try:
                     files = extracted.check_loose(found['loose'], table,
                                                   lambda d, t: rep.progress('extract', 'check_files', d, t, 'bytes'),
                                                   found.get('files'))   # a .nup's, read in place (installer/nup.py)
+                    remove(romfs)
                     extracted.pack_loose(files, table, romfs,
                                          lambda d, t: rep.progress('extract', 'pack', d, t, 'bytes'))
                 except nup.NupError as e:
                     raise InstallError('check.input_damaged', input='game', path=str(found['nup']),
                                        detail=str(e)) from None
-        ctx.state['inputs'] = {'extracted': str(found.get('nup') or found['exefs'].parent)}
-        (dest / 'profile').mkdir(exist_ok=True)
-        st = (romfs / 'romfs.bin').stat()
-        return {'romfs_size': st.st_size, 'romfs_mtime_ns': st.st_mtime_ns}
-
-    def merge(self, ctx, base, update, keys, romfs, expected):
-        dest, logs = ctx.dest, ctx.temp / 'logs'
-        watch = Watch(ctx.reporter, 'extract')
-
-        def phase(name):
-            if name == 'builder':   # it reports its own progress
-                ctx.reporter.progress('extract', 'merge', force=True)
-                return
-            if not watch.is_alive():
-                watch.start()
-            if name == 'copy':
-                ncas = extract.merge_space(base, update, keys)
-                watch.set('copy', lambda: size_of(dest.glob('update-merge-*/*.nca')), ncas)
-            elif name == 'merge':
-                watch.set('merge', lambda: size_of(dest.glob('update-merge-*/result/romfs.bin')),
-                          expected['romfs']['size'])
-            else:
-                watch.set(name)
-
-        try:
-            on_prog = lambda d, t: ctx.reporter.progress('extract', 'merge', d, t, 'bytes')
-            extract.merge_update_romfs(base, update, keys, ctx.layout.hactool, romfs, logs,
-                                       phase=phase, progress=on_prog)
-        except extract.DamagedFile as e:
-            raise InstallError('check.input_damaged', input='base' if e.path == base else 'update', path=str(e.path),
-                               detail=e.detail) from None
-        except ValueError as e:
-            raise InstallError('extract.romfs_merge_failed', detail=str(e), log=str(logs / 'merge_romfs-'
-                                                                                     f'{dest.name}.log')) from None
-        finally:
-            watch.stop()
-
 
 # ---- 2b. add-on content
 
 AOC_BASE = APP_ID + 0x1000
-AOC_DATA = 5   # NCA content type of add-on content (PublicData)
 
 
 def aoc_index(title_id):
@@ -906,54 +722,84 @@ def aoc_index(title_id):
     return index if 0 < index < 2000 else None
 
 
-def dlc_inputs(ctx):
-    """The add-on content files chosen (--dlc, any number), else none."""
-    return [Path(p) for p in (getattr(ctx.options, 'dlc', None) or [])]
-
-
-def nup_aoc(ctx):
-    """{title id: {RomFS path: member}} of the add-on content in the .nup given as the game (installer/nup.py), else
-    none."""
-    return (getattr(ctx.options, 'extracted', None) or {}).get('aoc') or {}
-
-
-def dlc_record(f, path, keys):
-    """(title id, NCA record) of the add-on content in an opened NSP. InstallError when it holds none of this game's."""
+def same_folder(a, b):
     try:
-        kind, entries = container_entries(f, path.stat().st_size)
-        records = nca_inventory(f, nsz.nca_entries(f, entries), keys)
-    except ValueError as e:
-        raise_if_damaged(e, 'dlc', path)
-        raise InstallError('check.file_unreadable', input='dlc', detail=str(e)) from None
-    for record, _ in records:
-        if record['content_type'] == AOC_DATA and aoc_index(record['title_id']) is not None:
-            return record['title_id'], record
-    raise InstallError('check.dlc_not_game', path=str(path))
+        return a is not None and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def reaches(path, folder):
+    """path is folder or below it, however it is written: a network name or a long-path form of a local folder is another
+    text for the same place, so each parent is also compared as a file."""
+    from .update import is_inside
+    return is_inside(path, folder) or any(same_folder(p, folder) for norm in (os.path.abspath, os.path.realpath)
+                                          for p in (Path(norm(path)), *Path(norm(path)).parents))
+
+
+def refuse_own_files(ctx):
+    """InstallError when a file of the game given lies in a folder the extraction replaces (dest/exefs, dest/romfs), as
+    in the install folder itself, a copy put inside it, or a link to it: removing the old files would delete the
+    player's game."""
+    found = ctx.options.extracted
+    for name in ('exefs', 'image', 'loose', 'nup'):
+        if found.get(name) and any(reaches(found[name], ctx.dest / own) for own in ('exefs', 'romfs')):
+            raise InstallError('check.game_is_dest', path=str(ctx.dest))
+
+
+def holds_all(files, folder):
+    """The add-on files hold every file of the installed copy in folder, none of them shorter."""
+    return all(path in files and files[path].stat().st_size >= f.stat().st_size
+               for path, f in extracted.loose_files(folder))
+
+
+def add_ons(ctx):
+    """{AddOnContentIndex: {RomFS path: file}} of the add-on content that comes with the game given: the packages of a
+    .nup, or the aoc/<index>/ folders of a game folder. Each file has stat() and open('rb'). A .nup's files are checked
+    by hash as they are read, and one with no files replaces no installed copy that has some; a folder's have no known
+    hash, so an empty folder counts for nothing and one that lacks files of the installed copy does not replace it."""
+    found = getattr(ctx.options, 'extracted', None) or {}
+    if found.get('nup'):
+        named = ((aoc_index(title_id), files) for title_id, files in (found.get('aoc') or {}).items())
+        return {index: files for index, files in named if index is not None
+                and (files or not extracted.loose_files(ctx.dest / 'aoc' / str(index)))}
+    if same_folder(found.get('folder'), ctx.dest):   # the install itself: what it holds stays as recorded
+        return {}
+    out = {}
+    for index, folder in extracted.add_on_folders(found.get('folder')):
+        if same_folder(folder, ctx.dest / 'aoc' / str(index)):   # the installed one is a link to it: nothing to copy
+            continue
+        files = dict(extracted.loose_files(folder))
+        if files and holds_all(files, ctx.dest / 'aoc' / str(index)):
+            out[index] = files
+    return out
 
 
 class Dlc(Step):
-    """Extracts the RomFS of each add-on content file into aoc/<index>/, where xcx.exe mounts it (runtime/fs_host.c
-    mount_aoc), and that of each add-on content in a .nup (installer/nup.py) as it is. Without --dlc or a .nup that
-    holds some it keeps what an earlier run extracted. All of it is written to aoc.part/<index>/ first and swapped in
-    once every file came out whole: the game mounts any aoc/<index>/ there is, so a failed run must not leave one half
-    written, or lose a good one."""
+    """Copies the RomFS of each add-on content of the game given (add_ons) into aoc/<index>/, where xcx.exe mounts it
+    (runtime/fs_host.c mount_aoc). When there is none it keeps what an earlier run put there. All of it is written to
+    aoc.part/<index>/ first and swapped in once every file came out whole: the game mounts any aoc/<index>/ there is, so
+    a failed run must not leave one half written, or lose a good one."""
     id = 'dlc'
 
     def idle(self, ctx, record):
-        return '' if record.get('indices') else 'not_needed'   # no add-on content was given, now or before
+        return '' if record.get('indices') or record.get('kept') else 'not_needed'   # no add-on content was given, now or before
 
     def key(self, ctx):
-        files, aoc = dlc_inputs(ctx), nup_aoc(ctx)
-        if not files and not aoc:   # nothing chosen: whatever is recorded stays current
+        aoc = add_ons(ctx)
+        if not aoc:   # nothing given: whatever is recorded stays current
             return ctx.state.get('steps', {}).get('dlc', {}).get('key') or fingerprint('dlc-1')
-        parts = [f'{p.name}:{p.stat().st_size}:{p.stat().st_mtime_ns}' for p in files]
-        if aoc:
-            st = ctx.options.extracted['nup'].stat()
-            parts.append(f'nup:{st.st_size}:{st.st_mtime_ns}:{",".join(sorted(aoc))}')
+        package = ctx.options.extracted.get('nup')
+        if package:
+            st = package.stat()
+            parts = [f'nup:{st.st_size}:{st.st_mtime_ns}:{",".join(sorted(ctx.options.extracted["aoc"]))}']
+        else:
+            parts = [f'{index}/{path}:{f.stat().st_size}:{f.stat().st_mtime_ns}'
+                     for index, files in sorted(aoc.items()) for path, f in sorted(files.items())]
         return fingerprint('dlc-1', *parts)
 
     def current(self, ctx, record):
-        return all((ctx.dest / 'aoc' / str(i)).is_dir() for i in record.get('indices', []))
+        return all((ctx.dest / 'aoc' / str(i)).is_dir() for i in record.get('indices', []) + record.get('kept', []))
 
     def run(self, ctx):
         aoc = ctx.dest / 'aoc'
@@ -961,16 +807,26 @@ class Dlc(Step):
         part = real / 'aoc.part' if os.path.ismount(real) else real.with_name('aoc.part')
         self.put_back(part, aoc)   # a killed run's
         remove(part)
-        if not dlc_inputs(ctx) and not nup_aoc(ctx):   # nothing chosen: what is there stays recorded
-            earlier = ctx.state.get('steps', {}).get('dlc', {}).get('indices', [])
-            return {'indices': [i for i in earlier if (aoc / str(i)).is_dir()]}
+        # what is there stays recorded: all of it when nothing was given
+        earlier = [i for i in ctx.state.get('steps', {}).get('dlc', {}).get('indices', []) if (aoc / str(i)).is_dir()]
+        if not add_ons(ctx):
+            return {'indices': earlier}
+        kept = []
         try:
-            indices = sorted(set(self.run_nup(ctx, part) + self.run_files(ctx, part)))
+            indices = self.write(ctx, part)
+            if not same_folder(real.parent, ctx.dest):   # a link: what this Setup did not put there is the player's own
+                kept = [i for i in indices if i not in earlier and os.path.lexists(aoc / str(i))]
+                for index in kept:
+                    ctx.reporter.log(f'dlc: add-on content {index} is kept as it is in {real}')
+                    indices.remove(index)
             for index in indices:
                 aoc.mkdir(exist_ok=True)
                 if os.path.lexists(aoc / str(index)):
                     rename(aoc / str(index), part / f'{index}.old')
                 rename(part / str(index), aoc / str(index))
+        except OSError:
+            game_files.still_there(ctx.options.extracted)
+            raise
         finally:
             try:
                 self.put_back(part, aoc)
@@ -978,7 +834,8 @@ class Dlc(Step):
                 ctx.reporter.log(f'dlc: {part} is kept: {e}')
             else:
                 shutil.rmtree(part, ignore_errors=True)
-        return {'indices': indices}
+        out = {'indices': sorted({*indices, *earlier})}
+        return out | {'kept': kept} if kept else out   # current() asks for these too: once gone, the game's are installed
 
     @staticmethod
     def put_back(part, aoc):
@@ -988,63 +845,22 @@ class Dlc(Step):
                 rename(old, aoc / old.stem)
 
     @staticmethod
-    def run_nup(ctx, part):
-        """Write the RomFS of each add-on content of this game in the .nup to part/<index>/, as hactool does for
-        an NSP."""
-        rep, indices = ctx.reporter, []
-        for title_id, files in sorted(nup_aoc(ctx).items()):
-            index = aoc_index(title_id)
-            if index is None:
-                continue
-            (part / str(index)).mkdir(parents=True)   # an empty RomFS has no file to make it
-            try:
-                nup.write_tree(files, part / str(index), lambda d, t: rep.progress('dlc', 'extract', d, t, 'bytes'))
-            except nup.NupError as e:
-                raise InstallError('check.input_damaged', input='game', path=str(ctx.options.extracted['nup']),
-                                   detail=str(e)) from None
-            rep.log(f'dlc: the .nup holds add-on content {index} ({title_id})')
-            indices.append(index)
-        return indices
-
-    def run_files(self, ctx, part):
-        """Extract the RomFS of each add-on content file to part/<index>/."""
-        files, rep = dlc_inputs(ctx), ctx.reporter
-        if not files:
-            return []
-        keys_path = Path(ctx.options.keys)
-        keys = load_keys(keys_path)
-        work = ctx.temp / 'dlc'
-        remove(work)
-        work.mkdir(parents=True)
-        hactool_keys = work / 'hactool.keys'
-        hactool_prod_keys(keys_path, hactool_keys)
-        indices = []
-        try:
-            for n, path in enumerate(files):
-                rep.progress('dlc', 'extract', n, len(files), 'files')
-                plain = plain_input(ctx, path)
-                with plain.open('rb') as f:
-                    title_id, record = dlc_record(f, plain, keys)
-                index = aoc_index(title_id)
-                nca, out = work / f'{index}.nca', part / str(index)
-                copy_range(plain, record['nca_offset'], record['size'], nca)
-                remove(out)
-                out.parent.mkdir(parents=True, exist_ok=True)
-                code, log = extract.run_hactool([str(ctx.layout.hactool), '-y', '--disablekeywarns', '--suppresskeys',
-                                                 '-k', str(hactool_keys), f'--romfsdir={out}', str(nca)], dict(os.environ))
-                (ctx.temp / 'logs').mkdir(parents=True, exist_ok=True)
-                (ctx.temp / 'logs' / f'dlc-{index}.log').write_text(log, encoding='utf-8')
-                if code or not out.is_dir():
-                    raise InstallError('dlc.extract_failed', path=str(path), log=str(ctx.temp / 'logs' / f'dlc-{index}.log'))
-                if extract.HACTOOL_HASH_FAIL.search(log):   # hactool writes the files and exits 0 all the same
-                    raise InstallError('check.input_damaged', input='dlc', path=str(path), detail='its data fails the '
-                                       f"hash check; see {ctx.temp / 'logs' / f'dlc-{index}.log'}")
-                rep.log(f'dlc: {path.name} is add-on content {index} ({title_id})')
-                indices.append(index)
-        finally:
-            remove(hactool_keys)
-        rep.progress('dlc', 'extract', len(files), len(files), 'files')
-        return indices
+    def write(ctx, part):
+        """Write each add-on content to part/<index>/. Returns the indices."""
+        rep, aoc, package = ctx.reporter, add_ons(ctx), ctx.options.extracted.get('nup')
+        for index, files in sorted(aoc.items()):
+            out = part / str(index)
+            out.mkdir(parents=True)   # an empty RomFS has no file to make it
+            on_prog = lambda d, t: rep.progress('dlc', 'extract', d, t, 'bytes')   # noqa: E731
+            if package:
+                try:
+                    nup.write_tree(files, out, on_prog)
+                except nup.NupError as e:
+                    raise InstallError('check.input_damaged', input='game', path=str(package), detail=str(e)) from None
+            else:
+                extracted.copy_files(files, out, on_prog)
+            rep.log(f'dlc: add-on content {index}')
+        return sorted(aoc)
 
 
 # ---- 3. lift
