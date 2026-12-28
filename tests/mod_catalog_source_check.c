@@ -12,7 +12,7 @@
 //   size, Q version 9 takes its place at the next start, B version 8, the one before, does, K version 8 is kept,
 //   H<version> the installed copy's version, last)
 // Commands, in order:
-//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number) before the first look
+//   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
 //   tag:<id>:<flags>:<text>          bdat_merge_mod_tag's verdict
@@ -515,7 +515,8 @@ static int run_one(char *a) {
         *st = *diag = 0;
         snprintf(v.id, sizeof v.id, "%s", id);
         snprintf(v.name, sizeof v.name, "%s", id);
-        v.status = atoi(st + 1);
+        v.at_start = st[1] == 'a';
+        v.status = atoi(st + 1 + v.at_start);
         snprintf(v.diagnostic, sizeof v.diagnostic, "%s", diag + 1);
         mod_ui_publish(&v);
         return 0;

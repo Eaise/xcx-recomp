@@ -355,6 +355,7 @@ int sim_online_active(void);                                // the set is on thi
 int sim_online_pending(void);                               // a change of the row waits (for the title or the next start)
 int sim_online_prompt_on(void);                             // the load's online prompt is ours (patch set online_prompt)
 void sim_online_prompt_off(const char *why);                // ... the game's two choices instead
+uint64_t sim_online_load_squad(void);                       // the squad screen an online choice at the load's prompt opened, else 0
 void sim_online_poll(void);                                 // sim_online_on_input: the members, leaving, the test keys
 void sim_online_on_input(Cpu *c);                          // every controller read (ov_input.c npad_states)
 // Who owns each Online option: the Online mode row fills a table of owners; the game's own code, us (the
@@ -546,7 +547,7 @@ void frame_step_present(uint64_t display_ns, int interval); // nvnQueuePresentTe
 // ---- Battle results (battle_results.c): XCX_BATTLE_RESULTS
 void rt_battle_results_update(void);                       // every present
 int rt_battle_results_available(void);                     // this game build has the hooks (the 2.0.0 update)
-// ---- Battle spoils (battle_spoils.c): XCX_BATTLE_SPOILS
+// ---- Battle spoils (battle_spoils.c): the mod battle-spoils
 void rt_battle_spoils_update(void);                        // every present
 int rt_battle_spoils_available(void);                      // this game build has the hooks (the 2.0.0 update)
 int rt_battle_spoils_on(void);                             // Streamlined, on a build with the hooks

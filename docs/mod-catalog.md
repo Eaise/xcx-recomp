@@ -27,6 +27,8 @@ F1 > **Mods** is where you start:
   with all of them.
 - **Mods folder**: where it is, and a button to look for mods you copied in.
 
+Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
+
 ## Controls
 
 The letters are the ones on an Xbox or a Nintendo controller. On a PlayStation controller, A is Cross, B is Circle, X is
@@ -142,11 +144,13 @@ Press X on a card or a page. Most of the time that is all. The catalog asks firs
 When it can't be turned on, or one it needs can't, everything goes back to how it was, and a line over the cards, or beside the
 switch on a page, says which mod refused and why. If a mod it clashes with couldn't be turned on again, the line names it.
 
-Mods that change the game's files or data tables, or run a script, wait for the next start of the game. Their cards say
-**Next start** until then, and putting the change back takes that off again.
+Mods that change the game's files or data tables wait for the next start of the game, and so do some that run a script;
+the others with a script switch at once ([Lua mods](lua-mods.md) says which). The cards of those that wait say **Next start**
+until then, and putting the change back takes that off again.
 
-When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts mods you turned on or
-off, mods that were updated while they ran, and settings that are read when the game starts. The same bar is at the top of
+When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts settings that are
+read when the game starts, and mods that wait for a start after you turned them on or off or updated them. A script mod that
+switches at once isn't among them. The same bar is at the top of
 F1 > **Mods**. At the title screen the game restarts at once. With a save loaded, you choose:
 
 - **Restart after the next save**: keep playing, and the game restarts as soon as you save or it autosaves. The bar then

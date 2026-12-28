@@ -36,6 +36,15 @@ static int times(const char *t) {
     return n;
 }
 
+// ---- F1 > Game's rows: only its notices
+static std::string moved_rows, moved_press, moved_focus;
+void opt_focus_key(const char *key) { moved_focus = key; }
+bool opt_moved(const char *id, const char *name, const char *where, const char *desc) {
+    moved_rows += std::string(name) + ": " + where + "\n";
+    if (!strstr(desc, name)) moved_rows += "(its text doesn't name it)\n";
+    return moved_press == id ? moved_press.clear(), true : false;
+}
+
 // ---- the rows and the rest of the game, made up
 static CatRow rows[24];
 static CatSetting sets[2];
@@ -271,6 +280,8 @@ static int marks() {
     return n / 4;
 }
 static bool pad_page;   // draw F1 > Mods' banner instead of the window
+static bool game_page;  // and F1 > Game's notices
+static float game_page_height;
 static void frame() {
     static uint64_t ms;
     cat_queue_tick(ms += 16);   // as ui/menu.cpp does each frame
@@ -282,6 +293,15 @@ static void frame() {
         ImGui::SetNextWindowSize(ImVec2(1200, 760));
         ImGui::Begin("##f1");
         catalog_launch_pad(0.8f, false);
+        ImGui::End();
+    }
+    if (!g_shown && game_page) {
+        static const char *const ids[] = {"alpha", "gamma", "not-there", "beta"};
+        moved_rows.clear();
+        ImGui::Begin("##game");
+        const float y = ImGui::GetCursorPosY();
+        catalog_moved_rows(ids, 4);
+        game_page_height = ImGui::GetCursorPosY() - y;   // opt_moved's stub takes none
         ImGui::End();
     }
     ImGui::Render();
@@ -975,6 +995,41 @@ static void a_page_opened_from_elsewhere() {
     check(g_shown && page_row < 0, "B: the cards again, not What's New");
 }
 
+// F1 > Game, where features that are mods now had their rows.
+static void f1_game_says_where_they_went() {
+    start();
+    snprintf(rows[0].author, sizeof rows[0].author, "Ann");
+    catalog_window_hide();
+    const uint64_t read = gen;
+    const int n = row_count;
+    game_page = true, moved_focus.clear(), gen = 0, row_count = 0;
+    frames(3);
+    check(moved_rows.empty() && game_page_height > 0, "the first look, before the mods are read: no notice yet, and its room is kept");
+    gen = read, row_count = n, frames(3);
+    check(game_page_height == 0, "once they are read the notices stand there alone");
+    check(moved_rows == "Alpha: now in the Mod Catalog\nGamma: now in the Mod Catalog\nBeta: now in the Mod Catalog\n",
+          "a notice for each that is installed, on or off, in the order asked for; none for the others");
+    check(moved_focus.empty() && set_on_calls == 0, "they take no cursor and change nothing");
+    moved_press = "##mv_gamma";
+    frames(4);
+    check(g_shown && page_row == 2, "A opens its page");
+    press(B);
+    check(!g_shown && page_row < 0 && moved_focus == "##mv_gamma", "B: back on F1 > Game, on its notice");
+    check(!g_back_to_pad, "nothing is left for F1 > Mods to take the cursor with");
+    // to the cards from there: a page of theirs goes back to them, and they go back to F1 > Game
+    moved_press = "##mv_gamma", moved_focus.clear(), frames(4);
+    catalog_window_more_by("Ann"), frames(4);
+    go("alpha"), press(A), press(B);
+    check(g_shown && page_row < 0, "a page from the cards: B goes back to the cards");
+    press(B);
+    check(!g_shown && moved_focus == "##mv_gamma" && !g_back_to_pad, "B on the cards: F1 > Game");
+    // F1 goes out of sight right after (What's New alone): the notice doesn't ask for the cursor when F1 is back later
+    game_page = false, frames(10);
+    game_page = true, moved_focus.clear(), frames(2);
+    check(moved_focus.empty(), "F1 > Game drawn again later: the cursor is left alone");
+    game_page = false;
+}
+
 // More by, on a page: the cards of that author.
 static void more_by_an_author() {
     start();
@@ -1402,6 +1457,7 @@ int main(void) {
     a_closed_page_gives_the_cursor_back();
     the_way_back_outlives_a_rebuild();
     a_page_opened_from_elsewhere();
+    f1_game_says_where_they_went();
     more_by_an_author();
     what_it_needs_is_asked();
     a_box_answers_the_first_press();

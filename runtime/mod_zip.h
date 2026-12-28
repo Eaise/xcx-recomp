@@ -28,7 +28,7 @@ static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tabl
                                        "card/",       // its card's pictures (mod_catalog_card.c)
                                        // its page, also per language (mod_catalog_docs.h), and the page's pictures
                                        "README.md", "README.*.md", "CHANGELOG.md", "CHANGELOG.*.md", "pictures/",
-                                       // docs/mod-folders.md: a feature's texts (folder_text.c), tutorial pictures
+                                       // docs/tutorials.md, docs/mod-folders.md: a mod's or a feature's texts (folder_text.c), tutorial pictures
                                        // (tutorials_mod.c) and artwork
                                        "text/", "tutorial/", "art/"};
 

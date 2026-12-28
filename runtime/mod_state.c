@@ -192,8 +192,14 @@ static char save_dir[1100];
 static char runtime_owners[MAX_OWNERS][64];   // mod_state_owner: sections always read, whatever mods are on
 static int nruntime_owners;
 static uint32_t loads;          // bumped whenever the state is replaced (mod_state_loads)
-static uint32_t switches;       // bumped when the enabled mods change (mod_state_switches)
+static uint32_t save_loads;     // the same for a save alone, not a change of the enabled mods (mod_state_save_loads)
+static uint32_t switches;       // bumped when the enabled mods change (mod_state_switches). These two are read every frame, without the lock
 static _Thread_local uint32_t cur_reward;   // the mod reward row this thread's grant tested last (0: a game row)
+
+static void save_loaded(void) {   // under the lock
+    loads++;
+    __atomic_fetch_add(&save_loads, 1, __ATOMIC_RELEASE);
+}
 
 static int enabled(void) {
     int o = __atomic_load_n(&off, __ATOMIC_RELAXED);
@@ -1184,9 +1190,40 @@ static void init_once(void) {
 // ---- stored values
 // The stored value of (owner, name) among the game's flags and marks (runtime 0) or the runtime's values (1); NULL
 // when none. The two never share an entry, so a value named like one of the mod's flags stays apart from it.
+// Found by a hash of all three, as a mod may keep thousands: the game's flag tests, a load and a save each look up one after another.
+static uint32_t *val_at;        // places in vals + 1, 0 a free one; a power of 2, never more than half full
+static uint32_t val_places;
+static int val_listed;          // 0: vals moved, so the places are made anew at the next look
+static uint32_t val_hash(const char *owner, const char *name, int runtime) {
+    uint32_t h = 2166136261u ^ (uint32_t)runtime;
+    for (; *owner; owner++) h = (h ^ (uint8_t)*owner) * 16777619u;
+    h = (h ^ 0xffu) * 16777619u;
+    for (; *name; name++) h = (h ^ (uint8_t)*name) * 16777619u;
+    return h ^ h >> 15;
+}
+static void val_list(int i) {
+    uint32_t at = val_hash(vals[i].owner, vals[i].name, vals[i].runtime) & (val_places - 1);
+    while (val_at[at]) at = (at + 1) & (val_places - 1);
+    val_at[at] = (uint32_t)i + 1;
+}
 static Value *val_of(const char *owner, const char *name, int runtime) {
-    for (int i = 0; i < nvals; i++)
-        if (vals[i].runtime == runtime && !strcmp(vals[i].owner, owner) && !strcmp(vals[i].name, name)) return &vals[i];
+    if (!nvals) return NULL;
+    if (!val_listed) {
+        uint32_t places = 256;
+        while (places < (uint32_t)nvals * 4) places *= 2;
+        if (places != val_places) {
+            free(val_at);
+            if (!(val_at = malloc(places * sizeof *val_at))) rt_fatal("mod state: out of memory");
+            val_places = places;
+        }
+        memset(val_at, 0, places * sizeof *val_at);
+        for (int i = 0; i < nvals; i++) val_list(i);
+        val_listed = 1;
+    }
+    for (uint32_t at = val_hash(owner, name, runtime) & (val_places - 1); val_at[at]; at = (at + 1) & (val_places - 1)) {
+        Value *e = &vals[val_at[at] - 1];
+        if (e->runtime == runtime && !strcmp(e->owner, owner) && !strcmp(e->name, name)) return e;
+    }
     return NULL;
 }
 // g: the generation it was set in (the game's sets: the current one; values read from a file: 0, older than any load).
@@ -1198,6 +1235,8 @@ static void val_put(const char *owner, const char *name, int runtime, uint32_t v
         snprintf(e->owner, sizeof e->owner, "%s", owner);
         snprintf(e->name, sizeof e->name, "%s", name);
         e->runtime = (uint8_t)runtime;
+        if (val_listed && (uint32_t)nvals * 2 <= val_places) val_list(nvals - 1);
+        else val_listed = 0;
     }
     e->value = v;
     e->gen = g;
@@ -1264,7 +1303,7 @@ static void clear_state(uint32_t g) {
     int n = 0;
     for (int i = 0; i < nvals; i++)
         if (vals[i].gen >= g) vals[n++] = vals[i];
-    nvals = n;
+    nvals = n, val_listed = 0;
     while (nraws) drop_raw(nraws - 1);
     nsite_recs = 0;
     for (int i = 0; i < nsites; i++) sites[i].forgot = 0;
@@ -2302,7 +2341,7 @@ static void apply_pending(uint64_t gd) {
     have_outside |= had_outside;
     if (ok) apply_sites(gd);
     else clear_state(load_gen);
-    loads++;
+    save_loaded();
     stamp = now;
     stamp_world = stamp_world_now();
     differ_since = 0;
@@ -2360,7 +2399,7 @@ static void follow_enabled_list(char *list) {
             int n = 0;
             for (int v = 0; v < nvals; v++)
                 if (strcmp(vals[v].owner, raws[i].owner)) vals[n++] = vals[v];
-            nvals = n;
+            nvals = n, val_listed = 0;
             continue;
         }
         char owner[64];   // on: the kept section back to values
@@ -2373,7 +2412,7 @@ static void follow_enabled_list(char *list) {
         i--;
     }
     loads++;   // a feature may have come or gone with its values
-    switches++;
+    __atomic_fetch_add(&switches, 1, __ATOMIC_RELEASE);
     rt_log("mods: the enabled mods changed: %d with a mod.json", nmods);
 }
 
@@ -2425,7 +2464,7 @@ void mod_state_menu_load(void) {
     int had = active(), cleared = 0;
     if (read_outcome == READ_NO_FILE) {   // a save without a state file: the state starts empty now
         clear_state(load_gen);
-        loads++;
+        save_loaded();
         uint64_t gd = LD64(GAMEDATA_PTR);
         if (gd) stamp = LD32(gd + GD_SAVE_TIME);
         held = 1;
@@ -2477,12 +2516,11 @@ void mod_state_update(void) {
         // the hand-out's reads and write outside the lock the game's flag calls wait on; not when only the numbers
         // moved: that hand-out is done (the serial moves after it)
         if (g != list_gen) mod_ids_refresh();
-        list_gen = g;
     }
     plat_mutex_lock(&lock);
     init_once();
     uint64_t gd = LD64(GAMEDATA_PTR);
-    if (list) follow_enabled_list(list);
+    if (list) follow_enabled_list(list), __atomic_store_n(&list_gen, g, __ATOMIC_RELEASE);
     if (loading && (loading_world != romfs_mods_world_loads() || (!romfs_mods_at_title() && now_ms > loading_until)))
         loading = 0;
     if (sample && active() && !loading && !romfs_mods_at_title()) {
@@ -2532,7 +2570,7 @@ void mod_state_update(void) {
         } else {
             int had = active();
             clear_state(load_gen);
-            loads++;
+            save_loaded();
             stamp_world = stamp_world_now();
             if (had) rt_log("mods: no mod state file was read for the save of %u: the mod state starts empty", stamp);
         }
@@ -2573,7 +2611,7 @@ void mod_state_update(void) {
         } else if (now_ms - differ_since >= NEW_GAME_MS) {
             int had = active();
             clear_state(differ_gen);
-            loads++;
+            save_loaded();
             if (had) rt_log("mods: the game holds another save (time %u, the state was for %u): the mod state starts empty", now,
                    stamp);
             stamp = now;
@@ -2674,6 +2712,7 @@ void mod_capabilities_builtin(void) {
     mod_capability_set("setting-variants", 1);   // variants and "@setting:" table values (docs/mod-settings.md)
     mod_capability_set("patch-names", 1);   // file patches that ask for a name's number (docs/file-patches.md)
     mod_capability_set("wasm-mods", 1);   // "script": "main.wasm" (docs/wasm-mods.md)
+    mod_capability_set("wasm-draw", 1);   // "draw": "main.wasm" (docs/wasm-mods.md, "Drawing")
 }
 
 void mod_capability_set(const char *name, int on) {
@@ -2726,7 +2765,7 @@ int mod_capability_state(const char *name) {
         if (!strcmp(caps[i], name)) state = caps_on[i] ? MOD_CAP_ON : MOD_CAP_OFF;
     plat_mutex_unlock(&caps_lock);
     // what runs with the game's own code: no setting turns it on
-    if (state != MOD_CAP_ON && (!strcmp(name, "wasm-mods") || !strcmp(name, "mod-rules") || !strcmp(name, "game-events") || !strncmp(name, "answer-", 7)))
+    if (state != MOD_CAP_ON && (!strcmp(name, "wasm-mods") || !strcmp(name, "mod-rules") || !strcmp(name, "game-events") || !strcmp(name, "chest-events") || !strcmp(name, "mod-tutorials") || !strcmp(name, "mod-screens") || !strncmp(name, "answer-", 7)))
         state = MOD_CAP_LACKS;
     return state;
 }
@@ -3061,6 +3100,15 @@ void mod_state_set_value(const char *owner, const char *name, uint32_t v) {
     plat_mutex_unlock(&lock);
 }
 
+int mod_state_count_values(const char *owner, const char *prefix) {
+    const size_t len = strlen(prefix);
+    int n = 0;
+    plat_mutex_lock(&lock);
+    for (int i = 0; i < nvals; i++) n += vals[i].runtime && !strcmp(vals[i].owner, owner) && !strncmp(vals[i].name, prefix, len);
+    plat_mutex_unlock(&lock);
+    return n;
+}
+
 // ---- the mod catalog's "Forget this save's data" (mod_state.h); the lock held while it counts or drops
 static int forget_locked(const char *owner, int drop) {
     int n = 0, k = 0;
@@ -3069,7 +3117,7 @@ static int forget_locked(const char *owner, int drop) {
         n += mine && strcmp(vals[i].name, "logic/_seed");   // made again at once (runtime/mod_rules.c): nothing to forget
         if (!drop || !mine) vals[k++] = vals[i];
     }
-    if (drop) nvals = k;
+    if (drop) nvals = k, val_listed = 0;
     for (int i = nraws - 1; i >= 0; i--)
         if (!strcmp(raws[i].owner, owner)) {
             n++;
@@ -3127,6 +3175,8 @@ static void answer_of(const char *owner, const char *name, char answer[MOD_ID_AN
 
 // A flag a mod's mod.json declares, by its owner and name there (runtime/mod_events.c, a mod's flag action): its type
 // (the game's flag type, its bits) or 0 when the owner is off or declares no such flag.
+int mod_state_read(uint32_t generation) { return !enabled() || __atomic_load_n(&list_gen, __ATOMIC_ACQUIRE) == generation; }
+
 int mod_state_owner_on(const char *owner) {
     if (!owner || !enabled()) return 0;
     plat_mutex_lock(&lock);
@@ -3193,10 +3243,7 @@ uint32_t mod_state_loads(void) {
 }
 
 uint32_t mod_state_switches(void) {
-    plat_mutex_lock(&lock);
-    uint32_t n = switches;
-    plat_mutex_unlock(&lock);
-    return n;
+    return __atomic_load_n(&switches, __ATOMIC_ACQUIRE);
 }
 
 int mod_state_saved_version(const char *owner, char *out, int cap) {
@@ -3209,10 +3256,7 @@ int mod_state_saved_version(const char *owner, char *out, int cap) {
 }
 
 uint32_t mod_state_save_loads(void) {
-    plat_mutex_lock(&lock);
-    uint32_t n = loads - switches;
-    plat_mutex_unlock(&lock);
-    return n;
+    return __atomic_load_n(&save_loads, __ATOMIC_ACQUIRE);
 }
 
 int mod_state_current(void) {
