@@ -116,6 +116,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [mod.json, field by field](mod-json.md) | every key of every file a mod can have, with its limits |
 | [Mod catalog cards](mod-catalog-cards.md) | the optional `mod.json` keys that say what your mod is: pitch, pictures, what it needs and clashes with |
 | [Mod state](mod-state.md) | how a mod remembers events, discoveries and collectibles in your save |
+| [Party AI Positioning](squad-positioning.md) | squad members who walk to a foe's back or side first, and how a mod adds arts to the list |
 | [Answered flags and options](mod-flag-answers.md) | flags a built-in feature answers or hears, and the numbers a mod gives a feature in `mod.json` |
 | [Settings pages](mod-settings.md) | a settings page for your mod in F1 > Mods, from `mod.json` or Lua: sections, descriptions, translations; conditions in your tables that follow a setting without a restart; variants and table values picked by a setting |
 | [Files the game makes for a mod](mod-builds.md) | `"build"` in `mod.json`: files made on the player's PC from their own game, such as the facial hair heads |
