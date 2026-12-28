@@ -421,6 +421,7 @@ typedef enum {
     UI_CAT_NEED_OFF,          // %s: the needed mod
     UI_CAT_NEED_CANT_RUN,     // %s: the needed mod
     UI_CAT_CONFLICT,          // %s: the other mod
+    UI_CAT_CONFLICT_BOTH,     // %s, %s: two mods that would both turn on
     // A version range in words, each %s a version as written: ">=1.0" "1.0 or later", "1.x" "any 1.x"
     UI_CAT_VERSION_GE, UI_CAT_VERSION_GT, UI_CAT_VERSION_LE, UI_CAT_VERSION_LT, UI_CAT_VERSION_FROM_BEFORE,
     UI_CAT_VERSION_FROM_TO, UI_CAT_VERSION_SERIES,
@@ -437,6 +438,39 @@ typedef enum {
     UI_CAT_LIBRARY_GROUP_TAG,     // a folded entry's tagline (%d: parts)
     UI_CAT_LIBRARY_GROUP_TAG_ONE, // ... when one part is here
     UI_CAT_LIBRARY_INCLUDES,      // an entry in parts that isn't installed: its parts' names (%s: the names, ", " between)
+    // The Mod Catalog's window (runtime/ui/catalog_window.cpp, catalog_kit.cpp): menu text
+    UI_CAT_TITLE,
+    UI_CAT_NEW,               // the tag of a mod that came since the first visit and was not looked at
+    UI_CAT_UPDATED,           // ... of one updated since the player looked at it
+    UI_CAT_PAGE_NEXT_START, UI_CAT_BADGE_NEXT_LOAD,   // on a card: its switch waits for the next start, the next load
+    UI_CAT_BADGE_NEEDS,       // on a card, %d: how many mods it needs
+    UI_CAT_GRID_AWAY,         // on a card the filter no longer lists (just switched), until the filter changes
+    UI_CAT_CHIP_ALL, UI_CAT_CHIP_ON, UI_CAT_CHIP_OFF, UI_CAT_CHIP_SETTINGS, UI_CAT_CHIP_ATTENTION, UI_CAT_CHIP_NEW,
+    UI_CAT_CATEGORY, UI_CAT_AUTHOR, UI_CAT_SOURCE, UI_CAT_SORT,   // the pick lists ("Category: %s")
+    UI_CAT_ANY, UI_CAT_ANYONE, UI_CAT_SOURCE_ANY,   // ... and their "any"
+    UI_CAT_SORT_DEFAULT, UI_CAT_SORT_NAME, UI_CAT_SORT_RECENT, UI_CAT_SORT_AUTHOR, UI_CAT_SORT_CATEGORY, UI_CAT_SORT_ATTENTION,
+    UI_CAT_SEARCH_HINT,       // in the empty search box
+    UI_CAT_SEARCH_PROMPT,     // over the menu's text entry
+    UI_CAT_SHOWN,             // %d of %d: the cards shown, all of them
+    UI_CAT_SETTINGS_HITS, UI_CAT_MODS_HITS,   // the heads over a search's settings and its cards, %d: how many
+    UI_CAT_HIT_IN,            // %s, %s: the mod, its setting
+    UI_CAT_HITS_MORE,         // %d: settings hits past those shown
+    UI_CAT_AND_MORE,          // %d: mods past those a line of the box that asks has room for
+    UI_CAT_NO_MATCH, UI_CAT_CLEAR,
+    UI_CAT_OURS_MISSING,      // over the cards while a mod that comes with the game has no folder (docs/mod-folders.md)
+    UI_CAT_HINT_TOGGLE, UI_CAT_HINT_SEARCH, UI_CAT_HINT_BACK,   // the footer's words
+    UI_CAT_PICK,              // ... for A while a pick list is open, and on a setting the search found
+    UI_CAT_CHANGE_CATEGORY, UI_CAT_CHANGE_AUTHOR, UI_CAT_CHANGE_SOURCE, UI_CAT_CHANGE_SORT,   // ... on a closed pick list
+    UI_CAT_FILTER,            // ... on a filter chip
+    UI_CAT_CONFIRM_ON, UI_CAT_CONFIRM_OFF, UI_CAT_ALSO_ON, UI_CAT_ALSO_OFF,   // the confirm (%s: the mod)
+    UI_CAT_BLOCKED,           // %s: the mod; the reason follows
+    UI_CAT_NEXT_LOAD, UI_CAT_NEXT_START,
+    UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
+    UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
+    UI_CAT_LEFT_OFF,          // %s: a mod a refused change turned off and could not turn on again; UI_CAT_REFUSED follows
+    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
+    UI_CAT_PAD_OPEN,          // the banner on F1 > Mods
+    UI_CAT_PAD_COUNTS, UI_CAT_PAD_COUNTS_ONE,   // %d, %d: the mods here, those on (ui_plural.h)
     // Notes for a mod's author (runtime/mod_catalog_notes.h): menu text
     UI_CAT_NOTE_JSON_EMPTY,
     UI_CAT_NOTE_JSON_TOP,
@@ -517,6 +551,147 @@ typedef enum {
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
+    // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
+    UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,
+    UI_CAT_CLASH_FYI_ALL_ABOVE, UI_CAT_CLASH_LOSES, UI_CAT_CLASH_WINS, UI_CAT_CLASH_MANY, UI_CAT_CLASH_ITEM,
+    UI_CAT_QUEUE_CHECKING, UI_CAT_QUEUE_CHECK_LATER,
+    UI_CAT_CLASH_ACK, UI_CAT_CLASH_ACKED, UI_CAT_CLASH_UNDO, UI_CAT_CLASH_TABLE, UI_CAT_TABLE_SQUAD_MISSIONS,
+    UI_CAT_TABLE_SQUAD_TIME, UI_CAT_TABLE_SQUAD_LEVELS, UI_CAT_TABLE_SQUAD_REWARDS, UI_CAT_TABLE_SQUAD_CREDITS,
+    UI_CAT_TABLE_SQUAD_EXP, UI_CAT_TABLE_SQUAD_ITEMS, UI_CAT_TABLE_SQUAD_TASKS, UI_CAT_TABLE_SQUAD_PROGRESS,
+    UI_CAT_TABLE_ARTS, UI_CAT_TABLE_SKELL_ARTS, UI_CAT_TABLE_ARTS_LEARN, UI_CAT_TABLE_EFFECTS, UI_CAT_TABLE_AFFIXES,
+    UI_CAT_TABLE_GOLD_BOXES, UI_CAT_TABLE_DROPS, UI_CAT_TABLE_MISSION_REWARDS, UI_CAT_TABLE_CONDITIONS,
+    UI_CAT_TABLE_PROBES, UI_CAT_TABLE_PROBE_PRICES, UI_CAT_TABLE_WEAPONS, UI_CAT_TABLE_WEAPON_DAMAGE,
+    UI_CAT_TABLE_ARMOR, UI_CAT_TABLE_ENEMIES, UI_CAT_TABLE_SKELLS, UI_CAT_TABLE_CLASS_GROWTH,
+    UI_CAT_TABLE_ONLINE_MISSIONS, UI_CAT_TABLE_BLUEPRINTS, UI_CAT_TABLE_WEAPON_SHOP, UI_CAT_TABLE_SEGMENTS,
+    UI_CAT_TABLE_BATTLE_MUSIC, UI_CAT_TABLE_MENUS, UI_CAT_TABLE_TEXTS,
+    // a Lua mod's settings on its page (mod_catalog_lua.c)
+    UI_CAT_PAGE_NO_SETTINGS, UI_CAT_JOB_LUA_OFF, UI_CAT_JOB_LUA_OFF_NOW, UI_CAT_LUA_NEXT_START, UI_CAT_LUA_STARTING,
+    UI_CAT_LUA_STOPPED, UI_CAT_LUA_BLOCKED,
+    UI_CAT_LUA_ACTIONS, UI_CAT_LUA_ACTIONS_NOTE, UI_CAT_LUA_RETRY, UI_CAT_LUA_APPLYING, UI_CAT_LUA_PENDING_WORK,
+    // the Settings tab of a mod's page: why its rows are greyed, "Forget this save's data", the tab with its count (%d),
+    // and the line of a mod in the Cheats category (PARTS: %s the names of its parts that are)
+    UI_CAT_PAGE_GREY_OFF, UI_CAT_PAGE_GREY_ELSEWHERE, UI_CAT_PAGE_FORGET, UI_CAT_PAGE_FORGET_NONE,
+    UI_CAT_PAGE_FORGET_ASK, UI_CAT_PAGE_FORGET_BODY, UI_CAT_PAGE_FORGET_YES, UI_CAT_PAGE_FORGOT, UI_CAT_PAGE_FORGOT_ONE,
+    UI_CAT_OFF_LINE, UI_CAT_P_TAB_SETTINGS, UI_CAT_P_TAB_SETTINGS_NONE, UI_CAT_P_CASUAL, UI_CAT_P_CASUAL_PARTS,
+    UI_CAT_SETUP_MORE,         // "%s and %d more": the names, and how many more
+    UI_CAT_LANG_LINE,   // %s: one of the languages below, as it reads in this sentence
+    UI_CAT_LANG_EN,
+    UI_CAT_LANG_JA,
+    UI_CAT_LANG_FR,
+    UI_CAT_LANG_ES,
+    UI_CAT_LANG_DE,
+    UI_CAT_LANG_IT,
+    UI_CAT_LANG_ZH_HANS,
+    UI_CAT_LANG_ZH_HANT,
+    UI_CAT_LANG_KO,
+    UI_CAT_BADGE_BUILTIN,
+    UI_CAT_BADGE_SAVE_SAFE,    // CatRow.saves_safe
+    UI_CAT_BADGE_LIBRARY,
+    UI_CAT_PAGE_WHAT_IT_DOES,
+    UI_CAT_PAGE_ADDS,
+    UI_CAT_PAGE_ADDS_FEATURE,
+    UI_CAT_PAGE_ADDS_FEATURE_TEXT,
+    UI_CAT_PAGE_ADDS_SETTINGS, UI_CAT_PAGE_ADDS_SETTINGS_TEXT, UI_CAT_PAGE_ADDS_SETTINGS_ONE,
+    UI_CAT_PAGE_ADDS_TUTORIAL,
+    UI_CAT_PAGE_ADDS_TUTORIAL_TEXT,
+    UI_CAT_PAGE_ADDS_SCRIPT,
+    UI_CAT_PAGE_ADDS_SCRIPT_TEXT,
+    UI_CAT_PAGE_ADDS_FILES,
+    UI_CAT_PAGE_ADDS_FILES_TEXT,
+    UI_CAT_PAGE_ADDS_FILES_RANK,
+    UI_CAT_PAGE_ADDS_PARTS,
+    UI_CAT_PAGE_ADDS_PARTS_TEXT,
+    UI_CAT_PAGE_ADDS_LIBRARY_TEXT,
+    UI_CAT_PAGE_CLASH_OFF,
+    UI_CAT_PAGE_DEP_ON,
+    UI_CAT_PAGE_DEP_OFF,
+    UI_CAT_PAGE_DEP_VERSION,
+    UI_CAT_PAGE_DEP_CLASH,
+    UI_CAT_PAGE_COMPAT,
+    UI_CAT_PAGE_HEALTH_OK,
+    UI_CAT_PAGE_HEALTH_NOTE,
+    UI_CAT_PAGE_COOP_BOTH,
+    UI_CAT_PAGE_COOP_LOCAL,
+    UI_CAT_PAGE_APPLIES_LIVE,
+    UI_CAT_PAGE_APPLIES_AREA,
+    UI_CAT_PAGE_APPLIES_LOAD,
+    UI_CAT_PAGE_APPLIES_RESTART,
+    UI_CAT_PAGE_LINKS,
+    UI_CAT_PAGE_LINK_DOCS,
+    UI_CAT_PAGE_LINK_SOURCE,
+    UI_CAT_PAGE_LINK_SUPPORT,
+    UI_CAT_PAGE_TUT_UNREADABLE,     // its viewer (ui/catalog_tutorial.cpp)
+    UI_CAT_PAGE_TUT_NO_PICTURE,
+    UI_CAT_PAGE_TUT_PAGE_OF,        // %d the page, %d of how many
+    UI_CAT_PAGE_TUT_HINT_PAGES,
+    UI_CAT_PAGE_VERSION,
+    UI_CAT_PAGE_SHOW_ME, UI_CAT_PAGE_HINT_CHANGE, UI_CAT_P_HINT_CHOOSE,   // the Settings tab's button and its footer
+    UI_CAT_PAGE_HINT_ON_OFF,
+    UI_CAT_PAGE_HINT_SHOW_ME,
+    UI_CAT_PAGE_ADDS_PARTS_ONE,
+    UI_CAT_LIBRARY_BADGE_SOURCE,   // the page's badge: where it came from (%s: a source name)
+    UI_CAT_LIBRARY_HOMEPAGE,   // its page (%s: a URL)
+    UI_CAT_MEDIA_VIDEO,   // the mod page: the card's video link, shown as text (%s: the link)
+    UI_CAT_P_TAB_OVERVIEW,   // mod page layout: the first of the page's tabs (LT / RT)
+    UI_CAT_P_TAB_CHANGELOG,   // mod page layout: the Versions tab
+    UI_CAT_P_TAB_CREDITS,   // mod page layout: the Credits tab
+    UI_CAT_P_NOT_INSTALLED,   // mod page layout: the action bar of an Available mod
+    UI_CAT_P_OFF_LINE,   // mod page layout: the action bar of an Off mod, after the X cap
+    UI_CAT_P_ON_SAVE,   // mod page layout: the action bar: its progress is kept per save
+    UI_CAT_P_AT_ONCE,   // mod page layout: the action bar: when a change takes effect
+    UI_CAT_P_AT_AREA,   // mod page layout: the action bar: when a change takes effect
+    UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
+    UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
+    UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
+    UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
+    UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start
+    UI_CAT_P_ON_NEXT_LOAD,   // mod page layout: the action bar: turned on, waits for a save to load
+    UI_CAT_P_OFF_NEXT_LOAD,   // mod page layout: the action bar: turned off, waits for a save to load
+    UI_CAT_P_UNDO,   // mod page layout: the action bar of a waiting change, after the X cap
+    UI_CAT_P_SEE_COMPAT,   // mod page layout: the action bar of a mod that can't turn on
+    UI_CAT_P_CANT_ON,   // mod page layout: the action bar of a mod that can't turn on, with no reason given
+    UI_CAT_P_PERFORMANCE,   // mod page layout: the right pane's heading
+    UI_CAT_P_DECK,   // mod page layout: Performance: a Steam Deck measurement (%s: the card's words)
+    UI_CAT_P_NEEDS,   // mod page layout: Compatibility: a mod it needs (%s: name, version and state)
+    UI_CAT_P_CLASHES,   // mod page layout: Compatibility: a mod it clashes with (%s)
+    UI_CAT_P_PIC_OF,   // mod page layout: the gallery: which picture (%d of %d)
+    UI_CAT_P_PIC_OF_CAP,   // mod page layout: the gallery: which picture and its caption
+    UI_CAT_P_VIDEO,   // mod page layout: the badge on the video's thumbnail
+    UI_CAT_P_VIDEO_LINE,   // mod page layout: the gallery: the video link (%s)
+    UI_CAT_P_WORKS_MISSING,    // mod page layout: Overview: a works-with partner that is not installed (its state chip)
+    UI_CAT_P_ACTIVE_PILL,   // mod page layout: Versions: the pill on the version that is used
+    UI_CAT_P_MADE_BY,   // mod page layout: Credits: the authors
+    UI_CAT_P_NO_AUTHOR,   // mod page layout: Credits: a mod that names nobody at all
+    UI_CAT_P_CREDIT_TESTERS,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_CREDIT_INSPIRATION,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_CREDIT_THANKS,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_CREDIT_TRANSLATION,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_CREDIT_ART,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_CREDIT_CODE,   // mod page layout: Credits: a mod.json credits group
+    UI_CAT_P_HINT_TABS,   // mod page layout: footer
+    UI_CAT_P_HINT_SCROLL,   // mod page layout: footer
+    UI_CAT_P_HINT_FULL,   // mod page layout: footer: a gallery picture full screen
+    UI_CAT_P_HINT_OPEN,   // mod page layout: footer: open a linked mod's page
+    UI_CAT_P_HINT_CLOSE,   // mod page layout: footer: close the full-screen picture
+    UI_CAT_P_AUTHOR_MODS,     // mod page: the byline's count of the author's mods in the catalog (%d; many)
+    UI_CAT_P_AUTHOR_MODS_ONE, // ... the one form
+    UI_CAT_P_HINT_MORE_BY,    // mod page: footer: the grid with only this author's mods (%s the author)
+    UI_CAT_PN_WHOLE,          // mod page of a mod in parts: the bar's state (%s: On, Off, ...), as its switch is every part's
+    UI_CAT_PN_HINT_WHOLE,     // ... footer: X away from a part's row
+    UI_CAT_MEDIA_AUTHOR,  // the mod page, a hand-installed mod: a picture past a limit (%s: the file, %s: why, English)
+    UI_CAT_MEDIA_HINT_PICTURES,   // the mod page's footer: its pictures
+    UI_CAT_COOP_PAGE,    // the mod page: no co-op declaration (still treated as needing both players)
+    UI_CAT_NOTE_AT_LINE,             // %s: mod.json, %d
+    UI_CAT_NOTE_TIMES,               // %s: a note, %d
+    UI_CAT_JOB_AUTHOR,            // over the notes about a hand-installed mod's files (mod_catalog_notes.h)
+    UI_CAT_JOB_AUTHOR_SHOW,       // the row that opens the others: %d how many
+    UI_CAT_JOB_AUTHOR_FEWER,      // the same row, open
+    UI_CAT_JOB_AUTHOR_MORE,       // under them all: %d that found no room
+    UI_CAT_LIBRARY_BADGE_LIBRARY,   // the same on the mod's page
+    UI_CAT_BACK_HEAD,   // a mod's page, Versions: over the versions that are on this PC
+    UI_CAT_FILE_INSTALLED,   // beside the mod's name
+    UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
+    UI_CAT_HINT_OPEN,
     UI_TEXT_COUNT
 } UiTextId;
 

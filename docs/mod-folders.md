@@ -13,11 +13,9 @@ Mods tab of XCX Setup (`installer/mods.py`, `kind_of`) and for the game (`runtim
 
 This page is the format. `tools/check_mod_folders.py` checks a folder against it.
 
-> **Status.** The Mods tab shows a mod's name, its description and its settings page. Battle Spoils reads its texts and
-> artwork from its folder; no mod has a tutorial yet. No screen shows the card, the README, the changelog or the
-> pictures yet: they are for the Mod Catalog, one window with a page for every mod, which comes later
-> ([its design](https://github.com/jmars125/xcx-recomp/issues/608)). The comments in a README, such as `<!-- side -->`, are
-> marks for that page's layout. A Markdown viewer skips them, and this page explains them once the window is there.
+> **Status.** The mod's page in the [Mod Catalog](mod-catalog.md) shows the card, its pictures, `credits` and the tutorial. Battle Spoils
+> reads its texts and artwork from its folder; no mod has a tutorial yet. No screen shows the README and the changelog yet. The
+> comments in a README, such as `<!-- side -->`, are marks for the page's layout, and a Markdown viewer skips them.
 
 ## The folder
 
@@ -43,6 +41,10 @@ The files of a released version never change: any change to a folder, a correcte
 `mod.json` and `library.ini` and adds that version to the changelog.
 
 The name in other languages is `"name"` beside `"tagline"` in the card's `"text"`.
+
+A card of ours may have `"perf_deck"`: one line with the frame cost we measured on a Steam Deck, also in the card's `"text"` for the
+other languages; the page puts "Steam Deck:" before it. `"perf"` is the same without a system before it, so it has to name the one it
+was measured on. The catalog shows both for our own mods only; in any other mod's card they are ignored.
 
 `features` names the feature by the mod's id: `"features": ["target-lines"]` in the mod `target-lines`. That is what switches the
 code on (`mod_switch.h`).
@@ -98,6 +100,9 @@ In `mod.json`:
 - `tab` is `combat`, `field`, `menu` or `system`. 1 to 8 pages. A picture is a baseline JPEG of 704 x 400.
 - `id` is what a save keeps to know the tutorial was shown. It never changes.
 - When the tutorial opens in play is the feature's code ([tutorials.md](tutorials.md)).
+- **Show me how** on the mod's page in the Mod Catalog shows the same pages in a window of its own, in the menu's language, with
+  the mod on or off and no save loaded. It draws the button icons and leaves out the game's other text tags, wraps a line that is
+  too long, and shows no picture over 500 KB.
 
 ## When the folder and the code are from different versions
 

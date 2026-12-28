@@ -33,6 +33,9 @@ bool opt_focus_pending(void);   // opt_focus_key's row has not been drawn yet
 const char *opt_focus_wanted(void);   // that row's key, "" when none is pending
 // The next row is greyed out like one the environment fixes, with note under its label and in its description.
 void opt_disable_next(UiTextId note);
+void opt_disable_next_raw(const char *note);   // the same with a note of the caller's (kept until the row is drawn)
+// Greyed out with note in its description only, no line under the label: the page says it once for all its rows.
+void opt_disable_next_quiet(const char *note);
 // The last opt_* row drawn has the cursor or the mouse on it.
 bool opt_row_current(void);
 // The next row is a sub-row of the one above: indented, with a connector from the row above to its left edge.
@@ -67,7 +70,10 @@ bool opt_row_text(const char *id, const char *label, const char *desc, bool on);
 // A choice over a list the caller builds, not a setting (a group of cheats): names[cur] shown, names[0] first (Off).
 // id, label and desc as for opt_row_text. Returns the index the player stepped to, or -1 when unchanged.
 int opt_choice_text(const char *id, const char *label, const char *desc, const char *const *names, int n, int cur);
-// The next opt_row_text or opt_choice_text row takes a mark of the caller's (a cheat on until the next start only):
+// A whole number from lo to hi the caller keeps, by ones, and faster while left or right is held over a long range. id,
+// label and desc as for opt_row_text. Returns the number the player stepped to, cur when unchanged.
+int opt_number_text(const char *id, const char *label, const char *desc, int lo, int hi, int cur);
+// The next opt_row_text, opt_choice_text or opt_number_text row takes a mark of the caller's (a cheat on until the next start only):
 // note, when not NULL, shows under its value in place of the "default" mark, and the game's X button
 // (ImGuiKey_GamepadFaceUp, whichever pad button is bound to it) on the selected row or a right-click on the row asks to
 // flip it. opt_mark_flipped: the last such row was asked this frame. A grayed-out row takes no mark.

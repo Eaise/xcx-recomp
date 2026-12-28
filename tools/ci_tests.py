@@ -142,7 +142,8 @@ TESTS = [
     (['tests/plan_log_test.py', '-v'], BOTH, [], "the test plan's log: condition: lines written after the wait began, on made-up log lines"),
     (['tests/screenshot_test.py', '-v'], BOTH, [], "the F12 screenshot's PNG file: its pixels, its name and what a failed one reports"),
     (['tests/binds_reset_test.py', '-v'], BOTH, [], "the Controls tab's resets: the keys or the controller's buttons, never both"),
-    (['tests/menu_nav_test.py', '-v'], BOTH, [], "the F1 menu's keyboard after a button of the controller (needs clang)"),
+    (['tests/menu_keys_test.py', '-v'], BOTH, [r'^window messages are Windows only$'],
+     "the keyboard's way into the F1 menu: every key its pages read, typing, and a key after a button of the controller (needs clang)"),
     (['tests/controls_pages_test.py', '-v'], BOTH, [], "the Controls tab's rows: each one's page is known where the cursor is sent to a row"),
     (['tests/plan_cond_test.py', '-v'], BOTH, [], "the test plan's conditions on made-up game values (needs clang)"),
     (['tests/clipboard_text_test.py', '-v'], BOTH, [], "the menu's clipboard text: cut at the size and after a whole character, kept until the next call"),
@@ -234,6 +235,15 @@ TESTS = [
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
+    (['tests/mod_catalog_text_test.py', '-v'], BOTH, [], "the text helpers the catalog's files share: whole characters, names, JSON"),
+    (['tests/mod_language_test.py', '-v'], BOTH, [], "the line for a mod whose text is of one language only"),
+    (['tests/mod_catalog_page_test.py', '-v'], BOTH, [], "a mod's page, its tutorial and the footer's hints, drawn without a game"),
+    (['tests/mod_page_card_test.py', '-v'], BOTH, [], "what a mod's page shows of its mod.json: credits, frame cost, Save safe; its picture budget"),
+    (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
+    (['tests/mod_catalog_grid_test.py', '-v'], BOTH, [], "the mod catalog's window: switching, the box that asks, filters, search, the banner"),
+    (['tests/mod_catalog_media_test.py', '-v'], BOTH, [], "the mod catalog's pictures: limits, reading and scaling them, and the library's by address"),
+    (['tests/mod_catalog_lua_test.py', '-v'], BOTH, [], "a Lua mod's settings in the list of mods: the states and the texts"),
+    (['tests/mod_catalog_running_test.py', '-v'], BOTH, [], "a running mod in the Cheats category counts as a cheat for achievements"),
     (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 

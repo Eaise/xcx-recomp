@@ -4,11 +4,10 @@ A few optional keys in a mod's `mod.json` say what the mod is: a one-line pitch,
 which other mods it needs, and when a change to it takes effect. This page is the reference for them.
 [mod.json, field by field](mod-json.md) lists every other key.
 
-> **Status.** The keys can be written today, and no screen of the game shows them yet. They are for the Mod Catalog, one window
-> with a card for every mod, which comes later ([its design](https://github.com/jmars125/xcx-recomp/issues/608)). Until
-> then `card`, `scope`, `applies`, `depends` and `conflicts` change nothing in the game, and a mod that has them works as it
-> does without them. To see how the game reads yours, start it with `XCX_CATALOG_DUMP=1`: the log then has a line for every
-> mod, with what is wrong in its card ([Testing](testing.md)). Only `coop` already has an effect, in a [Lua mod](lua-mods.md).
+> **Status.** The [Mod Catalog](mod-catalog.md) shows a mod's name, tagline, cover, categories and author on its card, searches
+> its texts, tags and settings, and goes by `depends` and `conflicts` when a mod is turned on or off there. The page behind the card
+> shows the rest, such as the points, the gallery, the links and the credits. No screen draws the `icon` yet. To see how the game reads yours, start it with
+> `XCX_CATALOG_DUMP=1`: the log then has a line for every mod, with what is wrong in its card ([Testing](testing.md)).
 
 ## A minimal card
 
@@ -140,12 +139,22 @@ A mod that does two things can list two categories: `"category": ["gear", "quali
 | `audio` | Audio | music, voices, sound effects |
 | `interface` | Interface | menus, HUD, screens |
 | `quality-of-life` | Quality of life | small conveniences |
-| `cheats` | Cheats | changes that skip the game's challenge |
+| `cheats` | Cheats | changes that skip the game's challenge; achievements count as Casual while such a mod runs (below) |
 | `online` | Online | the online and squad side |
 | `classic` | Classic | the older game's behavior |
 | `other` | Other | anything else |
 
 The list is fixed; an id that isn't on it counts as Other. `progress` is read as `story` and `content` as `exploration`.
+
+**Cheats and achievements.** While a mod with `cheats` among its categories, first or not, runs, the achievements you
+earn count as Casual in RecompLauncher, as with a cheat code on ([achievements.md](achievements.md)). The mod's page
+says so ("Achievements count as Casual while this is on"). It counts even
+with all of the mod's settings at the game's own values. It counts what runs: not a mod that waits for the next start,
+and not one the game left out (another game version, something it needs is missing, too many Lua mods). A game-file mod
+turned off during play counts until the game closes, because its data tables stay loaded. For a mod in parts, only the
+parts that are in Cheats count. One turned on during play counts from then on if part of it works at once, such as its
+rules. The category is what the mod's author declares; the game doesn't check it. If your mod makes the game easier in
+a way a cheat would, list `cheats`.
 
 ## Pictures
 
@@ -241,10 +250,10 @@ while a mod it names is off.
 ## What the game does with these keys now
 
 Every key on this page is optional, and none of them stops a mod from loading, except a wrong `coop` in a mod with a
-script. Three things to know until the catalog is here:
+script. Three things to know:
 
-- **`depends` and `conflicts` do nothing yet.** If your mod can't work without another, make it fail softly, or for
-  a Lua mod name it in `mod.ini`'s `requires=`.
+- **`depends` and `conflicts` count in the catalog only.** The list in F1 > Mods, XCX Setup and the start of the game don't look
+  at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
 - **A mod with a `script`** takes only `shared` or `local` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.
 - **Pictures** are files the game ignores.

@@ -78,6 +78,9 @@ void mod_rules_update(void);
 // MOD_RULES_AT bytes). Reads the folder's mod.json. Any thread with 256 KB of stack.
 enum { MOD_RULES_AT = 96 };
 int mod_rules_check(const char *folder, char *why, size_t cap, char *at);
+// mod_state_forget for owner, whose rules then start over as after a load: the values they hold would otherwise go back
+// into the save with the next event. How many entries went.
+int mod_rules_forget(const char *owner);
 // A value of an owner's rules now; 0 when not found (found tells). Any thread (host.value, runtime/mod_game.c).
 uint32_t mod_rules_value(const char *owner, const char *name, int *found);
 
