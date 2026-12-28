@@ -78,6 +78,8 @@ void avatar_hair_field_ctl(uint64_t ctl);
 // copy is kept and nothing changed. With XCX_HAIR_TRACE it also logs the counts.
 void avatar_hair_present(void);
 
+// 1 when the creator that is up opened with AVATAR_HAIR_FEATURE on. The creator's own thread.
+int avatar_hair_all_rows(void);
 // 0 with XCX_HAIR_FIT=0: no hair is fitted, and the player's values are not shown.
 int avatar_hair_fit_on(void);
 // The skin of the head of the model controller ctl, 0 for none; the controller may be gone.
