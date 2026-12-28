@@ -938,8 +938,8 @@ static Bar bar_of(const CatRow *r) {
         b.cap = NULL, b.line_col = r->again ? kBadText : kSub;
         if (r->again) b.button = BTN_AGAIN;
     }
-    // an update that came, or a setting read at start; not over Try again, which a restart may not do by itself
-    if (!pending && !(r->on && r->again) && cat_waits_line(r, t, sizeof t)) {
+    // an update that came, or a setting read at start; a setting not over Try again, which a restart may not do by itself
+    if (!pending && (!(r->on && r->again) || (r->waits & CAT_WAITS_UPDATE)) && cat_waits_line(r, t, sizeof t)) {
         snprintf(b.line, sizeof b.line, "%s", t);   // through t: without a wait it empties what it is given
         b.cap = NULL, b.line_col = kPendText;
         if (cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;

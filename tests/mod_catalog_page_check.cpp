@@ -620,7 +620,9 @@ static void what_the_game_makes() {
     check(asked_again == 1, "A asks for it once more");
     waits_says = "A setting waits", gen++, frames(3);
     check(seen("Try again") && seen("The disk is full") && !seen("A setting waits"), "a setting that waits for a restart leaves the button: a restart may not make the files");
-    waits_says.clear();
+    r->waits = CAT_WAITS_UPDATE | CAT_WAITS_QUEUED, waits_says = "Another version waits", gen++, frames(3);
+    check(seen("Another version waits") && !seen("Try again"), "another version that waits for the restart does not: it may be the one that works");
+    r->waits = 0, waits_says.clear();
     snprintf(lib.last_id, sizeof lib.last_id, "%s", r->id), lib.last_outcome = MODLIB_DONE_UPDATED, lib.last_kind = MODLIB_JOB_UPDATE, gen++, frames(3);
     check(seen("Try again") && times("The disk is full") == 2 && !seen("Updated"), "just updated: the reason stays");
     lib = {};
