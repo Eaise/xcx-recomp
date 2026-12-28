@@ -279,6 +279,10 @@ typedef enum {
     // The Mods tab's game-file mods (runtime/ui/mods_page.cpp)
     UI_MODS_STATUS_NO_SAVE,   // a status line's text at the title (runtime/mod_status.h)
     UI_MODS_STATUS_RULES_LEFT_OUT,        // a mod.json's "logic" has an error (runtime/mod_rules.c, left_out_lines)
+    UI_MODS_STATUS_NOT_DRAWN,             // its drawing is off or was stopped (mod_draw.c)
+    UI_MODS_STATUS_NO_ROW,                // its mod.json asks for a row in the game's menu that it can't have (mod_screen.c)
+    UI_MODS_STATUS_PAGE_STOPPED,          // its page was stopped (mod_screen.c)
+    UI_MODS_PAGE_STOPPED,                 // the same as a notice, with the mod's id
     UI_MODS_STATUS_RULES_LEFT_OUT_RULE,   // the same, in its rule %d
     UI_MODS_LOADING, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
@@ -734,6 +738,9 @@ typedef enum {
     UI_CAT_CHECK_WASM_REQUIRES,
     UI_CAT_CHECK_WASM_API,
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
+    UI_CAT_CHECK_DRAW_NAME,             // %s: as written
+    UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
     UI_CAT_LEFT_OUT, UI_CAT_CLASH_FYI_SAME, UI_CAT_CLASH_FYI_SAME_MORE, UI_CAT_CLASH_FYI_ALL,
