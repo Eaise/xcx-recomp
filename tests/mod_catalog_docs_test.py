@@ -183,9 +183,9 @@ class DocsTest(unittest.TestCase):
         asks = [l for l in zh.splitlines() if l.startswith('### ')]
         self.assertTrue(asks)
         self.assertEqual(len([b for b in blocks if b.startswith('h3 ') and ' k6 ' in b]), len(asks))
-        blocks, _ = self.md('## Как читать\n**Синие** дуги — ваши.\n')
-        self.assertEqual(blocks[0], 'h2 L0 | 0:0:Как читать')
-        self.assertEqual(blocks[1], f'para L0 | {BOLD}:0:Синие ~ 0:0: дуги — ваши.')
+        blocks, _ = self.md('## Où regarder\n**Bleus** les arcs — à vous.\n')
+        self.assertEqual(blocks[0], 'h2 L0 | 0:0:Où regarder')
+        self.assertEqual(blocks[1], f'para L0 | {BOLD}:0:Bleus ~ 0:0: les arcs — à vous.')
 
     # ---- the Overview's own blocks (mod_catalog_docs.h): CAT_MD_K_* 1 tip, 2 note, 3 warning, 4 glance, 5 columns,
     # 6 question, 7 answer; tones 1 good, 2 bad
