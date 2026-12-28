@@ -2,7 +2,9 @@
   "id": "draw-counter",
   "name": "Draw Counter",
   "version": "1.0.0",
-  "author": "TechnoOerba",
+  "card": {
+    "author": "TechnoOerba"
+  },
   "scope": "save",
   "coop": "local",
   "requires": [
