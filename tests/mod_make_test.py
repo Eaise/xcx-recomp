@@ -270,6 +270,14 @@ class Game(unittest.TestCase):
         self.assertEqual(got, [(0, ''), (0, '')], said)
         self.assertRegex(said, rf'(?s)making hair 1: [^\n]*used {at.name}\n.*moved 1\n.*making hair 0: [^\n]*used -')
 
+    def test_a_script_beside_them_is_made_in_the_same_run(self):
+        """One that can't be used says so then, not after another start."""
+        self.mode(100)
+        (self.mod('hair', script='main.wasm') / 'main.wasm').write_bytes(b'not wasm')
+        got, said = self.run_game('ask:hair', 'done:hair')
+        self.assertEqual(got[-1][0], 2, said)
+        self.assertIn("can't be used", got[-1][1])
+
     def test_removed(self):
         at = self.make()
         other = at.with_name(at.name[:-16] + '0' * 16)

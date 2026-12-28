@@ -432,15 +432,14 @@ static int file_state(const char *path, char *why, size_t cap) {
     return now;
 }
 
-// RomfsModsBuilder's state (romfs_mods.h): the mod comes in when each of its files is ready, and one that can't be is what counts.
+// RomfsModsBuilder's state (romfs_mods.h): the mod comes in when each of its files is ready, those its builder makes too, and one that can't be is what counts.
 static int state(const char *dir, char *why, size_t cap) {
     static const int weight[] = {0, 2, 3, 1};   // of the answers: failed, then being made, then made too late for this run
     char paths[2][1300], one[WHY + 100];
     int worst = 0;
     if (cap) why[0] = 0;
     const int builder = mod_make_of(dir);
-    const int made = builder == MOD_MAKE_NONE ? 0 : files_state(dir, builder, why, cap);
-    if (made) return made;   // what the game makes from its own files comes first, and needs a start (mod_in_play.c)
+    if (builder != MOD_MAKE_NONE) worst = files_state(dir, builder, why, cap);   // needs a start (mod_in_play.c); its .wasm files are asked for now too, so one start is enough
     for (int i = 0, n = files_of(dir, paths); i < n; i++) {
         const int now = file_state(paths[i], one, sizeof one);
         if (weight[now] > weight[worst]) worst = now, snprintf(why, cap, "%s", one);
