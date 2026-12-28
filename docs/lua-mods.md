@@ -214,8 +214,9 @@ page and settings do. No other mod notices.
   `game.save.loaded` for it, so a mod that sets itself up there needs nothing more.
 - Off: `shutdown` runs, then its variables and settings page are gone. What it keeps in flags stays with the save, and
   its settings in `mod-settings`.
-- On again, or updated in the Mods tab with another script: a new start, with nothing left from before. An update that
-  adds a part for the start only stops the script until then.
+- On again, or updated in the mod catalog with another script: a new start, with nothing left from before. An update that
+  adds a part for the start only stops the script until then, and a mod that was already on when the game started gets its
+  update at the next start.
 
 The script waits for the next start when a part of the mod can only be set up there:
 
