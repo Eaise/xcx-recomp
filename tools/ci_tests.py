@@ -324,6 +324,7 @@ TOGETHER = ['tests/diff/simd.py', 'tests/coop_link_test.py', 'tests/hide_malware
 # missing number only makes one runner finish later than the others. The table at the end of a run has the times.
 OTHER_SECONDS = 2
 SECONDS = {
+    'tests/mod_journal_test.py': (44, 209),
     'tests/mod_archive_test.py': (46, 99),
     'tests/wasm_mod_build_test.py': (24, 70),
     'tests/coop_transport_test.py': (64, 70),
@@ -333,6 +334,7 @@ SECONDS = {
     'tests/mod_wasm_test.py': (14, 36),
     'tests/installer_update_test.py': (33, 35),
     'tests/mod_catalog_card_test.py': (27, 29),
+    'tests/mod_update_values_test.py': (8, 25),
     'tests/mod_place_test.py': (7, 22),
     'tests/installer_gui_test.py': (15, 20),
     'tests/native_ui/check.py': (8, 20),
