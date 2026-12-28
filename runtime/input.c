@@ -667,17 +667,17 @@ static void start(void) {
     if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (XCX_INPUT=none)"); return; }
     // SDL drops gamepad button presses and stick movements (and leaves the polled state unchanged) while its own
     // window lacks keyboard focus. That applies where the window is SDL's (Linux); the Win32 window on Windows is not
-    // an SDL window, so SDL never drops events for focus there and the Steam check is left out. XCX_PAD_BACKGROUND =
-    // 1 or 0 decides either way; auto is on except when Steam started the game, whose overlay and menus take the
-    // focus while they are open and whose gamepad it is then. Ported from TotK Recomp's runtime/input.c @ a08476d1.
+    // an SDL window. On Linux, auto leaves the pad to Steam when it started the game.
+    const char *bg = cfg_value("XCX_PAD_BACKGROUND");
 #ifdef _WIN32
-    int under_steam = 0;
+    background_pad = 1;
+    if (!strcmp(bg, "0"))
+        rt_log("input: pad_background = 0 applies only on Linux. Windows keeps gamepad input in the background.");
 #else
     const char *gid = getenv("SteamGameId"), *ogid = getenv("SteamOverlayGameId");
     int under_steam = (gid && *gid) || (ogid && *ogid);
-#endif
-    const char *bg = cfg_value("XCX_PAD_BACKGROUND");
     background_pad = input_pad_background_pick(bg, under_steam);
+#endif
     apply_pad_background();
     if (!background_pad)
         rt_log("input: the gamepad pauses while the window has no focus (%s)",
