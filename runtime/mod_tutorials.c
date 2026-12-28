@@ -23,10 +23,16 @@
 int menu_is_open(void);   // ui/menu.h, which needs Vulkan's headers
 
 // The game's tip window doesn't hold the field by itself. The player's reasons to stand still are bits of a byte, the groups'
-// pauses are counted: each hold needs its release. Addresses of the 2.0.0 game, the only one with the frame hook.
+// pauses are counted: each hold needs its release. The bits are not counted, so the window doesn't open while one of them is set
+// (player_held); a hold of the game's that began while the window is up would end with it. Addresses of the 2.0.0 game, the only
+// one with the frame hook.
 #define MAIN 0x7000000000ull
-enum { PAUSE_PLAYER = 0x1e1bec, PAUSE_GROUPS = 0xf30e0, PLAYER_OBJ = 0x1fefb70, PLAYER_ALL = 7, GROUPS = 0x301e0 };
+enum { PAUSE_PLAYER = 0x1e1bec, PAUSE_GROUPS = 0xf30e0, PLAYER_OBJ = 0x1fefb70, PLAYER_HOLDS = 0xb0, PLAYER_ALL = 7, GROUPS = 0x301e0 };
 #ifndef MOD_TUTORIALS_TESTING
+static int player_held(void) {
+    const uint64_t player = LD64(MAIN + PLAYER_OBJ);
+    return player && LD8(player + PLAYER_HOLDS) & PLAYER_ALL;
+}
 static void hold_field(Cpu *c, int hold) {
     const uint64_t player = LD64(MAIN + PLAYER_OBJ);
     if (player) rt_call(c, MAIN + PAUSE_PLAYER, 3, player, (uint64_t)PLAYER_ALL, (uint64_t)hold);
@@ -45,9 +51,10 @@ static int waiting;   // one of them is not done: a look without the lock
 int mod_tutorials_waiting(void) { return __atomic_load_n(&waiting, __ATOMIC_ACQUIRE); }
 
 int mod_tutorials_ask(const char *owner) {
-    const uint32_t loads = mod_state_save_loads();
-    if (!loads || strlen(owner) >= sizeof asked[0].owner) return 0;
+    if (strlen(owner) >= sizeof asked[0].owner) return 0;
     plat_mutex_lock(&lock);
+    const uint32_t loads = mod_state_save_loads();   // under the lock: an older count than another asker's would empty the list
+    if (!loads) return plat_mutex_unlock(&lock), 0;
     if (asked_loads != loads) nasked = 0, asked_loads = loads;
     int i = 0;
     while (i < nasked && strcmp(asked[i].owner, owner)) i++;
@@ -87,7 +94,7 @@ static int declares(const char *folder) {
     char path[1300];
     uint64_t n = 0;
     if (snprintf(path, sizeof path, "%s/%s/mod.json", romfs_mods_dir(), folder) >= (int)sizeof path) return 0;
-    char *text = (char *)plat_file_read(path, &n);
+    char *text = plat_file_size(path) <= TUTORIAL_MANIFEST_MAX ? (char *)plat_file_read(path, &n) : NULL;
     const int has = text && json_has(text, n, "tutorial");
     free(text);
     return has;
@@ -109,7 +116,7 @@ static void look(void) {
         for (int i = 0; i < n; i++) {
             char owner[64];
             int starts = 0;
-            if (!declares(folders[i]) || builtin_mods_ours(folders[i])) continue;   // ours have code that opens theirs
+            if (builtin_mods_ours(folders[i]) || !declares(folders[i])) continue;   // ours have code that opens theirs
             mod_ids_id_of(folders[i], owner);
             if (owner[0] && tutorials_from_folder(folders[i], owner, &starts) && starts && nat_start < TUTORIALS_MAX)
                 snprintf(at_start[nat_start++].owner, sizeof at_start[0].owner, "%s", owner);
@@ -121,7 +128,7 @@ static void look(void) {
 
 static int field_is_free(Cpu *c) {
     const uint64_t me = battle_actor_leader();
-    return me && !battle_actor_fights(me) && !field_hud_away() && !field_busy() && !menu_is_open() &&
+    return me && !battle_actor_fights(me) && !player_held() && !field_hud_away() && !field_busy() && !menu_is_open() &&
            !field_notice_up() && !game_watch_jumping() && !rt_spoils_list_live() && !tutorial_showing(c);
 }
 
@@ -156,8 +163,9 @@ static void frame(Cpu *c) {
     else if (!since) since = now;
     else if (now - since >= CALM_MS) {
         since = 0;
-        done(owner);
         if (tutorial_first(c, id)) hold_field(c, 1), up = 1;
+        // neither opened nor listed: the save's marks aren't in for a moment (it is being saved, or after a fast travel), so later
+        if (up || tutorial_seen(id)) done(owner);
     }
 }
 

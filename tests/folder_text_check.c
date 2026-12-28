@@ -294,7 +294,7 @@ static void tutorials(void) {
 
     // a player's mod: its id is its own whatever it says, its texts and pictures come from its folder
     int at_start = -1;
-    texts_file("Theirs", "en", "\"title\": \"Theirs\", \"one\": \"1\"");
+    texts_file("Theirs", "en", "\"title\": \"The\\u202Eirs\", \"one\": \"1\"");   // the mark that turns text around is taken out
     manifest("Theirs", "{\"id\": \"kill_chain\", \"opens\": \"start\", \"tab\": \"fields\", \"title\": \"title\", \"pages\": [" P1 "]}");
     const int before = nadded, loaded = nmods;
     for (int i = 0; i < 3; i++) WANT(!tutorials_from_folder("Theirs", "their.mod", &at_start));

@@ -68,7 +68,7 @@ off in the Mods tab stops at once; one that waits for the next start to stop hea
 | flag *name* *value* | sets a flag the mod's `mod.json` declares (`docs/mod-state.md`) |
 | give *type* *id* *count* | adds an item through the game's own add, as a reward would (type 1-63 but 27, id 1-8191, count 1-99) |
 | toast *text* | a notice card at the top left of the field, for 4 seconds, when the field is quiet |
-| tutorial | opens the mod's tutorial in the game's tip window, once in a save, when the field is free ([tutorials.md](tutorials.md#from-any-mod)); it isn't queued, and waits for the field itself |
+| tutorial | opens the mod's tutorial in the game's tip window, once in a save, when the field is free ([Tutorials](https://github.com/jmars125/xcx-recomp/blob/master/docs/tutorials.md#from-any-mod)); it isn't queued, and waits for the field itself |
 
 A toast waits while the game's map, a menu, a cutscene or a movie is up, and while the game shows a notice of its own
 in that corner; one that is up hides then too. Toasts show one at a time; at most 4 wait, and a fifth pushes out the
@@ -110,8 +110,8 @@ in order. A rule has no loop and runs no other rule, so an event costs at most i
   `event.<field>` (the fields in the table above; a rule on several events may read only a field they all have) and
   `flag:<name>` (a flag its `mod.json` declares in `"flags"`, checked when the rules load; in a rule a flag's name is
   lower case letters, digits, `.`, `_`, `:`, `/` and `-`).
-- **Actions**: `set`, `add`, `sub`, and the queued ones above: `flag <name> <operand>`, `give <type> <id> <count>`,
-  `toast <text> [operand]`, and `tutorial`, a word alone (`"requires": ["mod-tutorials"]`). A queued action takes its operands as they are when the rule runs; a number written in a
+- **Actions**: `set`, `add`, `sub`, `tutorial`, a word alone (`"requires": ["mod-tutorials"]`), and the queued ones above: `flag <name> <operand>`, `give <type> <id> <count>`,
+  `toast <text> [operand]`. A queued action takes its operands as they are when the rule runs; a number written in a
   `give` is checked when the rules load. Once one of a mod's queued actions is refused, for any reason (a full queue,
   a value too big for the flag, a count out of range), the rest of its queued actions in that event are skipped. A
   toast names an entry of `"texts"`; `{n}` in it is the operand. The text is picked by the game's language: the exact

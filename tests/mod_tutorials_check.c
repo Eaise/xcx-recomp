@@ -4,9 +4,11 @@
 #define MOD_TUTORIALS_TESTING
 #include "../runtime/cpu.h"
 static void hold_field(Cpu *c, int hold);
+static int player_held(void);
 #include "../runtime/mod_tutorials.c"
 
-static int fails, warp_ok = 1, fights, free_hud = 1, showing, held, opened, only_listed;
+static int fails, warp_ok = 1, fights, free_hud = 1, showing, held, opened, only_listed, not_ready, game_holds;
+static int player_held(void) { return game_holds; }
 static void hold_field(Cpu *c, int hold) { (void)c, held += hold ? 1 : -1; }
 static uint32_t gen = 1, switches = 1, loads;
 static uint64_t now_ms = 1000;
@@ -52,6 +54,7 @@ int tutorial_seen(const char *id) {
 int tutorial_first(Cpu *c, const char *id) {
     c->x[3] = 99, c->x[30] = 99;   // the game's code leaves its own in them
     WANT(!tutorial_seen(id), "%s", id);
+    if (not_ready) return 0;   // the save's marks aren't in
     snprintf(seen[nseen++], sizeof seen[0], "%s", id);
     if (only_listed) return 0;
     return showing = 1, opened++, 1;
@@ -123,8 +126,28 @@ int main(int argc, char **argv) {
     showing = 0, play(4000);
     WANT(opened == 5 && held == 1, "turned on in play: %d", opened);
     showing = 0, play(1000);
+    // the game itself holds the player; then the save's marks aren't in when the field is free: it waits, and opens once
+    loads = 9, nseen = 0, on[3] = NULL, gen++, play(32), game_holds = 1, mod_tutorials_ask("rules"), play(5000);
+    WANT(opened == 5 && !held, "over a hold of the game's: %d", opened);
+    game_holds = 0, not_ready = 1, play(5000);
+    WANT(opened == 5 && !held && mod_tutorials_waiting(), "not ready");
+    not_ready = 0, play(3000);
+    WANT(opened == 6 && held == 1, "after it wasn't ready: %d", opened);
+    showing = 0, play(1000);
+    // three that wait at once, one after the other in the order they asked; then no mod on at all
+    on[0] = "a1", on[1] = "a2", on[2] = "a3", on[3] = NULL, gen++, loads = 10, nseen = 0, opened = 0, play(32);
+    mod_tutorials_ask("a2"), mod_tutorials_ask("a3"), mod_tutorials_ask("a1");
+    for (int i = 0; i < 3; i++) {
+        play(4000);
+        WANT(opened == i + 1 && held == 1, "%d of three: %d", i + 1, opened);
+        showing = 0, play(1000);
+    }
+    WANT(nseen == 3 && !strcmp(seen[0], "mod.a2") && !strcmp(seen[1], "mod.a3") && !strcmp(seen[2], "mod.a1"), "their order: %s %s %s", seen[0], seen[1], seen[2]);
+    on[0] = NULL, gen++, loads = 11, nseen = 0, play(6000);
+    WANT(opened == 3 && !held && !nseen, "no mod on");
+    on[0] = "ours", on[1] = "rules", on[2] = "none", on[3] = "starts", gen++, opened = 5;
     // the player wants no tip windows
-    loads = 5, nseen = 0, only_listed = 1, play(6000);
+    loads = 12, nseen = 0, only_listed = 1, play(6000);
     WANT(opened == 5 && !held && nseen == 1, "only listed");
     char id[16];
     for (int i = 0; i < TUTORIALS_MAX - 1; i++) {

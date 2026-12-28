@@ -87,7 +87,8 @@ static int answer(void *script, const WasmModAsk *k, uint32_t *out) {
     }   // one the page does not have: the runtime says so
     // The mods start before the game has registered what it can do (rt_boot): until then every mod that requires something counts as left
     // out (mod_game_let_in), which each .wasm mod does. The log says so once here, instead of a refusal without a reason.
-    const int game = k->what == WASM_ASK_FLAG || k->what == WASM_ASK_VALUE || k->what == WASM_ASK_SET_FLAG || k->what == WASM_ASK_GIVE || k->what == WASM_ASK_TOAST;
+    const int game = k->what == WASM_ASK_FLAG || k->what == WASM_ASK_VALUE || k->what == WASM_ASK_SET_FLAG || k->what == WASM_ASK_GIVE || k->what == WASM_ASK_TOAST ||
+                     k->what == WASM_ASK_TUTORIAL;
     if (game && !mod_capabilities_ready()) {
         static const char line[] = "asks for flags, values or actions before the game has started: 0 (wait for an event)";
         uint32_t none;

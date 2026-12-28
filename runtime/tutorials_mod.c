@@ -7,12 +7,13 @@
 #include "host.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
+#include "text_clean.h"
 #include "tutorials.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { MANIFEST_MAX = 256 * 1024, PICTURE_MAX = 1024 * 1024, SHOWN = 512, NAME = 64 };   // SHOWN: bytes of a page's text with its words filled in
+enum { PICTURE_MAX = 1024 * 1024, SHOWN = 512, NAME = 64 };   // SHOWN: bytes of a page's text with its words filled in
 
 typedef struct {
     char mod[65], owner[64], id[87];           // mod: the folder
@@ -57,7 +58,7 @@ static int read_manifest(const char *dir, Declared *d) {
     uint64_t size = 0;
     const int w = snprintf(path, sizeof path, "%s/mod.json", dir);
     const int64_t have = w > 0 && (size_t)w < sizeof path ? plat_file_size(path) : -1;
-    char *s = have > 0 && have <= MANIFEST_MAX ? (char *)plat_file_read(path, &size) : NULL;
+    char *s = have > 0 && have <= TUTORIAL_MANIFEST_MAX ? (char *)plat_file_read(path, &size) : NULL;
     if (!s) return 0;
     d->hash = hash_of(s, (size_t)size);
     FolderJson j = folder_json(s, (size_t)size);
@@ -74,6 +75,8 @@ static int read_manifest(const char *dir, Declared *d) {
                     while (folder_json_item(&j)) read_page(&j, d);
             }
     }
+    for (int i = 0; i < d->npages && i < TUTORIAL_PAGES; i++) text_clean(d->page[i].picture, 0);   // these two are written in log lines
+    text_clean(d->opens, 0);
     free(s);
     return folder_json_end(&j);
 }
@@ -147,6 +150,7 @@ static const char *shown(const char *name) {
                 n += len, s += put == s ? len : 1;
             }
             out[n] = 0;
+            if (mods[k]->t.folder) text_clean(out, 1);   // a player's mod: no characters that hide or turn text around in the game's list
             return out;
         }
     return NULL;
@@ -158,7 +162,8 @@ static ModTutorial *load(const char *mod, const char *owner) {
     ModTutorial *m = nmods < TUTORIALS_MAX && strlen(mod) < sizeof m->mod && strlen(owner ? owner : mod) < sizeof m->owner
                          ? calloc(1, sizeof *m) : NULL;
     if (!m) {
-        rt_log("tutorials: %s: no room for its tutorial", mod);
+        static int said;   // a mod without room is tried at each change of the mods
+        if (!said++) rt_log("tutorials: %s: no room for its tutorial (%d in a run)", mod, TUTORIALS_MAX);
         return NULL;
     }
     snprintf(m->mod, sizeof m->mod, "%s", mod);

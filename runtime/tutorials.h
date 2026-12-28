@@ -49,6 +49,7 @@ int tutorials_from_mod(const char *mod, int add);
 // The same for a mod that is not ours, on the game thread while it is on (mod_tutorials.c): owner is its id in the mod state,
 // and its tutorial's id is "mod.<owner>", whatever its mod.json says. Its files are read once in a run; one that couldn't be
 // used is tried again when its mod.json has changed. *at_start: it asks to open the first time the mod is on in a save.
+enum { TUTORIAL_MANIFEST_MAX = 1024 * 1024 };   // a mod.json up to this is read, as everywhere
 int tutorials_from_folder(const char *folder, const char *owner, int *at_start);
 
 // On the game thread, inside a hook (they call the game). On another build than 2.0.0, and while a save is loading or

@@ -107,7 +107,8 @@ What opens it is one of these:
   ask have their windows one after the other.
 - It is in System > Gameplay Tips while the mod is on. With the mod off it neither opens nor is listed; what the player has seen is kept.
 - Turning the mod on in play is enough, pictures included. A tutorial that changed under a mod already used in this run shows its new
-  pages from the next start; one that couldn't be used is read again when its `mod.json` changes.
+  pages from the next start; one that couldn't be used is read again when its `mod.json` changes. The same goes for a second folder of the same mod: in one run the first one's
+  tutorial counts.
 - `"id"` isn't used here: the mod's own id is what a save keeps, so never change that.
 - In co-op each player sees their own, as with a toast.
 - `mod-tutorials` in `"requires"` leaves the mod out on a build without this, with the reason. A mod for which the tutorial is only
@@ -122,7 +123,8 @@ What opens it is one of these:
 - The shown and read marks (bit 0 shown, bit 1 read, which clears the red dot in Gameplay Tips) are kept in the
   [mod state](mod-state.md) under the feature's owner, as `tutorial/<id>`, never in the game's save. A save keeps
   loading the same without the recomp's features. While a save is loading nothing opens, because its marks aren't in
-  yet. With `XCX_MOD_STATE=0` the marks last until the game is closed.
+  yet. With `XCX_MOD_STATE=0` the marks last until the game is closed, and a mod's own tutorial
+  ([above](#from-any-mod)) neither opens nor is listed.
 - On a build other than 2.0.0 nothing opens and nothing is listed.
 
 ## How it works
