@@ -39,7 +39,7 @@ enum {INTEL_OWN=6};
 #define BLOCK_SIZE (INTEL_WORD+MOD_ROWS_INTEL*8)
 // A page's row runs Intel's own plain parent handler (main+0x838fc0) with PAGE_TAG and its place among the pages as the
 // `this` adjustment, for the hook at that handler's entry (rt_mod_screen_row). The game's objects lie on 8 bytes.
-enum {PAGE_TAG=1};
+enum {PAGE_TAG=3};   // 1 and 2 are left to rows of the runtime itself, which go through the same handler
 _Static_assert(PAGE_TAG+MOD_ROWS_INTEL<=8,"the tag is below the menu's alignment");
 // The runtime's row runs the game's plain parent handler (main+0x838fcc, which answers every op but 3) with a `this`
 // adjusted by one byte. No object of the game sits at an odd address, so the handler's hook (rt_mod_menu_row) knows
