@@ -187,7 +187,7 @@ static void wasm_too(const char *dir, const char *json, size_t n, const char *ke
         snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return;
     int draws = 0;
     const int code = wasm_wrong(path, why, sizeof why, &draws);
-    if (!code && !draws && !strcmp(key, "draw")) refused(json, n, out, MOD_NOTE_WASM_FILE, MOD_EFFECT_VALUE, key, "it exports no draw");
+    if (!code && !draws && !strcmp(key, "draw")) refused(json, n, out, MOD_NOTE_DRAW_NONE, MOD_EFFECT_VALUE, key, "");
     if (!code || said) return;
     ModNote *x = refused(json, n, out, code, MOD_EFFECT_MOD, key, code == MOD_NOTE_WASM_FILE ? why : name);
     if (code == MOD_NOTE_SCRIPT_BIG) reason(x->b, sizeof x->b, "1 MB");
@@ -299,7 +299,7 @@ void cat_note_text(const ModNote *n, char *out, size_t cap) {
         T(FORM), T(NUMBERED), T(SETTINGS), [MOD_NOTE_WAS] = UI_CAT_CHECK_WAS,
         [MOD_NOTE_RULES] = UI_CAT_CHECK_RULES, [MOD_NOTE_REQUIRES] = UI_CAT_CHECK_REQUIRES, T(FOLDER_ID), T(SCRIPT_NAME), T(SCRIPT_MISSING), T(SCRIPT_BIG), T(SCRIPT_COMPILED), [MOD_NOTE_SCRIPT_LINK] = UI_CAT_CHECK_SCRIPT_LINK,
         [MOD_NOTE_WASM_REQUIRES] = UI_CAT_CHECK_WASM_REQUIRES, [MOD_NOTE_WASM_API] = UI_CAT_CHECK_WASM_API,
-        [MOD_NOTE_WASM_FILE] = UI_CAT_CHECK_WASM_FILE, [MOD_NOTE_DRAW_NAME] = UI_CAT_CHECK_DRAW_NAME, [MOD_NOTE_DRAW_REQUIRES] = UI_CAT_CHECK_DRAW_REQUIRES, T(INI_LINE)};
+        [MOD_NOTE_WASM_FILE] = UI_CAT_CHECK_WASM_FILE, [MOD_NOTE_DRAW_NAME] = UI_CAT_CHECK_DRAW_NAME, [MOD_NOTE_DRAW_REQUIRES] = UI_CAT_CHECK_DRAW_REQUIRES, [MOD_NOTE_DRAW_NONE] = UI_CAT_CHECK_DRAW_NONE, T(INI_LINE)};
 #undef T
     static const UiTextId does[MOD_EFFECTS] = {
         UI_CAT_NOTE_DOES_NONE, UI_CAT_NOTE_DOES_CUT, UI_CAT_NOTE_DOES_DEFAULT, UI_CAT_NOTE_DOES_VALUE, UI_CAT_NOTE_DOES_ENTRY,

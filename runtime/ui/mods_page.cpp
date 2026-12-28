@@ -199,7 +199,7 @@ static bool row_title(const char *label,bool selected) {
     return pressed;
 }
 
-// Whether switching the script mod applies at once (mod_in_play.h, and its script when that runs: it may have made what only a start can).
+// Whether switching the mod applies at once (mod_in_play.h, and its script when that runs: it may have made what only a start can).
 // Its folder is looked at once, and again when the library changed. at: 0 the library's open row, 1 the script chosen below.
 static ModSnapshot *lua_snapshot;   // the snapshot mods_page draws (lua_page_set's action names its generation)
 static uint64_t library_gen;        // the library's, as last drawn
@@ -798,7 +798,7 @@ static bool library(float scale,bool focus_first) {
         }
         if(r.notes[0]){ImGui::PushTextWrapPos(0);ImGui::TextDisabled("%s",r.notes);ImGui::PopTextWrapPos();}
         if(!(r.builtin&&r.no_files)){   // our own mod without game files: the line about them (the next area, saves) isn't so
-            const char *kind=menu_text(strcmp(r.kind,"lua")?UI_MODS_KIND_ROMFS:!r.installed?UI_MODS_KIND_LUA_NEW:in_play(r.id,0)?UI_MODS_KIND_LUA_NOW:UI_MODS_KIND_LUA);
+            const char *kind=menu_text(strcmp(r.kind,"lua")?(r.no_files&&r.installed&&in_play(r.id,0)?UI_MODS_KIND_NOW:UI_MODS_KIND_ROMFS):!r.installed?UI_MODS_KIND_LUA_NEW:in_play(r.id,0)?UI_MODS_KIND_LUA_NOW:UI_MODS_KIND_LUA);
             ImGui::PushTextWrapPos(0);ImGui::TextDisabled("%s",kind);ImGui::PopTextWrapPos();
 #ifdef XCX_MOD_UI_TESTING
             snprintf(lib_pane_kind,sizeof lib_pane_kind,"%s",kind);

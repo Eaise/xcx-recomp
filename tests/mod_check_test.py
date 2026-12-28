@@ -215,13 +215,13 @@ class GameTest(Laid, unittest.TestCase):
                 ({'draw': 'box.wasm', **need}, DRAWS, []), ({'draw': 'box.wasm'}, DRAWS, [['error', 'draw-requires', 'value']]),
                 ({'draw': 'box.wasm', 'requires': ['wasm-mods']}, DRAWS, [['error', 'draw-requires', 'value']]),
                 *(({'draw': bad, **need}, DRAWS, [['error', 'bad-draw-name', 'value']]) for bad in ('Box.wasm', 'box.lua', '.wasm', '../box.wasm', 'b' * 70 + '.wasm', 5)),
-                ({'draw': 'box.wasm', **need}, WASM, [['error', 'wasm-file', 'value']]),   # a module the game takes, with nothing to draw
+                ({'draw': 'box.wasm', **need}, WASM, [['error', 'draw-none', 'value']]),   # a module the game takes, with nothing to draw
                 ({'draw': 'box.wasm', **need}, None, [['error', 'script-missing', 'mod']]),
                 ({'draw': 'box.wasm', **need}, b'hello', [['error', 'wasm-file', 'mod']]),
                 ({'draw': 'box.wasm', **need}, b'\0' * ((1 << 20) + 1), [['error', 'script-big', 'mod']]),
                 # one file for both: what is wrong with it is said once
                 ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, DRAWS, []),
-                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, WASM, [['error', 'wasm-file', 'value']]),
+                ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, WASM, [['error', 'draw-none', 'value']]),
                 ({'script': 'box.wasm', 'draw': 'box.wasm', 'requires': ['wasm-mods', 'wasm-draw']}, b'hello', [['error', 'wasm-file', 'mod']]))):
             with self.subTest(data, n=n):
                 folder = self.made(f'draw-{n}', data, 'box.wasm' if body is not None else None, body)

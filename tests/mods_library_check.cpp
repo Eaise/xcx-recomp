@@ -14,7 +14,8 @@ static ModLibView test_view;
 extern "C" {
 __attribute__((weak)) void modlib_snapshot(ModLibView *v) { *v = test_view; }
 __attribute__((weak)) void modlib_refresh(void) {}
-__attribute__((weak)) int mod_in_play(const char *dir) { return strstr(dir, "live") != nullptr; }
+static bool alpha_live;   // what alpha's files say
+__attribute__((weak)) int mod_in_play(const char *dir) { return strstr(dir, "live") != nullptr || (alpha_live && strstr(dir, "alpha")); }
 __attribute__((weak)) const char *romfs_mods_dir(void) { return "mods"; }
 // the test hooks are off here (XCX_NAV_TRACE's call sits behind TEST_HOOKS_ON())
 __attribute__((weak)) int g_test_hooks;
@@ -286,6 +287,18 @@ int main() {
     alpha.no_files = 1;
     frame();
     verify(!lib_pane_kind[0], "one of ours without game files says nothing about them");
+    // anyone else's without game files (rules, settings or a drawing): at once when its files say so
+    const int was_installed = alpha.installed;
+    alpha.builtin = 0, alpha.installed = 1, test_view.generation++;
+    frame();
+    verify(!strcmp(lib_pane_kind, menu_text(UI_MODS_KIND_ROMFS)), "one with a part that a start reads is said to switch at once");
+    alpha_live = true, test_view.generation++;
+    frame();
+    verify(!strcmp(lib_pane_kind, menu_text(UI_MODS_KIND_NOW)), "a mod without game files does not say that switching applies at once");
+    alpha.no_files = 0, test_view.generation++;
+    frame();
+    verify(!strcmp(lib_pane_kind, menu_text(UI_MODS_KIND_ROMFS)), "one with game files is said to switch at once");
+    alpha_live = false, alpha.installed = was_installed, test_view.generation++;
     alpha.builtin = alpha.no_files = 0;
 
     // the question before an install replaces a folder: in its mod's pane alone, in the place of that mod's buttons

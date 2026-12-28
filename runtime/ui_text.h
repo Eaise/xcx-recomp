@@ -286,7 +286,7 @@ typedef enum {
     UI_MODS_STATE_OFF, UI_MODS_STATE_UPDATE, UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
     UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED, UI_MODS_BY,
-    UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA, UI_MODS_KIND_LUA_NOW, UI_MODS_KIND_LUA_NEW,
+    UI_MODS_SOURCE, UI_MODS_KIND_ROMFS, UI_MODS_KIND_LUA, UI_MODS_KIND_LUA_NOW, UI_MODS_KIND_LUA_NEW, UI_MODS_KIND_NOW,
     UI_MODS_EMPTY, UI_MODS_LUA, UI_MODS_NO_LUA, UI_MODS_STATE_PARTS, UI_MODS_HIDDEN,
     // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
     // ui/mods_page.cpp). %s: the names, in the order of the English text
@@ -523,6 +523,7 @@ typedef enum {
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DRAW_NAME,             // %s: as written
     UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_DRAW_NONE,
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     UI_TEXT_COUNT
 } UiTextId;
