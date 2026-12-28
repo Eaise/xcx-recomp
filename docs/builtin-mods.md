@@ -1,7 +1,7 @@
 # Built-in mods
 
-Some mods come with XCX Recomp itself: optional changes that need code in the port as well as data, so they ship with
-the build that has that code. They are game-file mods like any other: each has a row in the F1 menu's Mods tab and in
+Some mods come with XCX Recomp itself: optional changes, most of which need code in the port as well as data, so they ship with
+the build that has that code. Kill Chain has none there: it is made of what any mod can use. They are game-file mods like any other: each has a row in the F1 menu's Mods tab and in
 XCX Setup's Mods tab, with its own switch and description. They come in two ways:
 
 - **As a folder XCX Setup installs** ([mod-folders.md](mod-folders.md)): Bigger Item Stacks, Target Lines and Kill Chain. Setup puts

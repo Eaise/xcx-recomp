@@ -1,7 +1,7 @@
 # Our own mods as folders
 
-A feature whose code is part of XCX Recomp can be a mod with a folder in `mods/`, as any other mod is. The code is in `xcx.exe`;
-everything else of the feature is in its folder: what it is called, its page and pictures, its settings, its texts, its
+A feature whose code is part of XCX Recomp can be a mod with a folder in `mods/`, as any other mod is. Its code is in `xcx.exe`, or,
+as for [Kill Chain](kill-chain.md), in the folder too, as rules and a script; everything else of the feature is in its folder: what it is called, its page and pictures, its settings, its texts, its
 tutorial, its artwork. On or off is in `mods/romfs-enabled.txt` and the choices are in `mod-settings/<id>.ini`, as for any
 mod. Nothing of a mod is in `xcx.ini`.
 
@@ -24,7 +24,7 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 
 | Path | Holds |
 |---|---|
-| `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
+| `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `requires`, `logic` ([mod-logic.md](mod-logic.md)), `draw`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
 | `library.ini` | name, descriptions, `builtin = 1`, `default` ([builtin-mods.md](builtin-mods.md)) |
 | `README.md`, `README.<lang>.md` | what the mod is and does, for the player |
 | `CHANGELOG.md`, `CHANGELOG.<lang>.md` | what each version brought: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
@@ -120,4 +120,5 @@ The mod keeps working. Each thing that doesn't match falls back alone:
 
 A mod is stopped only when it asks for that, with `"requires": ["<id>-<number>"]` ([mod-state.md](mod-state.md), "Mods that need a
 capability"): for data tables or patches that would harm a save, crash, or change the game wrongly with other code. The code
-registers every number it still works with, so an older folder goes on working. A folder without data has no reason to ask.
+registers every number it still works with, so an older folder goes on working. A folder without data asks only when it
+has rules or a script: for the capabilities they use.

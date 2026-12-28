@@ -1,11 +1,12 @@
 """Kill Chain (tools/data/builtin-mods/kill-chain): its script is the one its source makes, it asks only for what the build has, and it goes through
-the checks a player's PC makes. Its rules are in tests/mod_rules_test.py, its folder in tests/mod_folders_test.py. No game files.
+the checks a player's PC makes. Its rules are in tests/mod_rules_test.py, its drawing in tests/mod_wasm_test.py, its folder in tests/mod_folders_test.py. No game files.
 
     python tests/kill_chain_test.py    (XCX_WASM_CC=<zig, the version tools/wasm_mod/make_ours.py names> compiles main.c again and compares every
                                         byte; XCX_REQUIRE_ZIG=1 makes its absence a failure. XCX_CLANG=<clang> for the check of the module)
 """
 import json
 import os
+import re
 import shutil
 import sys
 import unittest
@@ -58,6 +59,11 @@ class KillChain(unittest.TestCase):
                 self.fail('no clang (XCX_CLANG)')
             self.skipTest('no clang')
         self.assertEqual(build_mod.check((MOD / 'main.wasm').read_bytes(), cc)[:4], b'\0asm')
+
+    def test_the_counter_has_the_levels_of_the_rules(self):
+        levels = re.search(r'LEVELS\[\] = \{(.*)\};', (MOD / 'main.c').read_text(encoding='utf-8')).group(1)
+        m = json.loads((MOD / 'mod.json').read_text(encoding='utf-8'))
+        self.assertEqual([[int(a), int(b)] for a, b in re.findall(r'\{(\d+), (\d+)\}', levels)], m['logic']['tables']['levels'])
 
     def test_it_names_what_it_needs(self):
         m = json.loads((MOD / 'mod.json').read_text(encoding='utf-8'))

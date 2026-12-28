@@ -46,7 +46,7 @@ void tutorials_picture(const char *name, const unsigned char *jpeg, size_t n);
 // be used (logged). Its owner in the mod state is the mod's id, so saves that have seen it don't show it again. Called by the
 // feature's own init and frame on the game thread, nobody else (runtime/tutorials_mod.c).
 int tutorials_from_mod(const char *mod, int add);
-// The same for a mod that is not ours, on the game thread while it is on (mod_tutorials.c): owner is its id in the mod state,
+// The same for a mod with no code in the game (a player's, or one of ours without "features"), on the game thread while it is on (mod_tutorials.c): owner is its id in the mod state,
 // and its tutorial's id is "mod.<owner>", whatever its mod.json says. Its files are read once in a run; one that couldn't be
 // used is tried again when its mod.json has changed. *at_start: it asks to open the first time the mod is on in a save.
 enum { TUTORIAL_MANIFEST_MAX = 1024 * 1024 };   // a mod.json up to this is read, as everywhere

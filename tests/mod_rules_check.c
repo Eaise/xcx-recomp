@@ -33,8 +33,8 @@ uint64_t kern_now_ns(void) { return now_ns; }
 static uint32_t loads = 1;
 uint32_t mod_state_loads(void) { return loads; }
 uint32_t mod_state_save_loads(void) { return loads; }
-static int tutorials_asked;
-int mod_tutorials_ask(const char *owner) { return tutorials_asked += !strcmp(owner, "reef"), 1; }
+static int tutorials_asked, chain_asked;
+int mod_tutorials_ask(const char *owner) { return tutorials_asked += !strcmp(owner, "reef"), chain_asked += !strcmp(owner, "kill-chain"), 1; }
 uint32_t mod_state_switches(void) { return 0; }
 static int current = 1;   // 0: a load under way
 int mod_state_current(void) { return current; }
@@ -1012,6 +1012,8 @@ static void kill_chain(const char *path) {
     uint32_t chain = 0, kind = 0, breaks = 0, broke = 0, top = 0, wrong = 0, partners = 0;
     for (int i = 0; i < 20000; i++) {
         r = mix(r);
+        int asks = 0;
+        chain_asked = 0;
         if (r % 100 == 0) {
             static const uint32_t moves[] = {MOD_EV_FAST_TRAVELED, MOD_EV_PARTY_WIPED, MOD_EV_ZONE_MOVED, MOD_EV_CITY_ENTERED};
             fire(moves[r / 100 % 4], 1, 2, 0);
@@ -1026,10 +1028,10 @@ static void kill_chain(const char *path) {
                 if (chain >= 5) breaks++, broke = chain;
                 chain = 0, kind = k;
             }
-            chain += own;
+            chain += own, asks = own && chain >= 5;   // for its tutorial, which opens once in a save
         }
         wrong += mod_answer(BONUS) != (chain < 5 ? 0u : chain < 10 ? 5u : chain < 20 ? 10u : chain < 35 ? 15u : 20u) ||
-                 val("kill-chain", "chain") != chain || val("kill-chain", "breaks") != breaks || val("kill-chain", "broke") != broke;
+                 val("kill-chain", "chain") != chain || val("kill-chain", "breaks") != breaks || val("kill-chain", "broke") != broke || chain_asked != asks;
         top = chain > top ? chain : top;
     }
     WANT(!wrong && top >= 35 && partners > 1000, "%u of 20000 wrong (longest chain %u, %u by a partner)", wrong, top, partners);

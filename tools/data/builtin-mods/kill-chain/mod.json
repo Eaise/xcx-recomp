@@ -4,9 +4,6 @@
   "all_or_nothing": true,
   "scope": "save",
   "coop": "local",
-  "saves_need": {
-    "which": "none"
-  },
   "applies": "live",
   "requires": [
     "answer-chest-bonus",

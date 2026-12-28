@@ -9,6 +9,7 @@ same bytes with it, whatever the folder or the PC is called. --check writes noth
 one that differs. tests/kill_chain_test.py does the same where that compiler is (XCX_WASM_CC=<zig>), and checks MADE everywhere.
 
 MADE keeps the SHA-256 of both files as they were made, so a main.c changed without a new main.wasm is found with no compiler at all.
+A change to FLAGS or mod_api.h is found by --check.
 """
 import argparse
 import hashlib
@@ -77,8 +78,7 @@ def main():
         sys.exit(f'{a.zig} was not found or is not Zig {VERSION}: another version gives other bytes')
     made = json.loads(MADE.read_text(encoding='utf-8')) if MADE.is_file() else {}
     wrong = []
-    for mod in a.mods or ours():
-        new = compiled(mod, a.zig)
+    for mod, new in [(m, compiled(m, a.zig)) for m in a.mods or ours()]:   # all compile before one is written
         if a.check:
             old = (MODS / mod / 'main.wasm').read_bytes()
             why = stale(mod, made) or (None if new == old else f'{mod}: main.wasm is {sha(old)}, main.c makes {sha(new)}')

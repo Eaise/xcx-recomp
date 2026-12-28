@@ -13,10 +13,12 @@ the odds of a better chest, with a counter under the minimap:
 | 20 | 15 |
 | 35 | 20 |
 
+The defeat that reaches a level already counts for the chest of that enemy.
+
 A rank an enemy can't drop stays at no chance, so a chain never gives a chest the game wouldn't.
 
 The switch applies in play, and starts a new chain. With the mod off, chests are as in the game. It needs game version 2.0.0: on
-another version it is left out, and its row says so.
+another version it is left out.
 
 The first time you turn it on, the game makes the mod ready with the tools of XCX Setup, which takes a moment. So Setup has to stay
 on this PC. When the game can't find it, or finds one that is too old, the mod stays off and its row says what to do
@@ -56,6 +58,7 @@ move again at once.
 ## Limits
 
 - The chain is not saved.
+- An enemy that dies without the game counting it for you, such as by a fall, may end your chain when you play alone.
 - An enemy the game counts no family for chains only with others of exactly its kind, and doesn't light the counter.
 
 ## How it works
