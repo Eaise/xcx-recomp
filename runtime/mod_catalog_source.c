@@ -18,6 +18,7 @@
 
 #include "builtin_mods.h"
 #include "host.h"
+#include "mod_catalog_attention.h"
 #include "mod_catalog_deps.h"
 #include "mod_catalog_features.h"
 #include "mod_data_pages.h"
@@ -36,6 +37,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+int menu_is_open(void);   // ui/menu.h, which needs Vulkan's headers
 
 #define WANTED_MS 3000    // the list asked for within this: keep the rows current; past it the thread sleeps
 #define JSON_BYTES (1024u * 1024u)   // of a mod.json
@@ -365,6 +368,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         const int health = code->health(no, sizeof no);
         note(r, health, no);
     }
+    cat_attention_row(r);   // what the merges said (mod_catalog_attention.c)
     for (int i = 0; i < nprio && !(ours && feature_only); i++)   // no game files, no place among those that have some
         if (!strcmp(prio[i], r->id)) r->load_rank = i + 1;
 
@@ -550,6 +554,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
         if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        if (p->unsure > g->unsure) g->unsure = p->unsure;
         if (p->health > g->health) {   // the worst part's reason, with its name
             char name[CAT_NAME];
             part_name(plib[i], name, sizeof name);
@@ -696,7 +701,8 @@ static void worker(void *arg) {
         const uint64_t now = plat_now_ms();
         soon = 0;
         uint64_t gen = sources_generation();
-        if (gen == last_gen && now - last_ms < REBUILD_MS) continue;
+        const int clashes = menu_is_open() && cat_attention_poll();   // it may merge data tables, which play is not to pay for
+        if (!clashes && gen == last_gen && now - last_ms < REBUILD_MS) continue;
         if (!build(work_set, first)) {   // the library hasn't looked yet: again at the next tick
             soon = short_ticks > 0 && short_ticks--;
             continue;

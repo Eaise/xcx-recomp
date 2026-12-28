@@ -14,6 +14,17 @@
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
+//   tag:<id>:<flags>:<text>          bdat_merge_mod_tag's verdict
+//   lap:<lo>:<hi>:<key>:<table hex>:<name>:<same>:<differ>:<fhi hex>:<flo hex>[:<column hex>]
+//                                    an overlap of the merges (bdat_merge_overlaps), its names the ids; again for the
+//                                    same pair, key and table replaces it (a mod's values changed)
+//   clashes:<id>                     "clash <other>|<setting>|<wins>|<acked>|<differ>|<winner>" per clash of the row
+//   ack:<id>:<n>:<0|1>               acknowledge (1) or undo (0) clash n of the row: "ack <written>", then a new set
+//   acks                             "acks <the file's lines, ; between>"
+//   next:<0 same|1 checking|2 made ahead>   what romfs_mods_next says, and a new set
+//   ahead                            the overlaps so far are of the merge made ahead, not this run's
+//   unknown:<id>                     nothing can say yet what the next start's tables make of it (romfs_mods_next_unknown)
+//   in-play                          whether the tables of the next start are asked for with the menu closed, and open
 //   rules-off:<id>                   the mod's rules were left out
 //   nohooks                          a game build without the 2.0.0 hooks (rt_target_lines_available: 0)
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
@@ -33,6 +44,8 @@
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
 // The environment's OURS=<ids, spaces between> are the marked mods (builtin_mods_moved).
+#include "../runtime/bdat_merge.h"
+#include "../runtime/mod_catalog_attention.h"
 #include "../runtime/mod_catalog_source.h"
 #include "../runtime/mod_data_pages.h"
 #include "../runtime/mod_ids.h"
@@ -80,7 +93,8 @@ static ModLibView lib;
 static int offline;
 static uint64_t late_ms, first_look_ms;   // late:<ms>
 static PlatMutex lib_lock = PLAT_MUTEX_INIT;
-static char unmet_id[65], unmet_why[ROMFS_MOD_WHY];
+static char unmet_id[65], unmet_why[ROMFS_MOD_WHY], tag_id[65], tag_text[200];
+static int tag_flags;
 static void field(char **p, char *out, size_t cap) {
     char *tab = strchr(*p, '\t');
     size_t n = tab ? (size_t)(tab - *p) : strcspn(*p, "\r\n");
@@ -233,6 +247,39 @@ int mod_status_rules_off(const char *id, char *out, size_t cap) {
 }
 const char *mod_whole_game_version(void) { return "2.0.0"; }
 const char *romfs_mods_dir(void) { return mods; }
+static BdatOverlap laps[16];
+static int nlaps;
+int bdat_merge_overlaps(BdatOverlap *out, int cap) {
+    int n = nlaps < cap ? nlaps : cap;
+    memcpy(out, laps, (size_t)n * sizeof *out);
+    return n;
+}
+// next:<0 same|1 checking|2 made ahead>: what romfs_mods_next says; ahead: the laps so far are of the merge made ahead
+static int next_is;
+static char next_unknown_id[65];
+static int next_asked;   // each asking may start a merge
+int romfs_mods_next(void) { __atomic_add_fetch(&next_asked, 1, __ATOMIC_RELAXED); return __atomic_load_n(&next_is, __ATOMIC_ACQUIRE); }
+static int menu_open = 1;
+int menu_is_open(void) { return __atomic_load_n(&menu_open, __ATOMIC_ACQUIRE); }
+int romfs_mods_next_unknown(const char *id) { return !strcmp(id, next_unknown_id); }
+int romfs_mods_in_tables(const char *id) { return strcmp(id, "old-weather") != 0; }
+static BdatOverlap laps2[16];
+static int nlaps2;
+int bdat_merge_next_overlaps(BdatOverlap *out, int cap) {
+    int n = nlaps2 < cap ? nlaps2 : cap;
+    memcpy(out, laps2, (size_t)n * sizeof *out);
+    return n;
+}
+int bdat_merge_ahead_mod_tag(const char *id, char *out, size_t cap, int *flags) {
+    (void)id; (void)out; (void)cap; (void)flags;
+    return 0;
+}
+int bdat_merge_mod_tag(const char *id, char *out, size_t cap, int *flags) {
+    if (strcmp(id, tag_id)) return 0;
+    snprintf(out, cap, "%s", tag_text);
+    *flags = tag_flags;
+    return 1;
+}
 static int no_hooks;
 // No built-in mod bytes here (runtime/builtin_mods.c): a built-in row's card is its folder's mod.json.
 int builtin_mods_file(const char *id, const char *path, const unsigned char **data, size_t *size) {
@@ -265,6 +312,21 @@ const char *menu_text(UiTextId id) {
     case UI_MODS_READY: return "from the next start";
     case UI_MODS_UNBUILT: return "On, not loaded. %s";
     case UI_MODS_STATE_LUA_LIMIT: return "On, but not running: only 64 script mods run at once";
+    case UI_CAT_LEFT_OUT: return "Some of its changes are left out (%s).";
+    case UI_CAT_CLASH_FYI_SAME: return "Makes some of the same changes as %s: nothing to do.";
+    case UI_CAT_CLASH_FYI_SAME_MORE: return "Makes some of the same changes as %s and other mods: nothing to do.";
+    case UI_CAT_CLASH_FYI_ALL: return "%s already makes every change it makes: nothing to do.";
+    case UI_CAT_CLASH_FYI_ALL_ABOVE: return "A mod above it already makes every change it makes: nothing to do.";
+    case UI_CAT_CLASH_LOSES: return "%s sets %s differently and wins (above it in Load order).";
+    case UI_CAT_CLASH_WINS: return "%s sets %s differently; this mod wins (above it in Load order).";
+    case UI_CAT_CLASH_MANY: return "Other mods set some of the same values differently (%d): see below.";
+    case UI_CAT_CLASH_TABLE: return "table %s of %s";
+    case UI_CAT_CLASH_ACKED: return "Acknowledged: %s wins over %s (%s).";
+    // setting names (a few)
+    case UI_CAT_TABLE_SQUAD_REWARDS: return fr ? "récompenses des missions" : "squad mission rewards";
+    case UI_CAT_TABLE_SQUAD_CREDITS: return fr ? "crédits des missions" : "credits from squad missions";
+    case UI_CAT_TABLE_ONLINE_MISSIONS: return "online missions";
+    case UI_CAT_TABLE_TEXTS: return "%s (texts)";
     // what mods need of each other, as runtime/ui_text.c has it in English
     case UI_CAT_NEED_MISSING: return "Needs %s: not installed";
     case UI_CAT_NEED_HAS: return "Needs %s: has %s";
@@ -335,9 +397,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|fyi=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|unmet=%s|making=%d|unsure=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->fyi);
+               r->source, r->homepage, (unsigned long long)r->size, r->unmet, r->making, r->unsure, r->fyi);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
         const CatSetting *c = cat_setting(i);
@@ -378,6 +440,7 @@ static void settle(void) {
 
 // One command; 0 done, 1 failed (a timeout), 2 not understood.
 static int installed;
+static char settings_dir[1024];
 static int run_one(char *a) {
     if (!strncmp(a, "lua:", 4)) {
         ModView v;
@@ -390,6 +453,65 @@ static int run_one(char *a) {
         v.status = atoi(st + 1);
         snprintf(v.diagnostic, sizeof v.diagnostic, "%s", diag + 1);
         mod_ui_publish(&v);
+        return 0;
+    }
+    if (!strncmp(a, "next:", 5)) {   // and the rows made anew for it
+        uint64_t gen = cat_generation();
+        __atomic_store_n(&next_is, atoi(a + 5), __ATOMIC_RELEASE);
+        return installed && !next_set(gen) ? 1 : 0;
+    }
+    if (!strcmp(a, "in-play")) {   // the menu closed while something still asks for the rows (an install's end does), then open again
+        for (int open = 0; open < 2; open++) {
+            __atomic_store_n(&menu_open, open, __ATOMIC_RELEASE);
+            for (int i = 0; i < 12; i++) {
+                if (i == 2) __atomic_store_n(&next_asked, 0, __ATOMIC_RELAXED);   // what it was at when the menu closed is over
+                cat_refresh(), plat_sleep_ms(100);
+            }
+            printf("menu %s: the next start's tables were%s asked for\n", open ? "open" : "closed", __atomic_load_n(&next_asked, __ATOMIC_RELAXED) ? "" : " not");
+        }
+        return 0;
+    }
+    if (!strncmp(a, "unknown:", 8)) {
+        snprintf(next_unknown_id, sizeof next_unknown_id, "%s", a + 8);
+        return 0;
+    }
+    if (!strncmp(a, "ahead", 5)) {   // the overlaps so far are the merge's made ahead, not this run's
+        memcpy(laps2, laps, sizeof laps2), nlaps2 = nlaps, nlaps = 0;
+        return 0;
+    }
+    if (!strncmp(a, "tag:", 4)) {
+        char *c = strchr(a + 4, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        snprintf(tag_id, sizeof tag_id, "%s", a + 4);
+        tag_flags = atoi(c + 1);
+        snprintf(tag_text, sizeof tag_text, "%s", d + 1);
+        return 0;
+    }
+    if (!strncmp(a, "lap:", 4)) {
+        char *f[9];
+        f[0] = a + 4;
+        for (int i = 1; i < 9; i++)
+            if (!(f[i] = strchr(f[i - 1], ':'))) return 2;
+            else *f[i]++ = 0;
+        BdatOverlap o;
+        memset(&o, 0, sizeof o);
+        snprintf(o.lo, sizeof o.lo, "%s", f[0]), snprintf(o.lo_name, sizeof o.lo_name, "%s", f[0]);
+        snprintf(o.hi, sizeof o.hi, "%s", f[1]), snprintf(o.hi_name, sizeof o.hi_name, "%s", f[1]);
+        snprintf(o.key, sizeof o.key, "%s", f[2]);
+        o.table = (uint32_t)strtoul(f[3], NULL, 16);
+        snprintf(o.name, sizeof o.name, "%s", f[4]);
+        o.same = (unsigned)atoi(f[5]), o.differ = (unsigned)atoi(f[6]);
+        char *col = strchr(f[8], ':');   // the optional column: every value set differently is in it
+        if (col) *col++ = 0, o.col = (uint32_t)strtoul(col, NULL, 16);
+        o.fhi = strtoull(f[7], NULL, 16), o.flo = strtoull(f[8], NULL, 16);
+        int i = 0;
+        while (i < nlaps && !(laps[i].table == o.table && !strcmp(laps[i].lo, o.lo) && !strcmp(laps[i].hi, o.hi) &&
+                              !strcmp(laps[i].key, o.key)))
+            i++;
+        if (i == nlaps && nlaps < 16) nlaps++;
+        if (i < nlaps) laps[i] = o;
+        plat_sleep_ms(600);   // the attention's read of the overlaps is older than its half second
         return 0;
     }
     if (!strncmp(a, "rules-off:", 10)) {
@@ -515,6 +637,31 @@ static int run_one(char *a) {
         if (!c) return 2;
         *c = 0;
         printf("has %d\n", cat_text_has(a + 4, c + 1));
+    } else if (!strncmp(a, "clashes:", 8)) {
+        CatClash c[16];
+        int n = cat_attention_clashes(a + 8, c, 16);
+        for (int i = 0; i < n; i++)
+            printf("clash %s|%s|%d|%d|%u|%s\n", c[i].other, c[i].setting, c[i].wins, c[i].acked, c[i].differ,
+                   c[i].winner_name);
+    } else if (!strncmp(a, "ack:", 4)) {
+        char *c = strchr(a + 4, ':'), *d = c ? strchr(c + 1, ':') : NULL;
+        if (!d) return 2;
+        *c = *d = 0;
+        CatClash list[16];
+        int n = cat_attention_clashes(a + 4, list, 16), k = atoi(c + 1);
+        if (k < 0 || k >= n) return 2;
+        uint64_t gen = cat_generation();
+        printf("ack %d\n", cat_attention_ack(&list[k], atoi(d + 1)));
+        if (!next_set(gen)) return 1;
+    } else if (!strcmp(a, "acks")) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/mod-catalog-acks.txt", settings_dir);
+        uint64_t n = 0;
+        char *text = (char *)plat_file_read(path, &n);
+        printf("acks ");
+        for (uint64_t i = 0; text && i < n; i++) putchar(text[i] == '\n' ? ';' : text[i]);
+        printf("\n");
+        free(text);
     } else return 2;
     fflush(stdout);
     return 0;
@@ -526,6 +673,10 @@ int main(int argc, char **argv) {
     snprintf(lang, sizeof lang, "%s", argv[3]);
     mod_data_pages_root(mods);
     mod_settings_directory(argv[2]);
+    snprintf(settings_dir, sizeof settings_dir, "%s", argv[2]);
+    char acks[1200];
+    snprintf(acks, sizeof acks, "%s/mod-catalog-acks.txt", argv[2]);
+    cat_attention_ack_file(acks);
     read_lib();
     for (int i = 4; i < argc; i++) {
         int r = run_one(argv[i]);

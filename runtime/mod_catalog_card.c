@@ -8,6 +8,7 @@
 // too), and every value the card gives is checked on its own: a bad one is dropped with a line for the log. A text that is
 // not UTF-8, as an editor saves it in an old Windows encoding, costs that value only.
 #include "mod_catalog_card.h"
+#include "mod_catalog_source.h"
 #include "mod_catalog_deps.h"
 #include "text_clean.h"
 #include "ui_text.h"
@@ -725,6 +726,41 @@ int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWa
     }
     *r = t;
     return 1;
+}
+
+unsigned cat_card_traits(const char *json, size_t n, int *live) {
+    J j = {json, json + n, 0, NULL, NULL, NULL};
+    *live = 0;
+    CatRow *r = json ? calloc(1, sizeof *r) : NULL;   // only its categories are read
+    if (!r) return 0;
+    if (n >= 3 && !memcmp(json, "\xef\xbb\xbf", 3)) j.p += 3;
+    int count = 0, on = 0;
+    char k[24];
+    if (open(&j, '{'))
+        while (member(&j, &count, k, sizeof k)) {
+            int m = 0;
+            if (!strcmp(k, "card") && at(&j, '{') && open(&j, '{')) {
+                while (member(&j, &m, k, sizeof k)) {
+                    if (!strcmp(k, "category")) categories(&j, r);
+                    else if (!skip(&j, 2)) break;
+                    if (j.bad) break;
+                }
+            } else {
+                if (!strcmp(k, "logic")) on = 1;
+                if (!strcmp(k, "features") && at(&j, '[')) {
+                    J list = j;
+                    list.p++;
+                    if (!at(&list, ']')) on = 1;
+                }
+                skip(&j, 1);
+            }
+            if (j.bad) break;
+        }
+    ws(&j);
+    const unsigned traits = !j.bad && j.p == j.e && (r->cats >> CAT_CATEGORY_CHEATS & 1u) ? CAT_TRAIT_CHEATS : 0;
+    free(r);
+    *live = traits && on;
+    return traits;
 }
 
 // ---- mod.ini: key=value lines (runtime/mod_package.c, manifest)

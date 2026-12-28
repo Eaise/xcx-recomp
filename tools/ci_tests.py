@@ -233,6 +233,8 @@ TESTS = [
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
+    (['tests/mod_catalog_lua_test.py', '-v'], BOTH, [], "a Lua mod's settings in the list of mods: the states and the texts"),
+    (['tests/mod_catalog_running_test.py', '-v'], BOTH, [], "a running mod in the Cheats category counts as a cheat for achievements"),
     (['tests/ui_plural_test.py', '-v'], BOTH, [], "counted menu texts: one and many in English"),
 ]
 
