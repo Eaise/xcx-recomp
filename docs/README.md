@@ -52,7 +52,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [World detail](world-detail.md) | how far out grass, objects and crowds appear, and grass that bends as you walk through it |
 | [Day and night](day-and-night.md) | how long a day lasts, dawn and dusk, how dark the night gets |
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
-| [Colour](color.md) | brightness, contrast, saturation and gamma on the SDR present, with colour profiles |
+| [Color](color.md) | brightness, contrast, saturation and gamma on the SDR present, with color profiles |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
 | [Battle spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |

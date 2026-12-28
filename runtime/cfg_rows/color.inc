@@ -1,4 +1,4 @@
-// Present colour adjustment (vk_color.c): brightness, contrast, saturation and gamma on the SDR present path.
+// Present color adjustment (vk_color.c): brightness, contrast, saturation and gamma on the SDR present path.
 CFG_ROW("COLOR_PRESET", "display", "default", "default|vivid|clarity|custom", LIVE)
 CFG_CREDIT("COLOR_PRESET", NULL, "ShannoonRuaaa", "TotK Recomp")
 CFG_ROW("COLOR_BRIGHTNESS", "display", "0", "-30..30", LIVE)

@@ -1,13 +1,13 @@
-# Colour
+# Color
 
 Five settings adjust the game's picture on the SDR present path: brightness, contrast, saturation and gamma, chosen
-through a colour profile. They are the **Colour** group on the F1 menu's Display tab, between Brightness and HDR, and
+through a color profile. They are the **Color** group on the F1 menu's Display tab, between Brightness and HDR, and
 the `[display]` section of `xcx.ini` (`color_*`). All apply at once while playing, change no game files and save
 nothing.
 
 | Row | Key | Values | Default |
 |---|---|---|---|
-| Colour profile | `color_preset` | `default`, `vivid`, `clarity`, `custom` | `default` |
+| Color profile | `color_preset` | `default`, `vivid`, `clarity`, `custom` | `default` |
 | Brightness | `color_brightness` | -30 to 30, % added | `0` |
 | Contrast | `color_contrast` | 70 to 150, % | `100` |
 | Saturation | `color_saturation` | 50 to 200, % | `100` |
@@ -31,12 +31,12 @@ again sets the four values together.
 One compute pass (`runtime/shaders/color_grade.comp`, recorded by `runtime/vk_color.c`) reads the crop rectangle of
 the game's picture and writes an RGBA16F image of its size, which FSR 1 (or Bilinear + sharpen) or the final bilinear
 blit then scales to the window. It is the same pass TotK Recomp uses, with the same order and ranges: brightness is
-added to every colour, contrast moves colours away from mid-grey, saturation mixes each colour against its Rec. 709
+added to every color, contrast moves colors away from mid-gray, saturation mixes each color against its Rec. 709
 luma, then gamma is a power curve, and the result is clamped to 0..1.
 
 The HUD is part of the game's picture, so it is adjusted with the scene. The F1 menu is drawn later, straight onto the
 swapchain image, so it stays unadjusted. On an HDR10 swapchain (`hdr = 1` with HDR on) the PQ encode pass
-(`vk_hdr_encode`) takes the image's place and the colour rows do not run; the adjustment is for the SDR path. The
+(`vk_hdr_encode`) takes the image's place and the color rows do not run; the adjustment is for the SDR path. The
 in-game Brightness row (`brightness`) is separate: it changes the gain of the game's own final tonemap.
 
 The values are read again whenever a setting changes, so edits through the menu or the test hooks take effect on the

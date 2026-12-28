@@ -843,7 +843,7 @@ static const char *present_note(void) {
 // ---- the tabs. Each holds one kind of setting, so a new one has an obvious place: Display how the picture reaches the
 // monitor, Graphics what the game draws, Game how it plays, Sound what it sounds like.
 
-// Colour adjustment (vk_color.c): a profile writes the four values (STS78721's colour profiles, issue #136); moving one
+// Color adjustment (vk_color.c): a profile writes the four values (STS78721's color profiles, issue #136); moving one
 // of them makes the profile Custom. As other changes made outside a row, the write to xcx.ini follows a moment later.
 static void rows_color(void) {
     static const struct { const char *name, *b, *c, *s, *g; } presets[] = {
@@ -873,7 +873,7 @@ static void rows_color(void) {
 }
 
 // Display: how the picture reaches the monitor (window, game resolution, presentation, frame rate, the card that draws
-// it), then its fit, brightness and colour, HDR, and the performance overlay. What the game draws is on the Graphics tab.
+// it), then its fit, brightness and color, HDR, and the performance overlay. What the game draws is on the Graphics tab.
 static void tab_display(float scale) {
     opt_begin("##display", scale);
     static const UiTextId mode[] = {UI_MENU_MODE_WINDOW, UI_MENU_MODE_BORDERLESS, UI_MENU_MODE_FULLSCREEN};

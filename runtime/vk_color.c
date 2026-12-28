@@ -1,8 +1,8 @@
-// Colour adjustment on the present: brightness, contrast, saturation and gamma of the game's picture, after the game
+// Color adjustment on the present: brightness, contrast, saturation and gamma of the game's picture, after the game
 // and before the FSR 1 pass or the blit scale it to the window. Settings XCX_COLOR_BRIGHTNESS (-30..30, % added),
 // XCX_COLOR_CONTRAST and XCX_COLOR_SATURATION (%, 100 = unchanged) and XCX_COLOR_GAMMA (exponent, 1 = unchanged), read
-// when the settings change; the menu's colour profiles only write these four. At the default values nothing is
-// recorded and the present is what it was. Design and preset values: STS78721's colour profiles (issue #136).
+// when the settings change; the menu's color profiles only write these four. At the default values nothing is
+// recorded and the present is what it was. Design and preset values: STS78721's color profiles (issue #136).
 //
 // One compute pass (shaders/color_grade.comp) reads the crop rectangle of the game's image and writes an RGBA16F image
 // of its size, which present_image then hands to FSR or the blit in place of the game's image. The HUD is part of that
@@ -64,7 +64,7 @@ static int init(VkCtx *c) {
         vkCreatePipelineLayout(c->device, &li, NULL, &C.layout) != VK_SUCCESS ||
         vkCreateSampler(c->device, &si, NULL, &C.sampler) != VK_SUCCESS ||
         vkCreateShaderModule(c->device, &mi, NULL, &m) != VK_SUCCESS) {
-        rt_log("colour adjustment: off, its pipeline could not be created");
+        rt_log("color adjustment: off, its pipeline could not be created");
         return 0;
     }
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -74,7 +74,7 @@ static int init(VkCtx *c) {
     VkResult r = vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &C.pipe);
     vkDestroyShaderModule(c->device, m, NULL);
     if (r != VK_SUCCESS) {
-        rt_log("colour adjustment: off, its pipeline could not be created");
+        rt_log("color adjustment: off, its pipeline could not be created");
         return 0;
     }
     return C.ok = 1;
