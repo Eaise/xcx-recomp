@@ -1901,8 +1901,10 @@ static void probe_storage(void) {
           "a save slot's file, not committed");
     CALL(S_CLOSE_FILE, h);
     CALL(S_UNMOUNT, U("save"));
-    CHECK(RES(S_MOUNT_SAVE, U("save"), U(uid)) == 0 && tx_commit() == 0 && fs_save_commits() == commits + 1,
-          "a slot dropped by Unmount does not count with the next Commit");
+    CHECK(RES(S_MOUNT_SAVE, U("save"), U(uid)) == 0 && RES(S_OPEN_FILE, U(&h), U("save:/probe.sav"), FS_OPEN_WRITE) == 0,
+          "MountSaveData again");
+    CALL(S_CLOSE_FILE, h);
+    CHECK(tx_commit() == 0 && fs_save_commits() == commits + 1, "a slot dropped by Unmount does not count with the next Commit");
     CHECK(RES(S_COMMIT, U("nomount")) == FS_R_PATH_NOT_FOUND, "Commit of an unknown mount");
 
     // paths
