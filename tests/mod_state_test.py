@@ -298,6 +298,16 @@ class ModState(unittest.TestCase):
         self.assertEqual(self.box(out)[0], ('box', ['304', '301:2', '303:6']))
         self.assertEqual(self.state()['mods']['reef']['values']['held/kelp'], 6)
 
+    def test_a_sum_of_two_counts_ends_at_255(self):
+        # an entry has 8 bits for the count; the "junk" mark above it (256 here) is no part of it and stays
+        for a, b, want in ((200, 200, 255), (255, 255, 255), (100, 100, 200), (256 + 200, 200, 256 + 255)):
+            with self.subTest(a=a, b=b):
+                self.box_mod()
+                self.run_script(*self.load(), f'boxput 303 {a}', 'present 1', *self.save())
+                out = self.run_script(f'blockput 1 303 {b}', *self.load(), 'vget reef held/kelp', 'box')
+                self.assertEqual(self.answers(out, 'vget'), [['1', str(want)]])
+                self.assertEqual(self.box(out)[0], ('box', ['304', f'303:{want}']))
+
     def test_mods_switched_off_while_the_game_runs_keep_the_box_until_the_next_load(self):
         self.box_mod()
         game = [f'{i}:1' for i in range(1, 301)]

@@ -523,7 +523,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "Streamlined",
     [UI_MENU_BATTLE_SPOILS] = "Battle spoils",
     [UI_MENU_BATTLE_SPOILS_DESC] = "Streamlined takes everything without showing the Battle Spoils window and lists what "
-                                   "was taken in a short panel. Copies over 99 are sold, as in the game. Takes effect at once.",
+                                   "was taken in a short panel. Copies past a full stack are sold, as in the game. Takes effect at once.",
     [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "Streamlined",
     [UI_MENU_TARGET_LINES] = "Target Lines",
     [UI_MENU_MOVED] = "now in F1 > Mods",
@@ -1271,7 +1271,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_BATTLE_RESULTS_DESC] = "战斗结束时显示什么、何时显示。精简会先显示获得的经验值一秒，然后打开战利品窗口，关闭窗口后再显示等级提升、战技和技能的通知。原始为游戏自带：窗口会盖住经验值，或者等所有通知播完才出现。立即生效。",
     [UI_MENU_BATTLE_RESULTS_STREAMLINED] = "精简",
     [UI_MENU_BATTLE_SPOILS] = "战利品",
-    [UI_MENU_BATTLE_SPOILS_DESC] = "精简会直接拿取全部战利品，不显示战利品窗口，并在一个小面板中简短列出拿到的物品。超过99个的部分会像游戏中一样卖出。立即生效。",
+    [UI_MENU_BATTLE_SPOILS_DESC] = "精简会直接拿取全部战利品，不显示战利品窗口，并在一个小面板中简短列出拿到的物品。超出堆叠上限的部分会像游戏中一样卖出。立即生效。",
     [UI_MENU_BATTLE_SPOILS_STREAMLINED] = "精简",
     [UI_MENU_TARGET_LINES] = "目标连线",
     [UI_MENU_MOVED] = "现已移至 F1 > 模组",
