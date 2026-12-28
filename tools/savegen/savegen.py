@@ -680,7 +680,7 @@ def make_state(game, a):
         st.bypassed = [b for b in st.bypassed if b not in met]
     st.map = world.apply(st, {k: getattr(a, k) for k in world.KEYS}, game.t, asks)
     if a.learned != 'off' and a.game:
-        visited.apply(st, missions.Missions(game, a.game))      # last: the map options open treasure boxes too
+        visited.apply(st, missions.Missions(game, a.game))      # after the map options: they open boxes too
     for key in st.started:
         if CHAPTER_ROWS[key] in st.done:
             fail("chapter %s can't be in progress here: something else in this state needs it done (%s)" % (

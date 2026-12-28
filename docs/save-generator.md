@@ -427,10 +427,11 @@ end: after the last scene it puts the story back to 12023, the end of chapter 12
 and scene switches back, so that it can be played again. Flag 41200 tells such a save from one that has only finished
 chapter 12. The generator does the same from the game's own list, `SYS_ClearRewriteFlags`.
 
-What the chapter gave stays: Al, the scenes seen, the marks of its three acts. The five holofigures and three tips of
-the clear are there too. Five cleared saves of two players have every flag of the game's list at the value it has here,
-except 41202, which none of them has set and the generator leaves out. The money the last scene gives, records and
-achievements are not written. A mission the clear sets back can't be asked for with `--mission` or `--missions` there.
+What the chapter gave stays: Al, the scenes seen, the marks of its three acts, the places its missions led to. The five
+holofigures and three tips of the clear are there too. Five cleared saves of two players have every flag of the game's
+list at the value it has here, except 41202, which none of them has set and the generator leaves out. The money the last
+scene gives, records and achievements are not written. A mission the clear sets back can't be asked for with `--mission`
+or `--missions` there.
 
 ## Limits
 
