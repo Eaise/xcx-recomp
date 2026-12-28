@@ -82,7 +82,12 @@ int main(int argc, char **argv) {
             printf("%s %d %s\n", name, s, why);
         } else if (!strcmp(what, "again")) asked->again(dir);
         else if (!strcmp(what, "off")) asked->off(dir);
-        else if (!strcmp(what, "unmake")) asked->unmake(dir);
+        else if (!strcmp(what, "unmake")) {   // its folder renamed first, as the mod library does; the folder is put back
+            snprintf(to, sizeof to, "%s/.gone-%s", mods, name);
+            plat_fs_rename(dir, to, 0);
+            asked->unmake(dir, to);
+            plat_fs_rename(to, dir, 0);
+        }
         else if (!strcmp(what, "making")) {
             RomfsMaking m = {0};
             const int any = asked->making(dir, &m);

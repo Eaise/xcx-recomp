@@ -23,6 +23,7 @@ int mod_make_failed(int b, char *why, size_t cap);
 void mod_make_forget(int b);
 // Makes it, on the calling thread; about mod_make_seconds. python: Setup's. stop: asked while it runs. 1, or 0 with a sentence in why.
 int mod_make_run(int b, const char *python, int (*stop)(void), char *why, size_t cap);
+void mod_make_begin(void);     // none of its parts are done
 int mod_make_done(void);       // how many parts of what runs now are done; any thread
-void mod_make_tidy(int b);     // removes what older versions of the builder made on this PC
-void mod_make_remove(int b);   // removes all this PC made with it
+void mod_make_tidy(int b);     // removes what older versions of the builder made on this PC, and why they failed
+void mod_make_remove(int b);   // removes all this PC made with it: for the last mod that names it

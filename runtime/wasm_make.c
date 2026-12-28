@@ -28,7 +28,7 @@ typedef struct Module {
     uint64_t off;      // switched off: nothing is made for it until then, or until it is switched on
 } Module;
 static PlatMutex lock = PLAT_MUTEX_INIT;
-static Module *modules;      // under lock; never freed: a few files
+static Module *modules;      // under lock; freed only for a mod that is removed (unmake): a few files
 static int running, ending;  // a worker runs (written under lock); the game ends
 static int makes;            // 0: nothing is made in this run
 
@@ -222,12 +222,21 @@ static int other_compiler(Worker *w, const char sha[65]) {
     return other;
 }
 
+// 1 while another mod of this run uses other files of the builder than those in the folder made: an older version's.
+static int older_in_use(int builder, const char *made) {
+    plat_mutex_lock(&lock);
+    const Module *m = modules;
+    while (m && (m->builder != builder || !m->made[0] || !strcmp(m->made, made))) m = m->next;
+    plat_mutex_unlock(&lock);
+    return m != NULL;
+}
+
 // What a mod's builder makes (mod_make.h). again: the mod goes on with what an older version made, in the folder used.
 static int make_files(const Worker *w, Programs *p, int builder, int again, char used[1300], char *why) {
     char made[1300], no[WHY];
     const int got = mod_make_there(builder, made);
     if (got == 1) {
-        if (again && !strcmp(made, used)) mod_make_tidy(builder);   // this run uses the newest: nobody needs the older ones
+        if (again && !strcmp(made, used) && !older_in_use(builder, made)) mod_make_tidy(builder);   // this run uses the newest: nobody needs the older ones
         if (!again) snprintf(used, 1300, "%s", made);
         return 1;
     }
@@ -272,6 +281,7 @@ static void worker(void *none) {
         snprintf(used, sizeof used, "%s", m->made);
         if (!again) m->state = MAKING;
         m->look = 0, current = m;
+        if (builder != MOD_MAKE_NONE) mod_make_begin();
         __atomic_store_n(&cancel, 0, __ATOMIC_RELEASE);
         plat_mutex_unlock(&lock);
 
@@ -434,15 +444,19 @@ static void again(const char *dir) {
     plat_mutex_unlock(&lock);
 }
 
-// The mod in folder dir was switched off: a builder at work for it ends, and what it had made so far goes.
-static void off(const char *dir) {
-    char path[1300];
-    if (mod_make_of(dir) < 0 || snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path) return;
+// The mod with this mod.json is off: a builder at work for it ends, and what it had made so far goes.
+static void off(const char *path, int builder) {
+    if (builder < 0) return;
     plat_mutex_lock(&lock);
     Module *m = known(path);
     if (m) m->off = plat_now_ms() + 3000;
     if (m && m == current) __atomic_store_n(&cancel, 1, __ATOMIC_RELEASE);
     plat_mutex_unlock(&lock);
+}
+
+static void switched_off(const char *dir) {
+    char path[1300];
+    if (snprintf(path, sizeof path, "%s/mod.json", dir) < (int)sizeof path) off(path, mod_make_of(dir));
 }
 
 static int files(const char *dir, char *out, size_t cap) {
@@ -464,29 +478,47 @@ static int making(const char *dir, RomfsMaking *out) {
     const Module *m = known(path);
     out->busy = m && m == current && m->state == MAKING;
     plat_mutex_unlock(&lock);
+    out->made &= !out->busy;   // files that were changed are made again in their place
     out->done = out->made ? out->total : out->busy ? mod_make_done() : 0;
     return 1;
 }
 
-static void unmake(const char *dir) {
-    char path[1300];
-    const int builder = mod_make_of(dir);
-    if (builder < 0 || snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path) return;
-    off(dir);
+typedef struct { const char *root, *but; int builder, any; } Others;
+static int other_entry(const char *name, int kind, uint64_t size, void *ctx) {
+    Others *o = ctx;
+    char dir[1300];
+    (void)size;
+    if (kind == PLAT_FS_DIR && name[0] != '.' && strcmp(name, o->but) && snprintf(dir, sizeof dir, "%s/%s", o->root, name) < (int)sizeof dir && mod_make_of(dir) == o->builder) o->any = 1;
+    return !o->any;
+}
+
+// The mod of folder dir was removed; its files are in the folder now until they are deleted.
+static void unmake(const char *dir, const char *now) {
+    char path[1300], root[1300];
+    const int builder = mod_make_of(now);
+    if (builder < 0 || snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path || snprintf(root, sizeof root, "%s", dir) >= (int)sizeof root) return;
+    off(path, builder);
     int busy = 1;
     for (int i = 0; busy && i < 500; i++) {   // what it was making must not come back after it
         plat_mutex_lock(&lock);
-        Module *m = known(path);
+        Module **at = &modules;
+        while (*at && strcmp((*at)->path, path)) at = &(*at)->next;
+        Module *m = *at;
         busy = m && m == current;
-        if (m && !busy) m->state = NEW, m->look = m->asked = 0, m->made[0] = m->why[0] = 0, m->late = 1;
+        if (m && !busy) *at = m->next, free(m);   // one that is put in again is a new one
         plat_mutex_unlock(&lock);
         if (busy) plat_sleep_ms(10);
     }
-    mod_make_remove(builder);
+    char *cut = plat_last_sep(root);
+    if (!cut) return;
+    *cut = 0;
+    Others o = {root, cut + 1, builder, 0};
+    plat_fs_list(root, other_entry, &o);   // the files are the builder's: a copy of a mod that comes with the game shares them with it
+    if (!o.any) mod_make_remove(builder);
 }
 
 void wasm_make_init(int on) {
-    static const RomfsModsBuilder b = {state, again, off, files, making, unmake};
+    static const RomfsModsBuilder b = {state, again, switched_off, files, making, unmake};
     makes = on;
     romfs_mods_builder(&b);
 }

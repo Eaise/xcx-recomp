@@ -21,14 +21,15 @@ doesn't bring them: it names a builder, and the game makes the files on the play
    until the files are whole, as a mod with a `.wasm` is ([wasm-mods.md](wasm-mods.md#on-the-players-pc)).
 2. **Done:** the row says that the mod is ready and is used from the next start.
 3. **Failed:** the mod stays off and the row says why, with a **Try again** button. A builder that ended with an error isn't started again by itself, at the
-   next start either: the same files would most likely fail the same way. What the player can put right, such as a full disk or XCX Setup's files that are
+   next start either: the same files would most likely fail the same way. One that was ended with the game or by the system is tried again. What the player can put right, such as a full disk or XCX Setup's files that are
    gone, is tried again at each start.
 4. **Turned off:** a builder at work stops, and what it had made so far goes. Files that are done are kept, so turning the mod on again takes no wait.
-5. **Removed:** the files are deleted.
+5. **Removed:** the files are deleted, unless another installed mod names the same builder. A mod that comes with the game can be turned off but not
+   removed, so its files stay (about 5 MB for `facial-hair`); `mods-built/` can be deleted by hand while the game is closed.
 
 ## How it runs
 
-The game carries the builder's scripts (`runtime/mod_make.c`) and takes only Python and numpy from XCX Setup, from the place Setup wrote into
+The game carries the builder's scripts (`runtime/mod_make.c`) and takes only Python and numpy from XCX Setup, not the user's own Python packages, from the place Setup wrote into
 `xcx-install.json` ([installer.md](installer.md)). On Linux, the Python in an `.AppImage` is unpacked first, without mounting anything, and removed afterwards.
 
 One worker of low priority (`runtime/wasm_make.c`) makes `.wasm` mods ready and runs builders, one mod after another. A builder has 15 minutes and 1 GB of
@@ -46,9 +47,9 @@ at the next start if the game was killed. The game's log has the time it took, o
 | `made.json` | the builder, the key, and one SHA-256 of all files, signed with this PC's key as a library's note is |
 
 - **The key** is a hash of the builder's scripts, the number of its format, and the size of the game's `romfs.bin`, which tells the versions of the game apart. When it changes, the files are made
-  again. The mod goes on with the old ones in that run, and they are deleted once the new ones are in use. A changed format number says that the game can't use the old ones.
+  again. The mod goes on with the old ones in that run, and they are deleted, with the notes of old failures, once the new ones are in use. A changed format number says that the game can't use the old ones.
 - **`<whose>`** is of this PC's key, so two users of one game folder each have their own.
-- The game reads all files once at each start. One that is missing or was changed, or a folder from another PC, isn't used: the files are made again.
+- The game reads all files at each start and compares them with `made.json`. One that is missing or was changed, or a folder from another PC, isn't used: the files are made again.
 - `<folder>.failed` holds the reason of the last failure until the player tries again.
 
 ## Adding a builder

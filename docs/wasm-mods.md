@@ -100,7 +100,7 @@ folder above the game, in the game's folder and in `update/`. A Setup without `w
 another compiler of Setup's, while the mod goes on with the library it has. The folder can be deleted at any time.
 
 **When it fails**, the mod stays off and its row says why: what is wrong with the file, that XCX Setup is missing, too old or broken, that the disk is full, or
-that `mods-built/` or the folder of the key (below) can't be written to. The game tries again at the next start and when the mod is turned off and on in its Mods tab.
+that `mods-built/` or the folder of the key (below) can't be written to. The game tries again at the next start, when the mod is turned off and on in its Mods tab, and when the player presses **Try again** there.
 
 **Which libraries load.** Only those this PC made. Each note is signed with a key of 32 random bytes that the game makes with its first library and
 keeps in the user's own folder, outside the game's (`runtime/wasm_key.c`): `%LOCALAPPDATA%\XCX Recomp\script-mods.key`, on Linux

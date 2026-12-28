@@ -74,6 +74,7 @@ int mod_make_of(const char *dir) {
 const char *mod_make_name(int b) { return builders[b].name; }
 int mod_make_parts(int b) { return builders[b].parts; }
 int mod_make_seconds(int b) { return builders[b].seconds; }
+void mod_make_begin(void) { __atomic_store_n(&done, 0, __ATOMIC_RELEASE); }
 int mod_make_done(void) { return __atomic_load_n(&done, __ATOMIC_ACQUIRE); }
 
 // ---- names and notes
@@ -163,10 +164,15 @@ static int whole(int b, const char *dir) {
 typedef struct { int b, remove; const char *id; char keep[100], best[100]; int64_t date; } Look;
 static int look_entry(const char *name, int kind, uint64_t size, int64_t mtime, void *ctx) {
     Look *l = ctx;
-    char path[1300];
+    char path[1300], of[120];
+    const size_t n = strlen(name);
+    const int note = kind == PLAT_FS_FILE && n > 7 && !strcmp(name + n - 7, ".failed");   // why it failed, of whichever version
     (void)size;
-    if (kind != PLAT_FS_DIR || !ours(l->b, l->id, name) || !strcmp(name, l->keep) || snprintf(path, sizeof path, "%s/%s", wasm_lib_dir(), name) >= (int)sizeof path) return 1;
-    if (l->remove) wasm_build_remove(path);
+    if ((!note && kind != PLAT_FS_DIR) || snprintf(of, sizeof of, "%.*s", (int)(note ? n - 7 : n), name) >= (int)sizeof of) return 1;
+    if (!ours(l->b, l->id, of) || !strcmp(of, l->keep) || snprintf(path, sizeof path, "%s/%s", wasm_lib_dir(), name) >= (int)sizeof path) return 1;
+    if (note) {
+        if (l->remove) plat_fs_unlink(path);
+    } else if (l->remove) wasm_build_remove(path);
     else if ((!l->best[0] || mtime > l->date) && whole(l->b, path)) snprintf(l->best, sizeof l->best, "%s", name), l->date = mtime;
     return 1;
 }
@@ -198,7 +204,6 @@ void mod_make_tidy(int b) {
 void mod_make_remove(int b) {
     char id[17];
     Look l = {.b = b, .remove = 1, .id = id};
-    mod_make_forget(b);
     if (wasm_lib_dir()[0] && whose(id)) plat_fs_list_stat(wasm_lib_dir(), look_entry, &l);
 }
 
@@ -279,19 +284,21 @@ static int run(int b, const char *python, const char *work, const char *to, char
     if (!game_folder(game)) return say(why, cap, NO_GAME);
     if (!put_scripts(u, work) || snprintf(script, sizeof script, "%s/%s", work, u->scripts[0].path) >= (int)sizeof script ||
         snprintf(out, sizeof out, "%s/out", work) >= (int)sizeof out || snprintf(at.dir, sizeof at.dir, "%s/%s", out, u->part_dir) >= (int)sizeof at.dir) return no_write(why, cap);
-    const char *const args[] = {"-B", script, "--romfs", game,   // -B: nothing is written into Setup's folder
+    // -B: nothing is written into Setup's folder. -s: the user's own Python packages are left out. utf8: what it prints may name any folder
+    const char *const args[] = {"-B", "-s", "-X", "utf8", script, "--romfs", game,
                                 "--out", out, NULL};
     const ToolRun t = {.exe = python, .args = args, .dir = work, .ms = u->ms, .memory = u->memory, .stop = watch};
     const int code = tool_run(&t, said, sizeof said);
-    if (code == TOOL_STOPPED) return say(why, cap, "It was stopped.");
+    const int killed = code == 128 + 1 || code == 128 + 2 || code == 128 + 9 || code == 128 + 15;   // from outside: SIGHUP, SIGINT, SIGKILL, SIGTERM
+    if (code == TOOL_STOPPED || (code && at.stop && at.stop())) return say(why, cap, "It was stopped.");
     if (code == TOOL_NOT_STARTED) return say(why, cap, NO_START);
     if (code) {
         if (!wasm_build_room(wasm_lib_dir())) return say(why, cap, NO_ROOM);
         const size_t n = strlen(said);   // a Python error's last lines say what it was
         rt_log("mods: the builder %s ended with %d: %s", u->name, code, n > 700 ? said + n - 700 : said);
         say(why, cap, code == TOOL_TOO_LONG ? TOO_LONG : TOOL_FAILED);
-        // the same files would fail the same way at each start: not tried again until the player asks
-        if (failed_path(b, path)) plat_file_write_atomic(path, why, strlen(why));
+        // the same files would fail the same way at each start: not tried again until the player asks. One ended from outside is
+        if (!killed && failed_path(b, path)) plat_file_write_atomic(path, why, strlen(why));
         return 0;
     }
     const int ok = sign(b, out);
@@ -309,7 +316,6 @@ static int run(int b, const char *python, const char *work, const char *to, char
 int mod_make_run(int b, const char *python, int (*stop)(void), char *why, size_t cap) {
     char work[1200], to[1300], path[1300];
     const uint32_t pid = plat_process_id();
-    __atomic_store_n(&done, 0, __ATOMIC_RELEASE);
     if (!game_file(path, "romfs.bin") || plat_file_size(path) <= 0) return say(why, cap, NO_GAME);
     if (!wasm_key_make()) return say(why, cap, NO_KEY);
     // a name wasm_make.c's sweep knows, so what a killed game leaves is cleared away at the next start

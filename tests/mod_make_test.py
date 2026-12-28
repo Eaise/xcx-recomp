@@ -31,6 +31,7 @@ BUSY = (1, 'the game is still making it ready for this PC')
 FAILED = (2, "Making this mod's files from your game files failed. The game's log says more.")
 # What the stand-in does is in the file mode beside it: <ms a head> <heads> <exit code>. It adds a line to the file runs beside it.
 PYTHON = r'''
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,14 @@ static int put(const char *dir, const char *name, const char *text) {
     FILE *f = open_at(dir, name, "wb");
     return f && fputs(text, f) >= 0 && !fclose(f);
 }
+static int raise_it(void) {   // ended from outside, as by the end of the user's session
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(), 0xC000013A);
+#else
+    raise(SIGTERM);
+#endif
+    return 95;
+}
 int main(int n, char **a) {
     char here[2000], path[2000];
     int ms = 0, count = 0, code = 0;
@@ -63,7 +72,12 @@ int main(int n, char **a) {
     if (!f || fscanf(f, "%d %d %d", &ms, &count, &code) != 3) return 90;
     fclose(f);
     if ((f = open_at(here, "runs", "a"))) fputs("run\n", f), fclose(f);
-    if (n != 7 || strcmp(a[1], "-B") || strcmp(a[3], "--romfs") || strcmp(a[5], "--out")) return 91;
+    const char *const flags[] = {"-B", "-s", "-X", "utf8"};
+    if (n != 10) return 91;
+    for (int i = 0; i < 4; i++)
+        if (strcmp(a[i + 1], flags[i])) return 91;
+    a += 3;
+    if (strcmp(a[3], "--romfs") || strcmp(a[5], "--out")) return 91;
     if (!(f = fopen(a[2], "r")) || fclose(f) || !(f = open_at(a[4], "romfs.bin", "rb")) || fclose(f)) return 92;
     const char *const dirs[] = {"", "/romfs", "/romfs/chr", "/romfs/chr/fc"};
     for (int i = 0; i < 4; i++) snprintf(path, sizeof path, "%s%s", a[6], dirs[i]), make_dir(path);
@@ -75,6 +89,7 @@ int main(int n, char **a) {
         snprintf(name, sizeof name, "%s.wismt", heads[i]);
         if (!put(path, name, "smt")) return 93;
     }
+    if (code == 77) return raise_it();
     if (code) return fputs("Traceback\nValueError: the reason\n", stderr), code;
     return put(a[6], "facial-hair-styles.txt", "styles") && put(a[6], "mod.json", "{}") ? 0 : 94;
 }
@@ -218,6 +233,14 @@ class Game(unittest.TestCase):
         self.assertEqual(got, [FAILED, BUSY, READY], said)
         self.only(1)   # the note of the failure is gone
 
+    def test_ended_from_outside_is_tried_at_the_next_start(self):
+        self.mode(0, 2, 77)
+        got, said = self.run_game('ask:hair', 'done:hair')
+        self.assertEqual(got, [BUSY, FAILED], said)
+        self.only(0)   # no note
+        self.mode(0)
+        self.make()
+
     def test_not_all_heads(self):
         self.mode(0, 6)
         got, said = self.run_game('ask:hair', 'done:hair')
@@ -230,7 +253,6 @@ class Game(unittest.TestCase):
         self.assertIn('busy 0, 0 of 7', said)
         self.assertNotIn('log:', said)   # no failure
         self.only(0)
-        self.mode(50)
         got, said = self.run_game('ask:hair', 'parts:1:hair', 'off:hair', 'sleep:500', 'again:hair', 'ask:hair', 'done:hair')
         self.assertEqual(got, [BUSY, BUSY, READY], said)
         self.only(1)
@@ -280,7 +302,7 @@ class Game(unittest.TestCase):
         self.assertEqual(self.runs(), 3)
 
     def test_changed_files_are_made_again(self):
-        at = self.make()
+        at = first = self.make()
         head = at / 'romfs' / 'chr' / 'fc' / f'{beard_manifest.HEADS[3]}.wismt'
         for change in (lambda: head.write_bytes(b'not'), head.unlink, lambda: (at / 'made.json').write_text('{}'), lambda: self.key.write_bytes(b'3' * 32)):
             change()
@@ -288,6 +310,11 @@ class Game(unittest.TestCase):
             got, said = self.run_game('ask:hair', 'done:hair')
             self.assertEqual(got, [BUSY, READY], said)
             self.assertEqual(self.runs(), before + 1)
+        for at in self.results():
+            (at / head.relative_to(first)).write_bytes(b'not')
+        self.mode(300)
+        got, said = self.run_game('ask:hair', 'parts:2:hair', 'making:hair', 'done:hair')
+        self.assertRegex(said, r'made 0 busy 1, [23] of 7', said)   # the folder of the old ones is still there
 
     def test_killed_in_the_middle(self):
         self.mode(300)
@@ -336,6 +363,32 @@ class Game(unittest.TestCase):
         got, said = self.run_game('ask:hair', 'ask:more', 'done:hair', 'done:more')
         self.assertEqual(got[2:], [READY, READY], said)
         self.assertEqual(self.runs(), 1)
+        self.only(1)
+        # removing one of them leaves the files to the other, on or off
+        for ask in (['ask:hair', 'ask:more'], ['ask:more']):
+            got, said = self.run_game(*ask, 'unmake:more', 'ask:hair', 'making:hair')
+            self.assertEqual(got[-1], (0, ''), said)
+            self.only(1)
+        shutil.rmtree(self.game / 'mods' / 'hair')
+        self.run_game('ask:more', 'unmake:more')
+        self.only(0)
+
+    def test_an_older_result_stays_while_a_mod_uses_it(self):
+        old = self.make()
+        self.mod('more')
+        (self.game / 'romfs' / 'romfs.bin').write_bytes(b'the game, updated')
+        got, said = self.run_game('ask:hair', 'logged:1', 'ask:more', 'sleep:500', 'making:hair', 'making:more')
+        self.assertIn(old, self.results(), said)
+        self.assertIn(f'used {old.name}', said)
+
+    def test_old_notes_of_a_failure_go(self):
+        self.mode(0, 0, 1)
+        self.run_game('ask:hair', 'done:hair')
+        self.assertEqual(len(list(self.built.glob('*.failed'))), 1)
+        (self.game / 'romfs' / 'romfs.bin').write_bytes(b'the game, updated')
+        self.mode(0)
+        self.make()
+        self.run_game('ask:hair', 'sleep:300')
         self.only(1)
 
 

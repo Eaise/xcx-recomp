@@ -356,10 +356,10 @@ int romfs_mods_making(const char *id, RomfsMaking *out) {
     const RomfsModsBuilder *b = id && valid_id(id, strlen(id)) && mods_root() ? builder_of(id, dir) : NULL;
     return b && b->making ? b->making(dir, out) : 0;
 }
-void romfs_mods_unmake(const char *id) {
+void romfs_mods_unmake(const char *id, const char *now) {
     char dir[4200];
     const RomfsModsBuilder *b = id && valid_id(id, strlen(id)) && mods_root() ? builder_of(id, dir) : NULL;
-    if (b && b->unmake) b->unmake(dir);
+    if (b && b->unmake) b->unmake(dir, now);
 }
 
 // Why the mod in folder id is left out: mod_requires_unmet's answer (1, 2) with what it needs in why, or

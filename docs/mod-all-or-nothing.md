@@ -79,8 +79,8 @@ mod's `requires` and its numbers (`mod_strict.c`):
   were looked at and how long it took.
 - **XCX Setup** shows the same reason on its Mods tab, from `mods/mod-status.txt`, which the game rewrites at each
   look at the list once a mod is not applied (and keeps up to date from then on): one line per enabled mod,
-  tab-separated: its folder, `applied`, `not applied`, `left out` (a requirement, a number, or a `.wasm` the game is
-  still making ready) or `checking` (waiting
+  tab-separated: its folder, `applied`, `not applied`, `left out` (a requirement, a number, or a `.wasm` or files the
+  game is still making ready) or `checking` (waiting
   for the game's archive), and the reason.
 
 ## Before a release
@@ -92,7 +92,7 @@ tell" until the game has started once with it on (its rows get their numbers at 
 then 2. Mods that are off are
 not checked: their names get numbers only once they are on. CI has no game files, so this runs on a PC with the game,
 for each game version the release supports. A mod with a `.wasm` ([wasm-mods.md](wasm-mods.md)) is checked too: "not applied" when the game refuses
-the file, "can't tell" while no library of it was made, which this mode does not do. A mod's `requires` and numbers are told at
+the file, "can't tell" while no library of it was made, which this mode does not do. The same goes for a mod whose files the game makes ([mod-builds.md](mod-builds.md)). A mod's `requires` and numbers are told at
 a start.
 
 ## Cost

@@ -88,13 +88,14 @@ typedef struct {
     void (*off)(const char *dir);
     int (*files)(const char *dir, char *out, size_t cap);
     int (*making)(const char *dir, RomfsMaking *out);
-    void (*unmake)(const char *dir);
+    void (*unmake)(const char *dir, const char *now);
 } RomfsModsBuilder;
 void romfs_mods_builder(const RomfsModsBuilder *b);
-// How it stands with the files the game makes for the mod, on or off: 0 for a mod without any. Looks at names on the disk only.
+// How it stands with the files the game makes for the mod, on or off: 0 for a mod without any. Reads the mod's mod.json, and looks at names on the disk.
 int romfs_mods_making(const char *id, RomfsMaking *out);
-// Deletes them, stopping what makes them first (up to some seconds): for a mod that is removed, once it is off and before its folder goes.
-void romfs_mods_unmake(const char *id);
+// Deletes them unless another installed mod has the same made for it, stopping what makes them first (up to some seconds): for a mod that is
+// removed, once it is off and its folder was renamed to now.
+void romfs_mods_unmake(const char *id, const char *now);
 // The unmet answer for runtime/mod_whole.c's verdict (MOD_WHOLE_VERSION 1, MOD_WHOLE_FILES 2, MOD_WHOLE_VARIANTS 3).
 static inline int romfs_mods_unmet_of(int whole) {
     return whole == 1 ? ROMFS_MOD_VERSION : whole == 2 ? ROMFS_MOD_UNFIT : whole == 3 ? ROMFS_MOD_VARIANTS : 0;

@@ -121,6 +121,8 @@ The manifest is read once at start and again only when the enabled mods change (
 
 ## Turning it on
 
+The mod **Facial Hair Styles** (`creator.facial-hair`) comes with XCX Recomp and is off until it is turned on; the game then makes its head files ([mod-builds.md](mod-builds.md)). A head mod made by hand with `tools/beard_mod.py` works the same way.
+
 The head mod's `mod.json` names the feature `creator-facial-hair` ([mod-state.md](mod-state.md), "Features of the runtime that mods switch on") and requires the capability of the same name. `tools/beard_mod.py` writes it into the mod folder:
 
 ```json
