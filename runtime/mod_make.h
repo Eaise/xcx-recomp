@@ -12,7 +12,6 @@ enum { MOD_MAKE_NONE = -1, MOD_MAKE_UNKNOWN = -2 };
 int mod_make_of(const char *dir);
 const char *mod_make_name(int b);
 int mod_make_parts(int b);     // of how many parts it tells when one is done
-int mod_make_seconds(int b);   // about how long it takes, for a text
 
 // The folder of what the builder made: 1, or 2 for what an older version of it made, which the game can still use; 0 when nothing is there,
 // or not whole, or from another PC. Reads all of it (some MB).
@@ -21,7 +20,7 @@ int mod_make_seen(int b);      // 1 when there is something, from a look at the 
 // The reason of the last try, when that would fail again: kept beside the results until the player asks for another one (mod_make_forget).
 int mod_make_failed(int b, char *why, size_t cap);
 void mod_make_forget(int b);
-// Makes it, on the calling thread; about mod_make_seconds. python: Setup's. stop: asked while it runs. 1, or 0 with a sentence in why.
+// Makes it, on the calling thread. python: Setup's. stop: asked while it runs. 1, or 0 with a sentence in why.
 int mod_make_run(int b, const char *python, int (*stop)(void), char *why, size_t cap);
 void mod_make_begin(void);     // none of its parts are done
 int mod_make_done(void);       // how many parts of what runs now are done; any thread

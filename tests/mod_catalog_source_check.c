@@ -242,7 +242,7 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
 }
 static int parts = -1;
 int romfs_mods_making(const char *id, RomfsMaking *out) {
-    *out = (RomfsMaking){.busy = 1, .done = parts, .total = 7, .seconds = 60};
+    *out = (RomfsMaking){.busy = 1, .done = parts, .total = 7};
     return parts >= 0 && !strcmp(id, unmet_id);
 }
 uint32_t romfs_mods_generation(void) { return 1; }

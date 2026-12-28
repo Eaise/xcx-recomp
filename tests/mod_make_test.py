@@ -195,9 +195,9 @@ class Game(unittest.TestCase):
         self.mode(400)
         got, said = self.run_game('making:hair', 'ask:hair', 'parts:3:hair', 'making:hair', 'done:hair', 'making:hair')
         self.assertEqual(got, [BUSY, READY], said)
-        self.assertIn('making hair 1: made 0 busy 0, 0 of 7 in 60 s, used -', said)
-        self.assertRegex(said, r'parts [345]\nmaking hair 1: made 0 busy 1, [345] of 7 in 60 s, used -')
-        self.assertIn('making hair 1: made 1 busy 0, 7 of 7 in 60 s, used -', said)   # not in this run: the heads are loaded already
+        self.assertIn('making hair 1: made 0 busy 0, 0 of 7, used -', said)
+        self.assertRegex(said, r'parts [345]\nmaking hair 1: made 0 busy 1, [345] of 7, used -')
+        self.assertIn('making hair 1: made 1 busy 0, 7 of 7, used -', said)   # not in this run: the heads are loaded already
         self.assertIn('reloads 1 checks 1', said)
         self.assertRegex(said, r'log: mods: hair/mod.json: its files are made, in \d')
         self.only(1)

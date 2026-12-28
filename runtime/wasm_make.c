@@ -231,7 +231,8 @@ static int older_in_use(int builder, const char *made) {
     return m != NULL;
 }
 
-// What a mod's builder makes (mod_make.h). again: the mod goes on with what an older version made, in the folder used.
+// What a mod's builder makes (mod_make.h). again: the mod goes on with what an older version made, in the folder used. 1: it was there,
+// 2: it was made now, 0: neither, with a sentence in why.
 static int make_files(const Worker *w, Programs *p, int builder, int again, char used[1300], char *why) {
     char made[1300], no[WHY];
     const int got = mod_make_there(builder, made);
@@ -244,7 +245,7 @@ static int make_files(const Worker *w, Programs *p, int builder, int again, char
     if (!ready_programs(w, p, unwanted, why) || !mod_make_run(builder, p->setup.python, unwanted, why, WHY)) return 0;
     if (mod_make_there(builder, made) != 1) return say(why, "This mod's files were made, but could not be read back.");
     if (!again) snprintf(used, 1300, "%s", made);
-    return 1;
+    return 2;
 }
 
 static const char *brief(const char *path) {   // for the log: <mod>/<file>
@@ -290,11 +291,9 @@ static void worker(void *none) {
         const uint64_t began = plat_now_ms();
         if (!cut) ok = again || say(why, "The PC is out of memory.");
         else if (builder != MOD_MAKE_NONE) {
-            char made[1300];
-            const int had = mod_make_there(builder, made) == 1;
             ok = make_files(w, &w->of[WASM_SETUP_PYTHON], builder, again, used, why);
             if (!ok && !unwanted()) rt_log("mods: %s: %s%s", brief(path), again ? "its files were not made anew: " : "", why);
-            else if (ok && !had && mod_make_there(builder, made) == 1) rt_log("mods: %s: its files are made, in %.1f s", brief(path), (double)(plat_now_ms() - began) / 1000);
+            else if (ok == 2) rt_log("mods: %s: its files are made, in %.1f s", brief(path), (double)(plat_now_ms() - began) / 1000);
         }
         else if (again ? other_compiler(w, sha) : !wasm_lib_there(sha)) {
             const uint64_t t0 = plat_now_ms();
@@ -462,9 +461,9 @@ static void switched_off(const char *dir) {
 
 static int files(const char *dir, char *out, size_t cap) {
     char path[1300];
-    if (mod_make_of(dir) < 0 || snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path) return 0;
+    if (snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path) return 0;
     plat_mutex_lock(&lock);
-    const Module *m = known(path);
+    const Module *m = known(path);   // only a mod with a builder is known by its mod.json
     const int ok = m && m->state == MADE && !m->late && m->made[0] && (size_t)snprintf(out, cap, "%s", m->made) < cap;
     plat_mutex_unlock(&lock);
     return ok;
@@ -474,12 +473,13 @@ static int making(const char *dir, RomfsMaking *out) {
     char path[1300];
     const int builder = mod_make_of(dir);
     if (builder < 0 || snprintf(path, sizeof path, "%s/mod.json", dir) >= (int)sizeof path) return 0;
-    *out = (RomfsMaking){.total = mod_make_parts(builder), .seconds = mod_make_seconds(builder), .made = mod_make_seen(builder)};
+    *out = (RomfsMaking){.total = mod_make_parts(builder)};
     plat_mutex_lock(&lock);
     const Module *m = known(path);
     out->busy = m && m == current && m->state == MAKING;
-    out->made &= !m || (m->state != NEW && m->state != MAKING);   // files that were changed are made again in their place
+    const int waits = m && (m->state == NEW || m->state == MAKING);   // files that were changed are made again in their place
     plat_mutex_unlock(&lock);
+    out->made = !waits && mod_make_seen(builder);
     out->done = out->made ? out->total : out->busy ? mod_make_done() : 0;
     return 1;
 }

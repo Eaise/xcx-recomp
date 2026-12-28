@@ -89,13 +89,15 @@ __attribute__((weak)) int romfs_mods_priority(char (*)[65], int) { return 0; }
 __attribute__((weak)) int romfs_mods_move(const char *, int) { return 0; }
 static uint32_t mods_generation = 1;
 static bool broken, late, busy;   // the mod "alpha" has a .wasm the game can't use; its library was made in this run; or its files are being made
+static int unmet_asked;   // times
 __attribute__((weak)) int romfs_mods_unmet(const char *id, char *why, size_t cap) {
+    unmet_asked++;
     const bool is = broken && !strcmp(id, "alpha");
     if (why && cap) snprintf(why, cap, "%s", is ? "the file is damaged: it ends too early" : "");
     return is ? ROMFS_MOD_UNBUILT : busy && !strcmp(id, "alpha") ? ROMFS_MOD_BUILDING : late && !strcmp(id, "alpha") ? ROMFS_MOD_READY : 0;
 }
 __attribute__((weak)) int romfs_mods_making(const char *id, RomfsMaking *out) {
-    *out = {0, 1, 3, 7, 60};
+    *out = {0, 1, 3, 7};
     return busy && !strcmp(id, "alpha");
 }
 __attribute__((weak)) uint32_t romfs_mods_generation(void) { return mods_generation; }
@@ -280,6 +282,9 @@ int main() {
     frame();
     verify(!strcmp(lib_pane_mod, "alpha") && strstr(lib_pane_needs, "it ends too early"), "the picked mod's pane does not say why it is not used");
     verify(lib_again_id, "a mod that could not be made ready has no Try again");
+    unmet_asked = 0;
+    for (int i = 0; i < 50; i++) frame();
+    verify(unmet_asked < 50, "what is wrong with a mod is read every frame");   // it may read files: once a second is enough
     switched[0] = 0;
     ImGui::ActivateItemByID(lib_again_id);
     frame(), frame();

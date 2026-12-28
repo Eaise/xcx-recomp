@@ -206,15 +206,16 @@ static bool row_title(const char *label,bool selected) {
 // *red: a mod that is all or nothing, or made for other game versions (runtime/mod_whole.c): the player's switch is
 // on and the mod does nothing, which a game update can bring about with no change of theirs, so it stands out.
 // made: only what a mod with a .wasm waits for or failed at, for the row of a mod that is a script alone.
-static const char *needs_of(const char *id,bool *red,bool made=false) {
+// *again: it could not be made ready, which the player can ask for once more.
+static const char *needs_of(const char *id,bool *red,bool made=false,bool *again=nullptr) {
     enum{ROWS=2*ROMFS_MODS_MAX};
-    static char ids[ROWS][65],line[ROWS][ROMFS_MOD_WHY+400];static bool reds[ROWS],builds[ROWS];static int n;static double next;static uint32_t gen;
+    static char ids[ROWS][65],line[ROWS][ROMFS_MOD_WHY+400];static bool reds[ROWS],builds[ROWS],unbuilt[ROWS];static int n;static double next;static uint32_t gen;
     double now=ImGui::GetTime();uint32_t g=romfs_mods_generation();
     if(now>=next||g!=gen||n>=ROWS){n=0;next=now+1.0;gen=g;}   // full: read again (more mods than rows shown at once)
-    for(int i=0;i<n;++i)if(!strcmp(ids[i],id)){*red=reds[i];return line[i][0]&&(!made||builds[i])?line[i]:nullptr;}
+    for(int i=0;i<n;++i)if(!strcmp(ids[i],id)){*red=reds[i];if(again)*again=unbuilt[i];return line[i][0]&&(!made||builds[i])?line[i]:nullptr;}
     char why[ROMFS_MOD_WHY];int unmet=romfs_mods_unmet(id,why,sizeof why);
     snprintf(ids[n],sizeof ids[n],"%s",id);
-    builds[n]=unmet==ROMFS_MOD_BUILDING||unmet==ROMFS_MOD_UNBUILT||unmet==ROMFS_MOD_READY;reds[n]=romfs_mods_not_applied(unmet);*red=reds[n];
+    builds[n]=unmet==ROMFS_MOD_BUILDING||unmet==ROMFS_MOD_UNBUILT||unmet==ROMFS_MOD_READY;reds[n]=romfs_mods_not_applied(unmet);*red=reds[n];unbuilt[n]=unmet==ROMFS_MOD_UNBUILT;if(again)*again=unbuilt[n];
     if(unmet==2)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_NEEDS_BAD));
     else if(unmet==ROMFS_MOD_UNFIT)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NOT_APPLIED),why);
     else if(unmet==ROMFS_MOD_VARIANTS)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_VARIANTS_BAD),why);
@@ -835,7 +836,9 @@ static bool library(float scale,bool focus_first) {
             lib_on_id=ImGui::GetItemID();
 #endif
             pane_item();
-            if(r.enabled&&romfs_mods_unmet(r.id,nullptr,0)==ROMFS_MOD_UNBUILT){   // it could not be made ready: once more, without off and on
+            bool red=false,again=false;
+            if(r.enabled)needs_of(r.id,&red,false,&again);
+            if(again){   // it could not be made ready: once more, without off and on
                 ImGui::SameLine(0,24*scale);
                 if(ImGui::Button(menu_text(UI_MODS_AGAIN)))modlib_set_enabled(r.id,1);
 #ifdef XCX_MOD_UI_TESTING

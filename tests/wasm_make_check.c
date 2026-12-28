@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
             RomfsMaking m = {0};
             const int any = asked->making(dir, &m);
             if (!asked->files(dir, to, sizeof to)) strcpy(to, "/-");
-            printf("making %s %d: made %d busy %d, %d of %d in %d s, used %s\n", name, any, m.made, m.busy, m.done, m.total, m.seconds, plat_last_sep(to) + 1);
+            printf("making %s %d: made %d busy %d, %d of %d, used %s\n", name, any, m.made, m.busy, m.done, m.total, plat_last_sep(to) + 1);
         } else if (!strcmp(what, "parts")) {
             char *b = strchr(name, ':');
             const uint64_t end = plat_now_ms() + 60000;

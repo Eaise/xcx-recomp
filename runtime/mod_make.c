@@ -30,7 +30,7 @@ typedef struct { const char *path; const unsigned char *data; size_t n; } Script
 typedef struct {
     const char *name;
     int format;                 // of what it makes: a result with another number is of no use to this game
-    int parts, seconds;
+    int parts;
     uint32_t ms;                // the longest it may take, at low priority beside the game
     uint64_t memory;
     const char *part_end;       // a file with this end is there when a part is done, in
@@ -52,7 +52,7 @@ static const char *const beard_files[] = {   // tools/beard_manifest.py HEADS an
 };
 static const Builder builders[] = {
     // Mustaches and beards for the character creator, by WarpedEdge (docs/facial-hair-mod.md)
-    {"facial-hair", 1, 7, 60, 900000, 1ull << 30, ".wismt", "romfs/chr/fc", beard_scripts, beard_files},
+    {"facial-hair", 1, 7, 900000, 1ull << 30, ".wismt", "romfs/chr/fc", beard_scripts, beard_files},
 };
 enum { COUNT = sizeof builders / sizeof *builders, FILE_CAP = 64 << 20, MOD_JSON_CAP = 1 << 20 };
 
@@ -73,7 +73,6 @@ int mod_make_of(const char *dir) {
 }
 const char *mod_make_name(int b) { return builders[b].name; }
 int mod_make_parts(int b) { return builders[b].parts; }
-int mod_make_seconds(int b) { return builders[b].seconds; }
 void mod_make_begin(void) { __atomic_store_n(&done, 0, __ATOMIC_RELEASE); }
 int mod_make_done(void) { return __atomic_load_n(&done, __ATOMIC_ACQUIRE); }
 
