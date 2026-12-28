@@ -115,3 +115,4 @@ folder's `licenses/` and in each component's own folder.
 | `xcx_xlate` (NativeAOT linux-x64 build of `tools/xlate/`, linked with the folder's clang, lld and sysroot) | built by `tools/build_xlate.py --llvm --sysroot` | MIT | `bin/xcx_xlate` |
 | AppImage type-2 runtime (static; includes libfuse and squashfuse), the AppImage's first part; appimagetool packs the folder and is not distributed | https://github.com/AppImage/type2-runtime | MIT; libfuse LGPL-2.1; squashfuse BSD-2-Clause | the AppImage header |
 | MacNativeGames shader variant list | as in the installer release row above | MIT | `data/shader_list.tsv` |
+| TotK Recomp GPU address map: `VK_EXT_device_address_binding_report` bind/unbind ring and fault-address lookup (`XCX_ADDR_REPORT`) | https://github.com/valentderah/totk-pc-recomp @ `a08476d1d70f9b88148bf60b630d14201d849fcb` (`runtime/vk_device.c`), Copyright (c) 2026 Valiantsin Dzerakh | MIT | `runtime/vk_device.c` |
