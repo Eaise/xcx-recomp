@@ -6,6 +6,8 @@ The mod only adds the styles to the models. Something has to switch them: each s
 
 The tool never switches the mod on. It writes the mod folder and stops; the mod stays inactive until you switch it on (see "Installing it").
 
+The game also runs this tool itself, for the mod Facial Hair Styles that comes with it ([mod-builds.md](mod-builds.md)). You need this page only to build the mod by hand, with other options or styles.
+
 The output holds parts of the game's models, so it stays on your machine. Don't commit it or share it.
 
 ## What you need

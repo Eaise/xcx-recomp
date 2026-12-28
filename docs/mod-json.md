@@ -36,7 +36,7 @@ The game looks at each folder in `mods`, in this order:
 1. It has a `romfs` folder: a **game-file mod**.
 2. It has a `mod.ini`: a **Lua mod**.
 3. It has a `mod.json` that names a `script`: a **script mod**, in Lua or WebAssembly.
-4. It has a `mod.json` without a `script`: a **game-file mod** that has no files, only rules or settings.
+4. It has a `mod.json` without a `script`: a **game-file mod** that has no files, only rules or settings, or files the game makes (`build`).
 
 A folder with both `romfs` and a `script` is listed as a game-file mod, and its switch turns both on and off.
 
@@ -90,6 +90,7 @@ More: [All or nothing](mod-all-or-nothing.md) and [Mod state](mod-state.md), "Mo
 | `logic` | `values`, `tables`, `texts`, `answers` and `rules` | one mistake leaves out all of it; the rest of the mod loads | [Mod logic](mod-logic.md) |
 | `script` | the script's file name: lower case letters, digits, `_` and `-`, ending in `.lua` or `.wasm`; a `.wasm` one needs `"wasm-mods"` in `requires` | the mod isn't started; with any other ending it has no script | [Lua mods](lua-mods.md), [WebAssembly mods](wasm-mods.md) |
 | `api` | `1` or `2`, for a mod with a `script`; `2` without it, and always `2` for a `.wasm` one | the mod isn't started | [Lua mods](lua-mods.md) |
+| `build` | the name of a builder in the game: `"facial-hair"`; needs `"mod-builds"` in `requires` | the mod isn't used | [Files the game makes for a mod](mod-builds.md) |
 | `features` | up to 8 built-in features the mod turns on, each an id of 63 bytes at most | one that is no id has the same effect as a wrong `id`; those past 8 are left out | [Answered flags and options](mod-flag-answers.md) |
 | `options` | numbers it gives those features, up to 32 | that option is left out | the same page |
 | `variants` | up to 8 sets of files a setting picks from | the whole mod is left out | [Settings pages](mod-settings.md) |
