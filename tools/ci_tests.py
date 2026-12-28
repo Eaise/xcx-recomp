@@ -50,6 +50,7 @@ TESTS = [
     (['tests/savegen_cleared_test.py', '-v'], BOTH, [], 'the cleared game after chapter 13, on invented tables'),
     (['tests/savegen_relations_test.py', '-v'], BOTH, [], 'talks played, people met, the Affinity Chart, on invented scripts'),
     (['tests/savegen_world_test.py', '-v'], BOTH, [], 'the map of a made save on invented tables'),
+    (['tests/savegen_visited_test.py', '-v'], BOTH, [], 'where finished missions took the player, on invented tables'),
     (['tests/savegen_enemies_test.py', '-v'], BOTH, [], 'finding enemies on invented tables and placement files'),
     (['tests/savegen_accepted_test.py', '-v'], BOTH, [], 'the accepted missions ahead of the long blocks of a state'),
     (['tests/savegen_classes_test.py', '-v'], BOTH, [], 'what a class teaches by rank on invented tables'),
