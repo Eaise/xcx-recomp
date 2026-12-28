@@ -175,9 +175,17 @@ Show your mod in the game. A cover is small on screen, so one clear subject beat
 and words in the picture don't translate: put them in a caption. Leave controller buttons out of the pictures, since a
 player's controller and bindings may differ.
 
-**Installing from a zip:** the game and XCX Setup take `mod.json`, `card/` and
+**Installing from a zip:** the game and XCX Setup take `mod.json`, `README.md`, `CHANGELOG.md`
+and their translations, `card/`, `pictures/` and
 [a few more folders](mod-json.md#other-files-and-folders) from beside the zip's `romfs/` folder. A picture in a folder
 with a name of your own is lost.
+
+## The mod's page
+
+Opening a card shows the mod's page. Its Overview comes from your `README.md`, its Versions tab from `CHANGELOG.md` and its
+Credits from `"credits"` in `mod.json`:
+[A mod's page in the catalog](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-page.md) has the Markdown it
+reads, the blocks of its own and the credits.
 
 ## Translations
 
