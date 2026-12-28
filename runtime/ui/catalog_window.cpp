@@ -1096,6 +1096,7 @@ void catalog_window_more_by(const char *author) {
     g_filter = CatFilter{0, -1, "", "", 0};
     snprintf(g_filter.author, sizeof g_filter.author, "%s", author ? author : "");
     rt_log("catalog: more by %s", g_filter.author);
+    g_from = CATALOG_FROM_MODS;   // the cards are up now: B on a page goes back to them, not to What's New
     catalog_page_close();
 }
 

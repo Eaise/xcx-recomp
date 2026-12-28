@@ -667,6 +667,15 @@ static void a_page_opened_from_elsewhere() {
     check(page_row < 0 && !g_shown, "B: the window closes, What's New is under it");
     start(), go("beta"), press(A), frames(2);
     check(seen(" of 5") && seen("LB"), "from the cards it has them");
+    // What's New's page, then the cards by its author: from there on B goes back to the cards
+    start();
+    catalog_window_open_mod("beta"), frames(4);
+    catalog_window_more_by("TechnoOerba"), frames(4);
+    check(g_shown && page_row < 0, "more by: the cards");
+    open_page(2), frames(4);
+    check(page_row == 2, "a page from there");
+    press(B);
+    check(g_shown && page_row < 0, "B: the cards again, not What's New");
 }
 
 // More by, on a page: the cards of that author.
