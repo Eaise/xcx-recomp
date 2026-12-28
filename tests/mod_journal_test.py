@@ -19,8 +19,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
 import mod_library_keep_test as keep  # noqa: E402
 from installer import mods  # noqa: E402
 from mod_library_keep_test import WORK, hosted, put, tree  # noqa: E402
+from side_by_side import load_tests  # noqa: E402, F401
 
 NAMES = ('core', 'pack')
+CUT_OFF_PARTS = 4   # damaged_after_a_cut_off_start starts the check thousands of times: in parts that run side by side
 
 
 @contextlib.contextmanager
@@ -613,40 +615,38 @@ class Journal(keep.Game):
         self.run_game('start-stop;unwait core')
         self.assertEqual((self.now(), at.read_bytes()), (dict.fromkeys(NAMES, ('1.1', '1.0')), b'xcx'))   # only a start does it
 
-    def test_damaged_after_a_start_that_was_cut_off(self):
-        """Every step of the change, and in the start after it every step of putting the journal aside."""
-        for steps in ('start-set core,pack', 'back core'):
-            new = ('1.2', '1.1') if steps != 'back core' else ('1.0', '1.1')
-            old = ('1.1', '1.0')
-            first = 0
-            while True:
-                first += 1
-                def prepare():
-                    self.have('1.0', '1.1')
-                    self.lib_has('1.2')
-                    self.start_with(steps=steps)
-                    self.start_with(XCX_TEST_BREAK=f'kill:{first}')
-                    self.done = any(line.startswith('waits ') for line in self.out)
-                    if not self.done:
-                        (self.root / '.queue/journal.txt').write_bytes(b'xcx mod journal 1\n1 upd')
+    def damaged_after_a_cut_off_start(self, steps, first):
+        """Every CUT_OFF_PARTSth step of the change from first on, and in the start after it every step of putting the journal aside."""
+        new = ('1.2', '1.1') if steps != 'back core' else ('1.0', '1.1')
+        old = ('1.1', '1.0')
+        while True:
+            def prepare():
+                self.have('1.0', '1.1')
+                self.lib_has('1.2')
+                self.start_with(steps=steps)
+                self.start_with(XCX_TEST_BREAK=f'kill:{first}')
+                self.done = any(line.startswith('waits ') for line in self.out)
+                if not self.done:
+                    (self.root / '.queue/journal.txt').write_bytes(b'xcx mod journal 1\n1 upd')
+            prepare()
+            if self.done:
+                break
+            for n in range(1, 60):
                 prepare()
-                if self.done:
+                self.start_with(XCX_TEST_BREAK=f'kill:{n}')
+                ended = any(line.startswith('waits ') for line in self.out)
+                self.start_with()
+                self.start()
+                with self.subTest(steps=steps, first=first, kill=n):
+                    for i in NAMES:
+                        self.assertIn(self.now()[i], (old, new), i)
+                    self.assertEqual((self.leftovers(), self.kept()), ([], []))
+                if ended:
                     break
-                for n in range(1, 60):
-                    prepare()
-                    self.start_with(XCX_TEST_BREAK=f'kill:{n}')
-                    ended = any(line.startswith('waits ') for line in self.out)
-                    self.start_with()
-                    self.start()
-                    with self.subTest(steps=steps, first=first, kill=n):
-                        for i in NAMES:
-                            self.assertIn(self.now()[i], (old, new), i)
-                        self.assertEqual((self.leftovers(), self.kept()), ([], []))
-                    if ended:
-                        break
-                else:
-                    self.fail('never got to its end')
-            self.assertGreater(first, 6)
+            else:
+                self.fail('never got to its end')
+            first += CUT_OFF_PARTS
+        self.assertGreater(first, 6)
 
     def test_the_players_own_copy_when_the_journal_is_damaged(self):
         def prepare():
@@ -727,6 +727,11 @@ class Journal(keep.Game):
         self.run_game('switch-on core')
         self.assertEqual(at.read_bytes(), b'core\n')
 
+
+for what, how in (('an_update', 'start-set core,pack'), ('a_way_back', 'back core')):
+    for part in range(1, CUT_OFF_PARTS + 1):
+        setattr(Journal, f'test_damaged_after_{what}_that_was_cut_off_{part}',
+                lambda self, how=how, part=part: self.damaged_after_a_cut_off_start(how, part))
 
 for name in dir(keep.Game):   # the inherited ones
     if name.startswith('test_') and name not in vars(Journal):
