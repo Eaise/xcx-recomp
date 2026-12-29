@@ -125,6 +125,7 @@ static int source_set_part(int, const char *key, int on) {   // b is kept out
 static int source_set_on(const CatRow *r, int on) {
     if (on && atoi(r->name + 4) == keeps_out) return refusal = MODLIB_WHY_FILES_LIMIT, -1;
     on_now[atoi(r->name + 4)] = on;
+    if (parts && !strcmp(r->name, "Mod-8")) part_on[0] = part_on[1] = part_on[2] = on;   // an entry goes on with all its parts
     if (stops_at_once && !on && !strcmp(r->id, lua.id)) lua.status = MOD_DISABLED, lua.field_count = 0, mod_ui_publish(&lua);
     return 0;
 }
@@ -452,7 +453,7 @@ static void a_part_is_refused() {
     keeps_out = 9, open_box("needs-nine"), press(A), frames(2);
     check(!on_now[9] && !part_on[0] && seen("2 changes could not be made") && seen("Mod-9 stayed as it was: "), "both stay off, for the one's reason");
     keeps_out = -1, open_box("needs-nine"), press(A), frames(2);
-    check(on_now[9] && part_on[0] && !part_on[1] && !seen("could not be made"), "and both go on once it is let in");
+    check(on_now[9] && part_on[0] && !part_on[1] && !part_on[2] && !seen("could not be made"), "both go on once it is let in, the entry with only the part that the setup has on");
     // Mod-9 needs the entry, which is refused, and its part too when the settings are written: Mod-9 goes off again
     parts_need_9 = false, nine_needs_parts = true, on_now[8] = on_now[9] = 0, part_on[0] = part_on[1] = part_on[2] = 0, rebuild = true, frames(3);
     cat_profile_from_rows(&p, "Only b"), cat_profile_add_mod(&p, rows_id(8).c_str(), "", 1), cat_profile_add_setting(&p, "b", "b:1");

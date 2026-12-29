@@ -139,7 +139,7 @@ int cat_set_on_part(int part, int on) {
     if (part < 0 || part >= g_setting_count || !(g_rows[g_settings[part].row].flags & CAT_F_PARTS)) return -1;
     CatSetting *s = &g_settings[part];
     CatRow *r = &g_rows[s->row];
-    if (!strcmp(s->stored, "b:1") == !!on) return 0;
+    if (on && !strcmp(s->stored, "b:1")) return 0;   // an off is always written: cat_set_on may have turned this part on with the row
     if (g_source && (!g_source->set_part || g_source->set_part(s->row, s->key, !!on) < 0)) return -1;
     snprintf(s->stored, sizeof s->stored, "b:%d", !!on);
     r->on = 0;

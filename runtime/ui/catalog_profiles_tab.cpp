@@ -231,7 +231,13 @@ static int apply_with(const CatProfile *p, const char *name, const CatGetMany *g
         rt_log("catalog: setting not written: %s.%s = %s (the mod is %s)", res.s[i].mod, res.s[i].key, res.s[i].value, row < 0 ? "gone" : cat_row(row)->on ? "on" : "off");
         failed++;
     }
-    failed += cat_profile_off_again(&res);   // the parts it needs were refused just now
+    const int off = cat_profile_off_again(&res);   // the parts they need were refused just now
+    failed += off;
+    for (int i = 0; off && i < res.count; i++) {   // the settings of a script among them: its page may be gone before it saves them
+        const int row = cat_find(res.s[i].mod);
+        const ModStoredValue v = {res.s[i].key, res.s[i].value};
+        if (row >= 0 && script_off(row)) mod_settings_put(res.s[i].mod, &v, 1);
+    }
     mod_data_pages_flush();
     failed += cat_profile_files_back(p, 0);
     if (!cat_profile_apply_order(p)) failed++;   // last: the parts the settings turned on are in the list now
