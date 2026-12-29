@@ -1188,6 +1188,13 @@ static int order(char (*ids)[CAT_ID], int cap) {
     return n;
 }
 
+static int set_order(const char (*ids)[CAT_ID], int n) {
+    _Static_assert(CAT_ID == 65, "ids as romfs_mods.h has them");
+    const int ok = romfs_mods_set_order(ids, n);
+    if (ok > 0) changed();
+    return ok;
+}
+
 // Whether the ones that were on at the start stand in another order now. The game reads it only then.
 static int order_waits(void) {
     static char ids[ROMFS_MODS_MAX][CAT_ID];
@@ -1202,7 +1209,18 @@ static int order_waits(void) {
     return 0;
 }
 
-static const CatSource source = {take, set_on, set_part, file, row_seen, part_setting, order_waits};
+// mod.json's page (any mod) or the one its script registered, as build_row takes them.
+static int page_of(const CatRow *row, ModView *out) {
+    if (mod_data_page(row->id, out) == 1) return 1;
+    static ModSnapshot snap;   // the menu thread's own
+    mod_ui_snapshot_since(&snap);
+    const ModView *lua = lua_view(&snap, row->id);
+    if (!lua || !lua->field_count) return 0;
+    *out = *lua;
+    return 1;
+}
+
+static const CatSource source = {take, set_on, set_part, file, row_seen, part_setting, order_waits, order, set_order, page_of};
 
 void cat_source_install(void) {
     if (started) return;

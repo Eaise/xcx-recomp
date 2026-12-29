@@ -2131,3 +2131,37 @@ int romfs_mods_move_to(const char *id, int place) {
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
     return ok;
 }
+
+int romfs_mods_set_order(const char (*ids)[65], int count) {
+    if (!mods_root() || !ids) return 0;
+    char (*lines)[LINE_LEN] = malloc(LINE_CAP * sizeof *lines);
+    int n = lines ? read_lines(lines, LINE_CAP) : -1, slot[LINE_CAP], nslots = 0, k = 0, moved = 0;
+    if (n < 0) {
+        free(lines);
+        return 0;
+    }
+    for (int i = 0; i < n; i++) {   // the lines the named mods take up now; of a mod listed twice the first counts
+        int named = 0;
+        for (int a = 0; is_mod_line(lines[i]) && a < count && !named; a++) named = !strcmp(lines[i], ids[a]);
+        for (int j = 0; j < nslots && named; j++) named = strcmp(lines[slot[j]], lines[i]) != 0;
+        if (named) slot[nslots++] = i;
+    }
+    char (*put)[65] = malloc(((size_t)nslots + 1) * sizeof *put);
+    for (int a = 0; put && a < count && k < nslots; a++) {
+        int listed = 0, before = 0;
+        for (int i = 0; i < nslots; i++) listed |= !strcmp(lines[slot[i]], ids[a]);
+        for (int i = 0; i < k; i++) before |= !strcmp(put[i], ids[a]);
+        if (listed && !before) snprintf(put[k++], sizeof put[0], "%s", ids[a]);
+    }
+    for (int i = 0; put && i < k; i++) {
+        if (!strcmp(lines[slot[i]], put[i])) continue;
+        moved = 1;
+        snprintf(lines[slot[i]], sizeof lines[0], "%s", put[i]);
+    }
+    int ok = !put ? 0 : moved ? write_lines(lines, n) : -1;
+    free(put);
+    free(lines);
+    if (moved)
+        rt_log("romfs mods: %d mods put in a profile's order%s", nslots, ok ? "" : " (the list could not be written)");
+    return ok;
+}

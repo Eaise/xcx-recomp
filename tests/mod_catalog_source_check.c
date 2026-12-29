@@ -53,6 +53,9 @@
 //   left                             "left out <cat_left_out>", "listed <ids>"
 //   names:<id>[,<id>...]             "named <id> <1|0> <cat_mod_name>", and "part <id> <key>" for a part
 //   pageput:<id>:<field>:<n>         mod_data_page_set alone, without pageset's waits for a regular refresh: "pageput <set>"
+//   load                             "load <ids of cat_load_order>"
+//   place:<id>[,<id>...]             cat_load_order_set with them: "placed <its answer>"
+//   settings:<id>                    "settings <id> <cat_page> <its fields>"
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
@@ -275,6 +278,22 @@ int romfs_mods_start_rank(const char *id) {
     for (int i = 0; i < at_start_n; i++)
         if (!strcmp(at_start[i], id)) return i;
     return -1;
+}
+// The stub's list is the library's rows: their order is the order.
+int romfs_mods_set_order(const char (*ids)[65], int count) {
+    static ModLibRow put[64];
+    int at[64], n = 0, k = 0, moved = 0;
+    plat_mutex_lock(&lib_lock);
+    for (int i = 0; i < lib.count && n < 64; i++)
+        for (int a = 0; a < count; a++)
+            if (lib.rows[i].enabled && !strcmp(lib.rows[i].kind, "romfs") && !strcmp(lib.rows[i].id, ids[a])) at[n++] = i;
+    for (int a = 0; a < count; a++)
+        for (int i = 0; i < n; i++)
+            if (!strcmp(lib.rows[at[i]].id, ids[a])) put[k++] = lib.rows[at[i]];
+    for (int i = 0; i < n; i++) moved |= strcmp(lib.rows[at[i]].id, put[i].id) != 0, lib.rows[at[i]] = put[i];
+    lib.generation += moved;
+    plat_mutex_unlock(&lib_lock);
+    return moved ? 1 : -1;
 }
 // runtime/mod_state.c's: "globe" is a feature that is off here, "row-keys" is on, this game has no WebAssembly and no answers
 int mod_capability_state(const char *name) {
@@ -700,6 +719,21 @@ static int run_one(char *a) {
         order_reversed = !order_reversed;
     } else if (!strcmp(a, "order")) {
         printf("order waits=%d\n", cat_load_order_waits());
+    } else if (!strcmp(a, "load")) {
+        static char ids[CAT_MODS_MAX][CAT_ID];
+        const int n = cat_load_order(ids, CAT_MODS_MAX);
+        printf("load");
+        for (int i = 0; i < n; i++) printf(" %s", ids[i]);
+        printf("\n");
+    } else if (!strncmp(a, "place:", 6)) {
+        static char ids[16][CAT_ID];
+        int n = 0;
+        for (char *id = strtok(a + 6, ","); id && n < 16; id = strtok(NULL, ",")) snprintf(ids[n++], CAT_ID, "%s", id);
+        printf("placed %d\n", cat_load_order_set((const char (*)[CAT_ID])ids, n));
+    } else if (!strncmp(a, "settings:", 9)) {
+        static ModView page;
+        const int row = cat_find(a + 9), got = cat_page(row, &page);
+        printf("settings %s %d %d\n", a + 9, got, got ? page.field_count : 0);
     } else if (!strncmp(a, "update:", 7)) {
         char *c = strchr(a + 7, ':'), path[1200], text[80];
         if (!c) return 2;

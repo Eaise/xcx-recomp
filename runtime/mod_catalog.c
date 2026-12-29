@@ -62,6 +62,10 @@ int cat_source_file(int row, const char *rel, char *out, size_t cap) {
 
 int cat_part_setting(const char *mod_id) { return g_source && g_source->part ? g_source->part(mod_id) : -1; }
 
+int cat_page(int row, ModView *out) {
+    return g_source && g_source->page && row >= 0 && row < g_count && g_source->page(&g_rows[row], out);
+}
+
 int cat_mod_name(const char *mod_id, char *out, size_t cap) {
     const int part = cat_part_setting(mod_id), row = part >= 0 ? g_settings[part].row : cat_find(mod_id);
     if (cap) out[0] = 0;
@@ -92,7 +96,39 @@ int cat_set_on(int row, int on) {
     return 0;
 }
 
+// ---- the load order
+static int by_rank(const void *a, const void *b) {
+    return g_rows[*(const int *)a].load_rank - g_rows[*(const int *)b].load_rank;
+}
+int cat_load_order(char (*ids)[CAT_ID], int cap) {
+    if (g_source) return g_source->order ? g_source->order(ids, cap) : 0;
+    static int at[CAT_MODS_MAX];
+    int n = 0;
+    for (int i = 0; i < g_count; i++)
+        if (g_rows[i].on && g_rows[i].load_rank) at[n++] = i;
+    qsort(at, (size_t)n, sizeof *at, by_rank);
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) memcpy(ids[i], g_rows[at[i]].id, CAT_ID);
+    return n;
+}
 int cat_load_order_waits(void) { return g_source && g_source->order_waits ? g_source->order_waits() : 0; }
+int cat_load_order_set(const char (*ids)[CAT_ID], int n) {
+    if (g_source) return g_source->set_order ? g_source->set_order(ids, n) != 0 : 1;
+    static int at[CAT_MODS_MAX], rank[CAT_MODS_MAX];   // the named rows and the places they take up between them
+    int k = 0;
+    for (int i = 0; i < n && k < CAT_MODS_MAX; i++) {
+        const int row = cat_find(ids[i]);
+        if (row >= 0 && g_rows[row].on && g_rows[row].load_rank) at[k++] = row;
+    }
+    for (int i = 0; i < k; i++) {
+        int j = i;
+        for (; j && rank[j - 1] > g_rows[at[i]].load_rank; j--) rank[j] = rank[j - 1];
+        rank[j] = g_rows[at[i]].load_rank;
+    }
+    for (int i = 0; i < k; i++) g_rows[at[i]].load_rank = rank[i];
+    g_generation++;
+    return 1;
+}
 
 int cat_set_on_part(int part, int on) {
     if (part < 0 || part >= g_setting_count || !(g_rows[g_settings[part].row].flags & CAT_F_PARTS)) return -1;
