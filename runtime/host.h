@@ -32,6 +32,14 @@ void rt_fast_cores(void);
 // call chain, host frames) and the log's last lines before it. Each crash moves the earlier reports on to crash.1.txt ..
 // crash.<RT_CRASH_KEEP - 1>.txt (the oldest is dropped).
 const char *rt_crash_report_path(void);
+int64_t rt_hung_before(void);   // main.c: when the run before this one started, if it hung until it was ended (run_marker.h), else 0
+int64_t rt_run_start(void);     // main.c: when this one did, Unix seconds, as its run marker says; 0 without one
+void rt_start_stopped(int is);  // main.c: this start shows no frame for so long that it must have hung (1), or goes on after all (0)
+// boot.c: how far this start is, for the watch until the first frame. SHADERS: the wait for shaders, which may take minutes.
+enum { START_MODS = 1, START_BOOT, START_SHADERS, START_GAME };
+void rt_start_watch(void);      // begins it, at START_MODS
+void rt_start_at(int phase);
+int rt_second_copy(void);   // main.c: 1 when the game already ran in this folder as this one started
 #define RT_CRASH_KEEP 8
 // The path of the i-th report, newest first: 0 crash.txt, 1 crash.1.txt, ...; 0 when there is no crash folder.
 int rt_crash_report_nth(int i, char *out, size_t cap);
@@ -267,6 +275,7 @@ void kern_hang_dump(void);                                 // XCX_HANG_DUMP: eve
 int kern_freeze_dump(void (*out)(const char *line));        // the freeze report's guest threads; 0: lock held
 void rt_freeze_report(unsigned secs);                       // main.c: crash.txt of kind freeze, game left running
 void rt_freeze_recovered(unsigned secs);                    // main.c: frames came back after a freeze report
+void rt_freeze_again(unsigned secs);                        // main.c: no frame again after that: a line in the report and the run marker
 void rt_freeze_watch_hold(int on);                         // boot.c: 1/0 around a wait for the player (not a freeze)
 uint32_t kern_handle_new(int kind, void *obj);             // kind: KERN_SESSION or KERN_TMEM (ipc.c)
 void *kern_handle_get(uint32_t h, int kind);

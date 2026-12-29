@@ -150,6 +150,7 @@ class Game(unittest.TestCase):
         self.assertEqual((got['one'], got['two']), (READY, READY), said)
         self.assertEqual(said.count('made ready in'), 2)
         self.assertIn('reloads 2 checks 2 ended 2', said)
+        self.assertRegex(said, r' new 2\b')   # what is made while the game runs is a change of the mods
         self.assertNotIn('ended before', said)
         self.whole(2)
         was = sorted((p.name, p.stat().st_mtime_ns) for p in self.built.iterdir())

@@ -515,10 +515,13 @@ static int save_page(ModView *view) {
     set_note(view,!ok?MOD_NOTE_FAILED:copy?MOD_NOTE_SAVED_COPY:MOD_NOTE_SAVED,0,name);
     return ok;
 }
+static void (*on_save)(const char *id,const ModView *page);
+void mod_settings_on_save(void (*fn)(const char *id,const ModView *page)) {on_save=fn;}
+static void saved(const char *id,const ModView *page) {if(on_save)on_save(id,page);}
 int mod_settings_save(ModView *view) {
     files_take();
     const int ok=save_page(view);
-    files_release();
+    files_release();if(ok)saved(view->id,view);
     return ok;
 }
 

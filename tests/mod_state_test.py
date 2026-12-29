@@ -551,6 +551,17 @@ class ModState(unittest.TestCase):
         out = self.run_script(*self.load(), f'set 1 {FLAG} 9', *self.load(), f'get 1 {FLAG}')
         self.assertEqual(self.answers(out, 'get'), [['1', '7']])
 
+    def test_the_safe_start_hears_of_a_save_that_loads_and_not_of_a_new_game(self):
+        self.run_script(f'set 1 {FLAG} 7', *self.save())
+        # at the title the newest save is in the game data, its state applied: nobody has loaded it yet. Then a New Game, then the save
+        out = self.run_script(*self.load()[:-2], 'begun', 'time 0', 'present 10', 'world', 'present 200', 'begun')
+        self.assertEqual(self.answers(out, 'begun'), [['0'], ['0']])
+        out = self.run_script(*self.load()[:-2], 'begun', 'world', 'present 10', 'begun', 'present 200', 'begun')
+        self.assertEqual(self.answers(out, 'begun'), [['0'], ['1'], ['1']])
+        # one without a state file, as after a start without mods, and one picked in the game's own menu
+        out = self.run_script('title', 'time 500', 'present 10', 'begun', 'world', 'present 10', 'begun', 'menuload', 'begun')
+        self.assertEqual(self.answers(out, 'begun'), [['0'], ['1'], ['2']])
+
     def test_a_new_game_starts_empty_and_keeps_what_it_set(self):
         # a New Game starts from the title screen: the game data takes its save time there, then the world loads
         self.run_script(f'set 1 {FLAG} 7', f'set 1 {FLAG + 1} 1', *self.save())

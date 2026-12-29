@@ -4,3 +4,4 @@ CFG_KEY("CATALOG_DUMP")         // 1: the log lists every mod the game knows onc
 CFG_KEY("CATALOG_COLLECTIONS")  // <mods folder>: the collections are read from there (ui/catalog_collections_tab.cpp)
 CFG_KEY("CATALOG_PROFILES")     // <folder>: the profiles are kept there, not beside the player's own (ui/catalog_profiles_tab.cpp)
 CFG_KEY("CATALOG_NOTES")        // <file>: stands for mod-collections.json, what each collection turned on (runtime/mod_catalog_collection_off.c)
+CFG_KEY("SAFE_START")           // 1: the safe start runs in a test boot too (runtime/mod_safestart.h); off otherwise

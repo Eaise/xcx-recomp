@@ -81,6 +81,7 @@ typedef struct {
 int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot);
 // Records the frame menu_overlay_frame laid out into cb, which is inside dynamic rendering on the image.
 void menu_overlay_draw(VkCommandBuffer cb);
+void menu_fonts_again(void);               // any thread, while nothing presents: the fonts are built anew at the next frame
 void menu_vk_release(void);               // before the device goes away (gfx_window_release_vk)
 
 // ---- what the menu asks of the platform side (gfx_window_win.c, gfx_window_sdl.c)

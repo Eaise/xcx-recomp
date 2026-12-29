@@ -232,6 +232,8 @@ void modlib_back(const char *id);
 void modlib_unwait(const char *id);
 // mods/<id> has become another version: the lists of what is on follow its form (ModJournalPlaced). main.c, before anything reads the mods.
 void modlib_placed(const char *id, int back);
+// Whether mods/<id> was put there by hand or changed since its install, so that a change of versions keeps it (mod_journal.h, own).
+int modlib_changed_copy(const char *id);
 // Whether the version an install left in the folder dir is whole (mod_journal_whole): 1, 0, or -1 when a file can't be read now. Reads
 // all of it.
 int modlib_version_whole(const char *dir);

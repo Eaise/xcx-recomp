@@ -179,6 +179,13 @@ void rt_log(const char *fmt, ...) {
     }
 }
 void rt_mods_shutdown(void) {}
+// XCX_TEST_SWITCHES: the safe start hears of a change, and whether the data mods were read again since the one before ("heard 0").
+static uint32_t read_before;
+void mod_safestart_switched(void) {
+    const uint32_t now = romfs_mods_generation();
+    if (getenv("XCX_TEST_SWITCHES")) printf("heard %d\n", now != read_before);
+    read_before = now;
+}
 // runtime/mod_state.c's: this game has every capability but these
 int mod_capability_on(const char *name) { return strcmp(name, "globe") && strcmp(name, "from-the-future"); }
 const char *mod_fetch(const char *url, const char *path, uint64_t max, void (*progress)(uint64_t, uint64_t, void *),

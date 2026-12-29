@@ -113,6 +113,9 @@ void mod_settings_page_from(ModView *page,const char *text);
 // that has a place in it under today's name, by the rules a settings file is read with (runtime/mod_was.h), and one that has
 // none as it came. No value comes twice, and a name of today wins over an old one. Writes nothing.
 void mod_settings_today(const ModView *page,const ModStoredValue *values,int count,void (*each)(void *ctx,const char *key,const char *value),void *ctx);
+// fn hears of each settings file that was written, on the thread that wrote it (the safe start keeps its record, mod_safestart.h).
+// page: the page that was saved, NULL for a file written without one.
+void mod_settings_on_save(void (*fn)(const char *id,const ModView *page));
 // Old names of settings, read from the mod's own files (runtime/mod_was.h, mod_was_install gives them): open for a page,
 // NULL when it has none (quiet: no log lines), value, named and close as mod_was_value, mod_was_named and mod_was_free.
 typedef struct ModWas ModWas;

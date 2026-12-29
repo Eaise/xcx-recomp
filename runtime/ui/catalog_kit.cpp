@@ -10,6 +10,7 @@
 #include "imgui_internal.h"   // NavCursorVisible
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_mods_off.h"   // the word for a mod that is on
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -412,14 +413,19 @@ bool link_row(const char *id, const char *text, ImU32 col, float scale) {
 float on_mark_height(float scale) { return roundf(ImGui::GetFontSize()) + px(4, scale); }
 
 float on_mark(ImDrawList *dl, ImVec2 p, float scale) {
-    const float h = on_mark_height(scale);
-    const ImVec2 a(roundf(p.x - h), p.y), b(a.x + h, p.y + h);
+    const UiTextId word = catalog_mods_off_on();
+    const bool runs = word == UI_MENU_ON;
+    ImFont *f = ImGui::GetFont();
+    const float h = on_mark_height(scale), fs = ImGui::GetFontSize() * 0.72f;
+    const float tw = runs ? 0 : f->CalcTextSizeA(fs, FLT_MAX, 0, menu_text(word)).x + px(8, scale);
+    const ImVec2 a(roundf(p.x - h - tw), p.y), b(a.x + h + tw, p.y + h);
     dl->AddRectFilled(ImVec2(a.x - px(2, scale), a.y - px(2, scale)), ImVec2(b.x + px(2, scale), b.y + px(2, scale)), IM_COL32(8, 12, 18, 210));   // on a bright cover too
-    dl->AddRectFilled(a, b, kOnFill);
+    dl->AddRectFilled(a, b, runs ? kOnFill : IM_COL32(8, 12, 18, 255));
     dl->AddRect(a, b, look::kLabel, 0, 0, 1.0f);
     const float in = roundf(h * 0.16f);
-    check_mark(dl, ImVec2(a.x + in, a.y + in), h - in * 2, look::kText, fmaxf(2.0f, 3.2f * scale));
-    return h;
+    check_mark(dl, ImVec2(a.x + in, a.y + in), h - in * 2, runs ? look::kText : look::kLabel, fmaxf(2.0f, 3.2f * scale));
+    if (!runs) dl->AddText(f, fs, ImVec2(a.x + h, roundf(a.y + (h - fs) * 0.5f)), look::kLabel, menu_text(word));
+    return b.x - a.x;
 }
 
 // HSL (degrees, 0-1, 0-1) to a color.

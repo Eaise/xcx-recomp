@@ -90,7 +90,8 @@ bool pick_list_open(void);
 float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col = 0, bool on = false);
 float badge_width(const char *text, float scale, bool on = false);
 // The mark of a mod that is on: a white check on a teal plate with a cyan rim, its top right corner at p; returns its
-// width. A mod that is off has no mark.
+// width. In a start without mods none of them runs: the check is on a dark plate then, with "Next start" beside it. A mod
+// that is off has no mark.
 float on_mark(ImDrawList *dl, ImVec2 p, float scale);
 float on_mark_height(float scale);
 // The pattern a card with no cover picture shows: a motif (CAT_MOTIF_*) in its hue over a dark field.

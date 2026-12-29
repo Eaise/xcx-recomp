@@ -74,6 +74,9 @@ int cat_left_out(void);
 // The catalog's window opened. At the first time ever, the mods that are there are the ones the player knows; one that comes
 // later is NEW (mod_catalog_seen.h).
 void cat_showing(void);
+// The lists that say which mods are on were written by something else than the catalog's switches (the safe start's "Put
+// my changes back"): a set of rows built before this is dropped, and a new one is built. Any thread.
+void cat_lists_changed(void);
 // The game is closing (gfx_present.c): writes that record if what changed last is not in the file yet.
 void cat_at_quit(void);
 // Tests: where the record of known mods is kept (before cat_source_install).

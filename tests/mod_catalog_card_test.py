@@ -670,10 +670,14 @@ class CatalogDumpSwitchTest(unittest.TestCase):
         self.assertRegex(rows, r'(?m)^CFG_KEY\("CATALOG_DUMP"\)')
         self.assertIn('test_key_set("XCX_CATALOG_DUMP")', (ROOT / 'runtime/mod_catalog_dump.c').read_text(encoding='utf-8'))
 
-    def test_only_the_mods_tab_and_the_dump_turn_the_list_on(self):
+    def test_a_plain_start_never_turns_the_list_on(self):
+        """It takes about 23 MB and a thread: the mods tab, the dump and the safe start's box, once that box is up."""
         calls = [p.name for p in sorted((ROOT / 'runtime').rglob('*.c*'))
                  if 'cat_source_install();' in p.read_text(encoding='utf-8')]
-        self.assertEqual(sorted(calls), ['catalog_window.cpp', 'mod_catalog_dump.c'])
+        self.assertEqual(sorted(calls), ['catalog_safestart.cpp', 'catalog_window.cpp', 'mod_catalog_dump.c'])
+        box = (ROOT / 'runtime/ui/catalog_safestart.cpp').read_text(encoding='utf-8')
+        box = box[box.index('bool catalog_safestart_draw('):]
+        self.assertLess(box.index('if (!kit::box_begin('), box.index('cat_source_install();'))
 
 
 if __name__ == '__main__':
