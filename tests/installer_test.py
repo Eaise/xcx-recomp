@@ -1468,7 +1468,8 @@ class RecentTest(unittest.TestCase):
         own = [shared / f'{h}.spv', shared / f'{h}.res.json', shared / f'{h}.use', shared / f'{h}.spv.12.34.tmp',
                shared / 'in' / f'{h}.in', shared / 'shader-masks.bin', shared / 'in' / 'shader-inputs.bin',
                shared / 'in' / 'shader-inputs.idx', shared / 'shader-cache.id', shared / 'shader-cache.sweep',
-               shared / 'shader-cache.sweep.5.6.tmp', shared / 'shader-outputs.pack']
+               shared / 'shader-cache.sweep.5.6.tmp', shared / 'shader-outputs.pack',
+               shared / 'shader-outputs.pack.1.2.tmp']
         foreign = [shared / 'notes.txt', shared / 'other.tmp', shared / 'short.spv', shared / 'in' / 'x.in',
                    shared / f'{h}.spv.tmp', shared / 'shader-inputs.bin', shared / 'in' / 'shader-masks.bin',
                    shared / 'in' / 'shader-cache.id', shared / 'shader-cache.ids', shared / 'shader-outputs.pack.old']

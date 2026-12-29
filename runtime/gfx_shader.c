@@ -132,6 +132,7 @@ static struct {                                            // translations in fl
 #define PATH_CAP 1024                                  // bytes of a UTF-8 path
 static char cache_dir[PATH_CAP];
 static ShaderOutputs outputs;
+static volatile int32_t loose_used;
 static char xlate_exe[PATH_CAP];
 static uint8_t xlate_id[32];                               // translator identity (see the keys at the top)
 static int xlate_kind;                                     // where it came from: XLATE_* below
@@ -548,12 +549,6 @@ static GfxShader *mem_insert(GfxShader *s) {
     return s;
 }
 
-static void key_hex(const uint8_t key[32], char out[65]) {
-    static const char hex[] = "0123456789abcdef";
-    for (int i = 0; i < 32; i++) out[i * 2] = hex[key[i] >> 4], out[i * 2 + 1] = hex[key[i] & 15];
-    out[64] = 0;
-}
-
 // A .res.json the translator wrote: one JSON object that names its stage, no NUL inside. A file an interrupted write
 // left zero-filled (3647 of 21924 in one cache were) fails this; reflect() would take it for a vertex shader with
 // no resources, and its pipeline layout would lack the shader's buffers and textures.
@@ -681,7 +676,10 @@ static GfxShader *disk_load(const uint8_t key[32], const uint8_t *iid) {
     }
     if (!res) return free(spv), NULL;
     GfxShader *s = shader_make(key, iid, spv, spv_size, res, res_size, hex);
-    if (s) shader_finish(s);
+    if (s) {
+        plat_xchg32(&loose_used, 1);
+        shader_finish(s);
+    }
     return s;
 }
 
@@ -2793,10 +2791,22 @@ static int prepare_seed(const char *dir, int threads, int procs, int background)
     return ok ? 0 : 1;
 }
 
+// On normal exit this also covers background preparation. Never run the directory scan on an autosave.
+void gfx_shader_pack_outputs(void) {
+    static volatile int32_t started;
+    if (!cache_dir[0] || xlate_kind == XLATE_NONE || RC.reads_only || (outputs.count && !loose_used && !n_xlated) ||
+        plat_xchg32(&started, 1)) return;
+    uint64_t start = plat_now_ms();
+    int n = outputs_pack(cache_dir, &outputs);
+    if (n > 0) rt_log("gfx_shader: packed %d shader pairs in %llu ms", n, (unsigned long long)(plat_now_ms() - start));
+    if (n < 0) rt_log("gfx_shader: could not refresh " SHADER_OUTPUT_FILE ", keeping the loose shaders");
+}
+
 int gfx_shader_prepare_seed(const char *dir, int threads, int procs) {
     prep_console = 1;
     int rc = prepare_seed(dir, threads, procs, 0);
     gfx_shader_sweep_finish();
+    if (!rc) gfx_shader_pack_outputs();
     prep_console = 0;
     return rc;
 }
@@ -3135,6 +3145,8 @@ static int clear_listed(const char *name, void *ctx) {
     size_t sl = strlen(SWEEP_LIST);
     int pack = w->in ? !strcmp(name, &IN_PACK_DATA[3]) || !strcmp(name, &IN_PACK_IDX[3])   // past "in/"
                      : !strcmp(name, MASK_PACK) || !strcmp(name, SHADER_OUTPUT_FILE) ||
+                           (!strncmp(name, SHADER_OUTPUT_FILE, strlen(SHADER_OUTPUT_FILE)) &&
+                            tmp_tail(name + strlen(SHADER_OUTPUT_FILE))) ||
                            !strcmp(name, SWEEP_STAMP) || !strcmp(name, SWEEP_LIST) ||
                            (!strncmp(name, SWEEP_LIST, sl) && tmp_tail(name + sl));
     if (!pack && (strlen(name) < 64 || !own_name(name, w->in))) return 1;

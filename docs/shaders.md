@@ -41,7 +41,7 @@ from the folder of `xcx.exe`), else `shader-cache` beside `xcx.exe`.
 | File | What it holds |
 |---|---|
 | `<key>.spv`, `<key>.res.json` | one translated variant: its SPIR-V and the translator's description of it |
-| `shader-outputs.pack` | optional snapshot of translated pairs for a single read on first use |
+| `shader-outputs.pack` | automatic snapshot of translated pairs for a single read on first use |
 | `shader-masks.bin` | which texture slots, vertex inputs and outputs each shader uses (48-byte records) |
 | `in/shader-inputs.bin`, `in/shader-inputs.idx` | what each variant was translated from, so it can be prepared again without the game's files; the index points into the data |
 | `shader-cache.id` | a hash of the translator identity and cache key version the folder's shaders were made under |
@@ -68,20 +68,18 @@ translator's exe (a build without `xcx_xlate.id`), deletes nothing.
 
 ## Packing translated shaders
 
-On a drive where opening many small files takes time, the first look at an area can stall while the game reads
-translated shaders. After playing or preparing shaders, close the game and run this from the source folder:
+Opening many small files can stall a first camera turn. The game reads a translated shader and its resource
+list together from `shader-outputs.pack` when available. As in TotK Recomp (`runtime/gfx_shader.c`, `disk_load`),
+a miss falls back to the loose files. XCX already packs the inputs and masks separately.
 
-    python tools/pack_shader_cache.py <path-to-shader-cache>
+`--prepare-shaders` builds the pack automatically after successful translation. With in-game preparation, the
+game packs on normal exit. Exiting also picks up new translations from play and pairs read from loose files.
+A run served entirely by the pack skips the rewrite. The next launch reads the new index (80 bytes per pair).
+The game keeps the original files for recovery. A failed checksum or invalid shader falls back to them.
 
-This takes extra disk space about equal to the size of the paired files. The tool keeps the originals and replaces
-the snapshot only after writing all pairs. The next launch reads a sorted index (80 bytes per pair) and reads the
-two parts of each shader together on demand. A missing entry, failed checksum or invalid shader falls back to the
-loose files. New translations still go there. Run the command again to include them.
-
-As in TotK Recomp (`runtime/gfx_shader.c`, `disk_load`), the pack is checked first. XCX stores just the translated
-pairs here because it already packs inputs and masks separately. The key includes the translator identity, so old
-entries stop matching after a translator change. Delete `shader-outputs.pack` with the game closed to go back to
-loose reads. Clearing the shader cache removes both.
+Packing costs extra time at preparation or exit and roughly another copy of the translated files on disk.
+A refresh needs room for the previous pack and its replacement until the write completes. A failed write
+leaves the previous pack in place. Clearing the shader cache removes the pack too.
 
 ## In the background while the game runs
 
