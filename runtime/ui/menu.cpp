@@ -30,6 +30,8 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_ask.h"
+#include "ui/catalog_file.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
@@ -57,6 +59,8 @@ extern "C" {
 #include "cheats.h"
 #include "credits.h"
 #include "mod_catalog_queue.h"
+#include "mod_file_list.h"
+#include "mod_found.h"
 #include "mod_boot.h"
 #include "mod_library.h"
 #include "ov.h"
@@ -257,7 +261,10 @@ static void drain_events(ImGuiIO &io) {
         case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
         case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false; break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
-        case EV_FOCUS: io.AddFocusEvent(e.a != 0); break;
+        case EV_FOCUS:
+            io.AddFocusEvent(e.a != 0);
+            if (e.a) mod_found_again(), mod_file_list_again();   // back from the browser: a mod may have been downloaded
+            break;
         case EV_CHAR: io.AddInputCharacterUTF16((ImWchar16)e.a); break;
         }
     }
@@ -5625,7 +5632,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (!early) {
     catalog_window_text_poll();   // the catalog's search entry answered: it ends here, before the frame looks
     cat_queue_tick(plat_now_ms());   // the catalog's installs go on while it is closed
-    if (!open) catalog_queue_menu_closed();
+    if (!open) catalog_queue_menu_closed(), catalog_file_menu_closed();
     catalog_covers_frame();       // the catalog's covers: finished loads become textures, unused ones go
     if (g_catalog_close.exchange(0)) catalog_window_hide();
     }
@@ -5641,6 +5648,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         set_open(1);                                                   // opens F1 for itself at the title screen
         open = true;
     }
+    // --mod-catalog, once at the title screen: the catalog opens over F1 > Mods, where its B goes
+    if (catalog_ask_open(open, text || g_failed_flag())) set_open(1), open = true, g_tab_request = TAB_MODS;
     try_setting_tick(frame, open);
     hotkey_tick(frame, open, text);
     }

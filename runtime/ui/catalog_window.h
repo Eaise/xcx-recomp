@@ -1,5 +1,5 @@
 // The mod catalog's window: one full-screen window over the game, opened from F1 > Mods, with the tabs Catalog (a card for every mod
-// in the mods folder and in the library, and a page for each, ui/catalog_page.h) and Load order. B (Esc) goes back to the F1 menu where
+// in the mods folder and in the library, and a page for each, ui/catalog_page.h), Collections (ui/catalog_tabs.h) and Load order. B (Esc) goes back to the F1 menu where
 // it was. Also the F1 Mods tab's launch pad (a banner that opens the window, the line about mods that need attention, the mods that are
 // on with quick toggles) and the one confirm both use when a switch changes other mods too. Menu thread only (ui/menu.cpp
 // menu_overlay_frame).
@@ -9,6 +9,7 @@
 // line). from: where it was opened, so B on a page opened from What's New or F1 > Game goes back there.
 enum CatalogFrom { CATALOG_FROM_MODS = 0, CATALOG_FROM_NEWS, CATALOG_FROM_GAME };
 void catalog_window_show(bool attention = false, CatalogFrom from = CATALOG_FROM_MODS);
+void catalog_window_show_collections(void);   // the same, on the Collections tab
 // What's New's button for a mod: opens the window on this mod's page, installed or not, on or off. B there closes the window, and
 // what was under it shows again. False, and nothing opens, for an id the catalog doesn't list.
 bool catalog_window_open_mod(const char *id);

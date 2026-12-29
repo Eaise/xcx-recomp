@@ -23,6 +23,12 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_QUEUE_KEEPS_OLD: return "%s wants %s";
     case UI_CAT_QUEUE_CANT_TOGETHER: return "not with %s";
     case UI_CAT_QUEUE_CANT_MANY: return "too many";
+    case UI_CAT_QUEUE_NO_NOWHERE: return "not listed there";
+    case UI_CAT_QUEUE_NO_VERSION: return "has %s, not %s";
+    case UI_CAT_QUEUE_NO_OFF: return "turns off %s";
+    case UI_CAT_P_NEEDS_FIRST: return "wants %s";
+    case UI_CAT_QUEUE_NO_UNMET: return "can't run";
+    case UI_CAT_QUEUE_NO_SITE: return "from %s";
     case UI_CAT_QUEUE_GONE: return "%s gone, %s: %s";
     case UI_CAT_QUEUE_LEFT_OFF: return "%s off: %s";
     case UI_CAT_QUEUE_WHY_MORE: return "changes more";
@@ -39,6 +45,8 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_ORDER_WHY_LUA_LIMIT: return "only %d";
     case UI_CAT_QUEUE_WHY_FILES: return "only %d of files";
     case UI_CAT_REFUSED_WHY: return "refused";
+    case UI_CAT_FILE_GONE: return "gone";
+    case UI_CAT_QUEUE_SAME_FILE: return "%s: that file already";
     case UI_CAT_NEED_MISSING: return "missing %s%s";
     default: return "%s";
     }
@@ -67,6 +75,20 @@ int modlib_install_set(const char (*ids)[65], int n) {
     lib.state = MODLIB_WORKING;
     return set.serial = ++sets;
 }
+// the player's own files (mod_files.c, mod_catalog_found.c)
+static int tidied, file_failed;
+int mod_files_install(ModFile *files, int n) {
+    char ids[8][65];
+    for (int i = 0; i < n; i++) snprintf(ids[i], 65, "%s", files[i].row.id);
+    return modlib_install_set((const char (*)[65])ids, n);
+}
+int mod_files_failed(ModFileError *err, char name[96]) {
+    memset(err, 0, sizeof *err), name[0] = 0;
+    err->archive = MOD_AR_DAMAGED;
+    return file_failed;
+}
+void mod_files_tidy(void) { tidied++; }
+void cat_file_why(const ModFileError *e, char *out, size_t cap) { snprintf(out, cap, "file %d", e->archive); }
 static int stopped;   // the serial of the last modlib_stop
 void modlib_stop(int serial) { stops++, stopped = serial; }
 void modlib_install(const char *id) { (void)id; }
@@ -101,6 +123,22 @@ int romfs_mods_priority(char (*ids)[65], int cap) {
     return n;
 }
 int64_t plat_disk_free(const char *path) { (void)path; return room; }
+
+// ---- collections (mod_catalog_collections.c): one, and what was noted for it
+static CatCollection shelf = {.id = "cams"};
+static char noted[400];
+static int watched, watched_off;   // the second: with "other" here and off
+int cat_collection_count(void) { return 1; }
+const CatCollection *cat_collection(int i) { return i ? NULL : &shelf; }
+void cat_collection_notes_watch(void) {
+    const int other = cat_find("other");
+    watched++, watched_off += other >= 0 && !(cat_row(other)->flags & CAT_F_AVAILABLE) && !cat_row(other)->on;
+}
+void cat_id_list_add(CatIdList *l, const char *id) { snprintf(l->id[l->count++], CAT_ID, "%s", id); }
+void cat_collection_notes_add(const CatCollection *c, const char (*ids)[CAT_ID], int n) {
+    for (int i = 0; i < n; i++)
+        snprintf(noted + strlen(noted), sizeof noted - strlen(noted), "%s:%s%s ", c->id, ids[i], cat_row(cat_find(ids[i]))->on ? "" : "(off)");
+}
 
 static int source_take(CatRow *r, int *n, CatSetting *s, int *ns) { (void)r, (void)n, (void)s, (void)ns; return 0; }
 static int source_set_on(const CatRow *r, int on) {
@@ -589,6 +627,11 @@ static void one_part(void) {
 
 // ---- several in one question
 static CatGetMany many;
+static CatCollectionPlan on_plan;
+static void shelf_of(const char *id, const char *range) {
+    CatCollectionMod *m = &shelf.mods[shelf.mod_count++];
+    snprintf(m->id, sizeof m->id, "%s", id), snprintf(m->range, sizeof m->range, "%s", range);
+}
 static const char *rows_of(const int *rows, int n) {
     static char t[400];
     t[0] = 0;
@@ -602,6 +645,81 @@ static void finish(void) {
         lib_ends(MODLIB_SET_DONE, 0);
         if (page_of && !row(page_of)->need_count) needs(page_of, page_needs, "");   // the new version's own card
     }
+}
+
+static void for_a_collection(void) {
+    three();
+    mine("was", "1", 1), avail("old", "1"), mine("rival", "1", 1), avail("foe", "1"), clashes_with("foe", "rival");
+    mine("half", "1", 0), avail("lens", "1"), needs("half", "lens", "");
+    memset(&shelf, 0, sizeof shelf), snprintf(shelf.id, sizeof shelf.id, "cams");
+    shelf_of("was", ""), shelf_of("pack", ""), shelf_of("other", ""), shelf_of("old", ">=2"), shelf_of("ghost", ""), shelf_of("foe", ""), shelf_of("half", "");
+    memset(&on_plan, 0, sizeof on_plan);   // as cat_collection_plan makes it
+    for (int i = 1; i < 6; i++) on_plan.missing[on_plan.missing_count++] = i;
+    on_plan.skipped[on_plan.skipped_count++] = cat_find("half"), snprintf(on_plan.skipped_why[0], CAT_LINE, "lacks lens");
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack other half");
+    SAYS(rows_of(many.comes, many.comes_n), "core cam pack other lens");   // what two of them need counts once
+    CHECK(many.bytes == 50, "the size of all");
+    CHECK(on_plan.missing_count == 3 && on_plan.missing[0] == 3 && on_plan.missing[2] == 5, "a wrong version, one that is nowhere and one that turns a mod off stay out");
+    CHECK(!on_plan.skipped_count, "what it lacks is in the library");
+    CHECK(!strncmp(on_plan.missing_why[0], "has 1, not ", 11), on_plan.missing_why[0]);
+    SAYS(on_plan.missing_why[1], "not listed there");
+    SAYS(on_plan.missing_why[2], "turns off rival");
+    noted[0] = 0, watched = 0;
+    CHECK(cat_get_many_add(&many, &shelf) == 3 && count == 3, "each an install of its own");
+    finish();
+    CHECK(row("pack")->on && row("other")->on && row("half")->on && row("rival")->on, "all on, nothing off");
+    SAYS(noted, "cams:core cams:cam cams:pack cams:other cams:lens cams:half ");
+    static CatIdList went_on;
+    char of_it[CAT_ID];
+    CHECK(cat_queue_collection_on(of_it, &went_on) && went_on.count == 6 && !strcmp(of_it, "cams"), "all that went on, for the tab to name");
+    CHECK(!cat_queue_collection_on(of_it, &went_on), "told once");
+    CHECK(watched == 3, "older notes are looked at before each");
+
+    // what goes on with the same yes counts as on: one that is here, and one from the library
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    shelf.mod_count = 0, memset(&on_plan, 0, sizeof on_plan);
+    shelf_of("here", ""), shelf_of("foe", ""), shelf_of("pack", ""), shelf_of("late", "");
+    on_plan.turn_on[on_plan.turn_on_count++] = cat_find("here");
+    for (int i = 1; i < 4; i++) on_plan.missing[on_plan.missing_count++] = i;
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    CHECK(on_plan.missing_count == 2 && on_plan.missing[0] == 1 && on_plan.missing[1] == 3, "the two that clash stay out");
+    SAYS(on_plan.missing_why[0], "turns off here");
+    SAYS(on_plan.missing_why[1], "turns off cam");
+
+    three(), mine("lens", "1", 1), needs("pack", "lens", "");   // a need that was on, and one that is refused
+    static const CatSource source = {.take = source_take, .set_on = source_set_on};
+    g_source = &source, noted[0] = 0;
+    ask("other", 0), cat_get_plan(cat_find("pack"), &plan), cat_queue_add_for(&plan, 1, "cams");
+    snprintf(refused_id, sizeof refused_id, "pack"), finish();
+    SAYS(noted, "");
+    refused_id[0] = 0, ask("pack", 1), finish();
+    CHECK(row("pack")->on, "asked for by itself later");
+    SAYS(noted, "");
+    g_source = NULL;
+}
+
+// A mod that waits in the queue already goes on for the collection that asks for it, unless the player had asked for it to go on.
+static void collection_of_queued(void) {
+    static const CatSource source = {.take = source_take, .set_on = source_set_on};
+    g_source = &source;
+    for (int by_hand = 0; by_hand < 2; by_hand++) {
+        CatIdList on;
+        char of_it[CAT_ID];
+        three(), noted[0] = 0;
+        CHECK(cat_get_plan(cat_find("other"), &plan) && cat_queue_add(&plan, by_hand) && cat_queue_add_for(&plan, 1, "cams") && count == 1, "queued once");
+        finish();
+        CHECK(row("other")->on, "on");
+        SAYS(noted, by_hand ? "" : "cams:core cams:other ");
+        cat_queue_collection_on(of_it, &on);
+    }
+    // installed again from its own page after a collection had it on: the notes see it here and off before it goes on
+    three(), watched_off = 0;
+    CHECK(ask("other", 1), "by hand alone");
+    finish();
+    CHECK(row("other")->on && watched_off, "an older note lets go of it");
+    g_source = NULL;
 }
 
 // Needs of needs of needs: followed so far that a chain of any length can't use up the stack.
@@ -620,6 +738,150 @@ static void deep_needs(void) {
     }
 }
 
+// ---- a setup
+static CatDiff diff;
+static void differs(int kind, const char *id) {   // as cat_profile_diff makes it, by kind
+    diff.e = realloc(diff.e, (size_t)(diff.count + 1) * sizeof *diff.e);
+    CatDiffEntry *e = &diff.e[diff.count++];
+    memset(e, 0, sizeof *e);
+    e->kind = kind, e->row = kind == CATD_NOT_INSTALLED ? -1 : cat_find(id);
+    snprintf(e->id, sizeof e->id, "%s", id), snprintf(e->name, sizeof e->name, "%s", id);
+}
+static const char *kinds_of(int kind) {   // its ids, each with its why
+    static char t[600];
+    t[0] = 0;
+    for (int i = 0; i < diff.count; i++)
+        if (diff.e[i].kind == kind) snprintf(t + strlen(t), sizeof t - strlen(t), "%s%s%s%s", t[0] ? "; " : "", diff.e[i].id, diff.e[i].why[0] ? ": " : "", diff.e[i].why);
+    return t;
+}
+static char ordered[300];   // what the load order was set to, and how often
+static int orders;
+static int source_set_order(const char (*ids)[CAT_ID], int n) {
+    ordered[0] = 0, orders++;
+    for (int i = 0; i < n; i++) snprintf(ordered + strlen(ordered), sizeof ordered - strlen(ordered), "%s%s", i ? " " : "", ids[i]);
+    return 1;
+}
+static void for_a_setup(void) {
+    static CatProfileMod mods[] = {{.id = "pack", .version = "1.4", .on = 1}, {.id = "other", .on = 1}, {.id = "old", .version = "2.0", .on = 1}, {.id = "ghost", .on = 1},
+                                   {.id = "foe", .on = 1}, {.id = "gang", .on = 1}, {.id = "site", .on = 1}, {.id = "new", .on = 1}, {.id = "deep", .on = 1}, {.id = "half", .on = 1},
+                                   {.id = "user", .on = 1}};
+    static char order_of[3][CAT_ID] = {"other", "pack", "was"};
+    CatProfile p = {.mods = mods, .mod_count = sizeof mods / sizeof *mods, .order = order_of, .order_count = 3};
+    three();
+    avail("old", "1.7"), avail("foe", "1"), avail("gang", "1"), avail("site", "1")->flags |= CAT_F_MANUAL, snprintf(avail("new", "1")->unmet, 64, "needs");
+    snprintf(row("site")->homepage, sizeof row("site")->homepage, "https://example.org/x");
+    mine("rival", "1", 1), mine("stays", "1", 1), clashes_with("foe", "rival"), clashes_with("gang", "stays");
+    avail("deep", "1"), needs("deep", "ghost", "");
+    mine("half", "1", 0), avail("lens", "1"), needs("half", "lens", ""), mine("user", "1", 0), needs("user", "half", ""), mine("was", "1", 1);
+    diff.count = 0;
+    differs(CATD_BLOCKED, "half"), snprintf(diff.e[0].to, CAT_NAME, "lens");
+    differs(CATD_TURN_ON, "half"), differs(CATD_TURN_ON, "user"), differs(CATD_TURN_OFF, "rival");
+    static const char *const gone[] = {"pack", "other", "old", "ghost", "foe", "gang", "site", "new", "deep"};
+    for (int i = 0; i < 9; i++) differs(CATD_NOT_INSTALLED, gone[i]);
+    cat_profile_get(&p, &diff, &many);
+    SAYS(rows_of(many.row, many.n), "half pack other foe user");
+    SAYS(kinds_of(CATD_INSTALL), "lens; core; cam; pack; other; foe");
+    SAYS(kinds_of(CATD_BLOCKED), "");
+    SAYS(kinds_of(CATD_TURN_ON), "half; user");
+    SAYS(kinds_of(CATD_NOT_INSTALLED), "old: has 1.7, not 2.x; ghost: not listed there; gang: turns off stays; site: from example.org; new: can't run; deep: wants ghost: nowhere");
+    for (int i = 1; i < diff.count; i++) CHECK(diff.e[i - 1].kind <= diff.e[i].kind, "grouped by kind");
+    CHECK(many.bytes == 60, "the size of all");
+
+    // the mods of game files, with and without them; what the setup turns off makes room
+    char why[200];
+    listed = ROMFS_MODS_MAX - 3, listed_too = "rival";
+    CHECK(!cat_profile_over(&diff, NULL, why, sizeof why) && cat_profile_over(&diff, &many, why, sizeof why), why);
+    listed = 0, listed_too = NULL;
+
+    // applied, then installed: each goes on, and those the order names take their places
+    static const CatSource source = {.take = source_take, .set_on = source_set_on, .set_order = source_set_order};
+    g_source = &source, orders = 0;
+    row("rival")->on = 0;   // cat_profile_apply_but
+    CHECK(cat_get_many_add_setup(&many, &p) == 5 && count == 5, "each an install of its own");
+    finish();
+    CHECK(row("half")->on && row("user")->on && row("pack")->on && row("other")->on && row("foe")->on && row("stays")->on && !row("rival")->on, "all on");
+    CHECK(orders == 2 && !order_n, "once for each that the order names, and none is kept after");
+    SAYS(ordered, "other pack was");
+    SAYS(note_of(), "");
+
+    // two that clash with what goes on with the setup, here or from the library, stay out
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    diff.count = 0, differs(CATD_TURN_ON, "here");
+    static const char *const three_of[] = {"foe", "pack", "late"};
+    for (int i = 0; i < 3; i++) differs(CATD_NOT_INSTALLED, three_of[i]);
+    CatProfile clash = {0};
+    cat_profile_get(&clash, &diff, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    SAYS(kinds_of(CATD_NOT_INSTALLED), "foe: turns off here; late: turns off cam");
+
+    // one that is here and needs such a one: the same reason
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), mine("half", "1", 0), needs("half", "foe", "");
+    diff.count = 0, differs(CATD_TURN_ON, "here"), differs(CATD_BLOCKED, "half"), snprintf(diff.e[1].to, CAT_NAME, "foe");
+    cat_profile_get(&clash, &diff, &many);
+    SAYS(kinds_of(CATD_BLOCKED), "half: turns off here");
+    CHECK(!many.n, "nothing is offered");
+
+    // rows built again between the question and the answer: the ids count
+    three(), diff.count = 0, differs(CATD_NOT_INSTALLED, "other"), cat_profile_get(&p, &diff, &many);
+    const CatRow last = *row("other");
+    memmove(&g_rows[1], &g_rows[0], (size_t)(g_count - 1) * sizeof *g_rows), g_rows[0] = last;
+    CHECK(cat_get_many_add_setup(&many, &p) == 1, "still there");
+    SAYS(the_mod(&queue[0])->id, "other");
+    cat_queue_cancel();
+    CHECK(!order_n, "nor after a cancel");
+
+    // it clashes with a mod that should have gone off and didn't: asked, not done
+    three(), mine("rival", "1", 1), clashes_with("other", "rival");
+    diff.count = 0, differs(CATD_TURN_OFF, "rival"), differs(CATD_NOT_INSTALLED, "other"), cat_profile_get(&p, &diff, &many);
+    CHECK(cat_get_many_add_setup(&many, &p) == 1 && tick() == CAT_QUEUE_CHANGED, "a question of its own");
+    cat_queue_answer(CAT_QUEUE_NO);
+    g_source = NULL;
+
+    // the library isn't there
+    clear(), diff.count = 0, differs(CATD_NOT_INSTALLED, "pack");
+    lib.index_ok = 0;
+    cat_profile_get(&p, &diff, &many);
+    CHECK(!many.n && diff.e[0].why[0] && strcmp(diff.e[0].why, "not listed there"), diff.e[0].why);
+    // nothing is missing: nothing is planned
+    three(), mine("half", "1", 0), avail("lens", "1"), diff.count = 0, differs(CATD_TURN_ON, "half"), cat_profile_get(&p, &diff, &many);
+    CHECK(!many.n && diff.count == 1, "as it was");
+    free(diff.e), memset(&diff, 0, sizeof diff);
+}
+
+// Another setup, "Before" or All off ends what the earlier setup still waits for; what the player asked for by hand stays.
+static void setup_ends(void) {
+    static CatProfileMod mods[] = {{.id = "pack", .version = "1.4", .on = 1}, {.id = "other", .on = 1}, {.id = "foe", .on = 1}};
+    static char order_of[2][CAT_ID] = {"other", "pack"};
+    static const CatSource source = {.take = source_take, .set_on = source_set_on, .set_order = source_set_order};
+    CatProfile p = {.mods = mods, .mod_count = 3, .order = order_of, .order_count = 2};
+    for (int started = 0; started < 2; started++) {
+        three(), avail("foe", "1"), g_source = &source, orders = 0;
+        diff.count = 0, differs(CATD_NOT_INSTALLED, "pack"), differs(CATD_NOT_INSTALLED, "other"), differs(CATD_NOT_INSTALLED, "foe");
+        cat_profile_get(&p, &diff, &many);
+        CHECK(cat_get_many_add_setup(&many, &p) == 3 && order_n == 2, "queued");
+        CHECK(cat_get_plan(cat_find("other"), &plan) && cat_queue_add(&plan, 1) && count == 3, "one of them by hand too");
+        if (started) tick();   // the first is downloading
+        const int stops_were = stops;
+        CHECK(cat_queue_end_setup() == 2, "two end, not the one asked for by hand");
+        CHECK(!order_n && stops == stops_were + 1, "its order is gone, and its download is stopped");
+        if (started) CHECK(count == 2 && queue[0].canceled && !strcmp(mod_id(&queue[1]), "other"), "the one that runs waits for the library's last word");
+        finish();
+        CHECK(!row("pack")->on && row("other")->on && !row("foe")->on && !orders, "only the one asked for by hand goes on");
+        CHECK(!count, "and nothing waits");
+    }
+    // asked for by hand to be installed only, then wanted by a setup that ends: installed, and off
+    three();
+    CHECK(cat_get_plan(cat_find("other"), &plan) && cat_queue_add(&plan, 0) && cat_queue_add_setup(&plan) && count == 1, "one install");
+    cat_queue_end_setup(), finish();
+    CHECK(!(row("other")->flags & CAT_F_AVAILABLE) && !row("other")->on, "here, and off as asked");
+    // and with the setup still there it goes on
+    three();
+    CHECK(cat_get_plan(cat_find("other"), &plan) && cat_queue_add(&plan, 0) && cat_queue_add_setup(&plan), "again");
+    finish();
+    CHECK(row("other")->on, "the setup wants it on");
+    g_source = NULL;
+}
+
 static void updates(void) {
     int left[8], n;
     three();
@@ -633,7 +895,7 @@ static void updates(void) {
     SAYS(rows_of(many.row, many.n), "shades quiet");
     SAYS(rows_of(many.comes, many.comes_n), "shades quiet");
     CHECK(n == 1 && left[0] == cat_find("base") && many.bytes == 20, "what is left, and the size");
-    CHECK(cat_get_many_add(&many) == 2, "both");
+    CHECK(cat_get_many_add(&many, NULL) == 2, "both");
     CHECK(tick() == CAT_QUEUE_CHANGED && cat_queue_plan()->fetch == 2, "what the new version needs besides is asked about at its turn");
     cat_queue_answer(CAT_QUEUE_YES), finish();
     SAYS(row("shades")->version, "1.1");
@@ -706,6 +968,135 @@ static void takes_no_job(void) {
     SAYS(asked, "next");
 }
 
+// ---- the player's own files
+static const char *other_file = "";   // the end of their names
+static const char *one_file, *picked = "";   // the file whatever the id, and the version picked in it
+// The files of an entry the player downloaded: "a>b" is part a, which holds b; "" the mod itself.
+static int own(const char *entry, const char *const *parts, int n, int act, int turn_on) {
+    memset(&plan, 0, sizeof plan);
+    ModFile *files = calloc((size_t)n, sizeof *files);
+    for (int i = 0; i < n; i++) {
+        const int k = (int)strcspn(parts[i], ">");
+        CatGetItem *it = &plan.item[plan.n++];
+        snprintf(it->id, sizeof it->id, "%s%s%.*s", entry, k ? "." : "", k, parts[i]);
+        snprintf(it->version, sizeof it->version, "%s", act == CAT_GET_UPDATE ? "9" : "3");
+        it->act = act, plan.fetch++;
+        snprintf(files[i].path, sizeof files[i].path, "downloads/%s%s", one_file ? one_file : it->id, other_file);
+        snprintf(files[i].layout.top, sizeof files[i].layout.top, "%s", picked);
+        snprintf(files[i].row.id, 65, "%s", it->id), snprintf(files[i].row.part, 65, "%.*s", k, parts[i]);
+        if (parts[i][k]) snprintf(files[i].row.includes, sizeof files[i].row.includes, "%s", parts[i] + k + 1);
+    }
+    return cat_queue_add_files(&plan, turn_on, entry, "The mod", files);
+}
+static void own_files(void) {
+    static const CatSource source = {.take = source_take, .set_on = source_set_on, .part = source_part, .set_part = source_set_part};
+    g_source = &source;
+    clear();   // one file
+    avail("hand", "3")->flags |= CAT_F_MANUAL;
+    const int tidy = tidied;
+    CHECK(own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && cat_queue_waits("hand"), "it waits");
+    CHECK(own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 1, "twice: once");
+    SAYS(note_of(), "The mod: that file already");
+    CHECK(tick() == CAT_QUEUE_WORKING && !cat_queue_waits("hand"), "it starts");
+    SAYS(asked, "hand");
+    lib_ends(MODLIB_SET_DONE, 0), tick(), tick();
+    CHECK(row("hand")->on && !count && tidied == tidy + 1, "here, on, and the files are let go");
+    SAYS(note_of(), "");
+
+    clear();   // parts: the one that holds the others goes on alone
+    avail("kit", "3")->flags |= CAT_F_MANUAL;
+    own("kit", (const char *const[]){"b", "a>b,c"}, 2, CAT_GET_INSTALL, 1), tick();
+    SAYS(asked, "kit.b kit.a");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick();
+    CHECK(tick() == CAT_QUEUE_PLACED, "the rows don't show it yet");
+    g_count = 0, kit(), snprintf(g_settings[0].stored, 4, "b:0"), g_settings[1].version[0] = '3';
+    tick();
+    CHECK(!count && parts_set[0] == 1 && !parts_set[1], "a is on, b in it");
+    SAYS(note_of(), "");
+
+    clear(), kit();   // the same, both apart, and one is refused
+    snprintf(g_settings[0].stored, 4, "b:0"), snprintf(refused_id, sizeof refused_id, "b");
+    own("kit", (const char *const[]){"a", "b"}, 2, CAT_GET_INSTALL, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && parts_set[0] == 1, "a is on");
+    CHECK(strstr(note_of(), "Part B: refused") != NULL, "why b isn't");
+
+    clear(), kit();   // installed only
+    own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 0), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && !parts_set[1], "it stays off");
+
+    clear(), kit();   // an update: it waits for the new version, and turns nothing on
+    own("kit", (const char *const[]){"b"}, 1, CAT_GET_UPDATE, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick();
+    CHECK(tick() == CAT_QUEUE_PLACED, "the old version still shows");
+    snprintf(g_settings[1].version, sizeof g_settings[1].version, "9"), tick();
+    CHECK(!count && !parts_set[1], "updated, as it was");
+
+    clear(), kit();   // two parts, one file after the other: both come, before the first has started and while it runs
+    snprintf(g_settings[0].stored, 4, "b:0");
+    own("kit", (const char *const[]){"a"}, 1, CAT_GET_INSTALL, 1);
+    CHECK(own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 0) && count == 2, "the second waits");
+    tick();
+    SAYS(asked, "kit.a");
+    CHECK(own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 1) && count == 2 && queue[1].turn_on, "the same one again only turns on");
+    SAYS(note_of(), "The mod: that file already");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick(), tick();
+    SAYS(asked, "kit.b");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && parts_set[0] == 1 && parts_set[1] == 1, "both are on");
+
+    clear();   // two mods whose names give the same id
+    avail("mod", "3")->flags |= CAT_F_MANUAL;
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), other_file = " 2";
+    CHECK(own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 2, "another file of that id waits too");
+    SAYS(note_of(), "");
+    other_file = "";
+
+    clear();   // the screen gives an unknown file an id of its own each time: the file decides
+    avail("mod", "3")->flags |= CAT_F_MANUAL, avail("mod-2", "3")->flags |= CAT_F_MANUAL;
+    one_file = "a.zip", picked = "Red";
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1);
+    CHECK(own("mod-2", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 1, "the same file under another id: once");
+    SAYS(note_of(), "The mod: that file already");
+    picked = "Blue";
+    CHECK(own("mod-2", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 2, "another version out of it is another mod");
+    SAYS(note_of(), "");
+    one_file = NULL, picked = "";
+
+    clear(), avail("mod", "3")->flags |= CAT_F_MANUAL;   // the library takes no job
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), no_job = 1, tick();
+    CHECK(cat_queue_status(&st) == CAT_QUEUE_FAILED && st.why[0], "told, and not tried for ever");
+    no_job = 0, cat_queue_answer(CAT_QUEUE_YES), tick();
+    SAYS(asked, "mod");
+
+    clear();   // a damaged file
+    avail("hand", "3")->flags |= CAT_F_MANUAL;
+    own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), tick();
+    file_failed = 1, lib_ends(MODLIB_SET_FAILED, MODLIB_WHY_BAD_FILE);
+    CHECK(tick() == CAT_QUEUE_FAILED && !st.fetched, "it stands still, and nothing was downloaded");
+    SAYS(st.why, "file 3");
+    file_failed = 0, cat_queue_answer(CAT_QUEUE_YES), tick();
+    CHECK(sets == 2, "tried again with the same file");
+    lib_ends(MODLIB_SET_FAILED, MODLIB_WHY_IN_USE), tick();
+    SAYS(st.why, "in use");
+    cat_queue_answer(CAT_QUEUE_NO);
+    CHECK(!count && tick() == CAT_QUEUE_IDLE, "given up");
+
+    own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), tick();   // canceled, with one that waits
+    own("other", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), cat_queue_cancel();
+    lib_ends(MODLIB_SET_STOPPED, MODLIB_WHY_STOPPED), tick();
+    CHECK(!count, "canceled");
+    CHECK(!cat_queue_add_files(&plan, 1, "hand", "The mod", NULL) && !count, "the file is gone");
+    SAYS(note_of(), "The mod: gone");
+}
+
 int main(void) {
     if (!rows_room()) return 2;
     plans();
@@ -714,9 +1105,14 @@ int main(void) {
     others_jobs();
     changes();
     one_part();
+    for_a_collection();
+    collection_of_queued();
     deep_needs();
+    for_a_setup();
+    setup_ends();
     updates();
     takes_no_job();
+    own_files();
     if (!failed) puts("ok");
     return failed;
 }

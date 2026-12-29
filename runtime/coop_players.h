@@ -32,6 +32,9 @@ int coop_players_leave(Cpu *c, unsigned station, uint64_t actor, int attached, i
 int coop_players_end(Cpu *c, uint64_t actor, int attached, int late);
 
 unsigned coop_players_shown(void);   // the stations whose player stands in this world, bit s for station s
+// The station whose player's character stands in party entry `entry` here; 0 for a companion or nobody, and with *leaving
+// set while the game takes the character out, for good or to build it with other looks: its models are freed then.
+unsigned coop_players_station_in(unsigned entry, int *leaving);
 int coop_players_rides(void);           // this game's player rides its Skell
 unsigned coop_players_companions_ride(void);    // on the owner's game: bit e, the companion in party entry e rides
 void coop_players_companion_reports(unsigned station, unsigned entries);   // what station's game reported of those
@@ -58,5 +61,7 @@ void rt_coop_save(Cpu *c);
 int rt_coop_member_free(Cpu *c);
 // The owner's Active Members screen handles a press (main+0x89d2bc): 1 when an entry another player holds was refused.
 int rt_coop_member_pick(Cpu *c);
+// The game's command that places a party member runs (main+0x123890): 1 when it is left out, as the member stands there.
+int rt_coop_member_place(Cpu *c);
 
 #endif

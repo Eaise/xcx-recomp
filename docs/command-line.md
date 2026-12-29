@@ -5,7 +5,7 @@ For launchers, scripts and shortcuts: what `xcx.exe` (`xcx` on Linux) and XCX-Se
 ## The game
 
 ```
-xcx.exe [--set KEY=VALUE]... [--fullscreen | --windowed] [--exefs DIR] [--romfs DIR] [--profile DIR] [--no-mods] [mode]
+xcx.exe [--set KEY=VALUE]... [--fullscreen | --windowed] [--exefs DIR] [--romfs DIR] [--profile DIR] [--no-mods] [--mod-catalog] [mode]
 ```
 
 | Option | What it does |
@@ -16,6 +16,7 @@ xcx.exe [--set KEY=VALUE]... [--fullscreen | --windowed] [--exefs DIR] [--romfs 
 | `--exefs DIR`, `--romfs DIR` | The game's ExeFS and RomFS (default: `exefs/` and `romfs/` beside the exe, else the paths the build baked in). |
 | `--profile DIR` | The save folder (default: `profile/` beside the exe). |
 | `--no-mods` | This one start leaves out every mod, and the features that come as mods. The mods, their settings and the saves stay as they are. After **Restart with mods** in the menu, the game that starts has the mods again, although the option is passed on to it. |
+| `--mod-catalog` | Opens the [Mod Catalog](mod-catalog.md) on Collections once, at the title screen (after What's new, when that is due). A restart from the menu does not open it again. New in 0.3.0. |
 | `--help` | The list of options and modes, exit code 0. |
 
 With no mode the game starts. The modes (`--seconds S [--shot PNG]`, `--boot`, `--selftest`, the `--probe-*` checks,

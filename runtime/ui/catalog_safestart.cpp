@@ -12,6 +12,7 @@
 
 extern "C" {
 #include "mod_catalog.h"
+#include "mod_catalog_collection_off.h"
 #include "mod_catalog_source.h"
 #include "mod_safestart.h"
 #include "ui_text.h"
@@ -108,7 +109,9 @@ bool catalog_safestart_draw(float scale, bool *close) {
         } else if (kit::choice(menu_text(UI_CAT_RESCUE_SAFE_UNDO), scale, false)) {
             const int back = mod_safestart_answer(0);
             g_result = back < 0 ? UI_MODS_LIST_WRITE_FAILED : back ? UI_CAT_RESCUE_SAFE_UNDONE : UI_CAT_RESCUE_SAFE_UNDONE_PARTLY;
+            // rows built while the mods were off (the question before a save loads builds some) are no news to the collections
             cat_lists_changed();
+            cat_collection_notes_skip();
             g_focus = true;   // onto OK
         }
     } else {   // a start without mods crashed as well, or the changes are back

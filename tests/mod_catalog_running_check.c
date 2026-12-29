@@ -6,6 +6,7 @@
 #include "../runtime/mod_catalog_running.h"
 #include "../runtime/mod_catalog_source.h"
 #include "../runtime/mod_in_play.h"
+#include "../runtime/mod_room.h"
 #include "../runtime/mod_settings.h"
 #include "../runtime/platform/platform.h"
 #include "../runtime/romfs_mods.h"
@@ -107,6 +108,8 @@ static const char *lua_ids[4];
 static int lua_count;
 static uint64_t lua_changes;
 uint64_t mod_ui_changes(void) { return lua_changes; }
+static int lua_waits;   // the scripts are on and haven't started
+int mod_ui_started(const char *id) { return (void)id, !lua_waits; }
 int mod_ui_running(char (*ids)[65], int cap) {
     for (int i = 0; i < lua_count && i < cap; i++) snprintf(ids[i], 65, "%s", lua_ids[i]);
     return lua_count;
@@ -258,6 +261,11 @@ int main(int argc, char **argv) {
         set("first", 0), set("never", 1);      // on at the start
         CHECK(cat_coop_kept_out() && cat_coop_kept_out_next() && !cat_cheats_running());
         int r = reads;
+        CHECK(mod_room_never("never") && mod_room_never("lua-never") && !mod_room_never("first") && !mod_room_never("plain"));   // on or off
+        file_is(2, ".install-new/mod.json", NEVER), file_is(3, ".install-new/library.ini", "id = new\n");
+        CHECK(mod_room_never(".install-new"));   // an update that is not in its place yet
+        CHECK(cat_coop_kept_out());
+        r = reads;
         for (int i = 0; i < 100; i++) CHECK(cat_coop_kept_out());
         CHECK(reads == r);                     // asked every frame: no file read again
         list_changed = 1, set("never", 0);     // turned off during play: it still runs
@@ -313,6 +321,13 @@ int main(int argc, char **argv) {
         file_is(0, "lua-plain/mod.ini", "id=lua-plain\napi=1\ncoop=never\n");
         lua_ids[0] = "lua-plain", lua_count = 1, lua_changes++;
         CHECK(cat_coop_kept_out());
+        mods[at("lua-plain")].unmet = ROMFS_MOD_ROOM, lua_changes++;   // a room is asked for while it runs, and its view changed: it runs on
+        CHECK(cat_coop_kept_out());
+        lua_waits = 1, lua_changes++;                                  // one that the room keeps out doesn't stop the room
+        CHECK(!cat_coop_kept_out());
+        file_is(1, "enabled.txt", "lua-plain\n");
+        clock_ms += 1000;
+        CHECK(cat_coop_kept_out_next());                               // it runs at the next start
     } else if (!strcmp(what, "coop-known")) {
         set("fhav6x-tweaks.multiguns", 1);     // by its folder's name, with no library.ini
         CHECK(cat_coop_kept_out() && !cat_cheats_running());
