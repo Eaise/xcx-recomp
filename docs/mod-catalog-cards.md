@@ -226,6 +226,15 @@ make or join a room is answered with the reason. Simulated Online is not touched
 It counts what runs: a game-file mod turned off during play counts until the game closes, one that switches in play counts while it is on, and one that waits for the next start doesn't count yet. **Add a player on this PC**
 restarts the game, so it counts those too.
 
+In a room, or while one is made or joined, such a mod doesn't start either:
+
+- Turning it on is refused, wherever it is done: the switch stays off, with "It isn't for co-op. Turn it on after you leave the co-op room."
+- An update that brings the word to a mod that is on, or going back to a version that has it, waits for the next start of the game.
+- One that is turned on around the switch, in a file on disk, waits until the room is over and then starts by itself. Its page says so.
+
+All of them ask `runtime/mod_room.h`. The switch is `modlib_set_enabled` (`runtime/mod_library.c`), and its answer `MODLIB_WHY_COOP_ROOM`: code that turns mods on goes
+through it, and `mod_room_keeps_out(id)` says beforehand what it would answer.
+
 - A `mod.ini` package says `coop=never`. A mod whose files can't be changed says `coop = never` in its `library.ini`; an install from the library writes that line
   when the library's entry has `"coop": "never"` in its `about`.
 - The game keeps a short list of mods that aren't for co-op and whose own files don't say so (`runtime/mod_catalog_known.c`). It knows them by the library's id, by the page they came

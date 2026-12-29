@@ -85,6 +85,7 @@ static struct {
     // 1 from a create or join until the session's end was told: what the poll reads before it takes the lock, so a
     // run with no room pays one load per controller read.
     atomic_int live;
+    atomic_int opening;     // begin is at it: up before it asks whether a mod keeps the room out (mod_room.h)
 } g;
 
 // The leave at the game's end (coop_addon_exit). Not in `g`: the thread serves every room of the process.
@@ -106,6 +107,7 @@ static unsigned restart_ms = RESTART_MS, address_ms = ADDRESS_MS;
 static void add_addresses(CoopInvite *invite, unsigned port);
 static unsigned create_port(void);
 static int begin(int create, const Room *room, unsigned wait);
+static int open_room(int create, const Room *room, unsigned wait);
 static void passcode_of(const Room *room, char *out, size_t cap);
 
 static const char *reason_words(unsigned reason) {
@@ -456,6 +458,12 @@ static void add_addresses(CoopInvite *invite, unsigned port) {
 // answers, 0 for a room the settings asked for. The lock is held. Every room of this add-on begins here, so this is where a mod that
 // is not for co-op stops it, whoever asked: the wait gets the reason.
 static int begin(int create, const Room *room, unsigned wait) {
+    atomic_store(&g.opening, 1);
+    int ok = open_room(create, room, wait);
+    atomic_store(&g.opening, 0);    // `live` is up by now, or there is no room
+    return ok;
+}
+static int open_room(int create, const Room *room, unsigned wait) {
     if (online_kept_out(ONLINE_COOP)) {
         rt_log("coop: no room: a mod that is on is not for co-op (its page in the mod catalog says so)");
         if (wait) online_addon_report(wait, ONLINE_ADDON_FAILED, ui_text(UI_COOP_KEPT_OUT));
@@ -608,6 +616,7 @@ static void addon_start(void) {
 }
 
 int coop_addon_registered(void) { return g.registered; }
+int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening); }
 
 void coop_addon_init(void) {
     const char *set = cfg_get("XCX_COOP_ADDON");

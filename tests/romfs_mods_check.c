@@ -58,6 +58,7 @@ int mod_requires_unmet(const char *folder, char *why, size_t cap) {
     if (why && cap) snprintf(why, cap, "%s", unmet == 1 ? "globe" : "");
     return unmet;
 }
+extern int in_room, room_opens;   // tests/mod_room_stub.c: a co-op room, and a mod that isn't for co-op, alone
 static int maker_says, again_asked;
 static int maker_state(const char *dir, char *why, size_t cap) {
     const int s = strstr(dir, "/made") ? maker_says : 0;
@@ -86,7 +87,7 @@ const char *mod_whole_game_version(void) { return "2.0.0"; }
 int mod_whole_reason(int unmet, const char *why, char *out, size_t cap) {   // as runtime/mod_whole.c says it
     if (unmet == ROMFS_MOD_VERSION) snprintf(out, cap, "made for game version %s; this game is 2.0.0", why);
     else if (unmet == ROMFS_MOD_UNFIT) snprintf(out, cap, "all or nothing, and not all of it fits: %s", why);
-    else if (unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT) snprintf(out, cap, "%s", why);
+    else if (unmet == ROMFS_MOD_BUILDING || unmet == ROMFS_MOD_UNBUILT || unmet == ROMFS_MOD_ROOM) snprintf(out, cap, "%s", why);
     else return 0;
     return 1;
 }
@@ -813,6 +814,30 @@ int main(void) {
     verify(romfs_mods_settled() && romfs_mods_unmet("made", why, sizeof why) == ROMFS_MOD_UNBUILT, "asked to settle, it is the new one");
     maker_says = 0, romfs_mods_reload(), romfs_mods_check_files();
     romfs_mods_builder(NULL);
+    // a mod that isn't for co-op and is on the list when a room is on: out until the room is over, then in with no change of the list
+    char ids3[ROMFS_MODS_MAX][65];
+    in_room = 1;
+    put("romfs-enabled.txt", "alone\na\n");
+    verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM, "out before the list was looked at too");
+    logged[0] = 0;
+    game_reads();
+    verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM && strstr(logged, "alone left out: it isn't for co-op"), "left out, and the log says why");
+    verify(!romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out) && romfs_mods_enabled(ids3, ROMFS_MODS_MAX) == 1 && romfs_mods_numbered(ids3, ROMFS_MODS_MAX) == 2,
+           "its files are not served; it keeps its numbers");
+    const uint32_t in_it = romfs_mods_generation();
+    game_reads();
+    verify(romfs_mods_generation() == in_it, "and it is not looked at over and over");
+    in_room = 0;
+    verify(romfs_mods_settled() && romfs_mods_generation() != in_it && !romfs_mods_unmet("alone", why, sizeof why), "the room is over: it comes in");
+    verify(romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out), "with its files");
+    // the room opens after the mod was let in and before the map says so: looked at again, and out
+    put("romfs-enabled.txt", "a\nalone\n");
+    room_opens = 3;   // the rebuild's own look, then one for each mod
+    game_reads();
+    verify(in_room, "the room opened during the look");
+    game_reads();
+    verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM, "the next look has it out");
+    in_room = 0;
     put("romfs-enabled.txt", "numbered\na\n");
     logged[0] = 0;
     game_reads();

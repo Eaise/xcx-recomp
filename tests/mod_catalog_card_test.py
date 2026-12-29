@@ -283,7 +283,7 @@ class ModCatalogCardTest(unittest.TestCase):
 
     def test_a_mod_whose_library_is_made(self):
         # as after a game update: on, and left out until the game has made the library of its .wasm
-        BUILDING, UNBUILT, READY = 8, 9, 10
+        BUILDING, UNBUILT, READY, ROOM = 8, 9, 10, 11
         WHY = 'its script can\'t be used: ' + 'a long reason with all of its words, ' * 7 + 'to the end'
         lib = [[*r[:2], '1', *r[3:]] if r[0] == 'json-lua' else r for r in LIB]
         lib = [[*r[:4], '0', *r[5:]] if r[0] == 'lua-camera' else r for r in lib]
@@ -298,6 +298,10 @@ class ModCatalogCardTest(unittest.TestCase):
                 r = got(READY)
                 self.assertEqual((r['health'], r['making'], r['applies'], 'P' in r['flags']), ('0:', '0', '3', True), (manifest, view))
                 self.assertEqual(r['fyi'], 'from the next start')
+                r = got(ROOM)   # it isn't for co-op and a room is on: nothing to restart for
+                fault = '2:its library is missing' if ':3:' in ''.join(view) else '0:'   # a script that failed still says so
+                self.assertEqual((r['health'], r['making'], 'P' in r['flags']), (fault, '0', False), (manifest, view))
+                self.assertEqual(r['fyi'], 'after the co-op room')
                 r = got(UNBUILT)
                 self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
                 self.assertEqual(r['health'], '2:On, not loaded. ' + WHY)

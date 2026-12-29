@@ -137,7 +137,8 @@ enum {
     MODLIB_WHY_LUA_LIMIT,      // modlib_refusal only: as many Lua mods as can run are on already
     MODLIB_WHY_OTHER,
     MODLIB_WHY_STOPPED,        // the player canceled it (modlib_stop)
-    MODLIB_WHY_FILES_LIMIT     // modlib_refusal only: as many mods of game files as the game loads are on already
+    MODLIB_WHY_FILES_LIMIT,    // modlib_refusal only: as many mods of game files as the game loads are on already
+    MODLIB_WHY_COOP_ROOM       // modlib_refusal only: it isn't for co-op, and this game is in a room or about to be (mod_room.h)
 };
 // What a job does. UPDATE: a copy of this mod was installed when the job started, whatever its version. INSTALL: none was, also when
 // another mod's folder has its id. REMOVE: modlib_remove_group too.
@@ -185,7 +186,8 @@ int modlib_file(const char *id, const char *name, ModLibFile *out);
 #define MODLIB_REQUIRES_CAP 1300
 int modlib_requires(const char *id, char out[MODLIB_REQUIRES_CAP]);
 // Installs or updates a library mod; a mod that was on stays on, a new one starts off. The new version of one that runs in this start
-// takes its place at the next one (ModLibRow.waits), in modlib_install_set too. It stops at a question (modlib_ask)
+// takes its place at the next one (ModLibRow.waits), in modlib_install_set too; so does one that isn't for co-op, of a mod that is on, while
+// this game is in a room (mod_room.h). It stops at a question (modlib_ask)
 // when the folder in its place may be somebody's only copy.
 void modlib_install(const char *id);
 // A mod and what it needs in one install: ids, what is needed first, the mod that was asked for last. Every folder that may be
@@ -246,10 +248,11 @@ void modlib_remove(const char *id);
 void modlib_remove_group(const char *group);
 // Mods switch while the game runs, but for those with parts that a start sets up (mod_in_play.h).
 // 1: the mod is now as asked (also when it already was). 0: refused or not written, and left as it was: no such mod, one
-// mod too many, or a list of mods that can't be written.
+// mod too many, a list of mods that can't be written, or a mod that isn't for co-op while this game is in a room. Everything that turns
+// a mod on goes through here.
 int modlib_set_enabled(const char *id, int on);
 // Why the last modlib_set_enabled on this thread that was refused left the mod as it was: MODLIB_WHY_CANT_WRITE,
-// _LUA_LIMIT, _FILES_LIMIT, or _NONE when it is not known (no such mod). Read once: a second read gives _NONE.
+// _LUA_LIMIT, _FILES_LIMIT, _COOP_ROOM, or _NONE when it is not known (no such mod). Read once: a second read gives _NONE.
 int modlib_refusal(void);
 // Reads the lists again for which installed mods are on, after another part of the game rewrote one (the Mods tab's
 // Revert to the start-up list).

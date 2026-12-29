@@ -8,6 +8,7 @@
 #include "mod_catalog_source.h"
 #include "mod_in_play.h"
 #include "mod_limits.h"
+#include "mod_room.h"
 #include "mod_settings.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
@@ -17,7 +18,7 @@
 #include <string.h>
 
 // What a mod says of itself, a bit each (CAT_TRAIT_*): its mod.json and mod.ini, then what is known of it otherwise
-// (mod_catalog_known.h). *live as cat_card_traits gives it. A built-in mod's card is the one this build ships. A file that can't be
+// (mod_catalog_known.h). id: its folder. *live as cat_card_traits gives it. A built-in mod's card is the one this build ships. A file that can't be
 // read says nothing: one unreadable mod never closes co-op.
 enum { TRAITS = 2 };
 static unsigned mod_says(const char *id, int *live) {
@@ -37,6 +38,11 @@ static unsigned mod_says(const char *id, int *live) {
     if (file && cat_ini_no_coop(file, (size_t)size)) says |= CAT_TRAIT_NO_COOP;
     free(file);
     return says | cat_known_traits(id);
+}
+
+int mod_room_never(const char *folder) {
+    int live;
+    return (mod_says(folder, &live) & CAT_TRAIT_NO_COOP) != 0;
 }
 
 // ---- script mods: they start and stop while the game runs too (runtime/mods.c). The cards are read when the mods changed or another

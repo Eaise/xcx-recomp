@@ -196,6 +196,7 @@ TESTS = [
      "the trail bent grass keeps, on paths made in the test, and that the grass shaders read it where it is written"),
     (['tests/mod_place_test.py', '-v'], BOTH, [r'on Windows only'], "a mod is whole after a close of the game at any step of its install"),
     (['tests/mod_journal_test.py', '-v'], BOTH, [], "an update that waits for the next start, and the version before, are whole after a close of the game at any step"),
+    (['tests/mod_room_test.py', '-v'], BOTH, [], "a mod that isn't for co-op doesn't start in a co-op room: its switch, an update of it and the way back"),
     (['tests/mod_update_values_test.py', '-v'], BOTH, [], "a mod's stored settings and saved state are untouched by its update and the way back, also after a close of the game at any step"),
     (['tests/water_test.py', '-v'], BOTH, [r'needs spirv-val'],
      "runtime/water.c: water shaders of the three forms, made in the test, rewritten to mirror the screen"),

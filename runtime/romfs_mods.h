@@ -50,7 +50,7 @@ int romfs_mods_menu_loading(void);
 int romfs_mods_enabled(char (*ids)[65], int cap);
 // The mods that get numbers for their names (runtime/mod_ids.c): romfs_mods_enabled's, and those left out whole (all or
 // nothing, ROMFS_MOD_UNFIT, for a variant, ROMFS_MOD_VARIANTS, or for a .wasm that has no library or got it after the start,
-// ROMFS_MOD_BUILDING, ROMFS_MOD_UNBUILT and ROMFS_MOD_READY), so the check that refused one sees its names numbered as when it is let in, and the
+// ROMFS_MOD_BUILDING, ROMFS_MOD_UNBUILT and ROMFS_MOD_READY, or for a co-op room, ROMFS_MOD_ROOM), so the check that refused one sees its names numbered as when it is let in, and the
 // verdict doesn't change with its numbers.
 int romfs_mods_numbered(char (*ids)[65], int cap);
 // Whether the enabled mod id is left out, as the last rebuild of the file map decided: for its mod.json's requires
@@ -72,6 +72,8 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 // It got ready only after the game had asked, and the mod has a part that only a start reads (mod_in_play.h): letting it in now could give the
 // game some of its tables and not the others. In whole from the next start.
 #define ROMFS_MOD_READY 10
+// It isn't for co-op, and this game is in a co-op room (mod_room.h). In once the room is over.
+#define ROMFS_MOD_ROOM 11
 // Who makes what a mod must have compiled before it is let in (runtime/wasm_make.h; without one, as in most tests, nobody). state: 0 for
 // the mod in the folder dir, 1 being made, 2 not made, 3 made too late for this run, with why; romfs_mods_reload when that changes. again: the player switched the mod on,
 // so what failed is tried once more.
