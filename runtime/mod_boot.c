@@ -12,11 +12,6 @@
 
 #include <string.h>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
-
 // ui/menu.h's (it pulls in Vulkan): the overlay's open state and the swapchain's present mode, any thread
 int menu_is_open(void);
 void menu_toggle(void);
@@ -45,16 +40,12 @@ int mod_boot_decide(int wish, int no_mods, int key) {
 // Left Shift, not right: Windows opens Filter Keys when right Shift is held for eight seconds. A start with no key down
 // waits for nothing.
 static int key_held(void) {
-#ifdef _WIN32
     if (TEST_HOOKS_ON()) return 0;   // a test boot takes nothing from the keyboard: somebody can be typing at that PC
     for (int ms = 0; ms <= KEY_HOLD_MS; ms += 25) {
-        if (!(GetAsyncKeyState(VK_LSHIFT) & 0x8000)) return 0;
+        if (!plat_left_shift_down()) return 0;
         plat_sleep_ms(25);
     }
     return 1;
-#else
-    return 0;
-#endif
 }
 
 // ---- the question after a start that hung. The main thread draws it and waits; nothing of the game runs yet.

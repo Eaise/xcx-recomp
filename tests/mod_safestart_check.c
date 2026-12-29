@@ -89,6 +89,8 @@ char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad) {
 }
 static int reloads, rereads, page_rereads;
 void mod_data_pages_reread(void) { page_rereads++; }
+static void (*unsaved)(void);   // a change on a settings page that isn't in its file yet
+void mod_data_pages_flush(void) { if (unsaved) unsaved(); unsaved = NULL; }
 void romfs_mods_reload(void) { reloads++; }
 void modlib_reread_enabled(void) { rereads++; }
 static int placed, changed_copy;
@@ -475,6 +477,7 @@ static void crash_table(void) {
     CHECK(!start() && !without);
 }
 
+static void set_now(void) { set_put("one", "speed=4\n"); }
 static void settings_and_order(void) {
     SafeStartOffer o;
     // a setting alone
@@ -487,6 +490,14 @@ static void settings_and_order(void) {
     CHECK(set_is("one", "speed=1\n") && same("romfs-enabled.txt", "one\ntwo\n"));
     page_rereads = 0;
     CHECK(mod_safestart_answer(0) == 1 && set_is("one", "speed=900\n") && page_rereads == 1);   // or the open page would save the old values over them
+    // a value changed after the crash and not saved yet: it is the player's newest, so it stays
+    good_start();
+    set_put("one", "speed=900\n");
+    CHECK(!start());
+    crash_report("crash");
+    CHECK(start());
+    unsaved = set_now, page_rereads = 0;
+    CHECK(mod_safestart_answer(0) == 0 && set_is("one", "speed=4\n") && !page_rereads);
     // a settings file that wasn't there: gone again, and back with the undo
     good_start();
     set_put("two", "level=3\n");

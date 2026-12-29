@@ -225,7 +225,7 @@ void mod_data_pages_reread(void) {
     for (int i = 0; i < count; i++) {
         Entry *e = entries[i];
         if (e->state != 1 || e->set_ms) continue;   // set_ms: the player's own change since, saved in a moment
-        e->size = -1, e->hash = 0;   // as if its mod.json had changed
+        e->size = -1, e->hash = 2;   // as if its mod.json had changed (a real hash is odd, and 0 is no file)
         load(e);
     }
     plat_mutex_unlock(&lock);

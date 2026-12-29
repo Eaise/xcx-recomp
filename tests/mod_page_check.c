@@ -14,6 +14,7 @@
 //       wait                            1.1 s, so the next get reads mod.json again
 //       swap:<folder>                   <folder>/mod.json.next replaces <folder>/mod.json
 //       keep:<folder> back:<folder>     its values file is copied aside; the copy is put back
+//       gone:<folder>                   its mod.json is deleted
 //       reread                          mod_data_pages_reread
 //       ini:<folder>                    "ini <the values file, lines joined by |>" or "ini -"
 #define XCX_MOD_PAGES_TESTING
@@ -131,7 +132,11 @@ int main(int argc, char **argv) {
                 remove(b);
                 printf("swap %d\n", !rename(a, b));
             }
-            else if ((!strcmp(p[0], "keep") || !strcmp(p[0], "back")) && n >= 2) {
+            else if (!strcmp(p[0], "gone") && n >= 2) {
+                char a[1400];
+                snprintf(a, sizeof a, "%s/%s/mod.json", argv[2], p[1]);
+                remove(a);
+            } else if ((!strcmp(p[0], "keep") || !strcmp(p[0], "back")) && n >= 2) {
                 char a[1400], b[1400];
                 uint64_t size = 0;
                 const int back = !strcmp(p[0], "back");

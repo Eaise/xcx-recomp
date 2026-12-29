@@ -2137,6 +2137,8 @@ int plat_open_folder(const char *path) {
     return 1;
 }
 
+int plat_left_shift_down(void) { return (GetAsyncKeyState(VK_LSHIFT) & 0x8000) != 0; }
+
 // A link the menu offers (the update window's Release page): https only, opened by the shell on a thread of its own
 // as the folder is.
 int plat_open_url(const char *url) {
