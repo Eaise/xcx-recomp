@@ -149,8 +149,9 @@ the others with a script switch at once ([Lua mods](lua-mods.md) says which), an
 have a page in the game's menu or have rules. The cards of those that wait say **Next start** until then, and putting the change back takes that off again.
 
 Some mods have a part that the game first makes ready for your PC, after an install and after some updates of the game. Their cards say
-**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. If it
-can't be done, the mod's page says why and what to do, such as opening XCX Setup once.
+**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. For some,
+such as Facial Hair Styles, the game makes the mod's files: that takes about a minute, the mod's page says how far it is, and the mod is used from
+the next start ([mod-builds.md](mod-builds.md)). If it can't be done, the mod's page says why and what to do, such as opening XCX Setup once, and has **Try again**.
 
 When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts settings that are
 read when the game starts, and mods that wait for a start after you turned them on or off or updated them. A script mod that

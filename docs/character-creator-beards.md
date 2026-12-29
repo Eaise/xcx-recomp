@@ -12,6 +12,8 @@ With the mod on, every male face (0 to 6) has both rows, and the Mustache grid h
 - Icons: every item of the two grids, and the Mustache and Beard rows of the category list, show a picture of their style, or of the bare face for none, on the face being edited ("The pictures"). When there are no pictures (another style list), the style items show the game's own icon of the face's second item.
 - Female faces, and every face without the mod, have the game's own rows.
 
+![The Beard grid of the character creator with eight beards, each with its picture.](images/character-creator-beards.webp)
+
 Without the mod the game's `HigeType` per male face is 0, 1, 1, 2, 2, 2, 2 (0: no facial hair rows, 1: Beard only, 2: both), so faces 0 to 2 lose rows the mod gives them.
 
 ## How the game draws and stores facial hair
@@ -120,6 +122,8 @@ Without values of the player's a bone costs nothing more: the test the bind site
 The manifest is read once at start and again only when the enabled mods change (`romfs_mods_generation`). Whether an enabled mod names the feature is asked each time and not kept with the manifest, and only while the manifest has styles: `runtime/mod_state.c` reads the mods' `mod.json` again up to half a second after the change.
 
 ## Turning it on
+
+The mod **Facial Hair Styles** (`creator.facial-hair`) comes with XCX Recomp and is off until it is turned on; the game then makes its head files ([mod-builds.md](mod-builds.md)). A head mod made by hand with `tools/beard_mod.py` works the same way.
 
 The head mod's `mod.json` names the feature `creator-facial-hair` ([mod-state.md](mod-state.md), "Features of the runtime that mods switch on") and requires the capability of the same name. `tools/beard_mod.py` writes it into the mod folder:
 

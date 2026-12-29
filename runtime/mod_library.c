@@ -2771,6 +2771,7 @@ static void remove_job(const char *id) {
         // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
         snprintf(old, sizeof old, "%s/.gone-%s-%llu", root(), id, (unsigned long long)stamp());
         moved = rename_folder(dir, old, 0);
+        if (moved == PLAT_FS_OK) romfs_mods_unmake(id, old);   // what the game made for it goes too: its mod.json there says what that is
     }
     const int stays = !off || moved != PLAT_FS_OK;
     for (int i = 0; i < 3; i++) {
