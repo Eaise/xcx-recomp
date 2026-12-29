@@ -152,7 +152,7 @@ typedef struct {
     int turned_on, turned_off, failed;   // turned_*: rows that really changed
     char failed_id[CAT_ID];       // the first mod that did not turn on or off
     int why;                      // the first reason the library gave for one (modlib_refusal), and the name of that mod
-    char why_name[CAT_NAME];
+    char why_name[CAT_NAME * 2];  // "entry: part" for a part
     int missing;                  // mods the profile has on that are not installed, and the first names of them
     char missing_name[CATP_MISSING_NAMED][CAT_NAME];
     int later, later_mods;        // settings written for script mods that read them when they start, and those mods

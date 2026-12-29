@@ -34,6 +34,7 @@ static bool rebuild = true;
 static bool special;            // Mod-5 runs a script, Mod-6 too, and it needs Mod-7
 static bool parts;              // Mod-8 is an entry of three parts
 static int part_on[3];
+static bool parts_lack;         // it needs a mod nobody has
 static ModView lua;             // Mod-5's page as its script has it, when that runs
 static std::string folder;       // argv[1]
 static std::string profiles;     // the test key's folder, a new one per part
@@ -58,6 +59,7 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
         r->on = on_now[i], r->applies = CAT_APPLIES_LIVE;
         if (parts && i == 8) {
             r->flags |= CAT_F_PARTS, r->on = part_on[0] || part_on[1] || part_on[2];
+            if (parts_lack) snprintf(r->needs[0].id, CAT_ID, "nobody-has-it"), r->need_count = 1;
             for (int k = 0; k < 3; k++) {
                 CatSetting *c = &sets[(*ns)++];
                 memset(c, 0, sizeof *c);
@@ -390,7 +392,14 @@ static void a_part_is_refused() {
     cat_profile_add_setting(&p, "a", "b:1"), cat_profile_add_setting(&p, "b", "b:1"), cat_profile_add_setting(&p, "c", "b:0");
     cat_profile_save(&p), cat_profile_free(&p);
     keeps_out = 8, open_box("two-parts"), press(A), frames(2), keeps_out = -1;
-    check(part_on[0] && !part_on[1] && !part_on[2] && seen("1 change could not be made") && seen("Mod-8 stayed as it was: "), "the one part, once");
+    check(part_on[0] && !part_on[1] && !part_on[2] && seen("1 change could not be made") && seen("Mod-8: b stayed as it was: "), "the one part, once, by its name");
+    // one that lacks what it needs is still said, though no part was refused
+    parts_lack = true, on_now[8] = 0, part_on[0] = part_on[1] = part_on[2] = 0, rebuild = true, frames(3);
+    cat_profile_from_rows(&p, "One part"), cat_profile_add_mod(&p, rows_id(8).c_str(), "", 1), cat_profile_add_setting(&p, "a", "b:1");
+    cat_profile_save(&p), cat_profile_free(&p);
+    open_box("one-part"), press(A), frames(2);
+    check(seen("1 change could not be made"), "what it needs is missing");
+    parts_lack = false;
     parts = false, rebuild = true;
 }
 // With as many as there is room for, a new name says so and saves nothing. A long name is cut between two characters.

@@ -1091,9 +1091,10 @@ static int settings_ahead(const CatProfile *p, CatApplyResult *r) {
     }
     return 1;
 }
-// A part of the entry is among the settings to write, to be turned on: each then counts by itself, and not the entry too.
+// A part of the entry is among the settings to write, to be turned on: each then counts by itself, and not the entry too. Not when
+// something it needs is missing: no part is refused for that.
 static int parts_follow(const CatApplyResult *r, int row) {
-    if (!(cat_row(row)->flags & CAT_F_PARTS)) return 0;
+    if (!(cat_row(row)->flags & CAT_F_PARTS) || cat_row(row)->health == CAT_HEALTH_BLOCKED) return 0;
     for (int i = 0; i < r->count; i++)
         if (r->s[i].row == row && !strcmp(r->s[i].value, "b:1")) return 1;
     return 0;

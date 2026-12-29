@@ -232,7 +232,14 @@ static int apply_with(const CatProfile *p, const char *name, const CatGetMany *g
         const int row = cat_find(res.s[i].mod);
         (void)modlib_refusal();
         if (write_setting(&res.s[i], &res)) continue;
-        if (row >= 0) cat_apply_refused(&res, cat_row(row)->name);   // a part that the library refused
+        if (row >= 0) {   // a part that the library refused: "entry: part"
+            char called[sizeof res.why_name];
+            snprintf(called, sizeof called, "%s", cat_row(row)->name);
+            for (int s = 0; cat_row(row)->flags & CAT_F_PARTS && s < cat_setting_count(); s++)
+                if (cat_setting(s)->row == row && !strcmp(cat_setting(s)->key, res.s[i].key))
+                    snprintf(called, sizeof called, "%s: %s", cat_row(row)->name, cat_setting(s)->label);
+            cat_apply_refused(&res, called);
+        }
         rt_log("catalog: setting not written: %s.%s = %s (the mod is %s)", res.s[i].mod, res.s[i].key, res.s[i].value, row < 0 ? "gone" : cat_row(row)->on ? "on" : "off");
         failed++;
     }
