@@ -694,7 +694,7 @@ static uint32_t save_commit(void) {
     return commit_run();
 }
 
-// A copy of the committed save, <profile>/<sub>/<UTC time>, the newest keep kept (a folder with another name is the player's and stays): the game's autosaves push a save out
+// A copy of the committed save, <profile>/<sub>/<UTC time>, the newest keep kept (save_copies.h): the game's autosaves push a save out
 // of save-backup within minutes. Full copies, as a commit in place may write a linked file. It gets its name once it is
 // whole. Game thread, no lock held. 1 copied, 0 no save there yet, -1 the copy failed.
 static int save_copy_aside(const char *sub, int keep, const char *why) {
