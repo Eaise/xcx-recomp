@@ -95,7 +95,8 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
   before anything of the mod runs.
 - **A bad card never costs a mod its row.** Drop the value, write one line to the log, go on.
 - **A collection only adds.** Turning one on turns nothing off and changes no setting. Turning it off takes the mods it turned on,
-  by its note, and never one the player had on.
+  by its note, and never one the player had on. Without a note (every mod in it turned on by hand) the question lists them all
+  and says so.
 - **Ids stay.** Profiles, saves and settings refer to mods and settings by id. The old category ids `progress` and `content`
   are still read for that reason.
 - **A profile is the player's own whole setup.** One without a load order leaves the player's order alone.

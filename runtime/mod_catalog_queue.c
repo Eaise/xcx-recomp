@@ -253,7 +253,7 @@ static void note_for(const Install *q, const CatIdList *turned) {
 // Turns row on with what it needs: only what the question listed changes. 0 when it stays off, and is told.
 static int turn_on(const Install *q, int row) {
     static CatPlan p;
-    if (q->collection[0]) cat_collection_notes_watch();   // a mod turned off since is the player's own once it is on again
+    cat_collection_notes_watch();   // one that came back off is out of the collections' notes: on again, it is the player's own
     cat_plan_on(&row, 1, &p);
     if (p.blocked[0]) return left_off(q, p.blocked);
     int listed = 1;

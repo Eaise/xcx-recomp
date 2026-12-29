@@ -561,6 +561,26 @@ static int photo_is_back(CatRow *rows, int *n, CatSetting *settings, int *ns) {
 }
 static const CatSource kRefuses = {.take = photo_is_back, .set_on = refuses_lib_user};
 
+// The switch takes no "lib" (too many script mods, or its list can't be written).
+static int refuses_lib(const CatRow *r, int on) { return on && !strcmp(r->id, "lib") ? -1 : 0; }
+static int no_change(CatRow *rows, int *n, CatSetting *settings, int *ns) { return (void)rows, (void)n, (void)settings, (void)ns, 0; }
+static const CatSource kNoLib = {.take = no_change, .set_on = refuses_lib};
+static void needed_one_refused(void) {
+    char one[600], two[600];
+    fresh();
+    need(add_row("hat", 0), "pose");
+    apply_deps();
+    const CatCollection c = shelf("c", "", "hat pose photo");
+    cat_source_use(&kNoLib);
+    CHECK(cat_collection_apply(&c, &done) == 1 && row("photo")->on, "only photo");
+    CHECK(!row("lib")->on && !row("pose")->on && !row("hat")->on, "none goes on without what it needs, at any depth");
+    cat_collection_done_text(&done, 0, one, sizeof one, two, sizeof two);
+    SAYS(one, "Turned on: photo");
+    SAYS(two, "Couldn't turn on: lib, pose, hat");
+    SAYS(noted(&c), "photo");
+    cat_source_use(NULL);
+}
+
 static void refused(void) {
     char one[600], two[600];
     fresh();
@@ -650,6 +670,7 @@ int main(int argc, char **argv) {
     without_a_note();
     not_there();
     refused();
+    needed_one_refused();
     needs_a_part();
     off_words();
     if (!failed) printf("ok\n");

@@ -293,7 +293,8 @@ A collection is a set of mods that go well together: your own, or anybody's. It 
 }
 ```
 
-Write `id` as you would a mod's id. The entries of `mods` are written as in `depends`, and `cover` follows the
+Write `id` as you would a mod's id. The entries of `mods` are written as in `depends`, but each names a whole mod, not one
+part of a mod in parts. `cover` follows the
 [picture rules](#pictures). The card shows two lines of the pitch and ends a longer one with `...`, so put the point first.
 
 Turning a collection on turns on the listed mods that are off, with what they need, after one question. It never turns
