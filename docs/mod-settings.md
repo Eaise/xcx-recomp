@@ -11,26 +11,28 @@ script runs, which starts with the game.
 
 ## A page in mod.json
 
+The traveling cook in this page's examples, who visits New LA, is made up.
+
 ```json
 {
-  "id": "classic-ending",
+  "id": "traveling-cook",
   "settings": {
-    "version": 2, "id": "options", "title": "Classic ending",
-    "description": "How the story ends after chapter 12.",
+    "version": 2, "id": "options", "title": "Traveling cook",
+    "description": "When a cook comes to New LA.",
     "sections": [
-      {"id": "story", "title": "Story", "fields": [
-        {"id": "al", "type": "enum", "default": "meets", "label": "Al",
-         "description": "Whether Al joins the story.",
+      {"id": "visits", "title": "Visits", "fields": [
+        {"id": "cook", "type": "enum", "default": "evenings", "label": "The cook",
+         "description": "When the cook is in the city.",
          "options": [
-           {"id": "meets", "label": "Meets you after chapter 12", "description": "As on the Wii U."},
-           {"id": "absent", "label": "Not in the game"}]},
-        {"id": "scene", "type": "bool", "default": true, "label": "Wii U ending scene",
-         "shown_when": "al=meets", "applies": "next-start"}
+           {"id": "evenings", "label": "Comes in the evening", "description": "From dusk to midnight."},
+           {"id": "never", "label": "Never comes"}]},
+        {"id": "stall", "type": "bool", "default": true, "label": "Market stall",
+         "shown_when": "cook=evenings", "applies": "next-start"}
       ]}
     ],
     "text": {
-      "fr": {"title": "Fin classique", "al": "Al", "al.desc": "Si Al rejoint l'histoire."},
-      "zh-Hans": {"al": "阿尔"}
+      "fr": {"title": "Cuisinier ambulant", "cook": "Le cuisinier", "cook.desc": "Quand le cuisinier est en ville."},
+      "de": {"cook": "Der Koch"}
     }
   }
 }
@@ -177,18 +179,18 @@ player's choice at its next check, without a restart.
 
 ```json
 "requires": ["setting-flags"],
-"flags": [{ "name": "al-meets", "type": 1, "answer": "@setting:al=meets" }],
-"settings": { "version": 2, "id": "options", "title": "Classic ending", "fields": [
-  { "id": "al", "type": "enum", "default": "meets", "label": "Al",
-    "options": [{ "id": "meets", "label": "Meets you after chapter 12" }, { "id": "absent", "label": "Not in the game" }] } ] }
+"flags": [{ "name": "cook-evenings", "type": 1, "answer": "@setting:cook=evenings" }],
+"settings": { "version": 2, "id": "options", "title": "Traveling cook", "fields": [
+  { "id": "cook", "type": "enum", "default": "evenings", "label": "The cook",
+    "options": [{ "id": "evenings", "label": "Comes in the evening" }, { "id": "never", "label": "Never comes" }] } ] }
 ```
 
-In a table, write the same text in the flag's cell: `"@setting:al=meets"` is the number of the flag declared with that
-answer, the same as `"@flag:al-meets"` (`docs/mod-ids.md`, "Names in place of numbers"):
+In a table, write the same text in the flag's cell: `"@setting:cook=evenings"` is the number of the flag declared with that
+answer, the same as `"@flag:cook-evenings"` (`docs/mod-ids.md`, "Names in place of numbers"):
 
 ```json
 { "patch": true, "rows": [
-  { "$name": "flag/al-offer", "<AA0F6D4E>": 1, "<9A0D5941>": "@setting:al=meets", "<F3FAE174>": 1 } ] }
+  { "$name": "flag/cook-offer", "<AA0F6D4E>": 1, "<9A0D5941>": "@setting:cook=evenings", "<F3FAE174>": 1 } ] }
 ```
 
 - The flag must be declared: a cell `"@setting:..."` that no flag of the mod's `mod.json` answers is the field's value
@@ -252,7 +254,7 @@ holds:
 ```json
 "variants": [
   {"when": "timer=wiiu", "romfs": "variants/timer-wiiu"},
-  {"when": "scene=true", "romfs": "variants/scene"}
+  {"when": "stall=true", "romfs": "variants/stall"}
 ]
 ```
 
