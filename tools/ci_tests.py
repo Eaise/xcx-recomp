@@ -226,7 +226,7 @@ TESTS = [
     (['tests/game_field_test.py', '-v'], BOTH, [], "runtime/game_field.c: the field's HUD, the game's notice, enemy.defeated"),
     (['tests/deck_keys_test.py', '-v'], BOTH, [],
      "when the Steam Deck Desktop Layout tip is due: a Deck the game was not started on by Steam, once a run"),
-    (['tests/update_check_test.py', '-v'], BOTH, [r'Windows downloads without curl', r'Windows counts the bytes itself'],
+    (['tests/update_check_test.py', '-v'], BOTH, [r'Windows downloads without curl', r'Windows counts the bytes itself', r'Linux downloads with curl'],
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
     (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
      'damaged archives, a crash, a hang, a caller that is gone'),
