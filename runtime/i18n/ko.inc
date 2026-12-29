@@ -678,7 +678,8 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_TEX_VRAM_PRESSURE] = "텍스처 메모리 임계값",
     [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "GPU 메모리 사용률이 이 값을 넘으면 해제된 텍스처를 캐시에서 지웁니다. 낮을수록 다시 불러오는 횟수가 늘 수 있습니다. 0은 검사를 끕니다.",
     [UI_MENU_UI_FIT] = "와이드 화면에 UI 맞추기",
-    [UI_MENU_UI_FIT_DESC] = "16:9보다 넓은 화면에서 UI 비율을 유지합니다. 끄면 UI가 가로로 늘어납니다. 3D 화면은 계속 넓게 표시됩니다.",
+    [UI_MENU_UI_FIT_DESC] = "UI 너비를 16:9 또는 21:9로 제한합니다. Full을 선택하면 화면 전체 너비로 늘어납니다. 3D 화면은 계속 넓게 표시됩니다.",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     // ---- in-game updates (ui/update_ui.cpp)
     [UI_UPD_PLATE_AVAILABLE] = "%s 사용 가능",
     [UI_UPD_PLATE_IMPORTANT] = "%s 사용 가능 · 중요한 수정",

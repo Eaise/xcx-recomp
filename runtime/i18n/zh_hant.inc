@@ -678,7 +678,8 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_TEX_VRAM_PRESSURE] = "材質記憶體門檻",
     [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "GPU 記憶體使用率超過此百分比時，從快取清除已釋放的材質。值越低，可能越常重新載入。設為 0 可停用檢查。",
     [UI_MENU_UI_FIT] = "讓介面配合寬螢幕",
-    [UI_MENU_UI_FIT_DESC] = "在寬於 16:9 的螢幕上維持介面比例。關閉後會橫向拉伸介面。3D 視野維持寬螢幕。",
+    [UI_MENU_UI_FIT_DESC] = "將介面寬度限制在 16:9 或 21:9。選擇 Full 會將介面拉伸至整個畫面寬度。3D 視野維持寬螢幕。",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     // ---- in-game updates (ui/update_ui.cpp)
     [UI_UPD_PLATE_AVAILABLE] = "%s 已推出",
     [UI_UPD_PLATE_IMPORTANT] = "%s 已推出 · 重要修正",
