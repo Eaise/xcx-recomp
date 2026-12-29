@@ -65,6 +65,8 @@ int mod_ui_loaded(const char *id,const char *page);
 int mod_ui_status(const char *id);
 int mod_ui_own_page(const char *id);   // 1 when mod id's script runs and gave its page itself (not its mod.json): the script saves it
 int mod_ui_running(char (*ids)[65],int cap);
+// 1 when the script of mod id was started this run and is still in: loaded, or stopped by a fault. 0 for one that waits to start.
+int mod_ui_started(const char *id);
 uint64_t mod_ui_changes(void);   // another number whenever a view may have changed: a script started, stopped or gave another page
 void mod_ui_interaction(int active);
 int mod_ui_submit(const ModAction *action);

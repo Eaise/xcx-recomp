@@ -1,5 +1,6 @@
 // The game makes the libraries of mods with a .wasm itself (wasm_build.h), with XCX Setup's compiler (wasm_setup.h), on a thread of its own
-// at low priority. They go to mods-built/ beside the game (wasm_lib.h). A mod is left out whole until its library is there (romfs_mods.c, judge).
+// at low priority. They go to mods-built/ beside the game (wasm_lib.h). The same thread makes the files of a mod that names a builder
+// (mod_make.h), one mod after another. A mod is left out whole until all of it is there (romfs_mods.c, judge).
 #pragma once
 
 // The list of mods asks here from now on (romfs_mods_builder). makes 0: only says which libraries are there (--check-mods).

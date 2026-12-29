@@ -101,6 +101,13 @@ int cat_set_on(int row, int on) {
     return 0;
 }
 
+int cat_again(int row) {
+    if (row < 0 || row >= g_count || !g_rows[row].again || !g_source || !g_source->set_on || g_source->set_on(&g_rows[row], 1) < 0) return -1;
+    g_rows[row].again = 0;   // the button goes at once; the source's next set says how it stands
+    g_generation++;
+    return 0;
+}
+
 // ---- the load order
 static int by_rank(const void *a, const void *b) {
     return g_rows[*(const int *)a].load_rank - g_rows[*(const int *)b].load_rank;

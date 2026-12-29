@@ -50,7 +50,7 @@ int romfs_mods_menu_loading(void);
 int romfs_mods_enabled(char (*ids)[65], int cap);
 // The mods that get numbers for their names (runtime/mod_ids.c): romfs_mods_enabled's, and those left out whole (all or
 // nothing, ROMFS_MOD_UNFIT, for a variant, ROMFS_MOD_VARIANTS, or for a .wasm that has no library or got it after the start,
-// ROMFS_MOD_BUILDING, ROMFS_MOD_UNBUILT and ROMFS_MOD_READY), so the check that refused one sees its names numbered as when it is let in, and the
+// ROMFS_MOD_BUILDING, ROMFS_MOD_UNBUILT and ROMFS_MOD_READY, or for a co-op room, ROMFS_MOD_ROOM), so the check that refused one sees its names numbered as when it is let in, and the
 // verdict doesn't change with its numbers.
 int romfs_mods_numbered(char (*ids)[65], int cap);
 // Whether the enabled mod id is left out, as the last rebuild of the file map decided: for its mod.json's requires
@@ -72,14 +72,31 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 // It got ready only after the game had asked, and the mod has a part that only a start reads (mod_in_play.h): letting it in now could give the
 // game some of its tables and not the others. In whole from the next start.
 #define ROMFS_MOD_READY 10
+// It isn't for co-op, and this game is in a co-op room (mod_room.h). In once the room is over.
+#define ROMFS_MOD_ROOM 11
 // Who makes what a mod must have compiled before it is let in (runtime/wasm_make.h; without one, as in most tests, nobody). state: 0 for
 // the mod in the folder dir, 1 being made, 2 not made, 3 made too late for this run, with why; romfs_mods_reload when that changes. again: the player switched the mod on,
-// so what failed is tried once more.
+// so what failed is tried once more. The others may be NULL, and are about a mod whose files the game makes ("build" in its mod.json,
+// runtime/mod_make.h): off: the player switched it off, so what is being made for it stops; files: the folder that has a romfs/ of made files
+// for the mod, 0 none; making and unmake: romfs_mods_making's and romfs_mods_unmake's.
+typedef struct {
+    int made, busy;    // the files are there and nothing is about to replace them; they are being made now
+    int done, total;   // parts of them (for facial hair, heads)
+} RomfsMaking;
 typedef struct {
     int (*state)(const char *dir, char *why, size_t cap);
     void (*again)(const char *dir);
+    void (*off)(const char *dir);
+    int (*files)(const char *dir, char *out, size_t cap);
+    int (*making)(const char *dir, RomfsMaking *out);
+    void (*unmake)(const char *dir, const char *now);
 } RomfsModsBuilder;
 void romfs_mods_builder(const RomfsModsBuilder *b);
+// How it stands with the files the game makes for the mod, on or off: 0 for a mod without any. Reads the mod's mod.json, and looks at names on the disk.
+int romfs_mods_making(const char *id, RomfsMaking *out);
+// Deletes them unless another installed mod has the same made for it, stopping what makes them first (up to some seconds): for a mod that is
+// removed, once it is off and its folder was renamed to now.
+void romfs_mods_unmake(const char *id, const char *now);
 // The unmet answer for runtime/mod_whole.c's verdict (MOD_WHOLE_VERSION 1, MOD_WHOLE_FILES 2, MOD_WHOLE_VARIANTS 3).
 static inline int romfs_mods_unmet_of(int whole) {
     return whole == 1 ? ROMFS_MOD_VERSION : whole == 2 ? ROMFS_MOD_UNFIT : whole == 3 ? ROMFS_MOD_VARIANTS : 0;
