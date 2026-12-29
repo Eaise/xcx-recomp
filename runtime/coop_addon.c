@@ -647,7 +647,7 @@ static void start_from_settings(void) {
     if (!strcmp(set, "create")) {
         room_new(&room);
         if (begin(1, &room, 0)) rt_log("coop: coop_start: creating a room on port %u%s", g.port, kind_words());
-        else if (!online_kept_out(ONLINE_COOP)) {   // no later try helps with such a mod: it runs until the game ends
+        else if (!online_kept_out(ONLINE_COOP)) {   // no later try helps with such a mod, on until the player turns it off or longer
             rt_log("coop: coop_start: create failed: the room's port %u could not be opened (is it in use?)", room.port);
             couch_again();
         }

@@ -204,8 +204,8 @@ static int make(Worker *w, const char *path, const char sha[65], char *why) {
     // what the game will do with it, before the mod counts as ready
     const WasmModApi *api;
     const char *bad = "";
-    void *lib = wasm_lib_open(sha, &api, &bad);
-    plat_lib_close(lib);
+    void *lib = wasm_lib_open(sha, NULL, &api, &bad);
+    wasm_lib_close(lib, NULL);
     return lib ? 1 : say(why, "This mod's code was compiled, but the library does not load on this PC.");
 }
 

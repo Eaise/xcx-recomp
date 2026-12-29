@@ -495,10 +495,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     r->on = lib->enabled != 0;
 
     // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and so are some
-    // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card says.
+    // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card says,
+    // and so does a mod of rules, settings, a drawing or a page in the game's menu alone: it has no script to say it, so its files do.
     // A built-in part that ships no game files only switches a feature of the runtime: that is live.
     const int feature_only = lib->builtin && !(r->flags & CAT_F_LUA) && !builtin_mods_game_files(r->id);
-    const int in_play = (r->flags & CAT_F_LUA) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
+    const int in_play = ((r->flags & CAT_F_LUA) || (lib->no_files && !lib->builtin)) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
     if (in_play) r->applies = CAT_APPLIES_LIVE;
     else if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
     Seen *first = seen_of(r->id, r->on);
@@ -529,7 +530,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
     RomfsMaking make;
-    if (building && romfs_mods_making(r->id, &make)) snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
+    if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
     else if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
@@ -566,7 +567,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     free(page);
     // Whatever the mod's own "applies" says, a setting read at start waits for the start. A mod whose switch needs one too
     // has nothing that reads it while it is off or before that start: its switch is what waits then, if anything.
-    if (changed_setting && (r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
+    if (changed_setting && (in_play ? r->on : r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
     r->setting_count = s->setting_count - at;
     if (r->setting_count) r->flags |= CAT_F_SETTINGS;
     s->count++;
@@ -820,7 +821,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         }
         if (p->coop == CAT_COOP_NEVER) g->coop = CAT_COOP_NEVER;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
-        if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        if (p->making && !g->making) g->making = p->making, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         g->again |= p->again;
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (p->unsure > g->unsure) g->unsure = p->unsure;

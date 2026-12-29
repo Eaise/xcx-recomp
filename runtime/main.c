@@ -2,6 +2,7 @@
 #include "mod_check.h"
 #include "mods.h"
 #include "mod_wasm.h"
+#include "wasm_lib.h"
 #include "wasm_make.h"
 #include "mod_data_pages.h"
 // xcx.exe entry: reserves the guest address space, parses the command line and runs one mode.
@@ -19,6 +20,8 @@
 //     --probe-movie     host VP9 movie::Decoder on one RomFS movie; skips without game data
 //     --probe-mask      the bug report's masking (pii_mask.c) of the file XCX_PROBE_MASK_IN to stdout; the comma-
 //                       separated XCX_PROBE_MASK_NAMES are masked as user names too; needs no game files
+//     --probe-playtime  play time (playtime.c): its file's parsing, a missing, a valid and a damaged file, the
+//                       periodic save and the tick's cap; needs no game files
 //     --boot            run the game to the first NVN call
 //     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the first
 //                       present) passed S seconds, then exit 0 at that present
@@ -656,7 +659,9 @@ static void crash_guest(void) {
 static void crash_host_frame(int i, uintptr_t pc, const char *module, uintptr_t offset) {
     char d[160];
     if (module) {
-        crash_out("  host frame %2d: %s+%#llx\n", i, *module ? module : "outside every module", (unsigned long long)offset);
+        const char *mod = wasm_lib_mod(pc - offset);
+        crash_out("  host frame %2d: %s+%#llx%s%s\n", i, *module ? module : "outside every module", (unsigned long long)offset,
+                  mod ? " in the mod " : "", mod ? mod : "");
         return;
     }
     uint64_t g = lifted_function(pc);
@@ -730,6 +735,8 @@ static void crash_handler(const PlatCrash *x) {
         crash_out(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
                   (unsigned long long)x->addr);
     crash_out("\n");
+    const char *mod = x->module ? wasm_lib_mod(rip - x->offset) : NULL;
+    if (mod) crash_out("  in the code of the mod %s\n", mod);
     if (x->cxx_type)
         crash_out("  C++ type %s%s%s\n", x->cxx_type, x->cxx_what ? ", what(): " : "", x->cxx_what ? x->cxx_what : "");
     uint64_t f = x->module ? 0 : lifted_function(rip);
@@ -1208,7 +1215,7 @@ static const char USAGE[] =
     "  --boot                     run the game to the first NVN call\n"
     "  --selftest | --probe-loader | --probe-cfg | --probe-cheats | --probe-kernel | --probe-ipc | --probe-services |\n"
     "  --probe-fs | --probe-gfx-abi | --probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem |\n"
-    "  --probe-vkexec | --probe-vkdevice | --probe-movie | --probe-mask | --prepare-shaders |\n"
+    "  --probe-vkexec | --probe-vkdevice | --probe-movie | --probe-mask | --probe-playtime | --prepare-shaders |\n"
     "  --warm-shaders             checks and set-up steps (runtime/main.c)\n"
     "  --check-mods               as a start does with the mods (built-in mods put in place, numbers handed out to the\n"
     "                             profile), check every mod that is on and is all or nothing, names its game versions or\n"
@@ -1424,11 +1431,13 @@ int main(int argc, char **argv) {
         mods_change_places(cfg.seconds > 0 || cfg.shot);
         mod_data_pages_install();   // before the Lua mods: their register asks whether a mod.json has the page
         upd_init();   // the update check's state file (update_check.c); the check itself waits for the title screen
-        // the installed version's notes and whether this is its first start (What's new); a driven start (--seconds, an
-        // input script, a test key) neither shows it nor records it, so the player still gets it at their own first start
+        // A driven start (--seconds, an input script, a test key) is not play: it shows play time but adds nothing, and
+        // neither shows nor records What's new, so the player still gets it at their own first start.
         const char *input_script = cfg_get("XCX_INPUT_SCRIPT");
+        cfg.scripted = cfg.seconds > 0 || TEST_HOOKS_ON() || (input_script && *input_script);
+        playtime_init();   // playtime.c: read the total for the Game tab now, then count for as long as the game plays
         if (!coop_couch_guest())   // the first game shows it
-            upd_whats_new_init(cfg.seconds > 0 || TEST_HOOKS_ON() || (input_script && *input_script));
+            upd_whats_new_init(cfg.scripted);
         if (cfg_bool("XCX_MOD_AUTHOR_MODE")) rt_mods_author((unsigned)plat_now_ns() | 1u);   // its seed: in the log
         mod_wasm_init();   // mods whose script is a .wasm
         if (!cfg.shot && !cfg.seconds) rt_mods_start();
@@ -1458,6 +1467,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-vkdevice")) return probe_vkdevice();
     if (!strcmp(mode, "--probe-movie")) return probe_movie();
     if (!strcmp(mode, "--probe-mask")) return probe_mask();
+    if (!strcmp(mode, "--probe-playtime")) return probe_playtime();
     if (!strcmp(mode, "--prepare-shaders")) return vk_pipeline_prepare_shaders();
     if (!strcmp(mode, "--warm-shaders")) return vk_pipeline_warm_shaders();
     if (!strcmp(mode, "--check-mods")) {   // as a start: its numbers come from the profile the game uses

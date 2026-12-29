@@ -83,6 +83,8 @@ typedef enum {
     UI_MENU_CROWD_STEP,        // "%sx": one step of the crowd distance, %s the multiplier
     UI_MENU_SHARPNESS, UI_MENU_SHARPNESS_DESC, UI_MENU_SHARPNESS_BILINEAR,
     UI_MENU_BRIGHTNESS, UI_MENU_BRIGHTNESS_DESC,
+    UI_MENU_COLOR_CONTRAST, UI_MENU_COLOR_CONTRAST_DESC, UI_MENU_COLOR_SATURATION, UI_MENU_COLOR_SATURATION_DESC,
+    UI_MENU_COLOR_HDR,
     UI_MENU_HDR_GROUP,        // group heading over the HDR rows
     UI_MENU_HDR, UI_MENU_HDR_DESC, UI_MENU_HDR_PEAK, UI_MENU_HDR_PEAK_DESC, UI_MENU_HDR_GAME, UI_MENU_HDR_GAME_DESC,
     UI_MENU_HDR_UI, UI_MENU_HDR_UI_DESC, UI_MENU_HDR_HUE, UI_MENU_HDR_HUE_DESC,
@@ -363,7 +365,7 @@ typedef enum {
     UI_COOP_SQUAD_FULL, UI_COOP_REMOVED, UI_COOP_ENDED, UI_COOP_PLAYERS, UI_COOP_COPIED, UI_COOP_RESTARTING,
     UI_COOP_YOURS,
     UI_COOP_KEPT_OUT, UI_COOP_KEPT_OUT_TOAST,   // the squad screen's answer while a mod that isn't for co-op runs: its window and its toast
-    UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC,
+    UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC, UI_MENU_UI_FIT_FULL, UI_MENU_UI_FIT_21_9, UI_MENU_UI_FIT_16_9,
     // In-game updates (runtime/ui/update_ui.cpp). Menu text: the title strip's version plate, the update window, the
     // Game tab's row.
     UI_UPD_PLATE_AVAILABLE,   // "%s available": the newer version, after the installed one in the title strip
@@ -473,6 +475,7 @@ typedef enum {
     UI_CAT_LIBRARY_FAILED,   // a job that failed (%s: the library's reason, English)
     UI_CAT_LIBRARY_OFFLINE,   // the library could not be read
     UI_CAT_P_COOP_NEVER,       // Compatibility: "coop": "never"
+    UI_CAT_P_COOP_NEVER_LIVE,  // the same of a mod that switches while the game runs
     UI_CAT_KEPT_OUT,           // F1 > Game: why Co-op, Hybrid or Add a player can't be picked: such a mod runs (mod_catalog_running.h)
     UI_CAT_JOB_UPDATE,            // the page's bar, an update to be had: %s its version, the installed one
     UI_CAT_JOB_UPDATE_ONLY,       // the same when the installed copy names no version
@@ -744,6 +747,7 @@ typedef enum {
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DRAW_NAME,             // %s: as written
     UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_DRAW_NONE,
     UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
@@ -897,6 +901,8 @@ typedef enum {
     UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
+    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes its library or files
+    UI_CAT_P_MAKING_LINE,   // mod page layout: the action bar: the line under it
     UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
     UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start
     UI_CAT_P_ON_NEXT_LOAD,   // mod page layout: the action bar: turned on, waits for a save to load
@@ -966,6 +972,10 @@ typedef enum {
     UI_CAT_FILE_INSTALLED,   // beside the mod's name
     UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
     UI_CAT_HINT_OPEN,
+    // Game tab's Stats window (runtime/playtime.c). HM takes hours (%llu) and minutes (%02u).
+    UI_MENU_STATS, UI_MENU_PLAY_TIME, UI_MENU_PLAY_TIME_DESC, UI_MENU_PLAY_TIME_HM,
+    UI_MENU_PLAY_TIME_SESSION, UI_MENU_PLAY_TIME_TOTAL,
+    UI_MENU_PLAY_TIME_SINCE,
     UI_TEXT_COUNT
 } UiTextId;
 

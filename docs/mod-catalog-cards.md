@@ -213,16 +213,17 @@ These three keys go at the top of `mod.json`, beside `id`, not inside `card`.
 | `applies` | `live` (the default), `area`, `load`, `restart` | When turning the mod on or off takes effect: at once, at the next area, at the next load of a save, or at the next start of the game. |
 
 For a mod with a script, say `live` when its script starts and stops while the game runs, and `restart` when it waits for
-the next start: [Lua mods](lua-mods.md) says which. The game goes by the mod's files, not by this key. This `applies` is not the one on a
+the next start: [Lua mods](lua-mods.md) says which. The same holds for a mod without a script that
+draws, has a page or has rules. The game goes by the mod's files, not by this key. This `applies` is not the one on a
 settings field, which takes `live` or `next-start`.
 
 ### A mod that isn't for co-op
 
 While a mod with `"coop": "never"` runs, this game neither makes nor joins a co-op room, and no player can be added on the same PC. The mod's page says "Not for
-co-op: turn it off and restart to play with others"; **Co-op** and **Hybrid** are gray in F1 > Game > Online mode and in the question at a load, and an attempt to
+co-op: turn it off and restart to play with others", without the restart when it switches in play; **Co-op** and **Hybrid** are gray in F1 > Game > Online mode and in the question at a load, and an attempt to
 make or join a room is answered with the reason. Simulated Online is not touched. Use it when your mod would break a shared game, or when you don't want it used in one.
 
-It counts what runs: a game-file mod turned off during play counts until the game closes, and one that waits for the next start doesn't count yet. **Add a player on this PC**
+It counts what runs: a game-file mod turned off during play counts until the game closes, one that switches in play counts while it is on, and one that waits for the next start doesn't count yet. **Add a player on this PC**
 restarts the game, so it counts those too.
 
 - A `mod.ini` package says `coop=never`. A mod whose files can't be changed says `coop = never` in its `library.ini`; an install from the library writes that line

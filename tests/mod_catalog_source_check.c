@@ -15,7 +15,7 @@
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
-//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done
+//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done (7: they are there)
 //   tag:<id>:<flags>:<text>          bdat_merge_mod_tag's verdict
 //   lap:<lo>:<hi>:<key>:<table hex>:<name>:<same>:<differ>:<fhi hex>:<flo hex>[:<column hex>]
 //                                    an overlap of the merges (bdat_merge_overlaps), its names the ids; again for the
@@ -58,7 +58,7 @@
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
-// The environment's OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
+// The environment's NO_FILES=<id> is a mod without game files. OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
 // have no folder.
 #include "../runtime/bdat_merge.h"
 #include "../runtime/mod_catalog_attention.h"
@@ -139,6 +139,7 @@ static void read_lib(void) {
         field(&p, num, sizeof num), r->enabled = atoi(num);
         field(&p, num, sizeof num), r->builtin = atoi(num);
         field(&p, num, sizeof num), r->over_limit = atoi(num);
+        r->no_files = getenv("NO_FILES") && !strcmp(getenv("NO_FILES"), r->id);
         field(&p, r->group, sizeof r->group);
         field(&p, r->name, sizeof r->name);
         field(&p, r->author, sizeof r->author);
@@ -159,6 +160,7 @@ static void read_lib(void) {
         if (strchr(libf, 'K')) r->kept = 1, snprintf(r->kept_version, sizeof r->kept_version, "8");
         r->page_update = strchr(libf, 'W') != NULL;
         r->manual = strchr(libf, 'M') != NULL;
+        if (strchr(libf, 'N')) r->no_files = 1;
         if (strchr(libf, 'S')) r->size = strtoull(strchr(libf, 'S') + 1, NULL, 10);
         field(&p, r->part_names, sizeof r->part_names);
         r->installed = strcmp(r->kind, "-") != 0;   // kind "-": in the library, not installed
@@ -289,7 +291,7 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
 }
 static int parts = -1;
 int romfs_mods_making(const char *id, RomfsMaking *out) {
-    *out = (RomfsMaking){.busy = 1, .done = parts, .total = 7};
+    *out = (RomfsMaking){.made = parts == 7, .busy = parts != 7, .done = parts, .total = 7};
     return parts >= 0 && !strcmp(id, unmet_id);
 }
 uint32_t romfs_mods_generation(void) { return 1; }

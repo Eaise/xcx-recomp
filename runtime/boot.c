@@ -40,6 +40,7 @@
 #include "nvn_api.h"
 #include "test_hooks.h"
 #include "vk.h"
+#include "vk_upscale.h"
 #include "platform/platform.h"
 
 #define SYM_INIT_START "_ZN2nn4init5StartEmmPFvvES2_S2_"
@@ -497,6 +498,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     if (TEST_HOOKS_ON()) save_meta_flush();   // XCX_SAVE_META: the dumps still being written
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
+    playtime_save();
     fflush(stderr);
     plat_exit(0);
 }
@@ -529,6 +531,7 @@ static void prewarm_main(void *arg) {
 
 void rt_boot(void) {
     check_npdm();
+    vk_upscale_enable();   // the prewarm thread can be the first to create the Vulkan device
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
     gfx_shader_cache_clear_at_start();   // the menu's "Clear shader cache", before the prewarm reads any of it
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
