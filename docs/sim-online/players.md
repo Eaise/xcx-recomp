@@ -56,6 +56,10 @@ When a station leaves, the game itself removes the character and the Skell in th
 station's player (main+0x44661c). In a mission that entry is the player's; here it is usually a story member's, so that
 lookup finds nobody while our session runs (calls at main+0x44663c and 0x446664), and the rest of the step stays.
 
+The mustache and beard styles of the facial hair head mod are not in the game's data of a player. The games tell each
+other in a message of their own, `DOMAIN_LOOKS` (domain 3): [character-creator-beards.md](../character-creator-beards.md),
+"A co-op partner".
+
 The entries in use are held through `party_slot_hold` ([coop.md](coop.md)).
 
 ## The owner's companions

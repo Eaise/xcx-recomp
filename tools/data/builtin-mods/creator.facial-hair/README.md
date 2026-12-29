@@ -63,7 +63,7 @@ No. The styles are fitted to the seven male faces.
 
 ### Who sees it?
 
-Your avatar on your own screen, on foot and in a Skell's cockpit. In cutscenes, your avatar shows the game's own facial hair, and so do your party members and other players' avatars.
+You do, on your avatar, on foot and in a Skell's cockpit. In a co-op session nobody else needs this mod: a partner without it sees your avatar with the game's own facial hair. Partners who have it too, with the same styles, see yours and you see theirs. In cutscenes, your avatar shows the game's own facial hair, and so do your party members.
 
 ### Which game version does it need?
 
