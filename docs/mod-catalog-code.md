@@ -49,6 +49,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
 | `mod_catalog_need.c`, `_queue.c`, `_many.c` | what comes along with a mod, the line of installs, several at once |
 | `mod_journal.c` | what changes at the next start, and the version kept to go back to |
+| `mod_auto_update.c` | updates by themselves, below |
 | `mod_catalog_news.c` | the changelog of an update before it is installed |
 | `mod_catalog_job.c` | installs, updates and removals: what the library does with a row, its texts, and the reasons it gives |
 | `mod_catalog_known.c` | mods that aren't for co-op and whose own files don't say so, by id, page and files |
@@ -78,6 +79,55 @@ The catalog is a window of our own and not a screen of the game's, because the g
 
 The build compiles every file in the two folders, so a new one needs no list there. Tests name the files they compile,
 so a new file that `mod_catalog.c` or the source uses also goes into those lists.
+
+## Updates by themselves
+
+`mod_auto_update.c` decides when to look and which updates may come without the player. It has no installer of its own: `mod_library.c`
+fetches and checks a version as in any install (`modlib_quiet_*`), and `mod_journal.c` lets it wait for the next start, also for a mod that
+is off or could change at once. So going back, **Stay on**, the restart bar and the safe start know nothing new.
+
+**When.** A thread below normal priority waits until the player has been in the world for a minute and no shaders are being prepared. Then,
+when the last look is a day old, it looks once, and that was it for this run. There is no look with **Check for updates** off, under
+RecompLauncher (it asks games not to look for updates themselves, and the setting is out of the player's hands there), in a start without mods,
+in the split screen's second game, or in a test run without `XCX_MOD_AUTO_UPDATE`. Without a mod from outside in the folder, nothing is asked of the network.
+
+**What.** Mods that belong together (one needs the other's new version, or stops working without it) are one group. For each group:
+
+1. What the list and the folder tell, before a download: a changed or hand-made copy, a mod that went back or was to stay, one from another
+   site, one that needs a newer XCX Recomp, a group with more mods than one change may have (`MODLIB_SET_MAX`).
+2. Every version is fetched beside its place and compared with the one that is here. It is left to the player when it adds a script to a mod that
+   had none, when this game would refuse it, or when it is **not certain that saves don't notice**: the `mod.json` changes the `id`, anything it
+   adds to the game, a value with `"keep": "save"` or a feat, or the logic (all but its texts and the names of its feats) of a mod that keeps any
+   of these or gives items, or it names a key twice; its `saves_need` asks for other saves than before (one that is taken out or becomes `none`
+   may come: no save is refused by that); a cheat changes; a `.lua` changes that has the words `action`, `feats` or `saved_version` in either
+   version; a `.wasm` changes; or game files other than models, sounds, movies, shaders, pictures and fonts change, unless they are tables,
+   placements or zones (`bdat/`, `gimmick/`, `zone/`, in `romfs/` or a variant) and both versions have a `mod.json`. An event script or a map file
+   always waits: nothing says what it does. So does a mod that is `all_or_nothing` when its game files change, as only a start tells whether they
+   fit, and a `mod.json` the mod state would refuse. Changed values in the game's own tables do come by themselves, also those of shops, drops and
+   rewards: they change what the game does from then on, not what a save holds. The words are looked for as plain text, so a script with a menu
+   button (`actions`, `ui.action`) waits for the player too, though it may never touch a save.
+3. Needs and clashes, with everything installed, at the version it has now and at the one that waits: all it needs must be here and on; no
+   other mod may need the old version; no new clash with a mod that is on, whichever of the two says so. A mod that is off is judged as if it
+   were on, so that turning it on works. One that fails takes those that hang on it along.
+4. Which mods are on is read again, and 3. done again with it. What is left waits as one group of the journal: all of it changes at the next
+   start, or none. The switches are read once more after that, and the group is called off if one was used meanwhile that speaks against it.
+
+A version left to the player keeps its ordinary **Update**. `mod-auto-update.txt` notes it, so it isn't downloaded again every day; it is judged
+again when it, the installed version or the game changes, or another mod if that was the reason. What may be otherwise tomorrow (a file that
+can't be read now) is not noted: it counts as failed, and the next daily look tries it again. A mod
+that went back is left alone while it has that version; when XCX Setup has put another one there, updates come again.
+
+| When | Then |
+|---|---|
+| The player installs, updates, removes or goes back, or the catalog reads the library | their job is taken at once and starts as soon as the download has let go (as when an install is canceled). What was begun is dropped, and the look goes on afterwards with the mods as they are then |
+| **Check for updates** is turned off | no request after that, also none for an older list; what was begun is dropped |
+| Offline, a list that can't be read or is too new, a mods folder that can't be written | the look ends; the next one is a day later |
+| A download breaks off or isn't what the list says, a full disk, a file that can't be read now | that mod is left out, and what needs it; the others go on |
+| The game ends | before the journal's line is written nothing has changed, and the next look clears `.install-~<id>`; after it the update waits as any other |
+| `mod-auto-update.txt` can't be written | no look, as nothing would limit it to one a day |
+
+What fails or is left out is one line in the log (`mod updates: ...`), and none of this shows on the screen. The catalog's own message about the library changes in one
+case: "could not be reached" goes away once a look has read the list.
 
 ## Rules to keep
 
@@ -124,11 +174,13 @@ Beside `xcx.exe`:
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
+| Updates by themselves: the time of the last look, and versions already left to the player | `mod-auto-update.txt` |
 | Changes that wait for the next start | `mods/.queue/` |
 | The version before an update | `mods/.versions/<id>/`, 2 GB in all |
 | Safe start: marks of the last start, or of the last switch in play, and a wish for the next | `mod-start.txt` |
 | Safe start: the setups now, the last good one, and the one before it was put back | `mod-start/now.txt`, `good.txt`, `undo.txt` |
 | Copies of the saves from before a start without mods first saved | `save-before-no-mods/` in the profile folder, the newest three |
+| Mods that went back or were to stay as they are, with that version, so no update comes by itself | `mods/.versions/went-back.txt` |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
 
 A folder of the player's that an install replaced goes to `mods/.previous/<id>/`, and nothing of ours deletes it.
@@ -205,6 +257,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_avail_test.py` | the library's mods in the list |
 | `mod_catalog_job_test.py`, `mod_library_keep_test.py` | installs, updates and removals; that no folder of the player's is lost |
 | `mod_catalog_queue_test.py`, `mod_catalog_news_test.py`, `mod_journal_test.py` | the line of installs, what is new in an update, going back. The last one ends the process at every step of a change |
+| `mod_auto_update_test.py` | updates by themselves: every reason to leave one to the player, every failure, and the player coming in between |
 | `mod_catalog_running_test.py` | what counts as running: cheats, mods that aren't for co-op |
 | `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
@@ -222,4 +275,4 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 No test looks at the picture itself, so do that, also at 1280 x 800 and with a controller only.
 [Testing a UI change](ui-testing.md) shows how to press buttons and take pictures with a script. `XCX_CATALOG_DUMP=1` writes
 every row and setting to the log ([testing.md](testing.md)). `XCX_SAFE_START=1` turns safe start on, which test runs otherwise
-leave off.
+leave off, and `XCX_MOD_AUTO_UPDATE=<seconds>` lets mods update by themselves in a test run, that long after the world is up.

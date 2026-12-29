@@ -164,6 +164,10 @@ enum { ROMFS_NEXT_SAME, ROMFS_NEXT_CHECKING, ROMFS_NEXT_MADE, ROMFS_NEXT_LATER }
 int romfs_mods_next(void);
 // With MADE: 1 for a mod that merge says nothing of, as its version that waits, or its variants for the next start, can't be judged yet.
 int romfs_mods_next_unknown(const char *id);
+// What the next start would say of the mod in folder (below the mods folder), such as a version that isn't in its place yet: 0 loaded, else
+// a ROMFS_MOD_* or romfs_mods_unmet's 1 or 2, with the reason in why. *later: 1 when a file it had to look at can't be read now, so 0 is
+// no answer. A .wasm without its library counts as loaded, as the start makes that. Any thread but the menu's: it reads the mod's data files.
+int romfs_mods_would(const char *folder, char *why, size_t cap, int *later);
 // Whether the loaded mod id has files of data tables. Any thread.
 int romfs_mods_in_tables(const char *id);
 // The versions that wait for the next start (runtime/mod_library.c, from mod_journal.h): each mod's id, the folder below

@@ -69,6 +69,26 @@ On a Steam Deck in Game Mode the folder can't be opened: switch to Desktop Mode 
 **Updates** above the grid lists every mod with a newer version, and what is new in it. X updates the mod under the cursor, and
 **Update all** takes all of them. A mod's own page has **Update** too.
 
+**Most mods from our library update by themselves**, on or off. Once a day, while you play, the game looks at the library and downloads new versions
+quietly. Nothing changes in the game that is running: the new version is used from the next start. Until then the **Versions**
+tab of the mod's page has **Stay on** with the version you have, if you don't want the new one.
+
+Some updates wait for you to press **Update**:
+
+- you changed the mod's files, or copied the mod in by hand
+- it could matter to your saves, or nobody can tell whether it does. That is often so for a mod with a script, for example one that adds a
+  button to the menu, or one that changes the game's event scripts or maps
+- it is a mod that is used whole or not at all, and its game files changed
+- it needs another mod that you don't have or that is off, it clashes with one that is on, or another mod of yours needs the
+  version you have
+- it adds a script to a mod that had none
+- you or the safe start went back from an update of this mod, or you chose **Stay on**. Once you update it yourself, later versions come by
+  themselves again
+- it needs a newer XCX Recomp
+
+Mods from other sites never update by themselves. To turn all of this off, set **Check for updates** in the F1 menu's Game tab to **Off**.
+Under RecompLauncher the game doesn't look for updates, so there you press **Update** yourself.
+
 - **A mod that was on when the game started** gets its new version at the next start. Until then the version from before
   runs, and the **Versions** tab of its page has **Stay on** with that version, if you don't want the new one.
 - **A mod from another site** says that a newer version is on its own page, and **Open page** takes you there.

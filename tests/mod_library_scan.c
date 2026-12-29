@@ -188,16 +188,19 @@ void mod_safestart_switched(void) {
 }
 // runtime/mod_state.c's: this game has every capability but these
 int mod_capability_on(const char *name) { return strcmp(name, "globe") && strcmp(name, "from-the-future"); }
+void (*test_on_fetch)(const char *url);   // tests/mod_auto_update_check.c
 const char *mod_fetch(const char *url, const char *path, uint64_t max, void (*progress)(uint64_t, uint64_t, void *),
                       void *ctx) {
     // XCX_TEST_SERVE: a folder that stands in for the library's address; without it nothing is reached
     (void)progress; (void)ctx;
     const char *served = getenv("XCX_TEST_SERVE");
     if (!served || strncmp(url, LIBRARY, sizeof LIBRARY - 1)) return "offline";
-    ModLibStatus st;
-    modlib_status(&st);
-    printf("during %d\n", st.last_reason);
-    printf("kinds during %d %d\n", st.job_kind, st.last_kind);
+    if (!test_on_fetch) {   // it would begin the catalog's own first look
+        ModLibStatus st;
+        modlib_status(&st);
+        printf("during %d\n", st.last_reason);
+        printf("kinds during %d %d\n", st.job_kind, st.last_kind);
+    }
     char from[4200];
     snprintf(from, sizeof from, "%s/%s", served, url + sizeof LIBRARY - 1);
     printf("fetched %s\n", url + sizeof LIBRARY - 1);
@@ -219,6 +222,7 @@ static int ends(const char *s, const char *tail) {
 }
 const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx, FetchJob *job) {
     static int missed;
+    if (test_on_fetch) test_on_fetch(url);
     if (ends(url, getenv("XCX_TEST_STOP"))) cancel();
     if (job && job->stop && *job->stop) return MOD_FETCH_STOPPED;
     if (ends(url, getenv("XCX_TEST_UNSERVED")) && !missed++) return "offline";
@@ -227,6 +231,13 @@ const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchP
     return err;
 }
 _Thread_local const volatile int *mod_zip_stop;
+// One entry, as large as XCX_TEST_UNPACKED says; weak, as a test may link the real mod_zip.c.
+__attribute__((weak)) const char *mod_zip_walk(const uint8_t *zip, size_t n, int (*each)(const ModZipItem *item, void *ctx), int (*put)(const uint8_t *data, size_t n, void *ctx), void *ctx) {
+    (void)zip, (void)put;
+    const char *size = getenv("XCX_TEST_UNPACKED");
+    each(&(ModZipItem){0, "a", size ? strtoull(size, NULL, 10) : n, 0}, ctx);
+    return NULL;
+}
 const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t n, const char *dir) {
     // no archive: for each file a line with its size and its path, then its bytes
     for (const uint8_t *p = zip, *end = zip + n; p < end;) {
