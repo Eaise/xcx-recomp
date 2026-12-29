@@ -15,6 +15,7 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
+| Turn on several mods that go well together | [Collections](#collections) |
 | Choose which mod wins when two clash | [Load order](#load-order) |
 
 ## The Mods page
@@ -164,6 +165,25 @@ F1 > **Mods**. At the title screen the game restarts at once. With a save loaded
 At most 64 script mods and 256 mods that change game files can be on at once. The catalog says so when one more doesn't fit.
 
 If the catalog says that some of the mods that come with XCX Recomp are missing, run XCX Setup to put them back.
+
+## Collections
+
+The **Collections** tab has sets of mods that go well together. A collection comes with a mod, or from the catalog itself.
+
+![The Collections tab: Core Experience and Classic Xenoblade X, each with the mods in it.](images/mod-catalog-collections.webp)
+
+**Turning one on** (A) turns on the mods in it and leaves your other mods as they are. When the library has some that you don't,
+the question lists them under **Installed first**, with their size:
+
+- **Install and turn on** gets those too.
+- **Turn on only what is here** leaves them out.
+
+**Turning one off** is A when all of it is on, and X when only some of it is. Only the mods that the collection turned on go
+off. The question says which ones stay on and why: they were on before, another collection has them, or a mod that is on needs
+them. A mod that you turned off and on again yourself counts as yours, and stays on too. When the catalog has no note of what was
+on before, it lists all of the collection's mods.
+
+`xcx.exe --mod-catalog` opens this tab at the title screen, once ([Command line](command-line.md)).
 
 ## Load order
 

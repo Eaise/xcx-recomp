@@ -164,6 +164,7 @@ A mod brings its own pictures, in its own folder: one cover and up to 8 gallery 
 |---|---|---|
 | `cover` | 16:9, 1280 x 720 at most | 300 KB at most |
 | `gallery` | 16:9, 1920 x 1080 at most | 500 KB each at most |
+| a collection's `cover` | 16:9, 1920 x 1080 at most | 500 KB at most |
 | `icon` | square, 256 x 256 | |
 | all pictures of a mod together | | 4 MB at most |
 
@@ -185,7 +186,7 @@ and words in the picture don't translate: put them in a caption. Leave controlle
 player's controller and bindings may differ.
 
 **Installing from a zip:** the game and XCX Setup take `mod.json`, `README.md`, `CHANGELOG.md`
-and their translations, `card/`, `pictures/` and
+and their translations, `card/`, `pictures/`, `collections/` and
 [a few more folders](mod-json.md#other-files-and-folders) from beside the zip's `romfs/` folder. A picture in a folder
 with a name of your own is lost.
 
@@ -273,6 +274,38 @@ no range in `depends`, and counts as a conflict for every range in `conflicts`.
 A Lua mod's `requires=` in `mod.ini` counts as `depends` with any version, within the same 16, and the game doesn't start that mod
 while a mod it names is off.
 
+## Collections
+
+A collection is a set of mods that go well together: your own, or anybody's. It is a file in your mod's folder,
+`collections/<id>.json`, and shows on the catalog's **Collections** tab. A mod has up to 4, and each lists up to 64 mods:
+
+```json
+{
+  "format": 1,
+  "id": "mira-skies",
+  "name": "Mira skies",
+  "author": "Mira Modder",
+  "pitch": "Weather, nights and clouds that work well together.",
+  "cover": "card/collection.jpg",
+  "hue": 210,
+  "mods": [{"id": "weather-front", "version": ">=1.4"}, "quiet-nights"],
+  "text": {"fr": {"name": "Le ciel de Mira", "pitch": "Une météo, des nuits et des nuages qui vont bien ensemble."}}
+}
+```
+
+Write `id` as you would a mod's id. The entries of `mods` are written as in `depends`, and `cover` follows the
+[picture rules](#pictures). The card shows two lines of the pitch and ends a longer one with `...`, so put the point first.
+
+Turning a collection on turns on the listed mods that are off, with what they need, after one question. It never turns
+anything off and never changes a setting. Listed mods that aren't installed can be downloaded in the same step when the library
+has them, or the player turns on only what is there. When two collections share an id, the one from the first mod by id wins,
+and the log names the other.
+
+A mod can be nothing but collections: a `mod.json` with its `id`, `name` and card, and the `collections/` folder beside it.
+
+Two collections come with the catalog: Core Experience and Classic Xenoblade X. A mod in the category `classic` joins the
+Classic one by itself, and so does one whose id starts with `classic.`.
+
 ## What the game does with these keys now
 
 Every key on this page is optional, and none of them stops a mod from loading, except a wrong `coop` in a mod with a
@@ -282,4 +315,4 @@ script. Three things to know:
   at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
 - **A mod with a `script`** takes only `shared`, `local` or `never` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.
-- **Pictures** are files the game ignores.
+- **Pictures and collections** are files the rest of the game ignores.
