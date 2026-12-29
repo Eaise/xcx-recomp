@@ -613,6 +613,7 @@ static void what_the_game_makes() {
     open();
     check(times("3 of 7 done") == 2 && !seen("Try again"), "being made: how far, in the bar and under Compatibility");
     check(seen(menu_text(UI_CAT_P_MAKING)) && !seen(menu_text(UI_CAT_P_MAKING_LINE)), "the bar is that of a mod being made ready, without the line about seconds");
+    check(seen(menu_text(UI_CAT_PAGE_APPLIES_RESTART)) && !seen(menu_text(UI_CAT_PAGE_APPLIES_LIVE)), "used from the next start, though its switch works at once later");
     r->making = 0, r->fyi[0] = 0, r->again = 1, r->health = CAT_HEALTH_BLOCKED, snprintf(r->health_why, sizeof r->health_why, "The disk is full"), gen++;
     frames(3);
     check(seen("The disk is full") && seen("Try again"), "it could not be made: why, and the button");
