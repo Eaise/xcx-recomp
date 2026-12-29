@@ -77,9 +77,6 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_COPY_REPLACE] = "Replace",
     [UI_CAT_LIBRARY_UNMET] = "This game lacks what it needs (%s): turn that on, or get a newer XCX Recomp.",
     [UI_CAT_LIBRARY_NEWER] = "It needs a newer XCX Recomp.",
-    [UI_MODS_KIND_ROMFS] = "Game files. Switching applies to what the game loads next (a new area, a menu, a model "
-                           "coming into view); mods that change data tables apply after a restart. A save made with a "
-                           "mod can lose missions or items it added when the mod is removed.",
     [UI_MENU_TAB_CHEATS] = "Cheats",
     [UI_MENU_TAB_CREDITS] = "Credits",
     [UI_CREDIT_ADDED] = "Added by %s",
@@ -2139,7 +2136,6 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "模组 %s 未应用。原因见 F1 菜单“模组”页中该模组的条目。",
     [UI_MODS_NOTICE_MANY] = "%d 个模组未应用。原因见 F1 菜单“模组”页中各模组的条目。",
     [UI_MODS_NOTICE_MOVED] = "此存档所需的土地现已不存在：某个模组已关闭或更改。队伍现位于安全地点。",
-    [UI_MODS_KIND_ROMFS] = "游戏文件。切换后作用于游戏接下来加载的内容（新区域、菜单、进入视野的模型）；修改数据表的模组需重启后生效。使用模组保存的存档，在移除该模组后可能丢失其添加的任务或物品。",
     [UI_MODS_STATE_PARTS] = "%d/%d 个部分已启用",
     [UI_MODS_SETTINGS_NEXT_START] = "下次启动游戏时生效。",
     [UI_MODS_SETTINGS_CHANGED] = "已更改：下次启动游戏时生效。在此之前，游戏仍使用启动时的值。",

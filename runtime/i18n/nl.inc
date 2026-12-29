@@ -48,7 +48,6 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "Mod %s is niet compatibel met dit spel en is niet toegepast. Zie Mods in het F1-menu.",
     [UI_MODS_NOTICE_MANY] = "%d mods zijn niet compatibel met dit spel en zijn niet toegepast. Zie Mods in het F1-menu.",
     [UI_MODS_STATE_PARTS] = "%d van %d delen op",
-    [UI_MODS_KIND_ROMFS] = "Spelbestanden. Schakelen is van toepassing op wat het spel hierna laadt (een nieuw gebied, een menu, een model dat in beeld komt); mods die gegevenstabellen wijzigen zijn van toepassing na een herstart. Een save made met een mod kan missies of items die het toegevoegd wanneer de mod wordt verwijderd verliezen.",
     [UI_MENU_TAB_CHEATS] = "Cheats",
     [UI_MENU_CHEATS] = "Cheats",
     [UI_MENU_CHEATS_DESC] = "Toont de Cheats tab, waar valsspelers een voor een worden ingeschakeld. Uit houdt elke bedrieger weg; de uitverkorenen worden voor de volgende keer gehouden. F3 opent hem.",

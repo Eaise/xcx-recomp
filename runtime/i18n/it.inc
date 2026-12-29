@@ -48,7 +48,6 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "La mod %s non è stata applicata perché incompatibile con il gioco. Vedi Mod nel menu F1.",
     [UI_MODS_NOTICE_MANY] = "%d mod non sono state applicate perché incompatibili con il gioco. Vedi Mod nel menu F1.",
     [UI_MODS_STATE_PARTS] = "%d di %d parti su",
-    [UI_MODS_KIND_ROMFS] = "I file del gioco. La commutazione si applica a quello che il gioco carica dopo (una nuova area, un menu, un modello in vista); le modifiche che cambiano le tabelle dei dati si applicano dopo un riavvio. Un salvataggio fatto con un mod può perdere le missioni o gli elementi che ha aggiunto quando il mod viene rimosso.",
     [UI_MENU_TAB_CHEATS] = "Trucchi",
     [UI_MENU_CHEATS] = "Trucchi",
     [UI_MENU_CHEATS_DESC] = "Mostra la scheda Cheats, dove gli imbroglioni sono accesi uno ad uno. Off tiene ogni imbroglio; quelli scelti sono tenuti per la prossima volta. F3 la apre.",

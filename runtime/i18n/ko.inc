@@ -41,7 +41,6 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "모드 %s이(가) 이 게임과 호환되지 않아 적용되지 않았습니다. F1 메뉴의 모드 탭을 확인하세요.",
     [UI_MODS_NOTICE_MANY] = "모드 %d개가 이 게임과 호환되지 않아 적용되지 않았습니다. F1 메뉴의 모드 탭을 확인하세요.",
     [UI_MODS_STATE_PARTS] = "%d 부품의 %d",
-    [UI_MODS_KIND_ROMFS] = "게임 파일. Switching은 다음 게임로드에 적용됩니다 (새로운 영역, 메뉴,보기로 오는 모델); 다시 시작 후 데이터 테이블을 변경하는 mods. mod가 제거될 때 mod가 미션이나 아이템을 잃을 수 있다.",
     [UI_MENU_TAB_CHEATS] = "치트",
     [UI_MENU_CHEATS] = "치트",
     [UI_MENU_CHEATS_DESC] = "치트 탭에서 각 치트를 켜거나 끌 수 있습니다. 탭을 끄면 모든 치트가 비활성화되며 선택한 항목은 다음에 다시 사용할 수 있도록 저장됩니다. F3 키로 열 수 있습니다.",

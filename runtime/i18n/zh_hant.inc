@@ -41,7 +41,6 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "模組 %s 與此遊戲不相容，未套用。請查看 F1 選單的模組分頁。",
     [UI_MODS_NOTICE_MANY] = "有 %d 個模組與此遊戲不相容，未套用。請查看 F1 選單的模組分頁。",
     [UI_MODS_STATE_PARTS] = "%d/%d 個部分已啟用",
-    [UI_MODS_KIND_ROMFS] = "遊戲檔案。切換後作用於遊戲接下來載入的內容（新區域、選單、進入視野的模型）；修改資料表的模組需重啟後生效。使用模組儲存的存檔，在移除該模組後可能丟失其新增的任務或物品。",
     [UI_MENU_TAB_CHEATS] = "金手指",
     [UI_MENU_CHEATS] = "金手指",
     [UI_MENU_CHEATS_DESC] = "顯示「金手指」標籤頁，可逐項開啟金手指。關閉時所有金手指都不生效；已選的會保留到下次。按 F3 可直接開啟。",
