@@ -54,6 +54,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_known.c` | mods that aren't for co-op and whose own files don't say so, by id, page and files |
 | `mod_catalog_running.c` | what runs in this start: a cheat for achievements, a mod that isn't for co-op |
 | `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
+| `mod_catalog_profiles.c` | profiles, and the short code of a setup |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_catalog_dump.c` | the list in the log, for tests |
 
@@ -67,6 +68,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
+| `catalog_profiles_tab.cpp` | the Profiles tab |
 | `catalog_queue.cpp`, `catalog_updates.cpp` | the strip of a running install with its questions, and the Updates list |
 | `catalog_replace.cpp` | the question before a folder that may be the only copy is replaced |
 | `mods_page.cpp`, `catalog_folder.cpp` | F1 > Mods with its mods folder, the notes about that folder (there and in a box of the catalog), and the Load order tab |
@@ -83,8 +85,10 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 - **`cat_…` calls are for the menu thread** unless the header says otherwise.
 - **The source's thread has a small stack**, so large arrays there are `static` or allocated.
 - **A bad card never costs a mod its row.** Drop the value, write one line to the log, go on.
-- **Ids stay.** Saves and settings refer to mods and settings by id. The old category ids `progress` and `content` are still
-  read for that reason.
+- **Ids stay.** Profiles, saves and settings refer to mods and settings by id. The old category ids `progress` and `content`
+  are still read for that reason.
+- **A profile is the player's own whole setup.** One without a load order leaves the player's order alone.
+- **Refuse a list that is too long; never cut it.** A shortened list would turn off mods the player had on.
 - **Write player state with `plat_file_write_atomic`**, so a crash leaves the old file or the new one.
 - **Pictures come from strangers.** `mod_catalog_media.c` checks a file's kind, size and dimensions before the decoder
   (`third_party/stb`) sees it.
@@ -119,6 +123,8 @@ Beside `xcx.exe`:
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
+| Settings of a mod | `mod-settings/<id>.ini` |
+| Profiles, and the setup before the last apply | `mod-profiles/<id>.json`, 64 at most |
 | Changes that wait for the next start | `mods/.queue/` |
 | The version before an update | `mods/.versions/<id>/`, 2 GB in all |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
@@ -200,6 +206,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_running_test.py` | what counts as running: cheats, mods that aren't for co-op |
 | `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
+| `mod_catalog_profiles_test.py`, `mod_catalog_was_test.py`, `mod_catalog_profiles_tab_test.py` | profiles, those with old names of settings, their tab |
 | `mod_catalog_seen_test.py` | NEW and UPDATED |
 | `mod_catalog_media_test.py` | pictures |
 | `mod_catalog_features_test.py`, `builtin_mods_test.py` | our own mods |
@@ -212,4 +219,4 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 
 No test looks at the picture itself, so do that, also at 1280 x 800 and with a controller only.
 [Testing a UI change](ui-testing.md) shows how to press buttons and take pictures with a script. `XCX_CATALOG_DUMP=1` writes
-every row and setting to the log ([testing.md](testing.md)).
+every row and setting to the log, and `XCX_CATALOG_PROFILES=<folder>` keeps the profiles there ([testing.md](testing.md)).

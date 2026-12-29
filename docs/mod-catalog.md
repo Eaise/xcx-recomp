@@ -15,7 +15,8 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
-| Choose which mod wins when two clash | [Load order](#load-order) |
+| Choose which mod wins when two clash | [Load order](mod-catalog/setups.md#load-order) |
+| Keep my setup, and switch between several | [Profiles](mod-catalog/setups.md#profiles) |
 
 ## The Mods page
 
@@ -165,17 +166,12 @@ At most 64 script mods and 256 mods that change game files can be on at once. Th
 
 If the catalog says that some of the mods that come with XCX Recomp are missing, run XCX Setup to put them back.
 
-## Load order
+## Load order and profiles
 
-The **Load order** tab lists the mods that change game files. Where two of them change the same thing, the one higher up wins.
-Everything else they change is used from both.
+The **Load order** tab says which mod wins where two change the same thing: [Load order](mod-catalog/setups.md#load-order).
 
-Pick a mod up with A, carry it with Up and Down, and put it down with A; B puts it back. LT and RT (Home and End) take it to the
-top or the bottom. With a mouse, drag it. X turns a mod off. A mod you turn on goes last.
-
-Notes beside a mod say what became of its changes: how many weren't used, or that all of it is also in another mod. Right
-opens them. A new order applies after a restart, and **Revert to the start-up list** takes back every change since the game
-started. [How data tables merge](bdat-merge.md) has the rules.
+The **Profiles** tab keeps whole setups of yours, mods, settings and load order, and switches between them. It shows what would
+change before it does, and keeps the setup you had so you can go back: [Profiles](mod-catalog/setups.md#profiles).
 
 ## Languages
 
