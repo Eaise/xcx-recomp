@@ -515,9 +515,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
     // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
     // restart for; made too late for this run, the mod waits for the next start; one that can't be made waits for nothing.
-    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
+    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, late = r->applies == CAT_APPLIES_RESTART;
+    // kept out by a co-op room, it starts by itself once that is over; one that needs a restart starts with the next start all the same
+    const int room = unmet == ROMFS_MOD_ROOM && !late, ready = unmet == ROMFS_MOD_READY || (unmet == ROMFS_MOD_ROOM && late);
     if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
-    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !lib->over_limit) r->flags |= CAT_F_PENDING;
+    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !room && !lib->over_limit) r->flags |= CAT_F_PENDING;
     if (r->applies == CAT_APPLIES_RESTART) {
         if (r->flags & CAT_F_PENDING) r->waits |= CAT_WAITS_SWITCH;
         // off, or off at this start: nothing of the old copy runs once the switch has been applied
@@ -528,9 +530,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
     if (lua && r->on && lua->status == MOD_INCOMPATIBLE && !building && !unbuilt && !ready) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
     if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
-    r->making = building;
+    r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
-    if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
+    RomfsMaking make;
+    if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
+    else if (building || ready || room) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : ready ? UI_MODS_READY : UI_MODS_ROOM));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
         if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_UNBUILT), menu_text(UI_CAT_LIBRARY_NEWER));
@@ -820,7 +824,8 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         }
         if (p->coop == CAT_COOP_NEVER) g->coop = CAT_COOP_NEVER;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
-        if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        if (p->making && !g->making) g->making = p->making, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        g->again |= p->again;
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (p->unsure > g->unsure) g->unsure = p->unsure;
         const CatWithdrawn *w = cat_withdrawn(group, part_key(plib[i]));
@@ -1120,6 +1125,14 @@ static int set_on(const CatRow *row, int on) {
         const ModLibRow *p[CAT_MODS_MAX];
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
+        if (on && row->on && row->again) {   // cat_again: only the parts whose library or files could not be made; the others stay as they are
+            int asked = 0;
+            char why[ROMFS_MOD_WHY];
+            for (int k = 0; k < n; k++)
+                if (p[k]->enabled && romfs_mods_unmet(p[k]->id, why, sizeof why) == ROMFS_MOD_UNBUILT) asked |= modlib_set_enabled(p[k]->id, 1);
+            changed();
+            return asked ? 0 : -1;
+        }
         int refused = 0, i = 0, any = !on;
         for (int k = 0; k < n && !any; k++) any = goes_on(row, p, n, k);
         if (!any) return -1;   // only parts we no longer offer: none goes on (their rows say why)
