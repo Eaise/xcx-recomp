@@ -365,7 +365,7 @@ typedef enum {
     UI_COOP_SQUAD_FULL, UI_COOP_REMOVED, UI_COOP_ENDED, UI_COOP_PLAYERS, UI_COOP_COPIED, UI_COOP_RESTARTING,
     UI_COOP_YOURS,
     UI_COOP_KEPT_OUT, UI_COOP_KEPT_OUT_TOAST,   // the squad screen's answer while a mod that isn't for co-op runs: its window and its toast
-    UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC,
+    UI_MENU_UI_FIT, UI_MENU_UI_FIT_DESC, UI_MENU_UI_FIT_FULL, UI_MENU_UI_FIT_21_9, UI_MENU_UI_FIT_16_9,
     // In-game updates (runtime/ui/update_ui.cpp). Menu text: the title strip's version plate, the update window, the
     // Game tab's row.
     UI_UPD_PLATE_AVAILABLE,   // "%s available": the newer version, after the installed one in the title strip
@@ -968,6 +968,10 @@ typedef enum {
     UI_CAT_FILE_INSTALLED,   // beside the mod's name
     UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
     UI_CAT_HINT_OPEN,
+    // Game tab's Stats window (runtime/playtime.c). HM takes hours (%llu) and minutes (%02u).
+    UI_MENU_STATS, UI_MENU_PLAY_TIME, UI_MENU_PLAY_TIME_DESC, UI_MENU_PLAY_TIME_HM,
+    UI_MENU_PLAY_TIME_SESSION, UI_MENU_PLAY_TIME_TOTAL,
+    UI_MENU_PLAY_TIME_SINCE,
     UI_TEXT_COUNT
 } UiTextId;
 

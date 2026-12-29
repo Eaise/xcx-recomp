@@ -262,8 +262,7 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_BRIGHTNESS] = "亮度",
     [UI_MENU_BRIGHTNESS_DESC] = "若日光、水面或白色裝甲亮成一片白，請調低。100% 為遊戲原有亮度。",
     [UI_MENU_COLOR_CONTRAST] = "對比度",
-    [UI_MENU_COLOR_CONTRAST_DESC] = "把顏色從中灰向外拉開（高於 100%）或向中灰收攏；"
-                                    "100% 表示不調整。",
+    [UI_MENU_COLOR_CONTRAST_DESC] = "把顏色從中灰向外拉開（高於 100%）或向中灰收攏；100% 表示不調整。",
     [UI_MENU_COLOR_SATURATION] = "飽和度",
     [UI_MENU_COLOR_SATURATION_DESC] = "顏色相對於灰色的強度；100% 表示不調整。",
     [UI_MENU_COLOR_HDR] = "啟用 HDR 時無法使用。",
@@ -684,7 +683,8 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_TEX_VRAM_PRESSURE] = "材質記憶體門檻",
     [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "GPU 記憶體使用率超過此百分比時，從快取清除已釋放的材質。值越低，可能越常重新載入。設為 0 可停用檢查。",
     [UI_MENU_UI_FIT] = "讓介面配合寬螢幕",
-    [UI_MENU_UI_FIT_DESC] = "在寬於 16:9 的螢幕上維持介面比例。關閉後會橫向拉伸介面。3D 視野維持寬螢幕。",
+    [UI_MENU_UI_FIT_DESC] = "將介面寬度限制在 16:9 或 21:9。選擇 Full 會將介面拉伸至整個畫面寬度。3D 視野維持寬螢幕。",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     // ---- in-game updates (ui/update_ui.cpp)
     [UI_UPD_PLATE_AVAILABLE] = "%s 已推出",
     [UI_UPD_PLATE_IMPORTANT] = "%s 已推出 · 重要修正",
@@ -747,4 +747,11 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "前後",
     [UI_CREATOR_TILT] = "傾斜",
     [UI_CREATOR_RESET] = "重設",
+    [UI_MENU_STATS] = "統計",
+    [UI_MENU_PLAY_TIME] = "遊玩時間",
+    [UI_MENU_PLAY_TIME_DESC] = "查看本次遊玩時間和此設定檔所有存檔的累計遊玩時間。僅在遊戲視窗取得焦點且遊戲正在繪製畫面時計時。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小時 %02u 分鐘",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次遊戲",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存檔",
+    [UI_MENU_PLAY_TIME_SINCE] = "「所有存檔」從首次啟動具備此功能的遊戲版本時開始計時，不含之前的遊戲時間。",
 };

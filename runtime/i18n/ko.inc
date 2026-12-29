@@ -683,7 +683,8 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_TEX_VRAM_PRESSURE] = "텍스처 메모리 임계값",
     [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "GPU 메모리 사용률이 이 값을 넘으면 해제된 텍스처를 캐시에서 지웁니다. 낮을수록 다시 불러오는 횟수가 늘 수 있습니다. 0은 검사를 끕니다.",
     [UI_MENU_UI_FIT] = "와이드 화면에 UI 맞추기",
-    [UI_MENU_UI_FIT_DESC] = "16:9보다 넓은 화면에서 UI 비율을 유지합니다. 끄면 UI가 가로로 늘어납니다. 3D 화면은 계속 넓게 표시됩니다.",
+    [UI_MENU_UI_FIT_DESC] = "UI 너비를 16:9 또는 21:9로 제한합니다. Full을 선택하면 화면 전체 너비로 늘어납니다. 3D 화면은 계속 넓게 표시됩니다.",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     // ---- in-game updates (ui/update_ui.cpp)
     [UI_UPD_PLATE_AVAILABLE] = "%s 사용 가능",
     [UI_UPD_PLATE_IMPORTANT] = "%s 사용 가능 · 중요한 수정",
@@ -746,4 +747,11 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "앞뒤",
     [UI_CREATOR_TILT] = "기울기",
     [UI_CREATOR_RESET] = "초기화",
+    [UI_MENU_STATS] = "통계",
+    [UI_MENU_PLAY_TIME] = "플레이 시간",
+    [UI_MENU_PLAY_TIME_DESC] = "이번 세션의 플레이 시간과 이 프로필의 모든 저장 데이터를 합한 총 플레이 시간을 표시합니다. 게임 창이 활성화되어 있고 게임이 프레임을 그리는 동안에만 시간이 누적됩니다.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu시간 %02u분",
+    [UI_MENU_PLAY_TIME_SESSION] = "이번 세션",
+    [UI_MENU_PLAY_TIME_TOTAL] = "모든 저장 데이터",
+    [UI_MENU_PLAY_TIME_SINCE] = "이 기능이 있는 버전으로 게임을 처음 실행한 시점부터 합산합니다. 이전 플레이 시간은 포함되지 않습니다.",
 };

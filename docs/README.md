@@ -90,6 +90,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Steam Deck](steam-deck.md) | the best way to set it up on the Deck |
 | [Achievements](achievements.md) | earning achievements when you start the game from RecompLauncher |
 | [Loading from the menu](menu-load-game.md) | loading a save from the in-game menu, not just the title screen |
+| [Play time](playtime.md) | session and profile totals in Game > Stats |
 | [Crash reports](crash-reports.md) | what to attach to a bug report |
 | [Game state in the log](state-log.md) | how the log records where you are in the game, so bugs can be tracked down |
 

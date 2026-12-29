@@ -270,7 +270,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PICTURE_GROUP] = "Picture", [UI_MENU_OVERLAY_GROUP] = "Overlay", [UI_MENU_QUALITY_GROUP] = "Image quality",
     [UI_MENU_OUTPUT_RES] = "Game resolution",
     [UI_MENU_UI_FIT] = "Fit interface to widescreen",
-    [UI_MENU_UI_FIT_DESC] = "Keep the interface in proportion on screens wider than 16:9. Turn off to stretch it. The 3D view stays wide.",
+    [UI_MENU_UI_FIT_DESC] = "Keep the interface in proportion up to the chosen width on screens wider than it. Full stretches it. The 3D view stays wide.",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     [UI_MENU_OUTPUT_RES_DESC] = "Resolutions wider than 16:9 expand the 3D view. Higher resolutions use more video "
                                 "memory and GPU time.",
     [UI_MENU_RENDER_SCALE] = "3D render scale",
@@ -1551,6 +1552,13 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "Installed",
     [UI_CAT_STRIP_PLACE] = "%d of %d",
     [UI_CAT_HINT_OPEN] = "Open",
+    [UI_MENU_STATS] = "Stats",
+    [UI_MENU_PLAY_TIME] = "Play time",
+    [UI_MENU_PLAY_TIME_DESC] = "View play time for this session and across all saves in this profile. Time counts while the game window has focus and the game draws frames.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "This session",
+    [UI_MENU_PLAY_TIME_TOTAL] = "All saves",
+    [UI_MENU_PLAY_TIME_SINCE] = "“All saves” counts from the first launch with this feature. Earlier play time is excluded.",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -1616,7 +1624,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_QUALITY_GROUP] = "画质",
     [UI_MENU_OUTPUT_RES] = "游戏分辨率",
     [UI_MENU_UI_FIT] = "适配超宽屏界面",
-    [UI_MENU_UI_FIT_DESC] = "在宽高比大于 16:9 时保持界面比例。关闭后界面会横向拉伸，不影响 3D 视野。",
+    [UI_MENU_UI_FIT_DESC] = "将界面宽度限制在 16:9 或 21:9。选择 Full 会将界面拉伸至整个画面宽度。3D 视野保持宽屏。",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     [UI_MENU_OUTPUT_RES_DESC] = "宽高比大于 16:9 时，3D 视野会变宽。分辨率越高，占用的显存和 GPU 时间越多。",
     [UI_MENU_RENDER_SCALE] = "3D 渲染比例",
     [UI_MENU_RENDER_SCALE_DESC] = "3D 场景相对于游戏分辨率的尺寸，由游戏内 FSR 放大到该尺寸。游戏：交给游戏的动态分辨率决定；百分比：固定该比例。需要超采样时，把游戏分辨率设得高于窗口。重启后生效。",
@@ -3013,6 +3022,13 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "已安装",
     [UI_CAT_STRIP_PLACE] = "%d / %d",
     [UI_CAT_HINT_OPEN] = "打开",
+    [UI_MENU_STATS] = "统计",
+    [UI_MENU_PLAY_TIME] = "游戏时间",
+    [UI_MENU_PLAY_TIME_DESC] = "查看本次游戏时间和此配置下所有存档的累计游戏时间。仅在游戏窗口处于焦点且游戏正在绘制画面时计时。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小时 %02u 分钟",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次游戏",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存档",
+    [UI_MENU_PLAY_TIME_SINCE] = "“所有存档”从首次启动带有此功能的游戏版本时开始计时，不含之前的游戏时间。",
 };
 
 #include "i18n/de.inc"
