@@ -51,11 +51,9 @@ class ModsPage:
         self.waiting = None      # the control the cursor stayed on, because nothing on this page could take it yet
         self.opened = set()      # entries with parts the player opened
         p = self.look.px
-        self.page = ui.Box(app.body, self.desk)
+        f = self.page = ui.Box(app.body, self.desk)
         self.build_notice()
-        f = ui.Box(self.page, self.desk)
-        f.pack(fill='both', expand=True)
-        left, right = app.columns(f)
+        left, right = app.columns(f, row=1)
         self.head = app.group(left, 'ui.mods')
         if index:   # --mods-index: entries no one has checked, so say so above the list the whole time
             w = ui.Words(left, self.desk, tone=theme.CAUTION, font='small')
@@ -96,7 +94,7 @@ class ModsPage:
         """Over the list the whole time: mods are looked after in the game now, and this tab goes away one day."""
         p, on = self.look.px, theme.NOTICE_PLATE
         self.notice = ui.Notice(self.page, self.desk)
-        self.notice.pack(fill='x', pady=(0, p(12)))
+        self.notice.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, p(12)))
         self.notice_words = {}
         for id, tone, font in (('title', theme.NOTICE, 'text'), ('text', theme.TEXT, 'button'), ('way', theme.TEXT, 'button')):
             w = self.notice_words[id] = ui.Words(self.notice.inner, self.desk, tone=tone, font=font, fill=on)

@@ -577,6 +577,11 @@ class WindowTest(unittest.TestCase):
             self.app.open_mods()   # the build was finished since
             self.settle(lambda: not page.busy, 5)
         self.assertIn('While you play', page.notice_words['way'].text)
+        self.app.show('form')
+        self.app.show('mods')
+        self.settle()
+        self.assertEqual(self.gui.unmapped(page.page), [])
+        self.assertEqual(len(page.page.grid_slaves()), 3)    # the notice and both columns, where show() maps them again
 
     def test_the_cursor_waits_for_the_first_mods(self):
         import threading
