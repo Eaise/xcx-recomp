@@ -58,7 +58,7 @@ int mod_requires_unmet(const char *folder, char *why, size_t cap) {
     if (why && cap) snprintf(why, cap, "%s", unmet == 1 ? "globe" : "");
     return unmet;
 }
-extern int in_room, room_opens;   // tests/mod_room_stub.c: a co-op room, and a mod that isn't for co-op, alone
+extern int looks, in_room, room_opens;   // tests/mod_room_stub.c: a co-op room, and a mod that isn't for co-op, alone
 static int maker_says, again_asked;
 static int maker_state(const char *dir, char *why, size_t cap) {
     const int s = strstr(dir, "/made") ? maker_says : 0;
@@ -822,6 +822,7 @@ int main(void) {
     logged[0] = 0;
     game_reads();
     verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM && strstr(logged, "alone left out: it isn't for co-op"), "left out, and the log says why");
+    verify(looks == 1, "and the script host is told, once");
     verify(!romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out) && romfs_mods_enabled(ids3, ROMFS_MODS_MAX) == 1 && romfs_mods_numbered(ids3, ROMFS_MODS_MAX) == 2,
            "its files are not served; it keeps its numbers");
     const uint32_t in_it = romfs_mods_generation();

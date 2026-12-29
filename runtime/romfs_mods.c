@@ -48,6 +48,7 @@
 #include "mod_id_rule.h"
 #include "mod_ids.h"
 #include "mod_room.h"
+#include "mods.h"
 #include "mod_state.h"
 #include "mod_variants.h"
 #include "mod_strict.h"
@@ -377,6 +378,7 @@ static int judge(const char *id, char *why, size_t cap, int *later, int files) {
 // mod_catalog_running.c's.
 __attribute__((weak)) int mod_room_on(void) { return 0; }
 __attribute__((weak)) int mod_room_never(const char *folder) { return (void)folder, 0; }
+__attribute__((weak)) void rt_mods_look_again(void) {}   // runtime/mods.c
 
 // judge's answer for this run, where a mod it lets in may still have to wait for a co-op room to be over: ROMFS_MOD_ROOM. The next start
 // (next_view) has no room.
@@ -616,6 +618,8 @@ static void rebuild(const char *list) {
     for (size_t i = 0; i < nold; i++) free_file(&old[i]);
     free(old);
     // a room that opened after a mod was let in and before the map said so didn't see it (mod_room.h): judged again
+    // the script host reads the lists only when told to: from here on it knows of the script that waits, and starts it when the room is over
+    if (room) rt_mods_look_again();
     const int room_now = mod_room_on();
     if (!room_was && room_now) ask_rebuild();
     // and one that opens from here on sees the map as it is now: what is in and isn't for co-op keeps it out
