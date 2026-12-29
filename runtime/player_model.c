@@ -1,7 +1,7 @@
 // Which models in the field are the player's own avatar (player_model.h).
 //
-// Every avatar model the game builds has a holder record: the model controller's address, then a word whose low six
-// bytes are 0x010100000008 (its top two bytes, written later: HOLDER_TAG_MASK), and 96 bytes before the
+// Every avatar model the game builds has a holder record: the model controller's address, then a word whose bits
+// 8 to 47 are 0x0101000000 (the lowest byte and the top two vary: HOLDER_TAG_MASK), and 96 bytes before the
 // controller's address a pointer to the request the model was built from. The request's first word is the vtable at
 // main+0x1c4a368 and its name is inline at +0x20: "myAvatar" for the player on foot, "cockpit_myAvatar" in a Skell's
 // cockpit, "uiavatar<number>" for the equipment screen's preview, another name for a party member or a hired avatar.
@@ -28,11 +28,15 @@
 
 #define MAIN_BASE 0x7000000000ull
 #define REQUEST_VTBL (MAIN_BASE + 0x1c4a368)
-#define HOLDER_TAG 0x0000010100000008ull
+#define HOLDER_TAG 0x0000010100000000ull
 // The top two bytes of the tag word are not part of the tag: 0, 0x3f7f, 0x3f80 and 0x0404 were read there in the game,
 // also in holders of the player's model ("cockpit_myAvatar"). A compare of the whole word missed those holders, so
 // their controllers stayed not known and their hair kept the game's bind (docs/character-creator-beards.md, "The field").
-#define HOLDER_TAG_MASK 0x0000ffffffffffffull
+// Nor is the lowest byte, whose meaning is not known: 8 in every holder read but those of an avatar built wearing survival
+// goggles, where it is 2 ("myAvatar", "cockpit_myAvatar", "netpc000003" and the equipment screen's preview). A compare
+// with 8 left those models not known: the player's own mustache and beard were gone in the field. The request's vtable
+// and name still have to be right.
+#define HOLDER_TAG_MASK 0x0000ffffffffff00ull
 #define HOLDER_IN_PAGE 0xb28               // the controller word of a holder record, in its 4 KiB page
 #define HOLDER_REQUEST 96                  // the request pointer sits this far before the controller word
 #define REQUEST_NAME 0x20
