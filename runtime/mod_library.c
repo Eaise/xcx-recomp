@@ -8,7 +8,7 @@
 //   mods/<id>/mod.json       ... naming no script, without mod.ini and romfs/: a mod of data or rules alone, on when
 //                            listed in romfs-enabled.txt as a game-file mod is (data_only)
 //   mods/<id>/library.ini    name, author, version and kind of a mod either manager installed
-//   mods/<id>/mod.json       ... alone, naming no script: a mod of settings or rules, on when listed in
+//   mods/<id>/mod.json       ... alone, naming no script: a mod of settings, rules or collections, on when listed in
 //                            romfs-enabled.txt (data_only)
 //   mods/<id>/mod.json       cheats/, card/ and the rest of MOD_ROOT: what the game reads from a mod's own folder
 //                            (MOD_ROOT, mod_zip.h), from beside the romfs folder of a zip, or of a mod unpacked by hand
@@ -1104,7 +1104,7 @@ static void normalise_one(const char *name, int kind) {
                             "letters, digits, '.', '_' and '-'.%s", name, NULL);
                 return;
             }
-            if (data_only(top)) {          // a mod of settings or rules alone: the same
+            if (data_only(top)) {          // a mod of settings, rules or collections alone: the same
                 if (mod_id_device(name, strlen(name))) device_note(name);
                 else if (!valid_id(name))
                     note(MODLIB_NOTE_NAME, "\"%s\" in the mods folder is not read: a mod's folder name may have only lowercase "

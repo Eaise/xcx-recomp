@@ -30,6 +30,7 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_ask.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
@@ -5622,6 +5623,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         set_open(1);                                                   // opens F1 for itself at the title screen
         open = true;
     }
+    // --mod-catalog, once at the title screen: the catalog opens over F1 > Mods, where its B goes
+    if (catalog_ask_open(open, text || g_failed_flag())) set_open(1), open = true, g_tab_request = TAB_MODS;
     try_setting_tick(frame, open);
     hotkey_tick(frame, open, text);
 

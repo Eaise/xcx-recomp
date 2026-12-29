@@ -23,6 +23,9 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_QUEUE_KEEPS_OLD: return "%s wants %s";
     case UI_CAT_QUEUE_CANT_TOGETHER: return "not with %s";
     case UI_CAT_QUEUE_CANT_MANY: return "too many";
+    case UI_CAT_QUEUE_NO_NOWHERE: return "not listed there";
+    case UI_CAT_QUEUE_NO_VERSION: return "has %s, not %s";
+    case UI_CAT_QUEUE_NO_OFF: return "turns off %s";
     case UI_CAT_QUEUE_GONE: return "%s gone, %s: %s";
     case UI_CAT_QUEUE_LEFT_OFF: return "%s off: %s";
     case UI_CAT_QUEUE_WHY_MORE: return "changes more";
@@ -101,6 +104,22 @@ int romfs_mods_priority(char (*ids)[65], int cap) {
     return n;
 }
 int64_t plat_disk_free(const char *path) { (void)path; return room; }
+
+// ---- collections (mod_catalog_collections.c): one, and what was noted for it
+static CatCollection shelf = {.id = "cams"};
+static char noted[400];
+static int watched, watched_off;   // the second: with "other" here and off
+int cat_collection_count(void) { return 1; }
+const CatCollection *cat_collection(int i) { return i ? NULL : &shelf; }
+void cat_collection_notes_watch(void) {
+    const int other = cat_find("other");
+    watched++, watched_off += other >= 0 && !(cat_row(other)->flags & CAT_F_AVAILABLE) && !cat_row(other)->on;
+}
+void cat_id_list_add(CatIdList *l, const char *id) { snprintf(l->id[l->count++], CAT_ID, "%s", id); }
+void cat_collection_notes_add(const CatCollection *c, const char (*ids)[CAT_ID], int n) {
+    for (int i = 0; i < n; i++)
+        snprintf(noted + strlen(noted), sizeof noted - strlen(noted), "%s:%s%s ", c->id, ids[i], cat_row(cat_find(ids[i]))->on ? "" : "(off)");
+}
 
 static int source_take(CatRow *r, int *n, CatSetting *s, int *ns) { (void)r, (void)n, (void)s, (void)ns; return 0; }
 static int source_set_on(const CatRow *r, int on) {
@@ -589,6 +608,11 @@ static void one_part(void) {
 
 // ---- several in one question
 static CatGetMany many;
+static CatCollectionPlan on_plan;
+static void shelf_of(const char *id, const char *range) {
+    CatCollectionMod *m = &shelf.mods[shelf.mod_count++];
+    snprintf(m->id, sizeof m->id, "%s", id), snprintf(m->range, sizeof m->range, "%s", range);
+}
 static const char *rows_of(const int *rows, int n) {
     static char t[400];
     t[0] = 0;
@@ -602,6 +626,81 @@ static void finish(void) {
         lib_ends(MODLIB_SET_DONE, 0);
         if (page_of && !row(page_of)->need_count) needs(page_of, page_needs, "");   // the new version's own card
     }
+}
+
+static void for_a_collection(void) {
+    three();
+    mine("was", "1", 1), avail("old", "1"), mine("rival", "1", 1), avail("foe", "1"), clashes_with("foe", "rival");
+    mine("half", "1", 0), avail("lens", "1"), needs("half", "lens", "");
+    memset(&shelf, 0, sizeof shelf), snprintf(shelf.id, sizeof shelf.id, "cams");
+    shelf_of("was", ""), shelf_of("pack", ""), shelf_of("other", ""), shelf_of("old", ">=2"), shelf_of("ghost", ""), shelf_of("foe", ""), shelf_of("half", "");
+    memset(&on_plan, 0, sizeof on_plan);   // as cat_collection_plan makes it
+    for (int i = 1; i < 6; i++) on_plan.missing[on_plan.missing_count++] = i;
+    on_plan.skipped[on_plan.skipped_count++] = cat_find("half"), snprintf(on_plan.skipped_why[0], CAT_LINE, "lacks lens");
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack other half");
+    SAYS(rows_of(many.comes, many.comes_n), "core cam pack other lens");   // what two of them need counts once
+    CHECK(many.bytes == 50, "the size of all");
+    CHECK(on_plan.missing_count == 3 && on_plan.missing[0] == 3 && on_plan.missing[2] == 5, "a wrong version, one that is nowhere and one that turns a mod off stay out");
+    CHECK(!on_plan.skipped_count, "what it lacks is in the library");
+    CHECK(!strncmp(on_plan.missing_why[0], "has 1, not ", 11), on_plan.missing_why[0]);
+    SAYS(on_plan.missing_why[1], "not listed there");
+    SAYS(on_plan.missing_why[2], "turns off rival");
+    noted[0] = 0, watched = 0;
+    CHECK(cat_get_many_add(&many, &shelf) == 3 && count == 3, "each an install of its own");
+    finish();
+    CHECK(row("pack")->on && row("other")->on && row("half")->on && row("rival")->on, "all on, nothing off");
+    SAYS(noted, "cams:core cams:cam cams:pack cams:other cams:lens cams:half ");
+    static CatIdList went_on;
+    char of_it[CAT_ID];
+    CHECK(cat_queue_collection_on(of_it, &went_on) && went_on.count == 6 && !strcmp(of_it, "cams"), "all that went on, for the tab to name");
+    CHECK(!cat_queue_collection_on(of_it, &went_on), "told once");
+    CHECK(watched == 3, "older notes are looked at before each");
+
+    // what goes on with the same yes counts as on: one that is here, and one from the library
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    shelf.mod_count = 0, memset(&on_plan, 0, sizeof on_plan);
+    shelf_of("here", ""), shelf_of("foe", ""), shelf_of("pack", ""), shelf_of("late", "");
+    on_plan.turn_on[on_plan.turn_on_count++] = cat_find("here");
+    for (int i = 1; i < 4; i++) on_plan.missing[on_plan.missing_count++] = i;
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    CHECK(on_plan.missing_count == 2 && on_plan.missing[0] == 1 && on_plan.missing[1] == 3, "the two that clash stay out");
+    SAYS(on_plan.missing_why[0], "turns off here");
+    SAYS(on_plan.missing_why[1], "turns off cam");
+
+    three(), mine("lens", "1", 1), needs("pack", "lens", "");   // a need that was on, and one that is refused
+    static const CatSource source = {.take = source_take, .set_on = source_set_on};
+    g_source = &source, noted[0] = 0;
+    ask("other", 0), cat_get_plan(cat_find("pack"), &plan), cat_queue_add_for(&plan, 1, "cams");
+    snprintf(refused_id, sizeof refused_id, "pack"), finish();
+    SAYS(noted, "");
+    refused_id[0] = 0, ask("pack", 1), finish();
+    CHECK(row("pack")->on, "asked for by itself later");
+    SAYS(noted, "");
+    g_source = NULL;
+}
+
+// A mod that waits in the queue already goes on for the collection that asks for it, unless the player had asked for it to go on.
+static void collection_of_queued(void) {
+    static const CatSource source = {.take = source_take, .set_on = source_set_on};
+    g_source = &source;
+    for (int by_hand = 0; by_hand < 2; by_hand++) {
+        CatIdList on;
+        char of_it[CAT_ID];
+        three(), noted[0] = 0;
+        CHECK(cat_get_plan(cat_find("other"), &plan) && cat_queue_add(&plan, by_hand) && cat_queue_add_for(&plan, 1, "cams") && count == 1, "queued once");
+        finish();
+        CHECK(row("other")->on, "on");
+        SAYS(noted, by_hand ? "" : "cams:core cams:other ");
+        cat_queue_collection_on(of_it, &on);
+    }
+    // installed again from its own page after a collection had it on: the notes see it here and off before it goes on
+    three(), watched_off = 0;
+    CHECK(ask("other", 1), "by hand alone");
+    finish();
+    CHECK(row("other")->on && watched_off, "an older note lets go of it");
+    g_source = NULL;
 }
 
 // Needs of needs of needs: followed so far that a chain of any length can't use up the stack.
@@ -633,7 +732,7 @@ static void updates(void) {
     SAYS(rows_of(many.row, many.n), "shades quiet");
     SAYS(rows_of(many.comes, many.comes_n), "shades quiet");
     CHECK(n == 1 && left[0] == cat_find("base") && many.bytes == 20, "what is left, and the size");
-    CHECK(cat_get_many_add(&many) == 2, "both");
+    CHECK(cat_get_many_add(&many, NULL) == 2, "both");
     CHECK(tick() == CAT_QUEUE_CHANGED && cat_queue_plan()->fetch == 2, "what the new version needs besides is asked about at its turn");
     cat_queue_answer(CAT_QUEUE_YES), finish();
     SAYS(row("shades")->version, "1.1");
@@ -714,6 +813,8 @@ int main(void) {
     others_jobs();
     changes();
     one_part();
+    for_a_collection();
+    collection_of_queued();
     deep_needs();
     updates();
     takes_no_job();

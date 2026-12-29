@@ -145,6 +145,13 @@ class ModZip(unittest.TestCase):
                       {'romfs/bdat/a.bdat': 'Mod/romfs/bdat/a.bdat', 'mod.json': 'Mod/mod.json',
                        'card/cover.webp': 'Mod/card/cover.webp', 'card/shots/1.png': 'Mod/Card/shots/1.png'})
 
+    def test_collections_folder_beside_romfs(self):
+        """a mod's collections (docs/mod-catalog-cards.md, "Collections"), as Setup places them"""
+        self.installs(['romfs/bdat/a.bdat', 'mod.json', 'collections/mira-skies.json', 'Collections/nights.json'],
+                      {'romfs/bdat/a.bdat': 'romfs/bdat/a.bdat', 'mod.json': 'mod.json',
+                       'collections/mira-skies.json': 'collections/mira-skies.json',
+                       'collections/nights.json': 'Collections/nights.json'})
+
     def test_page_files_beside_romfs(self):
         """a mod's page (docs/mod-page.md): README.md, CHANGELOG.md, each per language in the menu's spelling, and
         pictures/; a README in another folder, or named after something that is no language code, is not the page"""
@@ -218,13 +225,13 @@ class ModZip(unittest.TestCase):
                           {'romfs/bdat/a.bdat': 'romfs/bdat/a.bdat', 'mod.json': 'mod.json', 'romfs/' + name: 'romfs/' + name})
 
     def test_a_mod_json_without_game_files_is_a_mod(self):
-        """a mod of settings or rules: its mod.json and what the game reads beside it, as Setup places it"""
+        """a mod of settings, rules or collections: its mod.json and what the game reads beside it, as Setup places it"""
         self.installs(['mod.json'], {'mod.json': 'mod.json'})
         self.installs(['read me.txt', 'Top/Mod/Mod.json', 'top/mod/Cheats/a.txt', 'Top/Mod/README.de.md', 'Top/shot.png',
-                       'Top/Mod/LICENSE', 'Top/Mod/minimap/a.json', 'Top/Mod/empty/'],
+                       'Top/Mod/LICENSE', 'Top/Mod/minimap/a.json', 'Top/Mod/collections/a.json', 'Top/Mod/empty/'],
                       {'mod.json': 'Top/Mod/Mod.json', 'cheats/a.txt': 'top/mod/Cheats/a.txt',
                        'README.de.md': 'Top/Mod/README.de.md',
-                       'minimap/a.json': 'Top/Mod/minimap/a.json'})
+                       'minimap/a.json': 'Top/Mod/minimap/a.json', 'collections/a.json': 'Top/Mod/collections/a.json'})
         self.refuses(['mod.json', 'cheats/a.txt', 'Cheats/A.txt'], 'the zip has the same file twice')
 
     def test_same_root_file_twice(self):

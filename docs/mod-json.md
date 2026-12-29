@@ -9,6 +9,7 @@ a mod's files.
 | [`mod.json`](#modjson) | any mod |
 | [`mod.ini`](#modini) | a Lua mod, instead of `mod.json` |
 | [`library.ini`](#libraryini) | the name, author and version the Mods tab shows for a mod; written by an install |
+| [`collections/<id>.json`](#collections) | a set of mods in the Mod Catalog's Collections tab |
 | [Other files and folders](#other-files-and-folders) | everything beside them |
 
 **Lengths** are in bytes of UTF-8: an English letter is one byte, a Cyrillic letter two, most Chinese characters three.
@@ -179,6 +180,22 @@ asked about first and kept. Leave it out of a file written by hand.
 XCX Setup and the game's Mods tab also write `kind` and `source`, and Setup writes `part` and `includes` for a mod that comes in
 parts. `builtin` and `default` belong to the mods that come with the game: see [Built-in mods](https://github.com/jmars125/xcx-recomp/blob/master/docs/builtin-mods.md).
 
+## Collections
+
+`collections/<id>.json`, up to 4 in a mod: the first by name are read. A file that breaks a rule is left out, and the log says so.
+[What a collection does](mod-catalog-cards.md#collections).
+
+| Key | Takes | Without it |
+|---|---|---|
+| `format` | `1` | left out |
+| `id` | an id | left out |
+| `name` | text, 96 bytes | left out |
+| `mods` | up to 64 whole mods (not one part of a mod in parts), written as in `depends` | left out |
+| `author` | 64 bytes | none |
+| `pitch` | 160 bytes | none |
+| `cover`, `hue` | as on a card | a drawn pattern |
+| `text` | `name` and `pitch` in other languages | English |
+
 ## Other files and folders
 
 | Beside `mod.json` | What it is | Comes along from a zip |
@@ -192,6 +209,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `README.md`, `README.<language>.md` | the Overview tab of the mod's [page](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-page.md); the first 256 KiB are read | yes |
 | `CHANGELOG.md`, `CHANGELOG.<language>.md` | the Versions tab | yes |
 | `card/`, `pictures/` | pictures | yes |
+| `collections/` | [collections](#collections) | yes |
 | `main.lua`, or the files `script`, `draw` and `menu` name | the script, at most 64 KiB, or 1 MiB for a `.wasm` one | no: a zip never brings a script |
 
 ## Where the game keeps things

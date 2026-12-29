@@ -32,7 +32,7 @@
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
 //   list                             it arrives: wait for the set
 //   late:<ms>                        with offline: it arrives this long after the first look, the library loading until then
-//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe>" a row
+//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe, C core>" a row
 //   nomem:<n>                        the n-th large allocation from here on fails (1 the first)
 //   install                          cat_source_install alone, then "rows <count>": once there are some (30 s at most), or
 //                                    after asking for 500 ms when it said there is no memory
@@ -59,7 +59,7 @@
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
 // The environment's NO_FILES=<id> is a mod without game files. OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
-// have no folder.
+// have no folder, CORE=<id> the one marked core (builtin_mods_core).
 #include "../runtime/bdat_merge.h"
 #include "../runtime/mod_catalog_attention.h"
 #include "../runtime/mod_catalog_source.h"
@@ -350,6 +350,7 @@ int builtin_mods_moved(const char *id) {
     snprintf(one, sizeof one, " %s ", id);
     return strstr(all, one) != NULL;
 }
+int builtin_mods_core(const char *id) { return getenv("CORE") && !strcmp(id, getenv("CORE")); }
 int builtin_mods_missing(void) { return getenv("OURS_MISSING") ? atoi(getenv("OURS_MISSING")) : 0; }
 int rt_target_lines_available(void) { return !no_hooks; }
 #ifndef XCX_NO_TEST_HOOKS
@@ -830,7 +831,8 @@ static int run_one(char *a) {
     } else if (!strcmp(a, "facts")) {
         for (int i = 0; i < cat_count(); i++) {
             const CatRow *r = cat_row(i);
-            printf("facts %s|%s|%s|%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "");
+            printf("facts %s|%s|%s|%s%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "",
+                   r->flags & CAT_F_CORE ? "C" : "");
         }
     } else if (!strncmp(a, "has:", 4)) {
         char *c = strchr(a + 4, ':');

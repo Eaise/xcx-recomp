@@ -9,7 +9,7 @@
 //
 // A mod of the library that is not installed is a card too: X installs it, or opens the box that says where to get it. card_state is the
 // one place that decides what a card says about the library's work (mod_catalog.h cat_row_job); the kit draws it.
-// Load order carries the priority list of ui/mods_page.cpp (mods_load_order) with a health dot per row.
+// Collections is ui/catalog_collections_tab.cpp. Load order carries the priority list of ui/mods_page.cpp (mods_load_order) with a health dot per row.
 //
 // Once a card is switched or installed the grid keeps its cards and their order (hold_list): one the filter no longer lists stays in
 // place, dimmed, so X again undoes the same mod; the next filter, sort or tab lists anew.
@@ -31,12 +31,14 @@
 #include "ui/catalog_page.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_restart.h"
+#include "ui/catalog_tabs.h"
 #include "ui/catalog_updates.h"
 #include "ui/menu_look.h"
 #include "ui/mods_page.h"
 #include "ui/option_rows.h"
 
 extern "C" {
+#include "mod_catalog_collection_off.h"
 #include "mod_catalog_job.h"      // cat_row_site
 #include "mod_catalog_queue.h"
 #include "mod_catalog_source.h"   // cat_source_install, cat_showing, cat_missing_ours
@@ -57,7 +59,7 @@ static float px(float v, float scale) { return roundf(v * scale); }
 
 // ---- state (menu thread only)
 
-enum { TAB_CATALOG, TAB_LOAD_ORDER, TAB_COUNT };
+enum { TAB_CATALOG, TAB_COLLECTIONS, TAB_LOAD_ORDER, TAB_COUNT };
 
 static bool g_shown;
 static int g_tab;
@@ -1115,6 +1117,7 @@ static void window_closed(void) {
 void catalog_window_show(bool attention, CatalogFrom from) {
     g_shown = true;
     g_tab = TAB_CATALOG;
+    cat_source_install();   // --mod-catalog comes here without a look at F1 > Mods or F1 > Game
     cat_showing();
     g_from = from;
     g_focus = -1;
@@ -1125,8 +1128,15 @@ void catalog_window_show(bool attention, CatalogFrom from) {
     g_page_back = BACK_GRID, g_page_in_order = false, g_page_depth = 0, g_page_last[0] = 0;
     kit::set_cover_source(cover_of);
     kit::set_state_source(card_state);
+    collections_tab_opened();
     rt_log("catalog: window opened from %s%s", from == CATALOG_FROM_NEWS ? "What's New" : from == CATALOG_FROM_GAME ? "F1 > Game" : "F1 > Mods",
            attention ? " (needs attention)" : "");
+}
+
+void catalog_window_show_collections(void) {
+    catalog_window_show();
+    g_tab = TAB_COLLECTIONS;
+    rt_log("catalog: on Collections");
 }
 
 bool catalog_window_lists_mod(const char *id) {
@@ -1238,9 +1248,21 @@ static void order_footer(float scale, bool pad) {
     kit::footer(h, n, scale, pad);
 }
 
+static void collections_footer(float scale, bool pad) {
+    const char *a = collections_tab_hint(), *x = a ? collections_tab_hint_x() : NULL;
+    kit::Hint h[4];
+    int n = 0;
+    if (a) h[n++] = {"A", "Enter", a};
+    if (x) h[n++] = {"X", "Space", x};
+    h[n++] = {"LB/RB", "Q/E", menu_text(UI_CAT_HINT_TABS), 1};
+    h[n++] = {"B", "Esc", menu_text(UI_CAT_HINT_BACK)};
+    kit::footer(h, n, scale, pad);
+}
+
 bool catalog_window_draw(float scale) {
     if (!g_shown) return false;
     cat_refresh();
+    cat_collection_notes_watch();   // a mod switched off here is the player's own from then on
     watch_installs();
     const bool pad = kit::pad_last();
     const bool popup_was_open = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId) || g_popup_last;
@@ -1251,7 +1273,7 @@ bool catalog_window_draw(float scale) {
         if (page) {   // there LB / RB step through the cards it was opened from; from any other door it has no neighbors
             if (page_steps()) page_strip(scale, pad, popup_was_open);
         } else {
-            const char *names[TAB_COUNT] = {menu_text(UI_CAT_TAB_CATALOG), menu_text(UI_CAT_TAB_LOAD_ORDER)};
+            const char *names[TAB_COUNT] = {menu_text(UI_CAT_TAB_CATALOG), menu_text(UI_CAT_TAB_COLLECTIONS), menu_text(UI_CAT_TAB_LOAD_ORDER)};
             const bool still = popup_was_open || carrying;
             int frozen = g_tab;   // under a box the band stays drawn, but LB / RB don't change it
             if (kit::subtabs(names, TAB_COUNT, still ? &frozen : &g_tab, scale, pad) && !still) {
@@ -1265,7 +1287,10 @@ bool catalog_window_draw(float scale) {
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
         if (page) page_tab(scale, pad, foot);
         else if (g_tab == TAB_CATALOG) catalog_tab(scale, pad, foot);
-        else load_order_tab(scale, foot);
+        else if (g_tab == TAB_COLLECTIONS) {   // the cards and Load order say a note themselves
+            if (g_note[0] && ImGui::GetTime() < g_note_until) amber_line(g_note, g_note_plain);
+            collections_tab(scale, pad, foot);
+        } else load_order_tab(scale, foot);
         // keyboard: Ctrl+F (or /) to the search box
         if (g_tab == TAB_CATALOG && !page && !typing_was && !updates_list() && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
             g_search_focus = true;
@@ -1276,6 +1301,7 @@ bool catalog_window_draw(float scale) {
             kit::Hint hints[12];
             kit::footer(hints, catalog_page_hints(hints, 12), scale, pad);
         } else if (g_tab == TAB_CATALOG) cards_footer(scale, pad);
+        else if (g_tab == TAB_COLLECTIONS) collections_footer(scale, pad);
         else order_footer(scale, pad);
         get_draw(scale);
         catalog_folder_box(scale);
@@ -1416,6 +1442,7 @@ static bool pad_ready(const int *on_rows, int n_on) {
 bool catalog_launch_pad(float scale, bool focus_first) {
     cat_source_install();   // the first look at F1 > Mods or F1 > Game: until then the list costs nothing
     cat_refresh();
+    cat_collection_notes_watch();   // a mod switched off here is the player's own from then on
     watch_installs();
     kit::set_cover_source(cover_of);
     ImDrawList *dl = ImGui::GetWindowDrawList();

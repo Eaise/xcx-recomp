@@ -815,6 +815,29 @@ typedef enum {
     UI_CAT_QUEUE_WITH,            // another mod of the same group was left out
     UI_CAT_QUEUE_LOST,            // the file that says what waits was damaged
     UI_CAT_SETS_RUNS_SCRIPT,      // at a mod in a list of what is installed or turned on
+    // the Collections tab (ui/catalog_collections_tab.cpp), from here
+    UI_CAT_TAB_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON, UI_CAT_SETS_ON_OF, UI_CAT_SETS_BY, UI_CAT_SETS_SHIPPED, UI_CAT_SETS_NO_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON_ASK, UI_CAT_SETS_NOTHING, UI_CAT_SETS_NEXT_START, UI_CAT_SETS_CANT, UI_CAT_SETS_ALL_OFF_NOTE,
+    // the catalog's own two
+    UI_CAT_SHELF_CORE_NAME, UI_CAT_SHELF_CORE_PITCH, UI_CAT_SHELF_CLASSIC_NAME, UI_CAT_SHELF_CLASSIC_PITCH,
+    UI_CAT_SHELF_CLASSIC_BY,
+    // headings of the box that asks, and what is wrong with a mod in it
+    UI_CAT_PLAN_DIFF_ON, UI_CAT_PLAN_DIFF_OFF, UI_CAT_PLAN_DIFF_NEXT_LOAD, UI_CAT_PLAN_DIFF_VERSION,
+    UI_CAT_PLAN_HAS_VERSION, UI_CAT_PLAN_CONFLICTS, UI_CAT_SETUP_NOT_INSTALLED_ID,
+    // how it went: the first line, then the second with those that apply and what stands between them
+    UI_CAT_COLL_TURNED, UI_CAT_COLL_NOTHING, UI_CAT_COLL_ALREADY, UI_CAT_COLL_MISSING, UI_CAT_COLL_OTHER,
+    UI_CAT_COLL_CANNOT, UI_CAT_COLL_BETWEEN,
+    // turning one off; WHY_*: why a mod stays on; NO_NOTE: every mod of it is on, but not through it; PARTS: %s a folded card, whose parts are not kept
+    UI_CAT_COLL_OFF_ASK, UI_CAT_COLL_OFF_NONE, UI_CAT_COLL_STAYS, UI_CAT_COLL_WHY_BEFORE, UI_CAT_COLL_WHY_ALSO,
+    UI_CAT_COLL_WHY_NEEDED, UI_CAT_COLL_NO_NOTE, UI_CAT_COLL_PARTS,
+    // the two lines after it
+    UI_CAT_COLL_TURNED_OFF, UI_CAT_COLL_NOTHING_OFF, UI_CAT_COLL_STILL_ON, UI_CAT_COLL_CANNOT_OFF,
+    // heading for what comes from the library, and the answer that leaves those out
+    UI_CAT_QUEUE_COLL_GETS, UI_CAT_QUEUE_COLL_HERE,
+    // after a mod's name: why it can't be installed with the others; VERSION: the library's, the range in words
+    UI_CAT_QUEUE_NO_NOWHERE, UI_CAT_QUEUE_NO_OFFLINE, UI_CAT_QUEUE_NO_TOO_NEW, UI_CAT_QUEUE_NO_READING,
+    UI_CAT_QUEUE_NO_VERSION, UI_CAT_QUEUE_NO_SITE, UI_CAT_QUEUE_NO_UNMET, UI_CAT_QUEUE_NO_OFF,
     UI_CAT_CLASH_ACK, UI_CAT_CLASH_ACKED, UI_CAT_CLASH_UNDO, UI_CAT_CLASH_TABLE, UI_CAT_TABLE_SQUAD_MISSIONS,
     UI_CAT_TABLE_SQUAD_TIME, UI_CAT_TABLE_SQUAD_LEVELS, UI_CAT_TABLE_SQUAD_REWARDS, UI_CAT_TABLE_SQUAD_CREDITS,
     UI_CAT_TABLE_SQUAD_EXP, UI_CAT_TABLE_SQUAD_ITEMS, UI_CAT_TABLE_SQUAD_TASKS, UI_CAT_TABLE_SQUAD_PROGRESS,
