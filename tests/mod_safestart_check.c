@@ -1029,6 +1029,50 @@ static void crashes_after_a_cut(void) {
     }
 }
 
+// A put-back that ends the game each time isn't tried for ever: the fourth start runs, without mods, and the way back is still there.
+static void put_back_never_ends(void) {
+    int stuck = 0;
+    for (int at = 1; at < 8; at++) {   // the later the cut, the less is left to do for the next start, which then gets through
+        SafeStartOffer o;
+        int cuts = 0;
+        good_start();
+        put("romfs-enabled.txt", "new\none\n"), set_put("one", "speed=7\n");
+        CHECK(!start());
+        for (int i = 0; i < 3; i++) {
+            crash_report("crash");
+            cuts += !start_cut(SAFESTART_USUAL, at);
+            mod_safestart_reset();
+        }
+        if (cuts < 3) {
+            settle(), mod_safestart_answer(1), start(), mod_safestart_answer(1), settle();
+            continue;
+        }
+        stuck++;
+        crash_report("crash");
+        CHECK(!start() && without);
+        settle();
+        CHECK(!start() || (mod_safestart_offer(&o) && o.kind == SAFESTART_BACK));
+        CHECK(!without);
+        crash_report("crash");
+        CHECK(!start() && without);   // the next crash with mods: without them again
+        settle();
+        mod_safestart_answer(1), start(), mod_safestart_answer(1), settle();
+    }
+    printf("%d cuts that come back\n", stuck);
+    CHECK(stuck >= 2);
+    // two that ended for another reason, then one that gets through: put back as ever
+    good_start();
+    put("romfs-enabled.txt", "new\none\n");
+    CHECK(!start());
+    crash_report("crash");
+    CHECK(!start_cut(SAFESTART_USUAL, 3));
+    mod_safestart_reset();
+    CHECK(!start_cut(SAFESTART_USUAL, 3));
+    mod_safestart_reset();
+    CHECK(start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));
+    settle(), mod_safestart_answer(1);
+}
+
 // The run marker of the run before (main.c run_marker_check): which ends count as a crash.
 static int marker_crashed(const char *text, int records) {
     const RunMarker m = run_marker_read(text);
@@ -1644,6 +1688,7 @@ int main(int argc, char **argv) {
     }
     put_back_cut(SAFESTART_USUAL, SAFESTART_USUAL, 0, 1);
     crashes_after_a_cut();
+    put_back_never_ends();
     ends();
     freezes();
     start_hangs();

@@ -1,5 +1,6 @@
-"""The safe start (runtime/mod_safestart.h): after a crash at start that follows a change of the mods, the next start has the
-last setup that worked, and "Put my changes back" undoes that; after two crashes, a start without mods. And a start without mods (runtime/mod_boot.h). Also their menu texts.
+"""The safe start (runtime/mod_safestart.h): after a crash at start that follows a change of the mods, the next start has
+the last setup that worked, and "Put my changes back" undoes that; after two crashes, a start without mods. And a start
+without mods (runtime/mod_boot.h). Also their menu texts.
 
     python tests/mod_safestart_test.py -v      (needs clang: MSYS2 UCRT64, or XCX_CLANG=<path to clang>)
 
@@ -32,7 +33,7 @@ class ModSafeStartTextTest(unittest.TestCase):
                 for key, value in english.items():
                     self.assertEqual(re.findall(rb'%[sd]', t[name][key]), re.findall(rb'%[sd]', value), f'{name} {key}')
 
-    def test_the_question_after_a_hang_has_its_texts(self):   # no Russian any more
+    def test_the_question_after_a_hang_has_its_texts(self):
         t = tables()
         for name in ('text_en', 'text_zh_hans'):
             self.assertEqual(sum(k.startswith('UI_CAT_HUNG_') for k in t[name]), 5, name)
@@ -73,7 +74,7 @@ class ModSafeStartTest(unittest.TestCase):
             exe = Path(tmp) / ('mod_safestart_check' + ('.exe' if os.name == 'nt' else ''))
             subprocess.run([clang(), *flags, '-Wall', '-Wextra', '-Werror', '-c',
                             str(ROOT / 'tests/mod_safestart_check.c'), '-o', str(check)], check=True)
-            subprocess.run([clang(), *flags, *stub, str(check), str(rt / 'mod_start_keep.c'), str(rt / 'mod_mark.c'), str(rt / 'mod_journal.c'), str(rt / 'mod_read.c'), str(rt / 'folder_json.c'), str(rt / f'platform/{plat}.c'),
+            subprocess.run([clang(), *flags, *stub, str(check), str(rt / 'mod_start_keep.c'), str(rt / 'mod_mark.c'), str(rt / 'mod_journal.c'), str(rt / 'folder_json.c'), str(rt / f'platform/{plat}.c'),
                             str(rt / 'platform/common.c'), *libs, '-o', str(exe)], check=True)
             work = Path(tmp) / 'work'
             work.mkdir()

@@ -137,6 +137,8 @@ void rt_fatal(const char *fmt, ...) {
     va_end(ap);
     exit(3);
 }
+static int saves_begun;
+void mod_safestart_save_loads(void) { saves_begun++; }   // mod_safestart.c: a save loads
 void rt_mods_shutdown(void) {}   // the platform layer's exit path
 const char *cfg_get(const char *name) { return getenv(name); }
 int fs_save_busy(void) { return busy; }
@@ -449,6 +451,8 @@ int main(int argc, char **argv) {
             memcpy(gamedata + GD_SAVE_TIME, &(uint32_t){(uint32_t)u1}, 4);
         } else if (!strcmp(cmd, "menuload")) {   // the in-game menu's Load request ended with a save loaded
             mod_state_menu_load();
+        } else if (!strcmp(cmd, "begun")) {   // how often the safe start heard that a save loads
+            printf("begun %d\n", saves_begun);
         } else if (!strcmp(cmd, "title")) {
             at_title = 1;
         } else if (!strcmp(cmd, "fresh")) {   // the game just started: no title or world file read yet

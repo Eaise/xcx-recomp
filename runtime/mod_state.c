@@ -53,6 +53,7 @@
 #include "mod_state.h"
 #include "mod_variants.h"
 #include "mod_ids.h"
+#include "mod_safestart.h"
 #include "mod_settings.h"
 #include "cfg.h"
 #include "dispatch.h"
@@ -2344,6 +2345,7 @@ static void apply_pending(uint64_t gd) {
     if (ok) apply_sites(gd);
     else clear_state(load_gen);
     save_loaded();
+    mod_safestart_save_loads();
     stamp = now;
     stamp_world = stamp_world_now();
     differ_since = 0;
@@ -2467,6 +2469,7 @@ void mod_state_menu_load(void) {
     if (read_outcome == READ_NO_FILE) {   // a save without a state file: the state starts empty now
         clear_state(load_gen);
         save_loaded();
+        mod_safestart_save_loads();
         uint64_t gd = LD64(GAMEDATA_PTR);
         if (gd) stamp = LD32(gd + GD_SAVE_TIME);
         held = 1;

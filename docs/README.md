@@ -79,6 +79,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | Page | What it covers |
 |---|---|
 | [Installing mods in the catalog](mod-catalog/installing.md) | installing, updating and removing mods inside the game, and copying one in by hand |
+| [When something goes wrong with a mod](mod-catalog/problems.md) | a mod that needs attention, a crash or hang after a change of mods, and starting without mods |
 | [Installing a mod](installing-a-mod.md) | adding a mod step by step, turning it on and off, and what to try when it doesn't work |
 | [Bigger Item Stacks](bigger-item-stacks.md) | the mod that lets you hold 255 of an item instead of 99 |
 | [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |

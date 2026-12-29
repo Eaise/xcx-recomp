@@ -8,8 +8,6 @@
 
 #include "ui/catalog_kit.h"
 #include "ui/catalog_mods_off.h"
-#include "ui/catalog_saves.h"
-#include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 extern "C" {
 #include "mod_boot.h"
@@ -38,20 +36,18 @@ const char *plat_ui_language(void) { return "en"; }
 int plat_font_path(const char *, char *, size_t) { return 0; }
 int64_t plat_file_size(const char *) { return -1; }
 }
-namespace cattab {
-bool box_begin(const char *id, float, float) { return ImGui::BeginPopupModal(id); }
+namespace kit {
+bool box_begin(const char *id, float, float, ImU32) { return ImGui::BeginPopupModal(id); }
 void box_end(void) { ImGui::EndPopup(); }
-bool choice(const char *label, float, bool) { return ImGui::Button(label); }
+bool choice(const char *label, float, bool, float, bool) { return ImGui::Button(label); }
 void centered(const char *text, ImU32) { asked += !strcmp(text, menu_text(UI_CAT_RESTART_ASK)); }
 void rule(float) {}
 bool cancelled(void) { return false; }
-}
-namespace kit {
 bool bar_button(const char *, const char *, ImVec2, ImVec2, float, bool, bool) { return false; }
 float bar_button_width(const char *, float) { return 100; }
 }
 static const char *press;   // the row pressed in this frame
-namespace catsaves {
+namespace kit {
 bool link_row(const char *id, const char *, ImU32, float) { return press && strstr(id, press); }
 }
 

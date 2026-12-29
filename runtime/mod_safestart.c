@@ -43,6 +43,7 @@ typedef struct {
     int have, starting, have_good;
     int without, loading;   // that start ran without mods; and it had begun to load a save
     int switched;           // mods were switched while that run went on: now is the setup from then, not the one it began with
+    int tries;              // starts that ended in mod_safestart_run itself, one after the other
     int crashes;            // starts with mods that crashed since the last one that went well, the setup not changed between
     uint64_t now_setup, good_setup;   // the stamps of the kept files that go with now and good (mod_start_keep.h), 0 none
     int wish;   // for the next start: MOD_WISH_* (mod_boot.h), 0 none
@@ -180,6 +181,7 @@ static int state_read(const char *path, SsState *st) {   // 0: it can't be read
         else if (!strcmp(line, "loading")) st->loading = 1;
         else if (!strcmp(line, "switched")) st->switched = 1;
         else if (!strncmp(line, "crashes ", 8)) st->crashes = atoi(line + 8);
+        else if (!strncmp(line, "tries ", 6)) st->tries = atoi(line + 6);
         else if (!strncmp(line, "now-setup ", 10)) st->now_setup = strtoull(line + 10, NULL, 10);
         else if (!strncmp(line, "good-setup ", 11)) st->good_setup = strtoull(line + 11, NULL, 10);
         else if (wish_of(line)) st->wish = wish_of(line);
@@ -226,6 +228,7 @@ static int state_write(const char *path, const SsState *st) {
     if (st->loading) len += (size_t)snprintf(t + len, cap - len, "loading\n");
     if (st->switched) len += (size_t)snprintf(t + len, cap - len, "switched\n");
     if (st->crashes) len += (size_t)snprintf(t + len, cap - len, "crashes %d\n", st->crashes);
+    if (st->tries) len += (size_t)snprintf(t + len, cap - len, "tries %d\n", st->tries);
     if (st->now_setup) len += (size_t)snprintf(t + len, cap - len, "now-setup %llu\n", (unsigned long long)st->now_setup);
     if (st->good_setup) len += (size_t)snprintf(t + len, cap - len, "good-setup %llu\n", (unsigned long long)st->good_setup);
     if (st->wish) len += (size_t)snprintf(t + len, cap - len, "%s\n", wish_line(st->wish));
@@ -942,6 +945,7 @@ int mod_safestart_any_on(const char *mods) {
     return any;
 }
 
+enum { TRIES = 3 };   // so often a start may end while it puts the setup back; then it isn't tried again
 int mod_safestart_run(const SafeStartPaths *p, int asked) {
     mod_safestart_reset();
     g_unread[0] = 0, g_unread_is = UNREAD_NONE;
@@ -956,7 +960,15 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     char undo_path[4400];
     kept_path("undo", undo_path, sizeof undo_path);
     free(read_known(undo_path, &all));
-    const int cut = cut_off(st, &cut_asked);   // what differs now is the safe start's own work, half done
+    // counted before anything is moved: when that itself ends the game each time, there would never be a start again. One the
+    // player asked for isn't: its wish is gone after one start, and the count would only be one more place for it to be cut
+    const int stuck = st->tries >= TRIES;
+    if (st->have && st->starting && !all && !stuck && asked != SAFESTART_GOOD) {
+        st->tries++;
+        state_write(p->state_path, st);
+    }
+    if (stuck) cut_asked = 0;
+    const int cut = !stuck && cut_off(st, &cut_asked);   // what differs now is the safe start's own work, half done
     bad = !read_lists(p->mods_dir, cur);
     read_marks(p->mods_dir, cur);   // a mod whose files can't be looked at has none, which never counts as a change
     char kind[64];
@@ -979,7 +991,11 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     int without = asked == SAFESTART_WITHOUT, offered = 0;
     const int back = asked == SAFESTART_GOOD || (cut && cut_asked);   // the player's own choice, whatever crashed before
     if (back) st->crashes = 0;
-    if (!without && bare && st->crashes) {
+    if (stuck && !g_unread_is) {
+        rt_log("safe start: %d starts in a row ended while the setup was being put back, so it stays as it is", st->tries);
+        st->crashes = 2;   // as after two crashes; "Put my changes back" still leads to what there was
+        without |= asked != SAFESTART_WITH;
+    } else if (!without && bare && st->crashes) {
         // the player's mods again, with what is known now
         g_offer.kind = bare_loading ? SAFESTART_BARE_LOADING : SAFESTART_BARE;
         st->crashes = 2;   // nothing is put back from here on; the next crash with mods leads to a start without them
@@ -1010,8 +1026,9 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     st->without = without;
     st->loading = 0;
     st->switched = 0;
+    st->tries = 0;
     report_now(p->crash_path, &st->report_time, &st->report_size);
-    if (!without && !g_unread_is) {
+    if ((!without || stuck) && !g_unread_is) {   // stuck: half put back is no change of the player's
         st->now = *cur;
         now.stamp = plat_unix_time_ns();
         char path[4400];

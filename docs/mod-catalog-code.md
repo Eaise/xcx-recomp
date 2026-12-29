@@ -55,6 +55,8 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_running.c` | what runs in this start: a cheat for achievements, a mod that isn't for co-op |
 | `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
+| `mod_safestart.c`, `mod_start_keep.c` | safe start, and the setup it goes back to |
+| `mod_boot.c` | whether this start runs without mods, and the question after a start that hung (`gfx_window_ask.c` shows the window for it) |
 | `mod_catalog_dump.c` | the list in the log, for tests |
 
 | In `runtime/ui/` | Draws |
@@ -71,6 +73,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_replace.cpp` | the question before a folder that may be the only copy is replaced |
 | `mods_page.cpp`, `catalog_folder.cpp` | F1 > Mods with its mods folder, the notes about that folder (there and in a box of the catalog), and the Load order tab |
 | `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |
+| `catalog_safestart.cpp`, `catalog_mods_off.cpp`, `catalog_hung.cpp` | the boxes at the start of the game, and the last rows of F1 > Mods |
 | `catalog_kit.cpp` | the shared pieces: cards, chips, lists, boxes, the pattern of a card without a cover |
 
 The build compiles every file in the two folders, so a new one needs no list there. Tests name the files they compile,
@@ -82,6 +85,8 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
   time belongs in `ui/`.
 - **`cat_…` calls are for the menu thread** unless the header says otherwise.
 - **The source's thread has a small stack**, so large arrays there are `static` or allocated.
+- **Tell the safe start first.** Code that switches mods in play calls `mod_safestart_switched` once the lists are written and
+  before anything of the mod runs.
 - **A bad card never costs a mod its row.** Drop the value, write one line to the log, go on.
 - **Ids stay.** Saves and settings refer to mods and settings by id. The old category ids `progress` and `content` are still
   read for that reason.
@@ -121,6 +126,9 @@ Beside `xcx.exe`:
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
 | Changes that wait for the next start | `mods/.queue/` |
 | The version before an update | `mods/.versions/<id>/`, 2 GB in all |
+| Safe start: marks of the last start, or of the last switch in play, and a wish for the next | `mod-start.txt` |
+| Safe start: the setups now, the last good one, and the one before it was put back | `mod-start/now.txt`, `good.txt`, `undo.txt` |
+| Copies of the saves from before a start without mods first saved | `save-before-no-mods/` in the profile folder, the newest three |
 | Downloaded pictures, up to 256 MB: past that the ones fetched longest ago go | `catalog-cache/` |
 
 A folder of the player's that an install replaced goes to `mods/.previous/<id>/`, and nothing of ours deletes it.
@@ -207,9 +215,11 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_page_test.py` | what a mod's page says and does with buttons, and the tutorial |
 | `mod_page_card_test.py` | what the page reads of a `mod.json`, and its picture budget |
 | `mod_catalog_restart_test.py`, `catalog_restart_bar_test.py` | the restart, and its bar |
+| `mod_safestart_test.py`, `mods_off_test.py` | safe start, a start without mods, and its rows on F1 > Mods |
 | `menu_keys_test.py` | keys on their way into the F1 menu, and typing |
 | `menu_text_test.py` | any text |
 
 No test looks at the picture itself, so do that, also at 1280 x 800 and with a controller only.
 [Testing a UI change](ui-testing.md) shows how to press buttons and take pictures with a script. `XCX_CATALOG_DUMP=1` writes
-every row and setting to the log ([testing.md](testing.md)).
+every row and setting to the log ([testing.md](testing.md)). `XCX_SAFE_START=1` turns safe start on, which test runs otherwise
+leave off.

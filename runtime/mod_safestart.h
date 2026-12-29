@@ -2,9 +2,6 @@
 // mods, the next start puts the last setup that worked back before anything reads the mods, and the F1 overlay says so with
 // the way back: "Put my changes back" (ui/catalog_safestart.cpp). When it crashes again, the start after that runs without
 // mods (mod_boot.h), and when that one crashes too, the next has the mods again and says that they are probably not the cause.
-// Not a profile (mod_catalog_profiles.h cat_profile_keep_before): a profile replaces the whole set, our features
-// included, and the catalog's rows that would say which features are on are not built this early in the start, so a
-// profile saved here would turn every feature off when applied.
 //
 // A setup: the lists that say which mods run, in the mods folder (romfs_mods_dir): enabled.txt (Lua mods), romfs-enabled.txt
 // (data mods, in load order) and providers-enabled.txt (a Lua mod's native library); cheats-enabled.txt; and the settings
@@ -37,8 +34,9 @@
 // a change made after the crash. The good setup keeps the settings the run began with. One that waits for a restart changes nothing.
 // A start that hung until it was ended is no crash here, also when run_marker_check wrote a report of that end: it can't be told for sure from
 // a slow start that was given up. It moves neither the count nor the undo; the next start asks (mod_boot.h).
+// Three starts in a row that ended while the setup was being put back: it isn't tried again, and the start runs without mods.
 // A crash of a start without mods, after one with them: the mods run again, and the offer says what that means. Not that they
-// aren't the cause when a save had begun to load: a save can need its mods (saves_need.h).
+// aren't the cause when a save had begun to load: a save can need its mods.
 // A setup that isn't the one that crashed any more was changed by the player since, or updated: it gets its chance as it is. A state
 // file from before the marks has none, and a mark that isn't known never counts as a change. The mods that come with the game
 // have no mark: they change with the game.
@@ -78,7 +76,7 @@ enum { SAFESTART_GOOD_NONE, SAFESTART_GOOD_SAME, SAFESTART_GOOD_OTHER };
 int mod_safestart_good(void);
 // Whether the folder parent/id is the version of the mod that ran in the last start that went well (mod_journal_good). Any thread.
 int mod_safestart_ran_good(const char *parent, const char *id);
-// A save begins to load (saves_need.c). Any thread; only the first call in a run does anything.
+// A save begins to load (mod_state.c, once it is known which). Any thread; only the first call in a run does anything.
 void mod_safestart_save_loads(void);
 // The lists of mods, or the files of a mod, are others now: the library calls it once they are written and before anything takes the
 // change in. Any thread. Writes two small files when the setup isn't the one on record, else nothing.
