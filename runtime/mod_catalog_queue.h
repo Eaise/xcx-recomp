@@ -19,6 +19,16 @@ int cat_queue_add(const CatGetPlan *plan, int turn_on);
 // The same, turned on for a collection (its id, "" none): what really goes on is noted as the collection's.
 // One that is in the queue already is noted too, unless it goes on because the player asked for the mod itself.
 int cat_queue_add_for(const CatGetPlan *plan, int turn_on, const char *collection);
+// The same for a setup that was applied: it goes on.
+int cat_queue_add_setup(const CatGetPlan *plan);
+// Another setup takes its place, or all mods go off: its installs end, and its load order (cat_queue_order). One the player also asked
+// for by hand, or for a collection, stays as it was asked for.
+int cat_queue_end_setup(void);   // how many it ended
+
+// The load order the mods in the queue take their places in, the winning one first: set again when one of them has turned on, until
+// the queue is empty. n 0: none.
+void cat_queue_order(const char (*ids)[CAT_ID], int n);
+
 // Each frame of the menu's overlay, the catalog open or not; cheap while there is nothing to install. now: milliseconds.
 void cat_queue_tick(uint64_t now);
 
