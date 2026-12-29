@@ -548,7 +548,7 @@ class ModsTest(unittest.TestCase):
         self.assertFalse(long.endswith(',...'))
 
     def test_index_texts_are_what_they_look_like(self):
-        # runtime/text_clean.h: a name or an author of the list is one line, without the characters that show nothing
+        # runtime/text_clean.h: a name, an author or a file of the list is one line, without the characters that show nothing
         # and turn the writing direction around; a description keeps its line breaks. Other scripts, accents, joiners and
         # emoji stay as they are
         exe = self.scan_exe()
@@ -569,7 +569,8 @@ class ModsTest(unittest.TestCase):
         out = subprocess.run([str(exe)], env=env, capture_output=True, text=True, encoding='utf-8',
                              check=True).stdout.split('\n')
         texts = [line[6:] for line in out if line.startswith('texts ')]
-        self.assertEqual(texts[0], '|'.join(['bad', 'Two Lines txt.exe', 'carol x y z', '1.2', 'One//Two ']))
+        self.assertEqual(texts[0], '|'.join(['bad', 'Two Lines txt.exe', 'carol x y z', '1.2', 'One//Two ', 'Parts ', 'modgpj.zip', 'x/y',
+                                             *good[:2], '']))
         self.assertEqual([t.split('|')[1:3] for t in texts[1:]], [[n, n] for n in good])
 
     def served(self, folder, script=' '):

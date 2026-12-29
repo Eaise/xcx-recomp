@@ -967,6 +967,93 @@ typedef enum {
     UI_CAT_BACK_HEAD,   // a mod's page, Versions: over the versions that are on this PC
     UI_CAT_BACK_LINE,   // under it
     UI_CAT_FILE_INSTALLED,   // beside the mod's name
+    UI_CAT_QUEUE_SAME_FILE,       // %s: installed from a file while the same file is in the queue
+    UI_CAT_FILE_PARTS_HERE,   // beside it: how many are here, of how many
+    UI_CAT_FILE_FOUND,   // a part, and the page's bar
+    UI_CAT_FILE_FOUND_MODS,   // ... in the mods folder
+    UI_CAT_FILE_NOT,   // a part
+    UI_CAT_FILE_HELD,   // a part another one that is here holds; %s: that part
+    UI_CAT_FILE_OLD,   // a part, installed
+    UI_CAT_FILE_NEWER,   // a part, installed: its newer file was found
+    UI_CAT_FILE_INSTALL_N,   // the button; %d: 2 or more
+    UI_CAT_FILE_REST_ONE,   // one part is still on the page
+    UI_CAT_FILE_REST,   // %d of them
+    UI_CAT_FILE_OTHER,   // a file with the right name and other content; %s: its name
+    UI_CAT_FILE_OTHER_MODS,   // ... in the mods folder
+    UI_CAT_FILE_OTHER_WHY,   // the line under it
+    UI_CAT_FILE_GONE,   // Install, and the file isn't there any more
+    UI_CAT_FILE_WHY_DAMAGED,   // why a file can't be installed, from here
+    UI_CAT_FILE_WHY_OPEN,
+    UI_CAT_FILE_WHY_KIND,
+    UI_CAT_FILE_WHY_TWICE,
+    UI_CAT_FILE_WHY_LOCKED,
+    UI_CAT_FILE_WHY_VOLUME,
+    UI_CAT_FILE_WHY_METHOD,
+    UI_CAT_FILE_WHY_MEMORY,   // a 7z or RAR packed with a very large dictionary
+    UI_CAT_FILE_WHY_BIG_FILE,   // a zip with a compressed file of about 1 GB or more
+    UI_CAT_FILE_WHY_UNSAFE,
+    UI_CAT_FILE_WHY_LARGE,
+    UI_CAT_FILE_WHY_CHANGED,
+    UI_CAT_FILE_WHY_READER,
+    UI_CAT_FILE_WHY_INNER,
+    UI_CAT_FILE_WHY_SEVERAL,
+    UI_CAT_FILE_WHY_OTHER_GAME,
+    UI_CAT_FILE_WHY_NO_FILES,
+    UI_CAT_FILE_WHY_NO_GAME,
+    UI_CAT_FILE_WHY_SCRIPT,
+    UI_CAT_FILE_FROM_FILE,   // the button in the catalog's footer line, and its box
+    UI_CAT_FILE_LIST_HINT,   // under the list
+    UI_CAT_FILE_LOOKING,   // before the first look is done
+    UI_CAT_FILE_NONE,   // an empty list
+    UI_CAT_FILE_NONE_THEN,   // under it
+    UI_CAT_FILE_IN_DOWNLOADS,   // where a file is
+    UI_CAT_FILE_IN_MODS,
+    UI_CAT_FILE_TODAY,   // a file's date
+    UI_CAT_FILE_ROW_STRANGER,   // what a file of the list is, from here
+    UI_CAT_FILE_ROW_LISTED,
+    UI_CAT_FILE_ROW_HERE,
+    UI_CAT_FILE_ROW_NO_ARCHIVE,
+    UI_CAT_FILE_ROW_BAD,   // its reading failed
+    UI_CAT_FILE_ROW_READING,
+    UI_CAT_FILE_CHOOSE,   // button hint
+    UI_CAT_FILE_LOOK,   // button hint
+    UI_CAT_FILE_UNCHECKED,   // the one warning about a file the library doesn't know
+    UI_CAT_FILE_FILES,   // what goes in, from here
+    UI_CAT_FILE_COUNT,   // beside it; %s: their size
+    UI_CAT_FILE_CHEATS,
+    UI_CAT_FILE_OWN,   // its page, pictures, settings
+    UI_CAT_FILE_LEFT,   // what isn't installed
+    UI_CAT_FILE_NOTHING,
+    UI_CAT_FILE_MATCHES_NOTHING,   // one of them
+    UI_CAT_FILE_REPLACES,   // the mod is here already
+    UI_CAT_FILE_BESIDE,   // %s: an installed mod of the same name that is another one
+    UI_CAT_FILE_STAYS,
+    UI_CAT_FILE_VERSIONS,   // above the folders of an archive
+    UI_CAT_FILE_SHOW,   // button
+    UI_CAT_FILE_CANT,   // %s: the file
+    UI_CAT_FILE_UPDATE_ASK,   // %s: an installed mod the file may be another version of
+    UI_CAT_FILE_UPDATE_WHICH,   // the same with several; %s: the file
+    UI_CAT_FILE_UPDATE_CHOOSE,   // above their names
+    UI_CAT_FILE_THIS,   // beside the file's
+    UI_CAT_FILE_OLDER,
+    UI_CAT_FILE_SEPARATE,   // button
+    UI_CAT_OLDVER_KEPT,   // a mod's data tables; %d: rows, 20 or more
+    UI_CAT_OLDVER_OLD,   // the same, and some can't be kept (UI_CAT_OLDVER_LOST follows)
+    UI_CAT_OLDVER_FEW,   // %d: rows, 2 or more: too few to say why
+    UI_CAT_OLDVER_ONE,   // one row
+    UI_CAT_OLDVER_PARTS,   // whole tables or columns
+    UI_CAT_OLDVER_LOST,
+    UI_CAT_OLDVER_LOOKING,   // in their place while the tables are looked at
+    UI_CAT_OLDVER_LIBRARY,   // %s: a mod's name and version
+    UI_CAT_OLDVER_DOWNLOADS,   // %s: a file's name
+    UI_CAT_PARTS_INTRO,   // %s: the site
+    UI_CAT_PARTS_GET,   // heading
+    UI_CAT_PARTS_FILE,   // a file's name, its size
+    UI_CAT_PARTS_FILE_SIZE,   // a file without a name
+    UI_CAT_PARTS_KB,   // a file below 1 MB
+    UI_CAT_PARTS_OPENS,
+    UI_CAT_PARTS_OPENS_AT,   // a page on another site than the mod's: its host
+    UI_CAT_PARTS_WHERE,
     UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
     UI_CAT_HINT_OPEN,
     UI_TEXT_COUNT

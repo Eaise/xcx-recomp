@@ -85,6 +85,7 @@ typedef struct {
     char wait_version[MODLIB_VERSION];     // ... this one; may be empty
     int kept;                              // the version before is here (modlib_back); not while it waits to come back
     char kept_version[MODLIB_VERSION];     // ... this one; may be empty
+    int same_mod;   // modlib_install_files only: the player said it is the mod in its place, under another name
 } ModLibRow;
 enum { MODLIB_WAITS_NOT, MODLIB_WAITS_UPDATE, MODLIB_WAITS_BACK };
 
@@ -185,7 +186,7 @@ int modlib_file(const char *id, const char *name, ModLibFile *out);
 #define MODLIB_REQUIRES_CAP 1300
 int modlib_requires(const char *id, char out[MODLIB_REQUIRES_CAP]);
 // Installs or updates a library mod; a mod that was on stays on, a new one starts off. The new version of one that runs in this start
-// takes its place at the next one (ModLibRow.waits), in modlib_install_set too. It stops at a question (modlib_ask)
+// takes its place at the next one (ModLibRow.waits), in modlib_install_set and modlib_install_files too. It stops at a question (modlib_ask)
 // when the folder in its place may be somebody's only copy.
 void modlib_install(const char *id);
 // A mod and what it needs in one install: ids, what is needed first, the mod that was asked for last. Every folder that may be
@@ -207,6 +208,31 @@ typedef struct {
     char message[400];        // ... in English
 } ModLibSetStatus;
 int modlib_install_set(const char (*ids)[65], int n);
+// The same for mods whose files the caller has, with no library entry and no download: the questions, all or none, what becomes of
+// the copy in their place, Cancel and modlib_set_status are the set's. fill puts the files of mod i into its staged folder,
+// which is there and empty (romfs/ and the rest, no library.ini); NULL, or in English why it couldn't, with *why a MODLIB_WHY_*.
+// It runs on the library's thread, once for each mod, in order; it should look at modlib_stopping, and say how far it is with
+// modlib_progress. After a failure nothing is kept.
+// A row needs id, kind ("romfs" or "lua") and name, and may have author, version, size (what it takes on the disk), homepage,
+// else source, and for a part of an entry group, group_name, part and includes; the rest is ignored. rows are copied. ctx has
+// to last until modlib_set_status shows this serial as DONE, FAILED or STOPPED, or another one. 0 also for a row that is no mod's.
+typedef const char *(*ModLibFill)(void *ctx, int i, const char *staged, int *why);
+int modlib_install_files(const ModLibRow *rows, int n, ModLibFill fill, void *ctx);
+// The files the player downloads from a mod's own page ("download": "manual"), as the list has them: what each must be, and the row it
+// installs as with modlib_install_files, a part as "<entry>.<part>". None for an entry with a part that is incomplete, or with more than
+// MODLIB_LISTED of them.
+typedef struct {
+    ModLibRow row;            // size: the file's. description: a part's own, empty when it has none. unmet: it needs what this game doesn't have
+    char sha256[65];          // lowercase
+    char file[160];           // its name on the page; may be empty
+    char page[400];           // where it is; empty for an address that doesn't fit
+} ModLibListed;               // a few KB each: an array of them on the heap
+#define MODLIB_LISTED 32
+// Those of the mod id (NULL: of every mod) with exactly this size (0: any), at most cap; the count. With a size, which is a file's that is
+// here, also the one archive of a mod the game downloads itself (no file or page): it can come from a browser too.
+int modlib_listed(const char *id, uint64_t size, ModLibListed *out, int cap);
+int modlib_stopping(void);                             // in fill: Cancel was pressed
+void modlib_progress(uint64_t done, uint64_t total);   // in fill: of this mod
 void modlib_set_status(ModLibSetStatus *s);
 // Cancels the install with this serial, never another one: a download stops, a question or a failure is given up, and what was
 // downloaded goes. It ends STOPPED, also when it was about to ask or had just failed; only one whose mods are being placed, which

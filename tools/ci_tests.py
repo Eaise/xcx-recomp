@@ -229,6 +229,12 @@ TESTS = [
     (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
      'damaged archives, a crash, a hang, a caller that is gone'),
     (['tests/mod_read_test.py', '-v'], BOTH, [], "the reader for files others can write: limits, hostile files, ids in paths, texts for the screen"),
+    (['tests/mod_file_list_test.py', '-v'], BOTH, [], 'the archives Install from a file offers, and the reading of the picked one'),
+    (['tests/mod_found_test.py', '-v'], BOTH, [], "a mod's files found in Downloads or the mods folder, by their content"),
+    (['tests/mod_files_test.py', '-v'], BOTH, [], "installing the player's own mod files: which of the library's they are, questions, "
+     'Cancel, all or none, the end of the process anywhere'),
+    (['tests/mod_oldver_test.py', '-v'], BOTH, [], "what a mod's data tables lack of the game's"),
+    (['tests/rom_archive_has_test.py', '-v'], BOTH, [], "whether the game has a file: the archive's index and the loose files, against Setup's answers"),
     (['tests/mod_layout_c_test.py', '-v'], BOTH, [], "where an archive's files go: the game's rules against Setup's, on "
      "the archives of mods_archive_test.py and made-up ones"),
     (['tests/file_name_case_test.py', '-v'], BOTH, [], 'names in includes, mod.json and links match the files in upper and '
