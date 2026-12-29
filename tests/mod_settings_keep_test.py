@@ -94,6 +94,13 @@ class ModSettingsKeepTest(unittest.TestCase):
         self.assertEqual(values, 'on=0 level=2 mode=0 size=4')
         self.assertIn('2', note)
 
+    def test_every_write_is_told(self):
+        """The safe start keeps its record by it. The program ends with 3 when a write was told twice, or not."""
+        self.ini.write_text('version=1\non=b:0\nlevel=i:2\n', newline='\n')
+        said = self.run_check('load', 'set:level:3', 'put:level=i:7', 'replace:level=i:8', 'restore')
+        self.assertEqual(said[-3:], ['put 0', 'replace 0', 'restore 1 1 1'])
+        self.assertEqual(self.ini.read_text(), 'version=1\nlevel=i:8\n')
+
     def test_the_good_file_says_nothing_and_gets_no_copy(self):
         self.ini.write_text('version=1\non=b:0\nlevel=i:2\nmode=e:bright\nsize=i:9\n')
         self.assertEqual(self.load(), ('on=0 level=2 mode=1 size=9', ''))

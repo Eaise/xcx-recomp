@@ -590,7 +590,7 @@ static int replace_file(const char *id,const ModStoredValue *values,int count) {
 int mod_settings_replace(const char *id,const ModStoredValue *values,int count) {
     files_take();
     const int refused=replace_file(id,values,count);
-    files_release();
+    files_release();if(refused>=0)saved(id,NULL);
     return refused;
 }
 static int puttable(const ModStoredValue *v) {return storable(v->key,v->value)&&strlen(v->value)<SETTINGS_LINE;}
@@ -646,7 +646,7 @@ static int put_file(const char *id,const ModStoredValue *values,int count) {
 int mod_settings_put(const char *id,const ModStoredValue *values,int count) {
     files_take();
     const int refused=count>0?put_file(id,values,count):0;
-    files_release();
+    files_release();if(refused>=0)saved(id,NULL);
     return refused;
 }
 
@@ -671,7 +671,7 @@ int mod_settings_file_restore(const char *id,const char *text,size_t n) {
         else plat_file_delete(path),ok=!plat_file_exists(path);
         if(ok)waiting_free(waiting_of(id));
     }
-    files_release();
+    files_release();if(ok)saved(id,NULL);
     return ok;
 }
 void mod_settings_page_from(ModView *page,const char *bytes) {
