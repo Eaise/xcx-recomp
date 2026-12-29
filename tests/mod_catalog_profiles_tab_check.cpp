@@ -44,6 +44,9 @@ static bool entry_up;
 static std::string entry_initial, entry_answer;
 static int entry_result;
 extern "C" {
+int mod_data_page(const char *id, ModView *out);
+static ModView data_view;       // the page of Mod-1, of game files, which has one without running
+static int data_writes;         // how often its settings file is written
 static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
     if (!rebuild) return 0;
     rebuild = false;
@@ -81,10 +84,18 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
         snprintf(c->stored, sizeof c->stored, "i:%d", lua.fields[f].value), snprintf(c->def, sizeof c->def, "i:%d", lua.fields[f].default_value);
         snprintf(c->value, sizeof c->value, "%d", lua.fields[f].value);
     }
+    for (int f = 0; f < data_view.field_count; f++) {
+        CatSetting *c = &sets[(*ns)++];
+        memset(c, 0, sizeof *c);
+        c->row = 1;
+        snprintf(c->key, sizeof c->key, "%s", data_view.fields[f].id), snprintf(c->label, sizeof c->label, "%s", data_view.fields[f].label);
+        snprintf(c->stored, sizeof c->stored, "i:%d", data_view.fields[f].value), snprintf(c->def, sizeof c->def, "i:1");
+    }
     cat_deps_apply(rows, *n);
     return 1;
 }
 static int source_page(const CatRow *r, ModView *out) {
+    if (mod_data_page(r->id, out)) return 1;
     static ModSnapshot snap;
     mod_ui_snapshot(&snap);
     for (int i = 0; i < snap.count; i++)
@@ -127,9 +138,13 @@ void rt_mods_shutdown(void) {}
 int rt_mods_ui_submit(const ModAction *a) { return mod_ui_submit(a); }
 int rt_mods_set(const ModAction *a) { return mod_ui_native_submit(a); }
 int mod_ui_text(const char *, const char *, const char *, char *, size_t) { return 0; }
-int mod_data_page(const char *, ModView *) { return 0; }
-int mod_data_page_set(const char *, const char *, int, int) { return 0; }
-void mod_data_pages_flush(void) {}
+int mod_data_page(const char *id, ModView *out) { return data_view.field_count && !strcmp(data_view.id, id) ? *out = data_view, 1 : 0; }
+int mod_data_page_set(const char *, const char *field, int value, int done) {
+    for (int i = 0; i < data_view.field_count; i++)
+        if (!strcmp(data_view.fields[i].id, field)) return data_view.fields[i].value = value, data_view.persistence_dirty = 1, data_writes += done, 1;
+    return 0;
+}
+void mod_data_pages_flush(void) { data_writes += data_view.persistence_dirty, data_view.persistence_dirty = 0; }
 int cat_row_waits_for_start(const CatRow *r) { return r->waits != 0; }
 void menu_text_begin(const char *, const char *initial, int, int, uint32_t, int) { entry_up = true, entry_result = 0, entry_initial = initial; }
 int menu_text_poll(char *out, size_t cap) {
@@ -661,6 +676,31 @@ static void settings_in_plain_words() {
     mod_ui_reset(nullptr);
 }
 
+// Every setting of a mod is set first, then its file is written once.
+static void settings_are_written_together() {
+    start(3);
+    const std::string id = rows_id(1);
+    data_view = {}, data_writes = 0;
+    snprintf(data_view.id, sizeof data_view.id, "%s", id.c_str());
+    data_view.field_count = 3;
+    CatProfile p = {};
+    snprintf(p.id, sizeof p.id, "three"), snprintf(p.name, sizeof p.name, "Three");
+    cat_profile_add_mod(&p, id.c_str(), "", 1);
+    for (int f = 0; f < 3; f++) {
+        ModField *x = &data_view.fields[f];
+        snprintf(x->id, sizeof x->id, "f%d", f), snprintf(x->label, sizeof x->label, "F%d", f);
+        x->type = MOD_INTEGER, x->minimum = 1, x->maximum = 9, x->value = x->default_value = 1;
+        cat_profile_add_setting(&p, x->id, "i:4");
+    }
+    cat_profile_save(&p), cat_profile_free(&p);
+    rebuild = true, frames(3);
+    open_box("three"), press(A), frames(2);
+    check(seen("Applied \"Three\"") && !seen("could not be made"), "a mod with three settings");
+    check(data_view.fields[0].value == 4 && data_view.fields[1].value == 4 && data_view.fields[2].value == 4, "all three set");
+    check(data_writes == 1, "and written once");
+    data_view = {}, rebuild = true, frames(3);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     setvbuf(stdout, NULL, _IONBF, 0);   // a crash loses no line
@@ -682,6 +722,7 @@ int main(int argc, char **argv) {
     a_script_a_need_and_no_way_back();
     a_running_script_that_goes_off();
     settings_in_plain_words();
+    settings_are_written_together();
     ImGui::DestroyContext();
     if (!failures) printf("ok %d\n", checks);
     else printf("%d of %d checks failed\n", failures, checks);

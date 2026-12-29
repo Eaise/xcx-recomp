@@ -20,6 +20,7 @@ extern "C" {
 #include "mod_catalog_many.h"
 #include "mod_catalog_profiles.h"
 #include "mod_catalog_queue.h"
+#include "mod_catalog_source.h"
 #include "mod_catalog_text.h"
 #include "mod_data_pages.h"
 #include "mod_library.h"
@@ -115,19 +116,6 @@ static void option_label(const char *mod, const ModField *f, int option, char *o
     snprintf(out, cap, "%s", f->options[option].label);
 }
 
-// The mod's page as it is now (a data mod's mod.json, else what a loaded script registered), or false.
-static bool page_of(const char *mod, ModView *out) {
-    if (mod_data_page(mod, out) == 1) return true;
-    static ModSnapshot snap;
-    mod_ui_snapshot(&snap);
-    for (int i = 0; i < snap.count && i < MOD_UI_MAX; i++)
-        if (!strcmp(snap.mods[i].id, mod) && snap.mods[i].field_count) {
-            *out = snap.mods[i];
-            return true;
-        }
-    return false;
-}
-
 // The text for a stored value of row's setting key: an option's name, On / Off, a number, else the value itself.
 static void value_text(int row, const char *key, const char *stored, char *out, size_t cap) {
     const CatRow *r = cat_row(row);
@@ -149,7 +137,7 @@ static void value_text(int row, const char *key, const char *stored, char *out, 
                 if (out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');
             }
             static ModView page;
-            if (stored[0] == 'e' && r && page_of(r->id, &page))
+            if (stored[0] == 'e' && r && cat_page(row, &page))
                 for (int i = 0; i < page.field_count; i++) {
                     if (strcmp(page.fields[i].id, key)) continue;
                     for (int o = 0; o < page.fields[i].option_count; o++)
@@ -195,7 +183,7 @@ static bool set_on_page(const CatSettingChange *c) {
     if (cat_row(row)->flags & CAT_F_PARTS)   // a library entry in parts: its settings are the parts (cat_set_part)
         return set_part(row, c->key, c->value);
     static ModView page;
-    if (strlen(c->value) < 2 || c->value[1] != ':' || !page_of(c->mod, &page)) return false;
+    if (strlen(c->value) < 2 || c->value[1] != ':' || !cat_page(row, &page)) return false;
     for (int i = 0; i < page.field_count; i++) {
         const ModField *f = &page.fields[i];
         if (strcmp(f->id, c->key)) continue;
@@ -207,7 +195,7 @@ static bool set_on_page(const CatSettingChange *c) {
             if (value < 0) return false;
         }
         static ModView data;
-        if (mod_data_page(c->mod, &data) == 1) return mod_data_page_set(c->mod, c->key, value, 1) != 0;
+        if (mod_data_page(c->mod, &data) == 1) return mod_data_page_set(c->mod, c->key, value, 0) != 0;   // written once for all of them (apply_with)
         static ModSnapshot snap;
         mod_ui_snapshot(&snap);
         ModAction a = {};
@@ -888,7 +876,7 @@ static void make_diff(const CatProfile *p, CatDiff *d, CatGetMany *get, char *fu
     }
 }
 
-// The same for the profile under the mouse: made once, until the mouse goes to another one or the rows change.
+// The same for the profile under the mouse: until the mouse goes to another one or the rows are built again (every few seconds).
 static const CatDiff *over_diff(const CatProfile *p) {
     if (strcmp(g_over_of, p->id) || g_over_gen != cat_generation()) {
         static CatGetMany get;

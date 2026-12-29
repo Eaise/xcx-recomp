@@ -106,6 +106,7 @@ int cat_profile_add_setting(CatProfile *p, const char *key, const char *value) {
     if (old > 0) snprintf(stored, sizeof stored, "e:%s", option), key = field, value = stored;
     for (int i = 0; i < m->setting_count; i++)
         if (!strcmp(p->settings[m->first_setting + i].key, key)) return old > 0;
+    if (m->setting_count >= CATP_SETTINGS_MAX) return 0;
     if (!grow((void **)&p->settings, &p->setting_cap, p->setting_count, sizeof *p->settings)) return 0;
     CatProfileSetting *s = &p->settings[p->setting_count++];
     memset(s, 0, sizeof *s);
@@ -322,7 +323,7 @@ int cat_profile_parse(const char *json, size_t len, CatProfile *out, char *err, 
         else if (set && set->type != CATJ_OBJECT) why = "\"settings\" is not an object";
         for (const CatJson *s = why || !set ? NULL : set->child; s && !why; s = s->next)
             if (s->type != CATJ_STRING || !cat_profile_add_setting(out, s->key, s->str))
-                why = "a setting that is not a short string";
+                why = "a setting that is not a short string, or too many of one mod";
     }
     if (!why && order && order->type != CATJ_ARRAY) why = "\"order\" is not a list";
     for (const CatJson *e = why || !order ? NULL : order->child; e && !why; e = e->next)
@@ -469,7 +470,12 @@ static int new_id(const char *name, char *out, size_t cap) {
     }
     slug[n] = 0;
     if (!n) strcpy(slug, "profile");
-    for (int i = 1; i <= CATP_MAX + 2; i++) {
+    // names of devices, which some versions of Windows open instead of a file: these get a number
+    static const char *const devices[] = {"con", "prn", "aux", "nul"};
+    int first = n == 4 && (!memcmp(slug, "com", 3) || !memcmp(slug, "lpt", 3)) && slug[3] >= '0' && slug[3] <= '9' ? 2 : 1;
+    for (int i = 0; i < 4; i++)
+        if (!strcmp(slug, devices[i])) first = 2;
+    for (int i = first; i <= CATP_MAX + 2; i++) {
         char path[1200];
         if (i == 1) snprintf(out, cap, "%s", slug);
         else snprintf(out, cap, "%s-%d", slug, i);

@@ -67,11 +67,15 @@ have says **(not installed)**. On the right is what applying it would change: wh
 the **New load order** if that would be different, and which mods you don't have. The right stick, **PgUp** and **PgDn**
 scroll long lists. The buttons always act on the selected profile.
 
+A mod that a listed one needs is turned on with it. A mod that you have at another major version than the profile does (2.x, not
+1.x) stays as it is, on or off, since its settings may mean something else.
+
 When the library has the missing mods, Apply offers **Install and turn on**, or **Turn on only what is here**.
 
 **Going back.** Apply and **Turn all mods off** never delete a mod. They keep the setup you had as a profile named
 **Before** and what you applied, such as **Before All mods off**. Apply that one to go back, and once more to return. There is
-only one, so the next change replaces it.
+only one, so the next change replaces it, and it can't be renamed. When the setup can't be saved, the game says so and asks before it
+applies anything.
 
 When a profile turns off a mod that runs a script and also has settings for it, those are saved for when the mod is on again, and the
 message names the mod.

@@ -184,5 +184,5 @@ int romfs_mods_priority(char (*ids)[65], int cap);
 int romfs_mods_move_to(const char *id, int place);
 // Puts the listed mods in the order of ids (the top, winning one first), in the lines they take up between them: a mod
 // that ids doesn't name stays where it is, and so do comments; an id that is not listed is passed over. 1 when the list
-// was written, 0 when it could not be, -1 when it was in that order already. When it takes effect: as romfs_mods_move.
+// was written, 0 when it could not be, -1 when it was in that order already. When it takes effect: as romfs_mods_move_to.
 int romfs_mods_set_order(const char (*ids)[65], int n);

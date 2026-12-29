@@ -529,6 +529,21 @@ static void test_order(void) {
 }
 
 // One name, one profile: finding it whatever its case, saving over it, giving one another name.
+// A file from elsewhere: as many settings as a mod can have, and one more, which refuses the file.
+static void test_many_settings(void) {
+    char *text = malloc(64 * (CATP_SETTINGS_MAX + 2)), err[128];
+    for (int more = 0; more < 2; more++) {
+        size_t at = (size_t)sprintf(text, "{\"format\":1,\"mods\":[{\"id\":\"a\",\"on\":true,\"settings\":{");
+        for (int i = 0; i < CATP_SETTINGS_MAX + more; i++) at += (size_t)sprintf(text + at, "%s\"s%d\":\"i:1\"", i ? "," : "", i);
+        at += (size_t)sprintf(text + at, "}}]}");
+        CatProfile p;
+        const int got = cat_profile_parse(text, at, &p, err, sizeof err);
+        CHECK((got != 0) == !more, "the limit of settings of one mod");
+        if (got) cat_profile_free(&p);
+    }
+    free(text);
+}
+
 static void test_names(const char *tmp) {
     char dir[600], path[800];
     snprintf(dir, sizeof dir, "%s/mod-profiles-names", tmp);
@@ -544,6 +559,14 @@ static void test_names(const char *tmp) {
     CHECK(at >= 0 && !strcmp(cat_profile(at)->id, "evening"), "found whatever its case, Cyrillic too");
     CHECK(cat_profile_find_name("\xd0\x92\xd0\xb5\xd1\x87\xd0\xb5\xd1\x80") < 0 && cat_profile_find_name("") < 0, "not by a part of it");
     CHECK(cat_profile_find_name("Before One") < 0, "the rolling one is nobody's name");
+    static const char *const devices[][2] = {{"Con", "con-2"}, {"LPT1", "lpt1-2"}, {"Lpt", "lpt"}, {"Console", "console"}};
+    for (int i = 0; i < 4; i++) {
+        CatProfile dev = {0};
+        cat_text_copy(dev.name, sizeof dev.name, devices[i][0]);
+        CHECK(cat_profile_save(&dev) && cat_profile_find(devices[i][1]) >= 0, devices[i][1]);
+        cat_profile_free(&dev);
+        CHECK(cat_profile_delete(devices[i][1]), "deleted again");
+    }
 
     // saved over: the same file, the new setup
     fresh();
@@ -1341,6 +1364,7 @@ int main(int argc, char **argv) {
     test_files(argv[1]);
     test_diff_and_apply();
     test_before(argv[1]);
+    test_many_settings();
     test_names(argv[1]);
     test_back_and_forth(argv[1]);
     test_at_once(argv[1]);

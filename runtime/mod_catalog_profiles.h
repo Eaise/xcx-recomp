@@ -13,6 +13,7 @@ extern "C" {
 #endif
 
 #define CATP_FORMAT 1
+#define CATP_SETTINGS_MAX 1024   // of one mod: a settings file has no room for more
 #define CATP_MAX 64             // the player's own profiles, beside the rolling one
 
 // ---- profiles
