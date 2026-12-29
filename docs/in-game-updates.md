@@ -18,6 +18,9 @@ QR code instead).
 | `daily` (*Daily*, the default) | once a day, when the title screen shows, the game reads the project's list of releases |
 | `off` (*Off*) | no check, no card, and (outside RecompLauncher) no plate; `update/state.json` is not even read |
 
+The setting covers mods from the mod library too: with Daily most of them update by themselves
+([mod-catalog/installing.md](mod-catalog/installing.md), "Updates"), with Off the library is not contacted for that.
+
 Only `off` turns the check off; any other word means Daily. The setting applies at once.
 
 ## What you see

@@ -258,7 +258,8 @@ void modlib_answer(int replace);
 void modlib_back(const char *id);
 // What the mod waits for (ModLibRow.waits) doesn't happen, nor for those that would change with it.
 void modlib_unwait(const char *id);
-// mods/<id> has become another version: the lists of what is on follow its form (ModJournalPlaced). main.c, before anything reads the mods.
+// mods/<id> has become another version (back: the one kept from before): the lists of what is on follow its form, and a mod that went back
+// is noted for modlib_quiet_refuses. main.c, before anything reads the mods.
 void modlib_placed(const char *id, int back);
 // Whether mods/<id> was put there by hand or changed since its install, so that a change of versions keeps it (mod_journal.h, own).
 int modlib_changed_copy(const char *id);
@@ -288,3 +289,24 @@ void modlib_reread_enabled(void);
 // fn is called after a change of which mods are on, or of an installed one's files, is in the mods folder: on the
 // library's thread, or on the caller's of modlib_reread_enabled.
 void modlib_on_switch(void (*fn)(void));
+// Updates by themselves (mod_auto_update.c, docs/mod-catalog-code.md "Updates by themselves"), on a thread of their own. They are no job:
+// modlib_status, the view's state and its messages say nothing of them, and a job of the player's stops them and goes first. The others
+// only between _begin (0: a job runs, or a question is open) and _end. Texts are English, for the log; NULL: all is well.
+// may: asked before each request, at each block of one and between the steps; 0 stops them as well. Any thread.
+int modlib_quiet_begin(int (*may)(void));
+void modlib_quiet_end(void);
+int modlib_quiet_stopped(void);                    // a job waits, or may said no: give everything back at once
+// Looks at the mods folder and, with a mod in it that isn't ours (*any), at the library's list, unless this run has read it already.
+const char *modlib_quiet_look(int *any);
+int modlib_quiet_rows(ModLibRow **out);            // a copy of the rows (free it); the count
+// Why the update of id is the player's to ask for, as far as the list and the folder say. Reads the mod's files.
+const char *modlib_quiet_refuses(const char *id);
+int modlib_quiet_files(const char *id, char out[65]);   // a hash that changes when the list has other files for id; 0: not listed
+// Downloads the listed version into dir with every check of an install. It stays there until _wait or _drop.
+const char *modlib_quiet_fetch(const char *id, char dir[4200]);
+// Every file that is not the same in mods/<id> (before) and in the version fetched (after). 0: not all of them could be read.
+int modlib_quiet_compare(const char *id, void (*see)(const char *rel, int before, int after, void *ctx), void *ctx);
+int modlib_quiet_wait(const char (*ids)[65], int n);    // these fetched versions take their places together at the next start; 1 done
+void modlib_quiet_drop(const char *id);
+void modlib_quiet_unwait(const char *id);               // what waits since then, its whole group, doesn't happen after all
+int modlib_quiet_on(ModLibRow *row, int n);             // enabled of these rows as the lists say now; 0: they can't be read

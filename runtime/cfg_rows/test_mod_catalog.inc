@@ -6,3 +6,4 @@ CFG_KEY("CATALOG_PROFILES")     // <folder>: the profiles are kept there, not be
 CFG_KEY("CATALOG_NOTES")        // <file>: stands for mod-collections.json, what each collection turned on (runtime/mod_catalog_collection_off.c)
 CFG_KEY("CATALOG_DOWNLOADS")    // <folder>: stands for the player's Downloads folder (runtime/ui/catalog_queue.cpp)
 CFG_KEY("SAFE_START")           // 1: the safe start runs in a test boot too (runtime/mod_safestart.h); off otherwise
+CFG_KEY("MOD_AUTO_UPDATE")      // <seconds>: mods update by themselves in a test boot too, that long after the world is up (runtime/mod_auto_update.c)

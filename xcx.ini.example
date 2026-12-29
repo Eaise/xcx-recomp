@@ -230,8 +230,9 @@
 
 # Check for updates (the Game tab, group Updates): daily (default) asks GitHub once a day, at the title screen (retrying
 # after an hour on failure), whether a newer release is out; a card on the title screen and the version at the top right
-# of the F1 menu then say so. Nothing is sent but the request. off: no check. Never under RecompLauncher, which keeps
-# the game up to date itself.
+# of the F1 menu then say so. Most mods from the mod library update by themselves too: once a day, during play, the game reads
+# the library's list and downloads new versions of the ones installed, for the next start. Nothing is sent but the
+# requests. off: neither. Never under RecompLauncher, which keeps the game up to date itself.
 # update_check = daily
 # What's new after an update (the Game tab, group Updates): 1 (default) shows the new version's highlights, notes and
 # contributors once, at the title screen, on the first start after an update. 0: never.

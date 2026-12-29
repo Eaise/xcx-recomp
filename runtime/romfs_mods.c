@@ -378,16 +378,20 @@ void romfs_mods_unmake(const char *id, const char *now) {
 // Then, for a mod that is all or nothing or names its game versions (runtime/mod_whole.c), ROMFS_MOD_VERSION or
 // ROMFS_MOD_UNFIT, or for any mod ROMFS_MOD_VARIANTS (its variants can't be used); its files are looked at only with
 // files (the rebuild: mod_whole.h says why). Last, for a mod let in so far, ROMFS_MOD_BUILDING, _UNBUILT or _READY.
-static int judge(const char *id, char *why, size_t cap, int *later, int files) {
+static int judge_files(const char *id, char *why, size_t cap, int *later, int files) {
     if (later) *later = 0;
     int unmet = mod_requires_unmet(id, why, cap);
     if (unmet) return unmet;
     if (mod_strict_refused(id, why, cap, later)) return ROMFS_MOD_NUMBERED;
     int wait = 0, whole = mod_whole_refused(id, why, cap, &wait, files);
     if (later) *later |= wait;
+    return romfs_mods_unmet_of(whole);
+}
+static int judge(const char *id, char *why, size_t cap, int *later, int files) {
+    const int unmet = judge_files(id, why, cap, later, files);
     const RomfsModsBuilder *b = __atomic_load_n(&builder, __ATOMIC_ACQUIRE);
     char dir[4200];
-    if (whole || !b || (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) >= sizeof dir) return romfs_mods_unmet_of(whole);
+    if (unmet || !b || (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) >= sizeof dir) return unmet;
     const int built = b->state(dir, why, cap);
     return built == 1 ? ROMFS_MOD_BUILDING : built == 3 ? ROMFS_MOD_READY : built ? ROMFS_MOD_UNBUILT : 0;
 }
@@ -406,6 +410,7 @@ static int judge_now(const char *id, char *why, size_t cap, int *later, int file
     if (why && cap) snprintf(why, cap, "it isn't for co-op, and a co-op room is on");
     return ROMFS_MOD_ROOM;
 }
+int romfs_mods_would(const char *folder, char *why, size_t cap, int *later) { return judge_files(folder, why, cap, later, 0); }
 
 // The verdicts of the last rebuild (judge's answer and reason for each mod it looked at), so
 // every reader of the enabled mods and the Mods tab agree with the file map until the next rebuild; judged under
