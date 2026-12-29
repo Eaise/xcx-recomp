@@ -92,6 +92,13 @@ int cat_set_on(int row, int on) {
     return 0;
 }
 
+int cat_again(int row) {
+    if (row < 0 || row >= g_count || !g_rows[row].again || !g_source || !g_source->set_on || g_source->set_on(&g_rows[row], 1) < 0) return -1;
+    g_rows[row].again = 0;   // the button goes at once; the source's next set says how it stands
+    g_generation++;
+    return 0;
+}
+
 int cat_load_order_waits(void) { return g_source && g_source->order_waits ? g_source->order_waits() : 0; }
 
 int cat_set_on_part(int part, int on) {

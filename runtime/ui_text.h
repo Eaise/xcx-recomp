@@ -288,7 +288,7 @@ typedef enum {
     UI_MODS_LOADING, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
-    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_ROOM, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
+    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_MAKING, UI_MODS_AGAIN, UI_MODS_READY, UI_MODS_ROOM, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED,
     UI_MODS_KIND_ROMFS,
     UI_MODS_STATE_PARTS,
@@ -430,6 +430,9 @@ typedef enum {
     UI_WN_NAME,               // "What's new": the button that opens it, and where F1's B leads after its Try it or Credits
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
+    UI_WN_ALSO,               // "Also new": over the smaller highlights
+    UI_WN_EVERY,              // "Every change": over the list of all changes by area
+    UI_WN_MOD,                // "Mod:": before the title of a highlight that is a mod
     UI_WN_ROW, UI_WN_ROW_DESC,
     // What mods need of each other (runtime/mod_catalog_deps.c, mod_catalog_version.c): menu text
     UI_CAT_NEED_MISSING,      // %s: the needed mod, with its version range
@@ -901,7 +904,7 @@ typedef enum {
     UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
-    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes the library of its .wasm
+    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes its library or files
     UI_CAT_P_MAKING_LINE,   // mod page layout: the action bar: the line under it
     UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
     UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start

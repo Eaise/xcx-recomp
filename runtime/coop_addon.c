@@ -46,7 +46,7 @@ typedef struct {
 } Room;
 
 // The add-on's own messages between members (COOP_WIRE_STATE). The first byte is the domain, as in the game
-// adapter's messages (coop_game.c), which has 0 and 1: the domain, the type, the number of addresses, a byte of 0,
+// adapter's messages (coop_game.c), which has 0, 1 and 3: the domain, the type, the number of addresses, a byte of 0,
 // then 6 bytes for each address (plat_udp_address, little-endian).
 enum { DOMAIN_ADDON = 2, TYPE_ADDRESSES = 1, ADDRESSES_HEADER = 4, ADDRESS_BYTES = 6 };
 

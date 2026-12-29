@@ -15,6 +15,7 @@
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
+//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done (7: they are there)
 //   tag:<id>:<flags>:<text>          bdat_merge_mod_tag's verdict
 //   lap:<lo>:<hi>:<key>:<table hex>:<name>:<same>:<differ>:<fhi hex>:<flo hex>[:<column hex>]
 //                                    an overlap of the merges (bdat_merge_overlaps), its names the ids; again for the
@@ -49,6 +50,7 @@
 //   page:<id>                        the player knows the mod, as the window says of one they switch (cat_row_seen): "page <1 the rows changed>"
 //   saved:<id>                       waits until the record of known mods on the disk has the mod: "saved <0|1>"
 //   pageset:<id>:<field>:<n>         mod_data_page_set, then how the rows follow: "pageset <set> soon=<within 2 s>"
+//   again:<id>                       cat_again: "again <result> <CatRow.again after it>"
 //   part:<row>:<key>:<0|1>           cat_set_on_part: "part <result>"
 //   left                             "left out <cat_left_out>", "listed <ids>"
 //   names:<id>[,<id>...]             "named <id> <1|0> <cat_mod_name>", and "part <id> <key>" for a part
@@ -287,6 +289,11 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
     snprintf(why, cap, "%s", unmet_why);
     return unmet_is;
 }
+static int parts = -1;
+int romfs_mods_making(const char *id, RomfsMaking *out) {
+    *out = (RomfsMaking){.made = parts == 7, .busy = parts != 7, .done = parts, .total = 7};
+    return parts >= 0 && !strcmp(id, unmet_id);
+}
 uint32_t romfs_mods_generation(void) { return 1; }
 // rules-off:<id>: the mod's rules were left out (mod_rules.c)
 static char rules_off[65];
@@ -360,6 +367,7 @@ const char *menu_text(UiTextId id) {
     case UI_MENU_OFF: return fr ? "Désactivé" : "Off";
     case UI_MODS_NEEDS: return "On, not loaded: needs %s";
     case UI_MODS_BUILDING: return "being made ready";
+    case UI_MODS_MAKING: return "made: %d of %d";
     case UI_MODS_READY: return "from the next start";
     case UI_MODS_ROOM: return "after the co-op room";
     case UI_MODS_UNBUILT: return "On, not loaded. %s";
@@ -459,9 +467,9 @@ static void print_rows(void) {
                r->id, r->name, r->author, r->version, r->tagline, r->tagline_en, cat_category_id(r->category), cats, tags,
                r->cover, r->icon, shots, r->hue, r->motif, r->link_docs, r->link_source, r->link_support, r->maker, flags, r->scope,
                r->coop, r->applies, r->on, r->health, r->health_why, dep_list(r->needs, r->need_count));
-        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|unsure=%d|fyi=%s\n",
+        printf("conflicts=%s|rank=%d|settings=%d|parts=%d|added=%d|points=%s|src=%d|home=%s|size=%llu|waits=%u|unmet=%s|making=%d|again=%d|unsure=%d|fyi=%s\n",
                dep_list(r->conflicts, r->conflict_count), r->load_rank, r->setting_count, r->parts, r->added > 0, points,
-               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->unsure, r->fyi);
+               r->source, r->homepage, (unsigned long long)r->size, r->waits, r->unmet, r->making, r->again, r->unsure, r->fyi);
         if (r->cheat_parts[0]) printf("cheats %s|%s\n", r->id, r->cheat_parts);
     }
     for (int i = 0; i < cat_setting_count(); i++) {
@@ -587,6 +595,10 @@ static int run_one(char *a) {
         snprintf(rules_off, sizeof rules_off, "%s", a + 10);
         return 0;
     }
+    if (!strncmp(a, "parts:", 6)) {
+        parts = atoi(a + 6);
+        return 0;
+    }
     if (!strncmp(a, "unmet-is:", 9)) {   // from now on, with a new set
         unmet_is = atoi(a + 9);
         return 0;
@@ -665,6 +677,9 @@ static int run_one(char *a) {
         const uint64_t gen = cat_generation();
         if (!set_enabled(a + 7, atoi(c + 1)) || !next_set(gen)) return 1;
         settle();
+    } else if (!strncmp(a, "again:", 6)) {
+        const int row = cat_find(a + 6), r = cat_again(row);
+        printf("again %d %d\n", r, row >= 0 && cat_row(row)->again);
     } else if (!strncmp(a, "set:", 4)) {
         char *c = strchr(a + 4, ':');
         if (!c) return 2;

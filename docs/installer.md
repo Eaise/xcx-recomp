@@ -96,7 +96,8 @@ the paths live outside it:
   `RECOMPLAUNCHER_DATA` set) it is `setup.json` in the launcher's data folder for the game, on every system, so the
   launcher keeps it with the game.
 - The install folder's `xcx-install.json` records `"setup"`, the Setup that last built the game or started it with Play: its folder, or the
-  `.AppImage` file. The game takes Clang and `wasm2c` from there to make mods with a `.wasm` ready ([wasm-mods.md](wasm-mods.md)). A
+  `.AppImage` file. The game takes Clang and `wasm2c` from there to make mods with a `.wasm` ready ([wasm-mods.md](wasm-mods.md)), and Python to make a
+  mod's files from the game's own ([mod-builds.md](mod-builds.md)). A
   Setup that was moved is found again once Play in it has started the game.
 - The install folder's `xcx-install.json` records `"paths"`, the game the last run named (a run given only `--dest`
   keeps it). The CLI writes them, so a run from RecompLauncher or a script
@@ -670,8 +671,8 @@ contributors' section is only for releases.
 For a release (which branch, and what goes into a patch: [releasing.md](releasing.md)):
 
 1. On the release branch (`release-X.Y`), bump `VERSION`, run `python tools/gather_changelog.py --release <VERSION>`
-   (with `--highlights <PR>,<PR>` for the What's new highlights: a run without `--release` lists the proposals),
-   commit and push.
+   (what goes at the top of the What's new window is in `changelog/highlights.md`: write it first; a run without
+   `--release` lists what pull requests propose), commit and push.
    The script prints the release notes from the `changelog/<PR>.md` files (grouped by area, in the release notes'
    order), adds them to the top of `CHANGELOG.md`, writes `release-notes.json` (the "What's new" data) and deletes the
    gathered files ([changelog/README.md](../changelog/README.md)). Commit `release-notes.json` with the rest: the

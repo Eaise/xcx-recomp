@@ -160,6 +160,7 @@ typedef struct {
     char key[1024];
     size_t klen;
     const char *id;                        // the mod being walked
+    int made;                              // in the files the game made for it (romfs_mods_builder)
     int tables;                            // only the data tables (bdat/): the next start's view
     uint32_t *slots;                       // v by key: index + 1, 0 empty; a power of two of them, at most half full
     size_t nslots;
@@ -275,6 +276,7 @@ static size_t slot_of(const Walk *w, const char *key) {
 }
 
 static int add_file(Walk *w) {
+    if (w->made && keeps_every_copy(w->key)) return 1;   // those are found by their mod's folder, which made files are not in
     if (2 * (w->n + 1) > w->nslots) {   // twice the slots, every entry placed again
         size_t n = w->nslots ? w->nslots * 2 : 1024;
         uint32_t *slots = calloc(n, sizeof *slots);
@@ -353,6 +355,21 @@ static uint32_t generation;
 
 static const RomfsModsBuilder *builder;
 void romfs_mods_builder(const RomfsModsBuilder *b) { __atomic_store_n(&builder, b, __ATOMIC_RELEASE); }
+
+static const RomfsModsBuilder *builder_of(const char *id, char dir[4200]) {
+    const RomfsModsBuilder *b = __atomic_load_n(&builder, __ATOMIC_ACQUIRE);
+    return b && snprintf(dir, 4200, "%s/%s", root, id) < 4200 ? b : NULL;
+}
+int romfs_mods_making(const char *id, RomfsMaking *out) {
+    char dir[4200];
+    const RomfsModsBuilder *b = id && valid_id(id, strlen(id)) && mods_root() ? builder_of(id, dir) : NULL;
+    return b && b->making ? b->making(dir, out) : 0;
+}
+void romfs_mods_unmake(const char *id, const char *now) {
+    char dir[4200];
+    const RomfsModsBuilder *b = id && valid_id(id, strlen(id)) && mods_root() ? builder_of(id, dir) : NULL;
+    if (b && b->unmake) b->unmake(dir, now);
+}
 
 // Why the mod in folder id is left out: mod_requires_unmet's answer (1, 2) with what it needs in why, or
 // ROMFS_MOD_NUMBERED with the file, the number and the fix (mod_strict_refused; a mod that needs something the build
@@ -528,9 +545,12 @@ static void rebuild(const char *list) {
                 int nv = mod_state_variants(line, vars, MOD_MANIFEST_VARIANTS, vwhy, sizeof vwhy);
                 int len = snprintf(w.host, sizeof w.host, "%s/%s/romfs", root, line);
                 int base = len > 0 && (size_t)len < sizeof w.host && plat_fs_kind(w.host) == PLAT_FS_DIR;
+                char made[1300], built[4200];
+                const RomfsModsBuilder *b = builder_of(line, built);
+                const int has_made = nv >= 0 && b && b->files && b->files(built, made, sizeof made);
                 if (nv < 0) {
                     rt_log("romfs mods: %s not applied: a variant can't be used: %s", line, vwhy);
-                } else if (base || nv > 0) {   // romfs/ may be missing when every file is a variant's
+                } else if (base || nv > 0 || has_made) {   // romfs/ may be missing when every file is a variant's
                     snprintf(vars[nv], sizeof vars[nv], "romfs");
                     w.id = line;
                     for (int v = 0; v <= nv; v++) {
@@ -541,6 +561,12 @@ static void rebuild(const char *list) {
                         if (v < nv ? !mod_state_variant_dir(root, line, vars[v]) : !base) continue;   // judge says so
                         if (v < nv) rt_log("romfs mods: %s: variant %s used", line, vars[v]);
                         plat_fs_list(w.host, walk_entry, &w);
+                    }
+                    if (has_made) {   // last: a file of the mod's own wins over one made for it
+                        w.hlen = (size_t)snprintf(w.host, sizeof w.host, "%s/romfs", made);
+                        w.klen = 0, w.key[0] = 0, w.made = 1;
+                        plat_fs_list(w.host, walk_entry, &w);
+                        w.made = 0;
                     }
                     memcpy(ids[mods], line, n + 1);
                     mods++;
@@ -1690,9 +1716,9 @@ static int is_mod_line(const char *line) { return line[0] != '#' && valid_id(lin
 
 int romfs_mods_set(const char *id, int on) {
     if (!mods_root() || !id || !valid_id(id, strlen(id))) return 0;
-    const RomfsModsBuilder *b = on ? __atomic_load_n(&builder, __ATOMIC_ACQUIRE) : NULL;
     char dir[4200];
-    if (b && (size_t)snprintf(dir, sizeof dir, "%s/%s", root, id) < sizeof dir) b->again(dir);
+    const RomfsModsBuilder *b = builder_of(id, dir);
+    if (b && on) b->again(dir);
     char (*lines)[LINE_LEN] = malloc((LINE_CAP + 1) * sizeof *lines);
     int n = lines ? read_lines(lines, LINE_CAP) : -1, at = -1, k = 0;
     if (n < 0) {
@@ -1748,6 +1774,7 @@ int romfs_mods_set(const char *id, int on) {
     }
     int ok = write_lines(lines, n);
     free(lines);
+    if (ok && !on && b && b->off) b->off(dir);
     if (ok) {   // read it now: a feature that follows its mod live must not wait until the game opens a file
         ask_rebuild();   // also for a list that is as it was at the last look: a mod turned off and on at once is judged again
         plat_mutex_lock(&check_lock);   // another thread's look, which may have read the list before: over first

@@ -5,8 +5,9 @@ The Mod Catalog calls these mods **Included**. The code, the folders and this pa
 Some mods come with XCX Recomp itself: optional changes, most of which need code in the port as well as data, so they
 ship with the build that has that code. Kill Chain has none there: it is made of what any mod can use. They are game-file
 mods like any other: each has a card in the mod catalog and a row in XCX Setup's Mods tab, with its own switch and
-description. They are Battle Spoils, Bigger Item Stacks, the Classic Enemy Index, Feats, Kill Chain, More Hairstyles, Party
-AI Positioning and Target Lines. Two things set them apart:
+description. They are Battle Spoils, Bigger Item Stacks, the Classic Enemy Index, Facial Hair Styles (whose files the game
+makes on the player's PC: [mod-builds.md](mod-builds.md)), Feats, Kill Chain, More Hairstyles, Party AI Positioning and
+Target Lines. Two things set them apart:
 
 - **They can be turned off, not removed.** Remove is grayed, since a built-in mod can't be downloaded again. Turned
   off, it changes nothing in the game. A mod is built in when its id is on the build's list and its `library.ini` says

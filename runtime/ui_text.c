@@ -50,6 +50,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_OVER] = "On, not loaded: at most %d mods of game files are on at once, and it is below them. Move it up or turn another off.",
     // a mod with a .wasm (runtime/wasm_make.c); %s: the sentence that says why, in English
     [UI_MODS_BUILDING] = "On, not loaded yet: the game is making it ready for this PC. That takes a few seconds.",
+    [UI_MODS_MAKING] = "Not loaded yet: the game is making its files, %d of %d done. That takes about a minute, and you can play on.",
+    [UI_MODS_AGAIN] = "Try again",
     [UI_MODS_READY] = "On and ready: it is used from the next start of the game.",
     [UI_MODS_ROOM] = "On, but not running: it isn't for co-op. It starts when you leave the co-op room.",
     [UI_MODS_UNBUILT] = "On, not loaded. %s",
@@ -919,6 +921,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_WN_NAME] = "What's new",
     [UI_WN_TRY] = "Try it",
     [UI_WN_THANKS] = "Thanks to the people who made %s",
+    [UI_WN_ALSO] = "Also new",
+    [UI_WN_EVERY] = "Every change",
+    [UI_WN_MOD] = "Mod:",
     [UI_WN_ROW] = "What's new after an update",
     [UI_WN_ROW_DESC] = "On: the first time the game starts after an update, the title screen opens a window with the new version's highlights, the people who made it and every change. A highlight that adds a setting has Try it, which takes you to that setting. It shows once per version and needs no connection.\n\nOff: never.",
     // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
@@ -2149,6 +2154,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_REMOVE] = "移除",
     [UI_MODS_STATE_LUA_LIMIT] = "已开启，但未运行：同时最多运行 64 个脚本模组",
     [UI_MODS_BUILDING] = "已开启，尚未加载：游戏正在为此电脑准备该模组，只需几秒钟。",
+    [UI_MODS_MAKING] = "尚未加载：游戏正在制作该模组的文件，已完成%d/%d。大约需要一分钟，期间可以继续游戏。",
+    [UI_MODS_AGAIN] = "重试",
     [UI_MODS_READY] = "已开启并准备就绪：下次启动游戏时生效。",
     [UI_MODS_ROOM] = "已开启，但未运行：该模组不支持联机。离开联机房间后才会启动。",
     [UI_MODS_UNBUILT] = "已开启，未加载。%s",
@@ -2388,6 +2395,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_WN_TITLE] = "%s 的新内容",
     [UI_WN_TRY] = "试试看",
     [UI_WN_THANKS] = "感谢制作 %s 的各位",
+    [UI_WN_ALSO] = "其他新内容",
+    [UI_WN_EVERY] = "所有更改",
+    [UI_WN_MOD] = "模组：",
     [UI_WN_ROW] = "更新后显示新内容",
     [UI_WN_ROW_DESC] = "开：更新后首次启动游戏时，标题画面会打开一个窗口，介绍新版本的亮点、参与制作的人员以及所有更改。带有设置的亮点有“试试看”，可直接跳到该设置。每个版本只显示一次，无需联网。\n\n关：从不显示。",
     // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
