@@ -36,6 +36,7 @@ extern "C" {
 #include "ui/mods_page.h"
 #include "ui/catalog_covers.h"
 #include "ui/catalog_window.h"
+#include "ui/saves_ask.h"
 #include "ui/spoils_panel.h"
 #include "ui/game_font.h"
 #include "ui/ui_pieces.h"
@@ -5642,6 +5643,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         set_open(1);                                                   // opens F1 for itself at the title screen
         open = true;
     }
+    // a save that needs a mod which isn't running was picked: the menu opens for the question
+    if (saves_ask_tick(open, text, g_failed_flag())) set_open(1), open = true;
     // --mod-catalog, once at the title screen: the catalog opens over F1 > Mods, where its B goes
     if (catalog_ask_open(open, text || g_failed_flag())) set_open(1), open = true, g_tab_request = TAB_MODS;
     try_setting_tick(frame, open);
@@ -5777,6 +5780,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         else if (early) catalog_hung_draw(scale);   // the question after a start that hung (ui/catalog_hung.h)
         // the box of a start without mods (ui/catalog_mods_off.h), and the safe start's (ui/catalog_safestart.h)
         else if (catalog_mods_off_draw(scale, &kit_close) || catalog_safestart_draw(scale, &kit_close)) {
+            boxed = true;
+            if (kit_close) set_open(0);
+        } else if (saves_ask_box(scale, &kit_close)) {   // the question before a save loads (ui/saves_ask.h)
             boxed = true;
             if (kit_close) set_open(0);
         } else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)

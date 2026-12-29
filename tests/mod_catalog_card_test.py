@@ -717,13 +717,16 @@ class CatalogDumpSwitchTest(unittest.TestCase):
         self.assertIn('test_key_set("XCX_CATALOG_DUMP")', (ROOT / 'runtime/mod_catalog_dump.c').read_text(encoding='utf-8'))
 
     def test_a_plain_start_never_turns_the_list_on(self):
-        """It takes about 23 MB and a thread: the mods tab, the dump and the safe start's box, once that box is up."""
+        """It takes about 23 MB and a thread: the mods tab, the dump, the safe start's box and the question about a save, each once
+        it is up."""
         calls = [p.name for p in sorted((ROOT / 'runtime').rglob('*.c*'))
                  if 'cat_source_install();' in p.read_text(encoding='utf-8')]
-        self.assertEqual(sorted(calls), ['catalog_safestart.cpp', 'catalog_window.cpp', 'mod_catalog_dump.c'])
-        box = (ROOT / 'runtime/ui/catalog_safestart.cpp').read_text(encoding='utf-8')
-        box = box[box.index('bool catalog_safestart_draw('):]
-        self.assertLess(box.index('if (!kit::box_begin('), box.index('cat_source_install();'))
+        self.assertEqual(sorted(calls), ['catalog_safestart.cpp', 'catalog_window.cpp', 'mod_catalog_dump.c', 'saves_ask.cpp'])
+        for name, start, before in (('catalog_safestart', 'bool catalog_safestart_draw(', 'if (!kit::box_begin('),
+                                    ('saves_ask', 'bool saves_ask_tick(', 'if (!saves_need_asking(')):
+            box = (ROOT / f'runtime/ui/{name}.cpp').read_text(encoding='utf-8')
+            box = box[box.index(start):]
+            self.assertLess(box.index(before), box.index('cat_source_install();'))
 
 
 if __name__ == '__main__':

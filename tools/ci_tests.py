@@ -116,10 +116,12 @@ TESTS = [
     (['tests/ui_widgets_test.py'], BOTH, [], "shared native layout widget helpers (runtime/ui_widgets.c)"),
     (['tests/save_pages_check.py'], BOTH, [], 'the save slot pages: path mapping, names, pad hook'),
     (['tests/save_pages_hook_test.py', '-v'], BOTH, [], "recomp/save_pages.py's hook text"),
+    (['tests/saves_ask_hook_test.py', '-v'], BOTH, [], "recomp/saves_ask.py's hook text"),
     (['tests/saves_need_test.py', '-v'], BOTH, [], "saves that need a mod: mod.json's saves_need, the list in the state "
      'file, a New Game, and which mods run'),
     (['tests/saves_ask_test.py', '-v'], BOTH, [], "saves that need a mod which isn't running: the labels, and the "
      'question before one loads'),
+    (['tests/saves_ask_box_test.py', '-v'], BOTH, [], "the box that asks before a save loads without a mod it needs, by pad, without a game"),
     (['tests/tbl_check.py'], BOTH, [], "runtime/simd.h's TBL/TBX against the byte loop"),
     (['tests/fcmp_cond_check.py'], BOTH, [], 'the direct FCMP conditions of recomp/flags.py against the packed flags'),
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
