@@ -46,6 +46,11 @@ int cat_find(const char *id) {
     return -1;
 }
 
+int cat_find_installed(const char *id) {
+    const int row = cat_find(id);
+    return row >= 0 && (g_rows[row].flags & CAT_F_AVAILABLE) ? -1 : row;
+}
+
 void cat_row_seen(int row) {
     if (row < 0 || row >= g_count) return;
     if (g_source && g_source->row_seen) g_source->row_seen(row);
@@ -88,6 +93,13 @@ int cat_set_on(int row, int on) {
     // counts them again.
     if (r->applies == CAT_APPLIES_RESTART) r->waits = r->flags & CAT_F_PARTS ? r->waits | CAT_WAITS_SWITCH : r->waits ^ CAT_WAITS_SWITCH;
     cat_deps_apply(g_rows, g_count);   // dependencies on it follow
+    g_generation++;
+    return 0;
+}
+
+int cat_again(int row) {
+    if (row < 0 || row >= g_count || !g_rows[row].again || !g_source || !g_source->set_on || g_source->set_on(&g_rows[row], 1) < 0) return -1;
+    g_rows[row].again = 0;   // the button goes at once; the source's next set says how it stands
     g_generation++;
     return 0;
 }

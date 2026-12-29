@@ -375,10 +375,17 @@ static void check_mark(ImDrawList *dl, ImVec2 p, float s, ImU32 col, float th) {
     dl->PathStroke(col, 0, th);
 }
 
-float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col) {
-    const float fs = ImGui::GetFontSize() * 0.72f, w = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, text).x + px(6, scale) * 2;
+float badge_width(const char *text, float scale, bool on) {
+    const float fs = ImGui::GetFontSize() * 0.72f;
+    return ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, text).x + px(6, scale) * 2 + (on ? fs + px(3, scale) : 0);
+}
+
+float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col, bool on) {
+    const float fs = ImGui::GetFontSize() * 0.72f, w = badge_width(text, scale, on);
+    float x = p.x + px(6, scale);
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + fs + px(6, scale)), kBadge);
-    dl->AddText(ImGui::GetFont(), fs, ImVec2(p.x + px(6, scale), p.y + px(3, scale)), col ? col : kDim, text);
+    if (on) check_mark(dl, ImVec2(x, p.y + px(3, scale)), fs, look::kLabel, fmaxf(1.5f, 2.0f * scale)), x += fs + px(3, scale);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x, p.y + px(3, scale)), col ? col : kDim, text);
     return w;
 }
 
@@ -520,7 +527,7 @@ float card_height(float w, float scale) {
     return roundf(w * 9.0f / 16.0f) + px(10, scale) + F + px(4, scale) + F * 0.82f * 2 + px(2, scale) + px(10, scale) + F * 0.72f + px(6, scale) + px(12, scale);
 }
 
-void names_line(const int *rows, const int *parts, int n) {
+void names_line(const int *rows, const int *parts, int n, ImU32 col) {
     char line[640] = "", more[64];
     size_t k = 0;
     for (int i = 0; i < n; i++) {
@@ -533,7 +540,7 @@ void names_line(const int *rows, const int *parts, int n) {
         }
         if (name[0]) k += (size_t)snprintf(line + k, sizeof line - k, "%s%s", k ? ", " : "", name);
     }
-    centered(line, look::kText);
+    centered(line, col ? col : look::kText);
 }
 
 const char *megabytes(uint64_t bytes, char out[24]) {

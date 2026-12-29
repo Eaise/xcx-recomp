@@ -64,6 +64,13 @@ static std::string entry_text;         // what the menu's text entry answers wit
 static int entry_answer, entries;
 extern "C" {
 void cat_refresh(void) {}
+static int watched;
+int cat_rows_clash(int, int) { return 0; }
+void cat_collection_notes_watch(void) { watched++; }
+int cat_collection_count(void) { return 0; }
+const CatCollection *cat_collection(int) { return NULL; }
+void cat_collection_notes_add(const CatCollection *, const char (*)[CAT_ID], int) {}
+void cat_id_list_add(CatIdList *, const char *) {}
 void cat_source_install(void) { installs_asked++; }
 void cat_showing(void) {}
 uint64_t cat_generation(void) { return gen; }
@@ -338,6 +345,13 @@ bool catalog_restart_bar(float, bool) {
 }
 
 void opt_section(const char *) {}
+// ---- the Collections tab (ui/catalog_collections_tab.cpp, tests/mod_catalog_collections_tab_check.cpp): only what it tells the footer
+namespace cattab { bool runs_script(int) { return false; } }
+static const char *a_on = "Turn on", *x_off;
+void collections_tab(float, bool, float) {}
+void collections_tab_opened(void) {}
+const char *collections_tab_hint(void) { return a_on; }
+const char *collections_tab_hint_x(void) { return x_off; }
 static ModsOrderState order_state;   // Load order's rows are ui/mods_page.cpp's (tests/mods_priority_check.cpp)
 static int let_go;
 bool mods_load_order(float, void (*)(const char *), bool (*)(const char *)) { return ImGui::TextUnformatted("[load order]"), true; }
@@ -961,7 +975,7 @@ static void kept_is_no_failure() {
 
 // The queue's note is read once: wherever the player is then, it is on the screen.
 static void a_note_shows_on_every_tab() {
-    for (int tab : {(int)TAB_LOAD_ORDER}) {
+    for (int tab : {(int)TAB_COLLECTIONS, (int)TAB_LOAD_ORDER}) {
         start();
         go("avail-a");
         press(X);
@@ -1737,6 +1751,35 @@ static void the_keyboard_finds_the_search() {
     press(ImGuiKey_GamepadL3);
 }
 
+// Both places a mod is switched in look after the collections' notes.
+static void collections_hear_of_switches() {
+    start();
+    int before = watched;
+    frames(1);
+    check(watched > before, "the window looks after the notes");
+    catalog_window_hide();
+    pad_page = true, before = watched;
+    frames(1);
+    check(watched > before, "and so does the launch pad");
+    pad_page = false;
+}
+
+static void collections_say_what_x_does() {
+    start();
+    press(ImGuiKey_GamepadR1);
+    check(seen("Turn on") && !seen("Turn off"), "Collections: no X while A does all there is");
+    x_off = "Turn off";
+    frame();
+    const Drawn *a = find_text("Turn on"), *x = find_text("Turn off"), *tabs = find_text("LB/RB"), *back = find_text("Back");
+    check(a && x && tabs && back && a->x < x->x && x->x < tabs->x && tabs->x < back->x, "with only some on, X turns off, beside A");
+    x_off = NULL;
+    a_on = NULL;
+    frame();
+    check(!seen("Turn on") && seen("LB/RB") && seen("Back"), "no collections: nothing to press A for");
+    a_on = "Turn on";
+    press(ImGuiKey_GamepadL1);
+}
+
 int main(void) {
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
@@ -1774,6 +1817,8 @@ int main(void) {
     off_is_a_filter();
     the_banner_comes_whole();
     a_check_mark_says_on();
+    collections_hear_of_switches();
+    collections_say_what_x_does();
     a_question_keeps_its_mods();
     filters_at_the_opening();
     a_pads_search();

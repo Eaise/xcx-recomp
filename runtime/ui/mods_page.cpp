@@ -18,6 +18,7 @@ extern "C" {
 #include "mod_library.h"
 #include "romfs_mods.h"
 #include "mod_whole.h"
+#include "mod_in_play.h"
 #include "bdat_merge.h"
 #include "map_overlay.h"
 #include "mod_ids.h"
@@ -66,6 +67,11 @@ static bool nav_vertical(bool down,bool repeat=true) {   // held, it repeats as 
                 ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp,repeat);
 }
 
+static bool starts_in_play(const char *id) {
+    const char *root=romfs_mods_dir();char dir[4300];
+    return root&&snprintf(dir,sizeof dir,"%s/%s",root,id)<(int)sizeof dir&&mod_in_play(dir);
+}
+
 // An enabled game-file mod left out (romfs_mods_unmet: as the file map decided), for its requirements or for a
 // number or key it gives something it adds: the line to show greyed, or NULL. Asked again when the mods change (a capability
 // switched, a mod updated or turned on) and once a second.
@@ -87,8 +93,10 @@ static const char *needs_of(const char *id,bool *red) {
     else if(unmet==ROMFS_MOD_VERSION&&why[0])snprintf(line[n],sizeof line[n],menu_text(UI_MODS_WRONG_VERSION),why,mod_whole_game_version());
     else if(unmet==ROMFS_MOD_VERSION)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_VERSIONS_BAD));
     else if(unmet==ROMFS_MOD_NUMBERED)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NUMBERED),why);
+    else if(RomfsMaking make;unmet==ROMFS_MOD_BUILDING&&romfs_mods_making(id,&make)&&!make.made)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_MAKING),make.done,make.total);
     else if(unmet==ROMFS_MOD_BUILDING)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_BUILDING));
     else if(unmet==ROMFS_MOD_READY)snprintf(line[n],sizeof line[n],"%s",menu_text(UI_MODS_READY));
+    else if(unmet==ROMFS_MOD_ROOM)snprintf(line[n],sizeof line[n],"%s",menu_text(starts_in_play(id)?UI_MODS_ROOM:UI_MODS_READY));
     else if(unmet==ROMFS_MOD_UNBUILT)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_UNBUILT),why);
     else if(unmet)snprintf(line[n],sizeof line[n],menu_text(UI_MODS_NEEDS),why);
     else line[n][0]=0;

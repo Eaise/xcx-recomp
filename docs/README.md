@@ -80,6 +80,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | Page | What it covers |
 |---|---|
 | [Installing mods in the catalog](mod-catalog/installing.md) | installing, updating and removing mods inside the game, and copying one in by hand |
+| [Collections](mod-catalog/setups.md) | sets of mods turned on, and off again, in one step |
 | [Installing a mod](installing-a-mod.md) | adding a mod step by step, turning it on and off, and what to try when it doesn't work |
 | [Bigger Item Stacks](bigger-item-stacks.md) | the mod that lets you hold 255 of an item instead of 99 |
 | [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |
@@ -130,6 +131,7 @@ Mods that add new content to the game: regions, enemies, collectibles and more. 
 | [Party AI Positioning](squad-positioning.md) | squad members who walk to a foe's back or side first, and how a mod adds arts to the list |
 | [Answered flags and options](mod-flag-answers.md) | flags a built-in feature answers or hears, and the numbers a mod gives a feature in `mod.json` |
 | [Settings pages](mod-settings.md) | a settings page for your mod in the mod catalog, from `mod.json` or Lua: sections, descriptions, translations; conditions in your tables that follow a setting without a restart; variants and table values picked by a setting |
+| [Files the game makes for a mod](mod-builds.md) | `"build"` in `mod.json`: files made on the player's PC from their own game, such as the facial hair heads |
 | [WebAssembly mods](wasm-mods.md) | a mod's script, or the box it draws on the field, in C or another language that compiles to WebAssembly: its functions, calls and limits, and making it ready |
 | [Pages in the game's menu](mod-screens.md) | a full page of your mod that opens from the game's own menu: lists, windows and texts in the game's look, with the controller |
 | [Mod logic](mod-logic.md) | game events and actions: a Lua mod that reacts to defeats, loads and areas without slowing the game |

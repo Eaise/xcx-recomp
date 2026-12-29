@@ -112,7 +112,7 @@ class ModState(unittest.TestCase):
         """Each folder of tools/data/builtin-mods, on: its features are, and nothing in its mod.json is refused."""
         # what a build of game version 2.0.0 has (runtime/boot.c); a mod that requires anything else is left out and fails here
         has = [f'cap {x} 1' for x in ('game-events', 'chest-events', 'mod-tutorials', 'mod-screens', 'mod-rules', 'creator-hairstyles', 'creator-facial-hair',
-                                         'answer-chest-bonus', 'wasm-draw', 'wasm-mods')]
+                                         'answer-chest-bonus', 'wasm-draw', 'wasm-mods', 'mod-builds')]
         for f in sorted((ROOT / 'tools/data/builtin-mods').glob('*/mod.json')):
             mod, features = f.parent.name, json.loads(f.read_text(encoding='utf-8')).get('features', [])
             with self.subTest(mod):

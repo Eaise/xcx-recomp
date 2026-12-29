@@ -288,7 +288,7 @@ typedef enum {
     UI_MODS_LOADING, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
-    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
+    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_MAKING, UI_MODS_AGAIN, UI_MODS_READY, UI_MODS_ROOM, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED,
     UI_MODS_KIND_ROMFS,
     UI_MODS_STATE_PARTS,
@@ -430,6 +430,9 @@ typedef enum {
     UI_WN_NAME,               // "What's new": the button that opens it, and where F1's B leads after its Try it or Credits
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
+    UI_WN_ALSO,               // "Also new": over the smaller highlights
+    UI_WN_EVERY,              // "Every change": over the list of all changes by area
+    UI_WN_MOD,                // "Mod:": before the title of a highlight that is a mod
     UI_WN_ROW, UI_WN_ROW_DESC,
     // What mods need of each other (runtime/mod_catalog_deps.c, mod_catalog_version.c): menu text
     UI_CAT_NEED_MISSING,      // %s: the needed mod, with its version range
@@ -544,7 +547,7 @@ typedef enum {
     UI_CAT_BLOCKED,           // %s: the mod; the reason follows
     UI_CAT_NEXT_LOAD, UI_CAT_NEXT_START,
     UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
-    UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
+    UI_CAT_REFUSED,           // %s: the mod, %s: one of the five below
     UI_CAT_LEFT_OFF,          // %s: a mod a refused change turned off and could not turn on again; UI_CAT_REFUSED follows
     UI_CAT_GRID_UPDATE, UI_CAT_GRID_UPDATE_TO,   // the tag on a card with an update; with its version (%s)
     UI_CAT_GRID_UPDATING, UI_CAT_GRID_REMOVING,   // a card's tag while the library works on it, no size known
@@ -598,7 +601,7 @@ typedef enum {
     UI_CAT_PAD_NONE_ON,
     UI_CAT_PAD_ALL_ON,
     UI_CAT_PAGE_ALWAYS_ON,
-    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
+    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_WHY_COOP_ROOM, UI_CAT_JOB_WHY_CANT_WRITE,
     UI_CAT_FNOTE_ARCHIVE,         // %s: a file's name
     UI_CAT_FNOTE_HEAD,            // the box's head
     UI_CAT_FNOTE_LEFT_OUT,        // %d: the most mods the catalog lists, %d: those it doesn't
@@ -813,6 +816,29 @@ typedef enum {
     UI_CAT_QUEUE_WITH,            // another mod of the same group was left out
     UI_CAT_QUEUE_LOST,            // the file that says what waits was damaged
     UI_CAT_SETS_RUNS_SCRIPT,      // at a mod in a list of what is installed or turned on
+    // the Collections tab (ui/catalog_collections_tab.cpp), from here
+    UI_CAT_TAB_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON, UI_CAT_SETS_ON_OF, UI_CAT_SETS_BY, UI_CAT_SETS_SHIPPED, UI_CAT_SETS_NO_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON_ASK, UI_CAT_SETS_NOTHING, UI_CAT_SETS_NEXT_START, UI_CAT_SETS_CANT, UI_CAT_SETS_ALL_OFF_NOTE,
+    // the catalog's own two
+    UI_CAT_SHELF_CORE_NAME, UI_CAT_SHELF_CORE_PITCH, UI_CAT_SHELF_CLASSIC_NAME, UI_CAT_SHELF_CLASSIC_PITCH,
+    UI_CAT_SHELF_CLASSIC_BY,
+    // headings of the box that asks, and what is wrong with a mod in it
+    UI_CAT_PLAN_DIFF_ON, UI_CAT_PLAN_DIFF_OFF, UI_CAT_PLAN_DIFF_NEXT_LOAD, UI_CAT_PLAN_DIFF_VERSION,
+    UI_CAT_PLAN_HAS_VERSION, UI_CAT_PLAN_CONFLICTS, UI_CAT_SETUP_NOT_INSTALLED_ID,
+    // how it went: the first line, then the second with those that apply and what stands between them
+    UI_CAT_COLL_TURNED, UI_CAT_COLL_NOTHING, UI_CAT_COLL_ALREADY, UI_CAT_COLL_MISSING, UI_CAT_COLL_OTHER,
+    UI_CAT_COLL_CANNOT, UI_CAT_COLL_BETWEEN,
+    // turning one off; WHY_*: why a mod stays on; NO_NOTE: every mod of it is on, but not through it; PARTS: %s a folded card, whose parts are not kept
+    UI_CAT_COLL_OFF_ASK, UI_CAT_COLL_OFF_NONE, UI_CAT_COLL_STAYS, UI_CAT_COLL_WHY_BEFORE, UI_CAT_COLL_WHY_ALSO,
+    UI_CAT_COLL_WHY_NEEDED, UI_CAT_COLL_NO_NOTE, UI_CAT_COLL_PARTS,
+    // the two lines after it
+    UI_CAT_COLL_TURNED_OFF, UI_CAT_COLL_NOTHING_OFF, UI_CAT_COLL_STILL_ON, UI_CAT_COLL_CANNOT_OFF,
+    // heading for what comes from the library, and the answer that leaves those out
+    UI_CAT_QUEUE_COLL_GETS, UI_CAT_QUEUE_COLL_HERE,
+    // after a mod's name: why it can't be installed with the others; VERSION: the library's, the range in words
+    UI_CAT_QUEUE_NO_NOWHERE, UI_CAT_QUEUE_NO_OFFLINE, UI_CAT_QUEUE_NO_TOO_NEW, UI_CAT_QUEUE_NO_READING,
+    UI_CAT_QUEUE_NO_VERSION, UI_CAT_QUEUE_NO_SITE, UI_CAT_QUEUE_NO_UNMET, UI_CAT_QUEUE_NO_OFF,
     UI_CAT_CLASH_ACK, UI_CAT_CLASH_ACKED, UI_CAT_CLASH_UNDO, UI_CAT_CLASH_TABLE, UI_CAT_TABLE_SQUAD_MISSIONS,
     UI_CAT_TABLE_SQUAD_TIME, UI_CAT_TABLE_SQUAD_LEVELS, UI_CAT_TABLE_SQUAD_REWARDS, UI_CAT_TABLE_SQUAD_CREDITS,
     UI_CAT_TABLE_SQUAD_EXP, UI_CAT_TABLE_SQUAD_ITEMS, UI_CAT_TABLE_SQUAD_TASKS, UI_CAT_TABLE_SQUAD_PROGRESS,
@@ -901,7 +927,7 @@ typedef enum {
     UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
-    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes the library of its .wasm
+    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes its library or files
     UI_CAT_P_MAKING_LINE,   // mod page layout: the action bar: the line under it
     UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
     UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start

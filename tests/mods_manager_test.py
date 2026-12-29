@@ -38,6 +38,7 @@ HAND_PLACED = ('Unburger Patch/romfs/bdat/a.bdat',
                'Loader Mod/Loader Mod/Mod.JSON', 'Loader Mod/Loader Mod/Cheats/EC4ED46BBC4A9EBB.txt',   # any case
                'Loader Mod/Loader Mod/Minimap/1_2.dds', 'Loader Mod/Loader Mod/MapScreen/1_2.dds',
                'Loader Mod/Loader Mod/Collectopedia/items/a.dds', 'Loader Mod/Loader Mod/Card/cover.webp',
+               'Loader Mod/Loader Mod/Collections/shelf.json',
                # its page, two languages of one file, and a name that is no language's
                'Loader Mod/Loader Mod/README.md', 'Loader Mod/Loader Mod/README.fr.md',
                'Loader Mod/Loader Mod/README.zh-Hans.md', 'Loader Mod/Loader Mod/CHANGELOG.md',
@@ -304,7 +305,7 @@ class ModsTest(unittest.TestCase):
         mods_dir = self.dest / 'mods'
         for rel in ('uncensor/mod.json', 'loader-mod/mod.json', 'loader-mod/cheats/EC4ED46BBC4A9EBB.txt',
                     'loader-mod/minimap/1_2.dds', 'loader-mod/mapscreen/1_2.dds',
-                    'loader-mod/collectopedia/items/a.dds', 'loader-mod/card/cover.webp',
+                    'loader-mod/collectopedia/items/a.dds', 'loader-mod/card/cover.webp', 'loader-mod/collections/shelf.json',
                     'loader-mod/README.md', 'loader-mod/README.fr.md', 'loader-mod/README.zh-Hans.md',
                     'loader-mod/CHANGELOG.md', 'loader-mod/pictures/1.png',
                     'loader-mod/Loader Mod/README.example.md', 'romfs-mod-2/mod.json', 'good/mod.json'):
@@ -312,7 +313,7 @@ class ModsTest(unittest.TestCase):
         self.assertFalse((mods_dir / 'loader-mod' / 'Loader Mod' / 'mod.json').exists())
         self.assertEqual((mods_dir / 'keep-top' / 'mod.json').read_bytes(), b'top')
         self.assertTrue((mods_dir / 'keep-top' / 'Keep Top' / 'mod.json').is_file())
-        self.assertLessEqual({'card', 'cheats', 'collectopedia', 'mapscreen', 'minimap', 'mod.json'},
+        self.assertLessEqual({'card', 'cheats', 'collections', 'collectopedia', 'mapscreen', 'minimap', 'mod.json'},
                              {q.name for q in (mods_dir / 'loader-mod').iterdir()})
         self.assertEqual(have['unburger-patch']['name'], 'Unburger Patch')
         self.assertFalse(have['unburger-patch']['enabled'])
@@ -822,7 +823,7 @@ class ModsTest(unittest.TestCase):
 
     INSTALLED, UPDATED, REMOVED, FAILED = 1, 2, 3, 4
     (NONE, OFFLINE, CHECKSUM, SPACE, IN_USE, NEEDS_GAME, NOT_LISTED, OTHER_SITE, LIST_TOO_NEW, KEPT_YOURS, SAME_ID, BAD_FILE,
-     CANT_WRITE, LUA_LIMIT, OTHER, STOPPED, FILES_LIMIT) = range(17)
+     CANT_WRITE, LUA_LIMIT, OTHER, STOPPED, FILES_LIMIT, COOP_ROOM) = range(18)
 
     def last(self, entries, script, **env):
         """[(id, outcome, reason)] after each step of script, the steps run on their own library."""
@@ -833,7 +834,7 @@ class ModsTest(unittest.TestCase):
     def test_the_header_numbers_the_reasons_as_these_tests_do(self):
         text = (ROOT / 'runtime' / 'mod_library.h').read_text(encoding='utf-8')
         names = re.findall(r'MODLIB_WHY_(\w+)(?: = 0)?,? *(?://.*)?\n', text[text.index('MODLIB_WHY_NONE = 0'):text.index('};', text.index('MODLIB_WHY_NONE = 0'))])
-        self.assertEqual([getattr(self, n) for n in names], list(range(17)))
+        self.assertEqual([getattr(self, n) for n in names], list(range(18)))
 
     def test_why_an_install_failed(self):
         good, files = self.hosted('good', {'mod.ini': self.INI % b'good', 'main.lua': b'x=1'})

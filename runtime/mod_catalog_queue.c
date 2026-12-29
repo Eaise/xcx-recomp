@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mod_catalog_collection_off.h"
 #include "mod_catalog_found.h"
 #include "mod_catalog_job.h"
 #include "mod_catalog_source.h"
@@ -19,6 +20,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 typedef struct {
     CatGetPlan plan;   // as the player said yes to it; while CHANGED, as it is now
     int turn_on;
+    char collection[CAT_ID];   // the one it turns on for, "" none
     int state;         // CAT_QUEUE_*
     int started;       // WORKING: the library has it
     int serial;        // the library's number for it (modlib_install_set), kept after a failure
@@ -53,13 +55,17 @@ static void drop_first(void) {
     if (!count) behind = 0;
 }
 
-int cat_queue_add(const CatGetPlan *plan, int turn_on) {
+int cat_queue_add(const CatGetPlan *plan, int turn_on) { return cat_queue_add_for(plan, turn_on, ""); }
+
+int cat_queue_add_for(const CatGetPlan *plan, int turn_on, const char *collection) {
     if (plan->cant_id[0]) return 0;
     if (!plan->n || (!plan->fetch && !turn_on)) return 1;   // what it asks for came with another install
     const char *id = plan->item[plan->n - 1].id;
     for (int i = 0; i < count; i++)
         if (!queue[i].canceled && !strcmp(mod_id(&queue[i]), id)) {
-            queue[i].turn_on |= turn_on;
+            Install *q = &queue[i];
+            if (collection[0] && !q->collection[0] && !q->turn_on) snprintf(q->collection, sizeof q->collection, "%s", collection);
+            q->turn_on |= turn_on;
             return 1;
         }
     if (count == CAT_QUEUE_MAX) {
@@ -69,6 +75,7 @@ int cat_queue_add(const CatGetPlan *plan, int turn_on) {
     Install *q = &queue[count++];
     memset(q, 0, sizeof *q);
     q->plan = *plan, q->turn_on = turn_on, q->state = CAT_QUEUE_WORKING;
+    snprintf(q->collection, sizeof q->collection, "%s", collection);
     rt_log("mod queue: %s %d to download%s", id, plan->fetch, turn_on ? ", to turn on" : "");
     return 1;
 }
@@ -240,19 +247,43 @@ static int left_off(const Install *q, const char *why) {
     return 0;
 }
 
+// Notes what turned on for a collection, so that turning it off takes these along and no others.
+static CatIdList on_for;            // for cat_queue_collection_on
+static char on_for_id[CAT_ID];
+int cat_queue_collection_on(char id[CAT_ID], CatIdList *out) {
+    if (!on_for.count) return 0;
+    memcpy(id, on_for_id, CAT_ID);
+    *out = on_for;
+    on_for.count = 0;
+    return 1;
+}
+static void note_for(const Install *q, const CatIdList *turned) {
+    if (q->collection[0]) {
+        if (strcmp(on_for_id, q->collection)) on_for.count = 0, snprintf(on_for_id, sizeof on_for_id, "%s", q->collection);
+        for (int i = 0; i < turned->count; i++) cat_id_list_add(&on_for, turned->id[i]);
+    }
+    for (int i = 0; q->collection[0] && turned->count && i < cat_collection_count(); i++)
+        if (!strcmp(cat_collection(i)->id, q->collection))
+            return cat_collection_notes_add(cat_collection(i), (const char (*)[CAT_ID])turned->id, turned->count);
+}
+
 // Turns row on with what it needs: only what the question listed changes. 0 when it stays off, and is told.
 static int turn_on(const Install *q, int row) {
     static CatPlan p;
+    cat_collection_notes_watch();   // one that came back off is out of the collections' notes: on again, it is the player's own
     cat_plan_on(&row, 1, &p);
     if (p.blocked[0]) return left_off(q, p.blocked);
     int listed = 1;
     for (int i = 0; i < p.turn_on_count; i++) listed &= has_on(&q->plan, &p, i);
     for (int i = 0; i < p.turn_off_count; i++) listed &= goes_off(&q->plan, cat_row(p.turn_off[i])->id);
     if (!listed) return left_off(q, menu_text(UI_CAT_QUEUE_WHY_MORE));
+    static CatIdList turned;   // whole mods that were off
+    turned.count = 0;
     for (int i = 0; i <= p.turn_on_count + p.turn_off_count; i++) {
         const int off = i < p.turn_off_count, k = i - p.turn_off_count;
         const int it = off ? p.turn_off[i] : k < p.turn_on_count ? p.turn_on[k] : row;
         (void)modlib_refusal();   // one left by another switch is not this one's
+        if (!off && !cat_row(it)->on) cat_id_list_add(&turned, cat_row(it)->id);
         if (!(!off && k < p.turn_on_count ? cat_plan_switch(&p, k, 1) : cat_set_on(it, !off))) continue;
         char why[300], t[400];
         const int reason = modlib_refusal();
@@ -265,6 +296,7 @@ static int turn_on(const Install *q, int row) {
         }
         return left_off(q, t);   // one it needs is still off: neither goes on
     }
+    note_for(q, &turned);
     rt_log("mod queue: %s is on, %d more on, %d off", cat_row(row)->id, p.turn_on_count, p.turn_off_count);
     return 1;
 }

@@ -91,6 +91,8 @@ int mod_oldver_line(const ModOldver *o, int i, char *out, size_t cap) {
 static std::string status;   // the mod's line about the loaded save
 int mod_status_line(const char *, char *out, size_t cap) { return snprintf(out, cap, "%s", status.c_str()); }
 int cat_set_on(int, int) { return 0; }
+static int asked_again;
+int cat_again(int) { return asked_again++, 0; }
 int cat_set_on_part(int, int) { return 0; }
 static CatSetting parts[8];   // the parts of rows[0] that are here
 static int part_count;
@@ -615,6 +617,34 @@ static void the_switch_has_its_line() {
     frames(3);
     press(ImGuiKey_GamepadFaceUp);
     check(seen("Not installed") && toggles == 3, "one that isn't here has no switch: X asks to install it");
+}
+
+// Files the game makes for a mod: the bar says how far they are, and has Try again when they could not be made.
+static void what_the_game_makes() {
+    CatRow *r = start("made", CAT_F_DATA | CAT_F_BUILTIN);
+    r->making = 2, snprintf(r->fyi, sizeof r->fyi, "3 of 7 done");
+    open();
+    check(times("3 of 7 done") == 2 && !seen("Try again"), "being made: how far, in the bar and under Compatibility");
+    check(seen(menu_text(UI_CAT_P_MAKING)) && !seen(menu_text(UI_CAT_P_MAKING_LINE)), "the bar is that of a mod being made ready, without the line about seconds");
+    check(seen(menu_text(UI_CAT_PAGE_APPLIES_RESTART)) && !seen(menu_text(UI_CAT_PAGE_APPLIES_LIVE)), "used from the next start, though its switch works at once later");
+    r->making = 0, r->fyi[0] = 0, r->again = 1, r->health = CAT_HEALTH_BLOCKED, snprintf(r->health_why, sizeof r->health_why, "The disk is full"), gen++;
+    frames(3);
+    check(seen("The disk is full") && seen("Try again"), "it could not be made: why, and the button");
+    asked_again = 0;
+    press(ImGuiKey_GamepadFaceDown);
+    check(asked_again == 1, "A asks for it once more");
+    waits_says = "A setting waits", gen++, frames(3);
+    check(seen("Try again") && seen("The disk is full") && !seen("A setting waits"), "a setting that waits for a restart leaves the button: a restart may not make the files");
+    r->waits = CAT_WAITS_UPDATE | CAT_WAITS_QUEUED, waits_says = "Another version waits", gen++, frames(3);
+    check(seen("Another version waits") && !seen("Try again"), "another version that waits for the restart does not: it may be the one that works");
+    r->waits = 0, waits_says.clear();
+    snprintf(lib.last_id, sizeof lib.last_id, "%s", r->id), lib.last_outcome = MODLIB_DONE_UPDATED, lib.last_kind = MODLIB_JOB_UPDATE, gen++, frames(3);
+    check(seen("Try again") && times("The disk is full") == 2 && !seen("Updated"), "just updated: the reason stays");
+    lib = {};
+    snprintf(r->version, sizeof r->version, "2.1"), g_tab = TAB_CHANGELOG, gen++, frames(3);
+    check(!seen("Active") && seen("Installed"), "its version is not in use");
+    r->on = 0, r->again = 0, gen++, frames(3);
+    check(!seen("Try again"), "not while the mod is off");
 }
 
 static void a_refusal_is_a_line() {
@@ -2029,6 +2059,7 @@ int main(void) {
     credits_and_links();
     chips_say_where_it_is_from();
     the_switch_has_its_line();
+    what_the_game_makes();
     a_refusal_is_a_line();
     the_right_pane_is_in_reach();
     who_needs_it_is_no_line();

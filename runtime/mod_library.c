@@ -8,7 +8,7 @@
 //   mods/<id>/mod.json       ... naming no script, without mod.ini and romfs/: a mod of data or rules alone, on when
 //                            listed in romfs-enabled.txt as a game-file mod is (data_only)
 //   mods/<id>/library.ini    name, author, version and kind of a mod either manager installed
-//   mods/<id>/mod.json       ... alone, naming no script: a mod of settings or rules, on when listed in
+//   mods/<id>/mod.json       ... alone, naming no script: a mod of settings, rules or collections, on when listed in
 //                            romfs-enabled.txt (data_only)
 //   mods/<id>/mod.json       cheats/, card/ and the rest of MOD_ROOT: what the game reads from a mod's own folder
 //                            (MOD_ROOT, mod_zip.h), from beside the romfs folder of a zip, or of a mod unpacked by hand
@@ -43,6 +43,7 @@
 #include "coop_couch.h"
 #include "mod_journal.h"
 #include "mod_json.h"
+#include "mod_room.h"
 #include "mod_state.h"
 #include "mod_version.h"
 #include "platform/platform.h"
@@ -1213,7 +1214,7 @@ static void normalise_one(const char *name, int kind) {
                             "letters, digits, '.', '_' and '-'.%s", name, NULL);
                 return;
             }
-            if (data_only(top)) {          // a mod of settings or rules alone: the same
+            if (data_only(top)) {          // a mod of settings, rules or collections alone: the same
                 if (mod_id_device(name, strlen(name))) device_note(name);
                 else if (!valid_id(name))
                     note(MODLIB_NOTE_NAME, "\"%s\" in the mods folder is not read: a mod's folder name may have only lowercase "
@@ -2598,7 +2599,16 @@ static int set_place(const Entry *e, Placed *at) {
 // Whether a copy of the mod's files taken now would pull them from under this run.
 static int runs(const char *id) { return mod_journal_ran(id); }
 
-// The mods of the set that run now: their new versions wait for the next start, as one group. After the others are placed, so what they
+static int is_on(const char *id) { return in_list("enabled.txt", id) || in_list("romfs-enabled.txt", id); }
+
+// Whether the downloaded version of a mod isn't for co-op and this game is in a room: put in its place it would start there.
+static int room_refuses_staged(const char *id) {
+    char folder[80];
+    snprintf(folder, sizeof folder, ".install-%s", id);
+    return mod_room_keeps_out(folder);
+}
+
+// The mods of the set that run now, or whose new version can't come in now: their new versions wait for the next start, as one group. After the others are placed, so what they
 // need is there whatever cuts this off. 0 when they can't: then they stay as they are.
 static int set_wait(const Entry *e, const Placed *at) {
     static char staged[MODLIB_SET_MAX][4200];
@@ -2661,7 +2671,7 @@ static void install_set(void) {
         join(dir, sizeof dir, root(), set.id[i]);
         if (!set.yes[i] && put_ask(&e[i].row, dir)) return set_end(MODLIB_SET_ASKED);
         if (set_stopped(i, &e[i])) return;
-        at[i].waits = exists(dir) && runs(set.id[i]);
+        at[i].waits = exists(dir) && (runs(set.id[i]) || (is_on(set.id[i]) && room_refuses_staged(set.id[i])));
         at[i].had = at[i].waits;
     }
     mod_zip_stop = NULL;
@@ -2778,8 +2788,6 @@ static int newer_held(const Leftovers *l, int i, const char *id) {
     }
     return 0;
 }
-
-static int is_on(const char *id) { return in_list("enabled.txt", id) || in_list("romfs-enabled.txt", id); }
 
 // Whether XCX Setup installed a mod under this id (mods/library.json).
 static int setup_has(const char *id) {
@@ -2915,6 +2923,7 @@ static void remove_job(const char *id) {
         // renamed first, so a file the game still has open cannot keep a half-deleted mod under its own name
         snprintf(old, sizeof old, "%s/.gone-%s-%llu", root(), id, (unsigned long long)stamp());
         moved = rename_folder(dir, old, 0);
+        if (moved == PLAT_FS_OK) romfs_mods_unmake(id, old);   // what the game made for it goes too: its mod.json there says what that is
     }
     const int stays = !off || moved != PLAT_FS_OK;
     for (int i = 0; i < 3; i++) {
@@ -2983,10 +2992,13 @@ static void back_job(const char *id) {
     for (int i = 0; i < view.count; i++)
         if (!strcmp(view.rows[i].id, id) && view.rows[i].name[0]) memcpy(name, view.rows[i].name, sizeof name);
     plat_mutex_unlock(&lock);
+    char before[80];
+    snprintf(before, sizeof before, ".versions/%s", id);
+    const int waits = runs(id) || (is_on(id) && mod_room_keeps_out(before));   // looked at before it moves
     const ModJournalItem item = {id, NULL, copy_why(dir, source) != MODLIB_ASK_NONE};
     if (!mod_journal_put(root(), &item, 1))
         return installed_message(id, 1, "%s could not go back: the version before could not be moved.%s", name, NULL, MODLIB_DONE_FAILED, write_why(0));
-    if (runs(id)) {
+    if (waits) {
         rt_log("mod library: %s goes back to the version before at the next start", id);
         return installed_message(id, 0, "%s goes back to the version before at the next start of the game.%s", name, NULL, MODLIB_DONE_UPDATED, MODLIB_WHY_NONE);
     }
@@ -3440,6 +3452,13 @@ static int set_listed(int scripts, const char *id, int on) {
     return ok || in_list(scripts ? "enabled.txt" : "romfs-enabled.txt", id) == on;   // it may have said so before
 }
 
+static int room_refused(const char *id) {
+    set_message(1, "%s stays off: it isn't for co-op. Turn it on after you leave the co-op room.%s", id, NULL);
+    rt_log("mod library: %s stays off: it isn't for co-op, and a co-op room is on", id);
+    refusal = MODLIB_WHY_COOP_ROOM;
+    return 0;
+}
+
 static int set_enabled_now(const char *id, int on) {
     char kind[8] = "";   // copied: the view may change once the lock is dropped
     plat_mutex_lock(&lock);
@@ -3447,6 +3466,8 @@ static int set_enabled_now(const char *id, int on) {
         if (!strcmp(view.rows[i].id, id) && view.rows[i].installed) memcpy(kind, view.rows[i].kind, sizeof kind);
     plat_mutex_unlock(&lock);
     if (!kind[0]) return 0;
+    const int comes_on = on && !is_on(id);
+    if (comes_on && mod_room_keeps_out(id)) return room_refused(id);
     char dir[4200];
     join(dir, sizeof dir, root(), id);
     if (on && (!strcmp(kind, "lua") || script_mod(dir)) && !in_list("enabled.txt", id)) {
@@ -3482,6 +3503,12 @@ static int set_enabled_now(const char *id, int on) {
         set_message(1, "%s could not be turned %s: its list of mods could not be written (the log says why).", id,
                     on ? "on" : "off");
         refusal = MODLIB_WHY_CANT_WRITE;
+    }
+    // a room that was opened meanwhile, and had no reason yet not to be (mod_room.h): off again. A line that stays all the same starts nothing
+    // (ROMFS_MOD_ROOM)
+    if (ok && comes_on && mod_room_keeps_out(id)) {
+        if (!set_listed(scripts, id, 0) | (script_mod(dir) && !set_listed(!scripts, id, 0))) rt_log("mod library: %s could not be turned off again", id);
+        ok = room_refused(id);
     }
     plat_mutex_lock(&lock);
     for (int i = 0; i < view.count; i++)

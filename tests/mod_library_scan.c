@@ -23,6 +23,7 @@
 // same after it was written once, with catalog.txt never written, "kept:<name>" a file of that name can't be deleted,
 // "stuck:<start>[,<start>]" no folder whose name starts so can be renamed, "flush-stop:<n>" the player cancels as the n-th file is flushed; "flushes <n>" with a start: how many were tried.
 // "read-stop:<name>": the player cancels as the first block of a file of that name is read ("reads <n>": blocks of it), "unpack-stop:<name>" as it is written out of its archive.
+// "room on", "room off" and "room late" are the co-op room for the steps after them.
 // XCX_TEST_LISTED=<start>: when "stuck:" first refuses a folder, those whose names start so are gone, as XCX Setup's listing deletes them.
 //
 //   mod_library_scan.exe                      the mods folder is XCX_MOD_DIR
@@ -179,6 +180,19 @@ void rt_log(const char *fmt, ...) {
     }
 }
 void rt_mods_shutdown(void) {}
+// A co-op room (runtime/online_route.c stands behind mod_room_on) and what a mod's folder says of co-op, from its mod.json. The steps "room on",
+// "room off", and "room late": one that opens right after the next look at it, as while a switch is under way.
+static int room, room_looks;
+int mod_room_on(void) { return room == 1 || (room == 2 && room_looks++); }
+int mod_room_never(const char *folder) {
+    char path[4300];
+    uint64_t n = 0;
+    snprintf(path, sizeof path, "%s/%s/mod.json", getenv("XCX_MOD_DIR"), folder);
+    char *text = (char *)plat_file_read(path, &n);
+    const int never = text && strstr(text, "\"coop\": \"never\"");
+    free(text);
+    return never;
+}
 // runtime/mod_state.c's: this game has every capability but these
 int mod_capability_on(const char *name) { return strcmp(name, "globe") && strcmp(name, "from-the-future"); }
 const char *mod_fetch(const char *url, const char *path, uint64_t max, void (*progress)(uint64_t, uint64_t, void *),
@@ -513,6 +527,7 @@ int main(int argc, char **argv) {
                 printf("refusal %d\n", modlib_refusal());
                 printf("read once %d\n", modlib_refusal());
             }
+            else if (!strcmp(verb, "room")) room = !strcmp(id, "on") ? 1 : !strcmp(id, "late") ? 2 : 0, room_looks = 0;
             else if (!strcmp(verb, "about")) {
                 rescan();
                 for (int i = 0; i < view.count; i++)

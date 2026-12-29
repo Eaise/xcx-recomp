@@ -85,8 +85,10 @@ struct PickItem {
 bool pick_list(const char *id, const char *shown, const PickItem *items, int n, int *sel, float scale);
 // True while a pick list is open (and on the frame it closed): the window leaves B and its footer to it.
 bool pick_list_open(void);
-// A flat badge at p (its text in col, 0 = kDim, on a dark plate); returns its width.
-float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col = 0);
+// A flat badge at p (its text in col, 0 = kDim, on a dark plate); returns its width. on: a small check mark before the text, for a
+// mod that is on in a list that also has others.
+float badge(ImDrawList *dl, ImVec2 p, const char *text, float scale, ImU32 col = 0, bool on = false);
+float badge_width(const char *text, float scale, bool on = false);
 // The mark of a mod that is on: a white check on a teal plate with a cyan rim, its top right corner at p; returns its
 // width. A mod that is off has no mark.
 float on_mark(ImDrawList *dl, ImVec2 p, float scale);
@@ -131,8 +133,8 @@ void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 
 // Megabytes as a player reads them: "14", "2.6", "0.1" for anything smaller.
 const char *megabytes(uint64_t bytes, char out[24]);
 // The mods of a list in a box, one after the other, and how many there are besides. parts: the one part of each that is meant
-// (CatPlan.turn_on_part), NULL for whole rows.
-void names_line(const int *rows, const int *parts, int n);
+// (CatPlan.turn_on_part), NULL for whole rows. col 0: the menu's text.
+void names_line(const int *rows, const int *parts, int n, ImU32 col = 0);
 
 // ---- over a mod's page
 // The band over a mod's page (the map screen's): the mods LB / RB (Q / E) lead to at its sides, the page's own between them with its

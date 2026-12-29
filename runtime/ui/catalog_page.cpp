@@ -772,7 +772,8 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
         dot_line(t, kit::kHealthNote, look::kText, scale);
     } else if (cat_row_in(r, CAT_CATEGORY_CHEATS)) dot_line(menu_text(UI_CAT_P_CASUAL), kit::kHealthNote, look::kText, scale);
     dot_line(menu_text(r->coop == CAT_COOP_NEVER ? r->applies == CAT_APPLIES_LIVE && !(r->flags & CAT_F_BUILTIN) ? UI_CAT_P_COOP_NEVER_LIVE : UI_CAT_P_COOP_NEVER : r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
-    const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
+    // files being made are used from the next start, whatever its switch does once they are there
+    const int ap = r->making == 2 ? CAT_APPLIES_RESTART : r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
     dot_line(menu_text(kAppliesText[ap]), ap == CAT_APPLIES_LIVE ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
 }
 
@@ -791,7 +792,7 @@ static void performance(const CatRow *r, float scale) {
 
 // ---- the action bar
 
-enum { BTN_NONE, BTN_INSTALL, BTN_UPDATE, BTN_RESTART, BTN_OPEN, BTN_FILES };   // FILES: the downloaded files that were found
+enum { BTN_NONE, BTN_INSTALL, BTN_UPDATE, BTN_RESTART, BTN_OPEN, BTN_AGAIN, BTN_FILES };   // FILES: the downloaded files that were found
 enum { X_NONE, X_COPY, X_OPEN };
 
 struct Bar {
@@ -975,7 +976,7 @@ static Bar bar_of(const CatRow *r) {
         b.sw = 1, b.sw_right = true;
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_CAT_P_MAKING));
         b.head_col = look::kText;
-        snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_MAKING_LINE));
+        snprintf(b.line, sizeof b.line, "%s", r->making == 2 ? r->fyi : menu_text(UI_CAT_P_MAKING_LINE));   // files: how far they are
     } else if (r->on) {
         b.sw = 1, b.sw_right = true;
         snprintf(b.head, sizeof b.head, "%s", menu_text(UI_MENU_ON));
@@ -1002,7 +1003,13 @@ static Bar bar_of(const CatRow *r) {
         snprintf(b.head, sizeof b.head, "%s", t);
         if (b.cap && on_part()) b.cap = NULL, snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_PN_WHOLE_LINE));   // X is the part's
     }
-    if (!pending && cat_waits_line(r, t, sizeof t)) {   // an update that came, or a setting read at start
+    const bool made = r->on && (r->again || r->making);
+    if (!pending && r->on && r->again) {   // its library or files could not be made: why, and Try again
+        snprintf(b.line, sizeof b.line, "%s", r->health_why);
+        b.cap = NULL, b.line_col = kBadText, b.button = BTN_AGAIN;
+    }
+    // an update that came, or a setting read at start; a setting not over Try again, which a restart may not do by itself
+    if (!pending && (!(r->on && r->again) || (r->waits & CAT_WAITS_UPDATE)) && cat_waits_line(r, t, sizeof t)) {
         snprintf(b.line, sizeof b.line, "%s", t);   // through t: without a wait it empties what it is given
         b.cap = NULL, b.line_col = kPendText;
         if (cat_restart_state() != CAT_RESTART_STARTED) b.button = BTN_RESTART;
@@ -1029,7 +1036,7 @@ static Bar bar_of(const CatRow *r) {
     modlib_status(&st);
     if (!busy && job.why[0]) {
         b.cap = NULL, b.line_col = cat_job_line(&job, b.line, sizeof b.line) ? kit::kCaution : kSub;
-    } else if (!busy && !(r->waits & CAT_WAITS_UPDATE) && !(r->flags & CAT_F_UPDATE) && !strcmp(st.last_id, r->id) && st.last_outcome == MODLIB_DONE_UPDATED &&
+    } else if (!busy && !made && !(r->waits & CAT_WAITS_UPDATE) && !(r->flags & CAT_F_UPDATE) && !strcmp(st.last_id, r->id) && st.last_outcome == MODLIB_DONE_UPDATED &&
                st.last_kind == MODLIB_JOB_UPDATE) {
         if (r->version[0]) snprintf(b.line, sizeof b.line, menu_text(UI_CAT_JOB_UPDATED), r->version);   // off: nothing waits
         else snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_LIBRARY_UPDATED));
@@ -1137,7 +1144,7 @@ static bool bar_btn(const char *id, ImVec2 a, ImVec2 b, const char *label, const
 static const char *button_label(int button) {
     const CatOwn *own = button == BTN_FILES ? cat_own(g_row) : NULL;
     if (own) return files_word(own);
-    return menu_text(button == BTN_INSTALL ? UI_MODS_INSTALL : button == BTN_UPDATE ? UI_MODS_UPDATE : button == BTN_OPEN ? UI_CAT_JOB_OPEN_PAGE : UI_MODS_RESTART);
+    return menu_text(button == BTN_INSTALL ? UI_MODS_INSTALL : button == BTN_UPDATE ? UI_MODS_UPDATE : button == BTN_OPEN ? UI_CAT_JOB_OPEN_PAGE : button == BTN_AGAIN ? UI_MODS_AGAIN : UI_MODS_RESTART);
 }
 
 static void open_page(const CatRow *r, const char *url) {
@@ -1165,6 +1172,9 @@ static void do_button(int row, const CatRow *r, int button, void (*toggle)(int))
     } else if (button == BTN_OPEN) {
         g_part_url[0] = 0;
         open_page(r, r->homepage);
+    } else if (button == BTN_AGAIN) {
+        rt_log("catalog: try again for %s", r->id);
+        if (cat_again(row) < 0) rt_log("catalog: %s was not asked for again", r->id);
     } else if (button == BTN_RESTART) {
         rt_log("catalog: restart now from %s's page", r->id);
         catalog_restart_request();
@@ -1678,7 +1688,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
 UiTextId catpage::version_pill(const CatRow *r) {
     if (r->flags & CAT_F_AVAILABLE) return UI_CAT_P_NOT_INSTALLED;
     if ((r->waits & CAT_WAITS_UPDATE) && !(r->waits & CAT_WAITS_QUEUED)) return UI_CAT_PAGE_NEXT_START;   // its files were replaced while it runs
-    if (!r->on == !switch_waits(r) || r->making) return UI_CAT_FILE_INSTALLED;   // off, being made ready, or on from the next start or load: not in use now
+    if (!r->on == !switch_waits(r) || r->making || r->again) return UI_CAT_FILE_INSTALLED;   // off, being made ready or could not be, or on from the next start or load: not in use now
     return UI_CAT_P_ACTIVE_PILL;
 }
 ImU32 catpage::pill_plate(UiTextId pill) {
