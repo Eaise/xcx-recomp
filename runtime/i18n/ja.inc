@@ -678,7 +678,8 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_TEX_VRAM_PRESSURE] = "テクスチャメモリのしきい値",
     [UI_MENU_TEX_VRAM_PRESSURE_DESC] = "GPUメモリ使用率がこの値を超えると、解放済みのテクスチャをキャッシュから削除します。値が低いほど再読み込みが増える場合があります。0で無効にします。",
     [UI_MENU_UI_FIT] = "ワイド画面にUIを合わせる",
-    [UI_MENU_UI_FIT_DESC] = "16:9より横長の画面でUIの縦横比を保ちます。オフにすると横に伸びます。3D表示はワイドのままです。",
+    [UI_MENU_UI_FIT_DESC] = "UIの幅を16:9または21:9に制限します。Fullでは画面の横幅いっぱいに引き伸ばします。3D表示はワイドのままです。",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     // ---- in-game updates (ui/update_ui.cpp)
     [UI_UPD_PLATE_AVAILABLE] = "%s が利用可能",
     [UI_UPD_PLATE_IMPORTANT] = "%s が利用可能 · 重要な修正",
