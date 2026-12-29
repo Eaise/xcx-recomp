@@ -89,6 +89,8 @@ int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWa
     snprintf(r->needs[0].id, CAT_ID, "%s", page_needs);
     return r->need_count = 1;
 }
+static int saves_box;   // the question before a save loads is up
+int saves_need_asking(int *slot) { (void)slot; return saves_box; }
 static const char *list_needs;   // the list's "requires" of core
 int modlib_requires(const char *id, char out[MODLIB_REQUIRES_CAP]) {
     out[0] = 0;
@@ -189,7 +191,7 @@ static void clear(void) {
     memset(g_rows, 0, CAT_MODS_MAX * sizeof *g_rows), g_count = g_setting_count = 0;
     memset(&lib, 0, sizeof lib), memset(&set, 0, sizeof set);
     lib.index_ok = 1, room = -1, page_of = NULL, refusal = 0, refused_id[0] = 0, sets = stops = asks = 0, asked[0] = 0;
-    count = behind = 0, said[0] = 0, stopped = 0;
+    count = behind = 0, said[0] = 0, stopped = 0, saves_box = 0;
 }
 
 // ---- the plan
@@ -509,6 +511,12 @@ static void changes(void) {
     ask("pack", 1), tick(), lib_ends(MODLIB_SET_DONE, 0), snprintf(refused_id, sizeof refused_id, "pack"), tick(), tick();
     CHECK(!row("pack")->on && !row("core")->on && row("rival")->on, "all as it was");
     g_source = NULL;
+
+    three();   // the question before a save loads is up: the rows stay as it read them
+    ask("pack", 1), tick(), lib_ends(MODLIB_SET_DONE, 0), saves_box = 1, tick(), now += ROWS_MS, tick(), tick();
+    CHECK(count == 1 && !row("pack")->on, "it waits for the box");
+    saves_box = 0, tick();
+    CHECK(!count && row("pack")->on, "then it goes on");
 
     three();   // the rows never show it
     ask("pack", 1), tick();

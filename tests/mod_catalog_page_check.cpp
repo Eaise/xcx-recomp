@@ -100,9 +100,18 @@ int mod_ui_text(const char *, const char *l, const char *key, char *out, size_t 
     const auto i = ui_texts.find(std::string(l) + "/" + key);
     return i == ui_texts.end() ? 0 : (snprintf(out, cap, "%s", i->second.c_str()), 1);
 }
+static int saves, part_saves;   // how many saves need rows[0], and its part "probe"
+int cat_saves_of(int) { return saves; }
+int cat_saves_of_mod(const char *id) { return !strcmp(id, "kit.probe") ? part_saves : 0; }
+int cat_part_id(int row, const char *part, char *out, size_t cap) { return snprintf(out, cap, "%s.%s", rows[row].id, part), 1; }
+void cat_saves_line(int n, int, char *out, size_t cap) { snprintf(out, cap, "[%d saves ask]", n); }
+static const char *saves_say;   // what the mod says about saves
+const char *cat_saves_sentence(const CatRow *) { return saves_say; }
 static int kept_entries, forgotten;   // what the loaded save's state keeps for the mod
 int mod_state_has(const char *) { return kept_entries; }
 static std::string state_id, forgot_id;   // the id in the mod's mod.json ("" none), and whose data was dropped
+static int save_needs_it;   // the save in play needs the mod
+int mod_state_needed(const char *id) { return save_needs_it && (state_id.empty() || state_id == id); }
 int mod_rules_forget(const char *owner) { const int n = kept_entries; return forgot_id = owner, forgotten++, kept_entries = 0, n; }
 int mod_manifest_look(const char *, ModManifest *m) { return state_id.empty() ? 0 : (snprintf(m->id, sizeof m->id, "%s", state_id.c_str()), 1); }
 void mod_manifest_free(ModManifest *) {}
@@ -784,11 +793,17 @@ static void remove_names_who_needs_it() {
     check(y_of("Remove The Mod?") < y_of("need it and stop") && y_of("need it and stop") < y_of("only you can"), "one under the other");
     check(y_of("only you can") + 16 < y_of(menu_text(UI_CAT_P_TAB_OVERVIEW)), "inside the bar");
     check(seen("card goes with its files"), "and that its card goes too");
+    saves = 2, frames(2);
+    check(seen("2 of your saves need it") && seen("card goes with its files"), "also with saves that need it");
+    saves = 0;
     rows[0].source = CAT_SRC_NEXUS, frames(2);
     check(seen("card goes with its files"), "a copy from elsewhere the library doesn't list: the same");
     rows[0].flags |= CAT_F_LISTED;
     frames(2);
     check(seen("settings are kept for a reinstall") && !seen("only you can"), "a mod of the library can come back from there");
+    saves = 2, frames(2);
+    check(seen("need it and stop") && seen("2 of your saves need it"), "with the saves that need it");
+    saves = 0;
     width = 900;
     ask(5, "A Mod With A Name That Goes On And On And On Until It Is Very Long Indeed, Number %d");
     float end = 0;
@@ -1253,6 +1268,26 @@ static void wide_tables() {
     check(!seen("Active") && seen("\xc3\xa9"), "a word as long as a file: broken, and nothing else shows");
 }
 
+// How many saves need the mod: in place of the author's sentence under "If you turn it off", else under Compatibility, never both.
+static void the_saves_that_need_it() {
+    start("holds", CAT_F_DATA);
+    const auto times = [](const char *t) {
+        int n = 0;
+        for (const Drawn &d : drawn) n += d.text.find(t) != std::string::npos;
+        return n;
+    };
+    readme = "Text.\n\n## Turning it off\n\n<!-- turn-off -->\nYour saves keep working.\n";
+    open();
+    check(seen("Your saves keep working.") && !seen("saves ask"), "no save needs it: the author's words");
+    saves = 3, frames(3);
+    check(!seen("Your saves keep working.") && times("[3 saves ask]") == 1, "three do: the count alone");
+    readme = "Text.\n", gen++, open();
+    check(times("[3 saves ask]") == 1, "no such paragraph: under Compatibility");
+    saves = 0, saves_say = "Every save needs it.", frames(3);
+    check(seen("Every save needs it.") && !seen("saves ask"), "what the mod says, before any save does");
+    saves_say = NULL;
+}
+
 // A README cut at its limit whose only section is the turn-off one is drawn in two parts: the line about the rest is the last one's.
 static void a_long_readme_in_two_parts() {
     start("long", CAT_F_DATA);
@@ -1539,10 +1574,13 @@ static void one_part_is_removed() {
     snprintf(d.id, sizeof d.id, "kit.probe"), snprintf(d.entry, sizeof d.entry, "kit"), snprintf(d.part, sizeof d.part, "probe"), gen++;
     take("rm:probe"), frames(3);
     check(seen("Lamp needs it"), "who needs that part");
+    part_saves = 3, saves = 5, gen++, frames(3);
+    check(seen("3 of your saves need it") && !seen("5 of your saves"), "and that part's saves");
     press(RIGHT), press(A);
     check(removed == "part probe", "yes: that part");
     removed = "", take("rm:loot"), frames(3);
-    check(seen("Remove Loot?") && !seen("Lamp needs it"), "nobody needs the other one");
+    check(seen("Remove Loot?") && !seen("Lamp needs it") && !seen("of your saves"), "nobody needs the other one, no save either");
+    saves = part_saves = 0;
     row_count = 1, part_count = rows[0].setting_count = 1, gen++, focus_first = 0, frames(3);
     check(!seen("Remove Loot?") && focus_first == 1, "the part went meanwhile: so does the question, and the cursor has a row");
     redraw();
@@ -1593,6 +1631,9 @@ static void forgetting_asks_first() {
     check(!popup_open() && !forgotten && g_row >= 0, "B is No, on the page");
     press(A), frames(3), press(UP), press(A);
     check(forgotten == 1 && !popup_open() && says("3") && forgot_id == "keeps", "yes: gone, and how much");
+    kept_entries = 1, save_needs_it = 1, frames(70), press(A), frames(3);
+    check(!popup_open() && seen(menu_text(UI_CAT_SN_FORGET)), "a save that needs the mod keeps its data: greyed, with the reason");
+    save_needs_it = 0;
     state_id = "author.keeps", kept_entries = 2, gen++, frames(70);
     press(A), frames(3), press(UP), press(A);
     check(forgotten == 2 && forgot_id == "author.keeps", "the save has it under the id in its mod.json, not its folder's name");
@@ -1898,6 +1939,7 @@ int main(void) {
     works_with_in_the_changelog();
     wide_tables();
     a_long_readme_in_two_parts();
+    the_saves_that_need_it();
     a_button_over_the_page();
     a_box_over_the_page();
     the_cursor_goes_everywhere();

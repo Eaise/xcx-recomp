@@ -29,9 +29,11 @@
 #include "ui/catalog_folder.h"
 #include "ui/catalog_kit.h"
 #include "ui/catalog_mods_off.h"
+#include "ui/catalog_offs.h"
 #include "ui/catalog_page.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_restart.h"
+#include "ui/catalog_saves.h"
 #include "ui/catalog_tabs.h"
 #include "ui/catalog_updates.h"
 #include "ui/menu_look.h"
@@ -354,6 +356,9 @@ static struct {
     uint64_t gen;          // the rows (cat_generation) row and the lists number, and row's mod
     char id[CAT_ID];
     CatPlan plan;
+    CatSavesAsk saves;     // what the change says about the player's saves
+    char part[CAT_ID];     // one part of row alone ("" the whole row), by its key
+    char mod[CAT_ID];      // a mod of the Load order tab, by its id, to turn off ("" none)
 } g_ask;
 
 // ---- a mod from another site: where to get it, with its address and Open page
@@ -403,37 +408,6 @@ static UiTextId refused_why(int row) {
     }
     return first ? first->why : UI_CAT_REFUSED_WHY;
 }
-
-// The mods the plan turns off, and the parts of theirs that were on, to turn the same ones on again.
-struct Offs {
-    const CatPlan &plan;
-    int n = 0;   // how many of them are off now
-    std::vector<int> parts;
-    explicit Offs(const CatPlan &p) : plan(p) {
-        for (int i = 0; i < p.turn_off_count; i++)
-            for (int s = 0; (cat_row(p.turn_off[i])->flags & CAT_F_PARTS) && s < cat_setting_count(); s++)
-                if (cat_setting(s)->row == p.turn_off[i] && !strcmp(cat_setting(s)->stored, "b:1")) parts.push_back(s);
-    }
-    // Whether each could go on again: one that is on and can't run could not.
-    bool can_return() const {
-        for (int i = 0; i < plan.turn_off_count; i++)
-            if (cat_row(plan.turn_off[i])->health == CAT_HEALTH_BLOCKED) return false;
-        return true;
-    }
-    int back() {   // the row that stays off, or -1: more than the limit were on, or a list can't be written
-        int left = -1;
-        while (n > 0) {
-            const int row = plan.turn_off[--n];
-            bool ok = true;
-            if (!(cat_row(row)->flags & CAT_F_PARTS)) ok = cat_set_on(row, 1) == 0;
-            else
-                for (int s : parts)
-                    if (cat_setting(s)->row == row) ok &= cat_set_on_part(s, 1) == 0;
-            if (!ok) left = row;
-        }
-        return left;
-    }
-};
 
 // Turns row on or off with what the plan lists: what it needs first and what it clashes with last, or what needs it first when
 // turning off. The first one refused ends it. Turning on, all of it is then put back: nothing is left on that can't run, and
@@ -487,13 +461,37 @@ static void apply(int row, int on, const CatPlan &plan) {
     }
 }
 
+// What turning row on or off changes besides it, and what it says about saves; true when the player is asked first.
+static bool plan_change(int row, int on, CatPlan *plan, CatSavesAsk *saves) {
+    const bool listed = cat_plan_toggle(row, on, plan) != 0;
+    static int go_on[CAT_MODS_MAX + 1], go_off[CAT_MODS_MAX + 1];
+    int non = 0, noff = 0;
+    (on ? go_on : go_off)[on ? non++ : noff++] = row;
+    for (int i = 0; i < plan->turn_on_count; i++) go_on[non++] = plan->turn_on[i];
+    for (int i = 0; i < plan->turn_off_count; i++) go_off[noff++] = plan->turn_off[i];
+    return cat_saves_ask(go_on, non, go_off, noff, saves) || listed;
+}
+
+// Opens the confirm about row. part, mod: g_ask's.
+static void ask_open(int row, int on, const CatPlan *plan, const CatSavesAsk &saves, const char *part, const char *mod) {
+    g_ask.want = true, g_ask.row = row, g_ask.on = on, g_ask.saves = saves, g_ask.gen = cat_generation();
+    if (plan) g_ask.plan = *plan;
+    else memset(&g_ask.plan, 0, sizeof g_ask.plan);
+    snprintf(g_ask.id, sizeof g_ask.id, "%s", cat_row(row)->id);
+    snprintf(g_ask.part, sizeof g_ask.part, "%s", part);
+    snprintf(g_ask.mod, sizeof g_ask.mod, "%s", mod);
+}
+
 // The rows were built anew under the box (an install landed): the same question about the same mod, with its new numbers.
 // False when the mod is gone.
 static bool ask_follow(void) {
     if (g_ask.gen == cat_generation()) return true;
     g_ask.gen = cat_generation(), g_ask.row = cat_find(g_ask.id);
     if (g_ask.row < 0) return false;
-    (void)cat_plan_toggle(g_ask.row, g_ask.on, &g_ask.plan);
+    if (!g_ask.part[0] && !g_ask.mod[0]) return (void)plan_change(g_ask.row, g_ask.on, &g_ask.plan, &g_ask.saves), true;
+    char id[CAT_ID];   // one part, or a mod of Load order
+    if (g_ask.on || (g_ask.part[0] && !cat_part_id(g_ask.row, g_ask.part, id, sizeof id))) return true;
+    g_ask.saves.saves = cat_saves_of_mod(g_ask.part[0] ? id : g_ask.mod), g_ask.saves.mods = g_ask.saves.saves > 0;
     return true;
 }
 
@@ -511,7 +509,8 @@ static void request_install(int row) {
     catalog_queue_ask(row);
 }
 
-// X on a card or a row of the launch pad, or the switch of a page: straight away when nothing else changes, else through the confirm.
+// X on a card or a row of the launch pad, or the switch of a page: straight away when nothing else changes and no save has a say in it
+// (mod_catalog_saves.h), else through the confirm.
 static void request_toggle(int row) {
     const CatRow *r = cat_row(row);
     if (!r) return;
@@ -520,17 +519,16 @@ static void request_toggle(int row) {
     cat_row_job(row, &job);
     if (job.state != CAT_JOB_NONE && job.state != CAT_JOB_FAILED && job.state != CAT_JOB_LEFT) return busy_note(r->name);   // its files are being replaced
     CatPlan plan;
+    CatSavesAsk saves;
     const int on = !r->on;
-    if (!cat_plan_toggle(row, on, &plan)) return apply(row, on, plan);
+    if (!plan_change(row, on, &plan, &saves)) return apply(row, on, plan);
     if (on && plan.blocked[0] && catalog_queue_ask(row)) return;   // the library has what it lacks
-    g_ask.want = true, g_ask.row = row, g_ask.on = on, g_ask.plan = plan, g_ask.gen = cat_generation();
-    snprintf(g_ask.id, sizeof g_ask.id, "%s", r->id);
-    rt_log("catalog: confirm for %s %s (%d on, %d off%s)", r->id, on ? "on" : "off", plan.turn_on_count, plan.turn_off_count,
-           plan.blocked[0] ? ", blocked" : "");
+    ask_open(row, on, &plan, saves, "", "");
+    rt_log("catalog: confirm for %s %s (%d on, %d off%s, %d sentences, %d saves)", r->id, on ? "on" : "off", plan.turn_on_count,
+           plan.turn_off_count, plan.blocked[0] ? ", blocked" : "", saves.says_count, saves.saves);
 }
 
-void catalog_window_set_part(int row, const char *part, int on) {
-    hold_list();
+static void set_part(int row, const char *part, int on) {
     int s = 0;
     while (s < cat_setting_count() && (cat_setting(s)->row != row || strcmp(cat_setting(s)->key, part))) s++;
     if (s == cat_setting_count()) return;
@@ -539,14 +537,52 @@ void catalog_window_set_part(int row, const char *part, int on) {
     if (cat_set_on_part(s, on) != 0) refused_note(cat_setting(s)->label, modlib_refusal());
 }
 
-// Turns a mod off for Load order, straight away; a refusal is said there, with the name it has there (a part's own). False: a mod the
-// catalog doesn't list.
-static bool load_order_off(const char *id) {
+void catalog_window_set_part(int row, const char *part, int on) {
+    hold_list();
+    char id[CAT_ID];
+    CatSavesAsk saves;
+    cat_saves_ask(&row, on ? 1 : 0, NULL, 0, &saves);   // the first part that turns on: the row's sentence
+    if (!on && cat_part_id(row, part, id, sizeof id)) saves.saves = cat_saves_of_mod(id), saves.mods = saves.saves > 0;
+    if (!saves.says_count && !saves.saves) return set_part(row, part, on);
+    ask_open(row, on, NULL, saves, part, "");
+    rt_log("catalog: confirm for a part of %s (%d saves)", cat_row(row)->id, saves.saves);
+}
+
+// Turns a mod off for Load order; a refusal is said there, with the name it has there (a part's own).
+static void order_off(const char *id) {
     char name[CAT_NAME + CAT_LABEL + 2];
-    if (!cat_mod_name(id, name, sizeof name)) return false;
+    if (!cat_mod_name(id, name, sizeof name)) return;   // gone meanwhile
     (void)modlib_refusal();
     if (!modlib_set_enabled(id, 0)) refused_note(name, modlib_refusal(), "", true);
+}
+
+// Load order's Turn off: straight away, or asked first when saves need the mod. False: a mod the catalog doesn't list.
+static bool load_order_off(const char *id) {
+    const int row = cat_saves_mod_row(id, NULL);
+    if (row < 0) return false;
+    CatSavesAsk saves = {};
+    saves.saves = cat_saves_of_mod(id), saves.mods = saves.saves > 0;
+    if (!saves.saves) return order_off(id), true;
+    ask_open(row, 0, NULL, saves, "", id);
+    rt_log("catalog: confirm for %s off from Load order (%d saves)", id, saves.saves);
     return true;
+}
+
+// What the confirm's yes does.
+static void apply_ask(void) {
+    if (g_ask.part[0]) set_part(g_ask.row, g_ask.part, g_ask.on);
+    else if (g_ask.mod[0]) order_off(g_ask.mod);
+    else apply(g_ask.row, g_ask.on, g_ask.plan);
+}
+
+// What the confirm asks about: the row, or the part of it.
+static void ask_name(const CatRow *r, char *out, size_t cap) {
+    if (g_ask.mod[0] && cat_mod_name(g_ask.mod, out, cap)) return;
+    snprintf(out, cap, "%s", r->name);
+    for (int i = 0; g_ask.part[0] && i < cat_setting_count(); i++) {
+        const CatSetting *s = cat_setting(i);
+        if (s->row == g_ask.row && !strcmp(s->key, g_ask.part)) snprintf(out, cap, "%s", s->label);
+    }
 }
 
 // Opens a row's page: a fresh trail. back: BACK_*, where B goes from it. in_order: from the cards themselves, whose order the page can
@@ -571,8 +607,9 @@ static void confirm_draw(float scale) {
     const CatPlan &p = g_ask.plan;
     bool done = !r, yes = false;   // the mod went under it
     if (r) {
-        char t[256];
-        snprintf(t, sizeof t, menu_text(p.blocked[0] ? UI_CAT_BLOCKED : g_ask.on ? UI_CAT_CONFIRM_ON : UI_CAT_CONFIRM_OFF), r->name);
+        char t[CAT_NAME + CAT_LABEL + 256], name[CAT_NAME + CAT_LABEL + 2];
+        ask_name(r, name, sizeof name);
+        snprintf(t, sizeof t, menu_text(p.blocked[0] ? UI_CAT_BLOCKED : g_ask.on ? UI_CAT_CONFIRM_ON : UI_CAT_CONFIRM_OFF), name);
         kit::centered(t, look::kText);
         kit::rule(scale);
         if (p.blocked[0]) {
@@ -588,6 +625,7 @@ static void confirm_draw(float scale) {
                 kit::names_line(p.turn_off, NULL, p.turn_off_count);
                 ImGui::Spacing();
             }
+            catsaves::ask_body(g_ask.saves, g_ask.row, scale);
             if (r->applies >= CAT_APPLIES_LOAD)
                 kit::centered(menu_text(r->applies == CAT_APPLIES_RESTART ? UI_CAT_NEXT_START : UI_CAT_NEXT_LOAD), kit::kDim);
         }
@@ -595,13 +633,15 @@ static void confirm_draw(float scale) {
         if (p.blocked[0]) {
             done = kit::choice(menu_text(UI_CAT_OK), scale, true, 300);
         } else {
-            yes = kit::choice(menu_text(UI_CAT_YES), scale, true, 300);
+            // with saves at stake the cursor starts on the answer that changes nothing
+            yes = kit::choice(menu_text(UI_CAT_YES), scale, !g_ask.saves.saves, 300);
             ImGui::Dummy(ImVec2(0, px(4, scale)));
-            done = kit::choice(menu_text(UI_CAT_NO), scale, false, 300);
+            done = kit::choice(menu_text(UI_CAT_NO), scale, g_ask.saves.saves > 0, 300);
+            catsaves::wary_cursor(g_ask.saves);
         }
     }
     done |= kit::cancelled();
-    if (yes) apply(g_ask.row, g_ask.on, g_ask.plan);
+    if (yes) apply_ask();
     if (yes || done) {
         rt_log("catalog: confirm %s", yes ? "accepted" : "cancelled");
         ImGui::CloseCurrentPopup();

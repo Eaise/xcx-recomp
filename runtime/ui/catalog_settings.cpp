@@ -349,18 +349,20 @@ static void actions(const CatRow *r, float scale) {
         take_cursor();
     }
     int forget_n = -1;   // -1: no Forget button
+    bool forget_held = false;
     if (r->scope == CAT_SCOPE_SAVE || forget_count(r)) {
         if (has_tut) ImGui::SameLine(0, px(10, scale));
         const int n = forget_n = forget_count(r);
-        ImGui::BeginDisabled(!n);
+        forget_held = n && mod_state_needed(state_owner(r));   // its mark is among that data, and the save goes on needing the mod
+        ImGui::BeginDisabled(!n || forget_held);
         if (kit::slant_button(menu_text(UI_CAT_PAGE_FORGET), ImVec2(0, 0), scale, true)) g_forget_ask = true;
         take_cursor();
         ImGui::EndDisabled();
-        if (!n && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", menu_text(UI_CAT_PAGE_FORGET_NONE));
+        if ((!n || forget_held) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", menu_text(n ? UI_CAT_SN_FORGET : UI_CAT_PAGE_FORGET_NONE));
     }
     if (g_note[0] && ImGui::GetTime() < g_note_until) wrapped(g_note, kit::kHealthNote);
-    if (forget_n == 0) wrapped(menu_text(UI_CAT_PAGE_FORGET_NONE), kit::kDim);
+    if (forget_n == 0 || forget_held) wrapped(menu_text(forget_held ? UI_CAT_SN_FORGET : UI_CAT_PAGE_FORGET_NONE), kit::kDim);
 }
 
 void catalog_settings_confirm(const CatRow *r, float scale) {

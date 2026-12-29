@@ -271,6 +271,7 @@ TESTS = [
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
     (['tests/mod_catalog_job_test.py', '-v'], BOTH, [], "the mod catalog's installs, updates and removals: a row's job and its texts"),
+    (['tests/mod_catalog_saves_test.py', '-v'], BOTH, [], 'saves that need a mod in the catalog: the count, when it asks, the words'),
     (['tests/installer_saves_need_test.py', '-v'], BOTH, [], "XCX Setup asks before it turns on a mod whose saves need it"),
     (['tests/mod_catalog_restart_test.py', '-v'], BOTH, [], "the mod catalog's restart bar: when it shows, and its texts"),
     (['tests/mod_safestart_test.py', '-v'], BOTH, [], 'the safe start after a crash, a start without mods, and the question after a hang'),

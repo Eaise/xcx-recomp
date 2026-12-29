@@ -243,6 +243,50 @@ class ModCatalogCardTest(unittest.TestCase):
         self.assertIn('facts old-weather|||S\n', out)
         self.assertIn('facts classic|Faible|Smaller|TS\n', self.run_check('fr', 'facts'))
 
+    # ---- "saves_need": what the mod says about the player's saves
+    def saves(self, lang, *extra, **need):
+        card = {'tagline': 'x'}
+        if 'tr' in need:
+            card['text'] = {'fr': {'saves_need': need.pop('tr')}}
+        first = need.pop('card_first', False)
+        parts = [('card', card), ('saves_need', need)]
+        self.write('pose-kit/mod.json', json.dumps(dict(parts if first else parts[::-1])))
+        self.log = self.run_check(lang, 'saves', 'rows', extra=extra)
+        return [l[6:] for l in self.log.splitlines() if l.startswith('saves ')]
+
+    def test_saves_need(self):
+        self.assertEqual(self.saves('en', which='every', text='All of\nthem'), ['pose-kit|1|All of them'])
+        self.assertEqual(self.saves('en', which='new'), ['pose-kit|2|'])
+        self.assertEqual(self.saves('en', which='marked', flag='ours', text='Some'), ['pose-kit|3|Some'])
+
+    def test_our_mods_say_it_as_their_pages_do(self):
+        for folder in sorted((ROOT / 'tools/data/builtin-mods').iterdir()):
+            page = (folder / 'README.md').read_text(encoding='utf-8')
+            said = page.partition('<!-- turn-off -->')[2].lstrip().startswith('Your saves keep working')
+            need = json.loads((folder / 'mod.json').read_text(encoding='utf-8')).get('saves_need')
+            self.assertEqual(need == {'which': 'none'}, said, folder.name)
+
+    def test_saves_need_translated(self):
+        for first in (True, False):   # the card before the key or after it
+            self.assertEqual(self.saves('fr', which='new', text='New ones', tr='Les nouvelles (\u00e9)', card_first=first),
+                             ['pose-kit|2|Les nouvelles (\u00e9)'])
+            self.assertEqual(self.saves('en', which='new', text='New ones', tr='Les nouvelles (\u00e9)', card_first=first),
+                             ['pose-kit|2|New ones'])
+
+    def test_saves_need_not_usable(self):
+        for need in ({'which': 'some'}, {'text': 'x'}, {'which': 'marked'}, {'which': 'every', 'flag': 'ours'}):
+            self.assertNotIn(True, [bool(int(l.split('|')[1])) for l in self.saves('en', **need)], need)
+        self.assertEqual(self.saves('en', which='every', text='a' * 399), ['pose-kit|1|' + 'a' * 399])
+        self.assertEqual(self.saves('en', which='every', text='a' * 400), ['pose-kit|1|'])   # never half a sentence
+        self.assertIn('"saves_need.text" is longer than 399 bytes; left out', self.log)
+
+    def test_saves_need_the_runtime_leaves_out(self):
+        got = self.saves('en', 'snbad:pose-kit:its flag is not declared', which='marked', flag='nope', text='Some')
+        self.assertEqual([l.split('|')[1] for l in got], ['0'])
+        self.assertNotEqual(self.rows(self.log)['pose-kit']['fyi'], '')   # (the check's menu texts are stubs)
+        self.saves('en', 'snbad:pose-kit:-', which='every')
+        self.assertEqual(self.rows(self.log)['pose-kit']['fyi'], '')
+
     def test_name_from_mod_json_first(self):
         # mod.json's "name", then library.ini's, then the id
         self.write('pose-kit/mod.json', '{"name": "Pose Kit Deluxe"}')

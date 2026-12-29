@@ -12,6 +12,7 @@
 #include "imgui_internal.h"   // NavCursorVisible
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_saves.h"
 #include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 
@@ -696,6 +697,9 @@ static void boxes(float scale) {
             cat_profile_before_texts(p->id, p->name, name, sizeof name, note, sizeof note);
             snprintf(t, sizeof t, menu_text(UI_CAT_SETUP_APPLY_KEPT), name);
             kit::centered(t, kit::kDim);
+            CatSavesAsk saves;
+            cat_saves_ask_diff(&g_diff, &saves);
+            if (saves.says_count || saves.saves) ImGui::Spacing(), catsaves::ask_body(saves, -1, scale);
             if (g_full[0]) ImGui::Spacing(), kit::centered(g_full, kit::kHealthBlocked);   // none of it, rather than as many as fit
             else if (g_get_full[0]) ImGui::Spacing(), kit::centered(g_get_full, kit::kHealthNote);   // the ones that are here do fit
             ImGui::Dummy(ImVec2(0, px(14, scale)));
@@ -705,15 +709,17 @@ static void boxes(float scale) {
             const int now = gets * 2 + here;
             const bool moved = !opened && answers != now;
             answers = now;
+            // with saves at stake it starts there too
             if (gets) {
-                install = kit::choice(menu_text(UI_CAT_QUEUE_YES_ON), scale, true);
+                install = kit::choice(menu_text(UI_CAT_QUEUE_YES_ON), scale, !saves.saves);
                 ImGui::Dummy(ImVec2(0, px(4, scale)));
             }
             if (here) {
-                yes = kit::choice(menu_text(g_get.n ? UI_CAT_QUEUE_COLL_HERE : UI_CAT_YES), scale, !gets);
+                yes = kit::choice(menu_text(g_get.n ? UI_CAT_QUEUE_COLL_HERE : UI_CAT_YES), scale, !gets && !saves.saves);
                 ImGui::Dummy(ImVec2(0, px(4, scale)));
             }
-            done |= kit::choice(menu_text(now ? UI_CAT_NO : UI_CAT_OK), scale, !now);
+            done |= kit::choice(menu_text(now ? UI_CAT_NO : UI_CAT_OK), scale, !now || saves.saves > 0);
+            catsaves::wary_cursor(saves);
             if (moved) ImGui::SetKeyboardFocusHere(-1);
         } else done = true;
         if ((yes || install) && p) apply_profile(p, p->name, install), g_place_cursor = true;   // Apply is greyed after it
@@ -748,10 +754,14 @@ static void boxes(float scale) {
         snprintf(name, sizeof name, menu_text(UI_CAT_SETUP_BEFORE), menu_text(UI_CAT_SETS_ALL_OFF_NAME));
         snprintf(t, sizeof t, menu_text(UI_CAT_SETUP_APPLY_KEPT), name);
         kit::centered(t, kit::kDim);
+        CatSavesAsk saves;
+        cat_saves_ask_diff(&g_off_diff, &saves);
+        if (saves.says_count || saves.saves) ImGui::Spacing(), catsaves::ask_body(saves, -1, scale);
         ImGui::Dummy(ImVec2(0, px(14, scale)));
-        const bool yes = kit::choice(menu_text(UI_CAT_YES), scale, true);
+        const bool yes = kit::choice(menu_text(UI_CAT_YES), scale, !saves.saves);
         ImGui::Dummy(ImVec2(0, px(4, scale)));
-        const bool no = kit::choice(menu_text(UI_CAT_NO), scale, false) || kit::cancelled();
+        const bool cancel = kit::choice(menu_text(UI_CAT_NO), scale, saves.saves > 0), no = cancel || kit::cancelled();
+        catsaves::wary_cursor(saves);
         if (yes) {
             const CatProfile none = {};   // a profile that lists nothing: every mod off, their settings kept
             apply_profile(&none, menu_text(UI_CAT_SETS_ALL_OFF_NAME), false);

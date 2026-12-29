@@ -41,6 +41,7 @@
 extern "C" {
 #include "mod_catalog_job.h"
 #include "mod_catalog_restart.h"
+#include "mod_catalog_saves.h"
 #include "builtin_mods.h"
 #include "mod_catalog_card.h"
 #include "mod_catalog_deps.h"
@@ -749,6 +750,13 @@ static void compatibility(int row, const CatRow *r, int link, float scale) {
     dot_line(menu_text(r->coop == CAT_COOP_NEVER ? r->applies == CAT_APPLIES_LIVE && !(r->flags & CAT_F_BUILTIN) ? UI_CAT_P_COOP_NEVER_LIVE : UI_CAT_P_COOP_NEVER : r->coop == CAT_COOP_LOCAL ? UI_CAT_PAGE_COOP_LOCAL : r->coop == CAT_COOP_UNKNOWN ? UI_CAT_COOP_PAGE : UI_CAT_PAGE_COOP_BOTH), r->coop == CAT_COOP_LOCAL ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
     const int ap = r->applies >= 0 && r->applies <= CAT_APPLIES_RESTART ? r->applies : 0;
     dot_line(menu_text(kAppliesText[ap]), ap == CAT_APPLIES_LIVE ? kit::kHealthOk : kit::kHealthNote, look::kText, scale);
+    if (const char *says = cat_saves_sentence(r)) dot_line(says, kit::kHealthNote, look::kText, scale);
+    const int saves = catalog_readme_turn_off() ? 0 : cat_saves_of(row);   // that section says it
+    if (saves) {
+        char line[600];
+        cat_saves_line(saves, 1, line, sizeof line);
+        dot_line(line, kit::kHealthNote, look::kText, scale);
+    }
 }
 
 // Performance: our mod's card in general words, on a PC and on a Steam Deck, each only from a measurement (never a
@@ -1150,6 +1158,20 @@ static const char *needed_by_line(int row) {
     return line;
 }
 
+// How many saves need what the Remove question is about. Kept for half a second: every frame asks.
+static int remove_saves(int row) {
+    if (!g_remove_part[0]) return cat_saves_of(row);
+    static char part[CAT_ID];
+    static uint64_t gen;
+    static double until;
+    static int n;
+    const double now = ImGui::GetTime();
+    if (gen == cat_generation() && !strcmp(part, g_remove_part) && now < until) return n;
+    char id[CAT_ID];
+    gen = cat_generation(), until = now + 0.5, snprintf(part, sizeof part, "%s", g_remove_part);
+    return n = cat_part_id(row, part, id, sizeof id) ? cat_saves_of_mod(id) : 0;
+}
+
 static void action_bar(int row, const CatRow *r, float scale, void (*toggle)(int)) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x, F = ImGui::GetFontSize(), pad = px(18, scale), bh = px(44, scale);
@@ -1193,15 +1215,20 @@ static void action_bar(int row, const CatRow *r, float scale, void (*toggle)(int
     if (b.url[0]) below += url_h = ImGui::GetFont()->CalcTextSizeA(ls, FLT_MAX, w - pad * 2, b.url).y + px(4, scale);
     if (b.then) below += ImGui::GetFont()->CalcTextSizeA(ls, FLT_MAX, w - pad * 2, b.then).y + px(4, scale);
     if (below > 0) h += below += px(8, scale);
-    // the Remove question: who needs the mod, then where it comes back from
+    // the Remove question: who needs the mod, then what the player loses or where it comes back from
     const float small = roundf(F * 0.72f), gap = px(5, scale);
-    enum { ASKS = 2 };
-    char ask[ASKS][400] = {"", ""};
-    float ask_w = 0, ask_h[ASKS] = {0, 0}, asks_h = 0;
+    enum { ASKS = 3 };
+    char ask[ASKS][400] = {"", "", ""};
+    float ask_w = 0, ask_h[ASKS] = {0, 0, 0}, asks_h = 0;
     if (g_remove_ask) {
         snprintf(ask[0], sizeof ask[0], "%s", needed_by_line(row));
-        // where it can be had again from; a mod whose card goes with it can't be brought back from here, which is said louder
-        snprintf(ask[1], sizeof ask[1], "%s", menu_text(g_remove_part[0] ? UI_CAT_PARTS_KEEPS : leaves_no_card(r) ? UI_CAT_P_REMOVE_HAND : UI_CAT_P_REMOVE_LIB));
+        const int saves = remove_saves(row);
+        // before where a reinstall comes from: the saves that need it meanwhile
+        if (saves) snprintf(ask[1], sizeof ask[1], menu_text(ui_plural_id(menu_lang(), saves, UI_CAT_SN_REMOVE_ONE, UI_CAT_SN_REMOVE)), saves);
+        else if (g_remove_part[0]) snprintf(ask[1], sizeof ask[1], "%s", menu_text(UI_CAT_PARTS_KEEPS));
+        else if (!leaves_no_card(r)) snprintf(ask[1], sizeof ask[1], "%s", menu_text(UI_CAT_P_REMOVE_LIB));
+        // a mod whose card goes with it can't be brought back from here: always said, and louder
+        if (!g_remove_part[0] && leaves_no_card(r)) snprintf(ask[2], sizeof ask[2], "%s", menu_text(UI_CAT_P_REMOVE_HAND));
         ask_w = w - pad * 2 - px(24, scale) - bar_button_w(menu_text(UI_MODS_REMOVE), NULL, scale) - bar_button_w(menu_text(UI_CAT_NO), NULL, scale);
         for (int i = 0; i < ASKS; i++)
             if (ask[i][0]) asks_h += ask_h[i] = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, ask_w, ask[i]).y + gap;
@@ -1229,7 +1256,7 @@ static void action_bar(int row, const CatRow *r, float scale, void (*toggle)(int
         dl->AddText(ImGui::GetFont(), hs, ImVec2(a.x + pad, y), kBadText, t);
         y += hs;
         for (int i = 0; i < ASKS; i++) {
-            const bool warn = i != 1 || (!g_remove_part[0] && leaves_no_card(r));
+            const bool warn = i != 1 || remove_saves(row) > 0;
             if (ask[i][0]) look::draw_wrapped(dl, ImVec2(a.x + pad, y + gap), ask_w, small, warn ? kit::kHealthNote : kSub, ask[i]);
             y += ask_h[i];
         }

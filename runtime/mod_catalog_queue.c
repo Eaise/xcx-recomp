@@ -9,6 +9,7 @@
 #include "mod_catalog_job.h"
 #include "mod_catalog_source.h"
 #include "mod_library.h"
+#include "saves_need.h"
 #include "ui_text.h"
 
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -291,6 +292,10 @@ static int turn_on(const Install *q, int row) {
 
 // Waits until the rows show what was placed, then turns it on.
 static void settle(Install *q, uint64_t now) {
+    if (saves_need_asking(NULL)) {   // its box holds row numbers (ui/saves_ask.cpp): the rows stay as they are under it
+        q->placed = now;
+        return;
+    }
     cat_refresh();   // the catalog may be closed
     for (int i = 0; i < q->plan.n; i++) {
         const CatGetItem *it = &q->plan.item[i];

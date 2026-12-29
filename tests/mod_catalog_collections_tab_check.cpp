@@ -12,6 +12,7 @@
 extern "C" {
 #include "mod_catalog_queue.h"
 #include "mod_catalog_source.h"
+#include "mod_ids.h"
 #include "mod_library.h"
 }
 
@@ -26,7 +27,7 @@ static const Drawn *find_text(const char *t) {
 static bool seen(const char *t) { return find_text(t) != NULL; }
 
 // ---- the mods, as a source that builds the rows anew whenever it is told to
-struct Mod { std::string id; int on; unsigned flags; int applies; std::string needs; };
+struct Mod { std::string id; int on; unsigned flags; int applies; std::string needs; const char *saves = NULL; };
 static std::vector<Mod> mods;
 static bool rebuild;
 static std::string folder;
@@ -45,6 +46,7 @@ static int take(CatRow *rows, int *n, CatSetting *, int *ns) {
         memset(r, 0, sizeof *r);
         snprintf(r->id, sizeof r->id, "%s", mods[i].id.c_str()), snprintf(r->name, sizeof r->name, "Mod-%s", r->id);
         r->on = mods[i].on, r->flags = mods[i].flags | CAT_F_DATA, r->applies = mods[i].applies;
+        if (mods[i].saves) r->saves_which = MOD_SAVES_EVERY, snprintf(r->saves_text, sizeof r->saves_text, "%s", mods[i].saves);
         if (!mods[i].needs.empty()) snprintf(r->needs[r->need_count++].id, CAT_ID, "%s", mods[i].needs.c_str());
     }
     cat_deps_apply(rows, *n);
@@ -86,6 +88,15 @@ void modlib_stop(int) {}
 void modlib_install(const char *) {}
 void modlib_remove(const char *) {}
 void modlib_remove_group(const char *) {}
+// saves that need a mod: save_needs[i] is the one save i needs
+static std::vector<std::string> save_needs;
+int saves_need_count(int (*wanted)(const char *id, void *ctx), void *ctx) {
+    int n = 0;
+    for (const std::string &id : save_needs) n += wanted(id.c_str(), ctx) != 0;
+    return n;
+}
+uint32_t mod_state_needs_serial(void) { return 0; }
+int saves_need_asking(int *) { return 0; }
 int cat_part_id(int, const char *, char *, size_t) { return 0; }
 void modlib_refresh(void) {}
 int modlib_refusal(void) { return 0; }
@@ -197,6 +208,30 @@ static void on_and_off() {
     press(A);
     check(seen("The catalog has no note of what was on before") && seen("Mod-was, Mod-pose, Mod-photo") && !seen("Stays on"), "all on by hand: it says there is no note");
     check(seen("Waits for the next load") && seen("Waits for the next start"), "what waits, each kind by itself");
+}
+
+// Saves that need a mod: the sentence before it goes on, how many before it goes off, and the cursor on Cancel then.
+static void asks_about_saves() {
+    start();
+    mod("pose")->saves = "Every save will need it.", rebuild = true, frames(3);
+    press(A);
+    check(seen("Every save will need it.") && !seen("of your saves"), "a mod that goes on says its sentence");
+    press(A);
+    check(on_now() == "was need pose photo", "the cursor is on the answer that turns it on");
+    save_needs = {"pose", "photo", "was"}, frames(2);
+    press(A);
+    check(seen("Turn off \"Cameras\"?") && seen("2 of your saves need these mods"), "how many saves need what goes off; what stays on doesn't count");
+    press(A);
+    check(!box_open() && on_now() == "was need pose photo", "the cursor is on Cancel, which changes nothing");
+    press(A), press(ImGuiKey_GamepadDpadUp), press(A);
+    check(!box_open() && on_now() == "was", "and Confirm is one step up");
+    save_needs.clear();
+    press(A), press(A), press(A);
+    check(box_open() && on_now() == "was need pose photo", "asked with no save at stake");
+    save_needs = {"pose"}, frames(6);   // the game saves under the box
+    press(A);
+    check(!box_open() && on_now() == "was need pose photo", "a save that needs it turns up under the box: the cursor goes to Cancel");
+    save_needs.clear();
 }
 
 static void too_many_files() {
@@ -391,6 +426,7 @@ int main(int argc, char **argv) {
     io.Fonts->Build();
     cat_source_use(&kSource);
     on_and_off();
+    asks_about_saves();
     too_many_files();
     installs_what_is_missing();
     only_some_are_on();

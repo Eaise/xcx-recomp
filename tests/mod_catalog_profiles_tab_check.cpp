@@ -14,6 +14,7 @@ extern "C" {
 #include "mod_catalog_deps.h"
 #include "mod_catalog_many.h"
 #include "mod_catalog_source.h"
+#include "mod_ids.h"
 #include "platform/platform.h"
 }
 
@@ -40,6 +41,7 @@ static bool nine_needs_parts;   // the other way round
 static bool parts_lack;         // it needs a mod nobody has
 static ModView lua;             // Mod-5's page as its script has it, when that runs
 static std::string folder;       // argv[1]
+static int says_saves = -1;      // the mod that says something about saves
 static std::string profiles;     // the test key's folder, a new one per part
 // the menu's text entry
 static bool entry_up;
@@ -74,6 +76,7 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
                 snprintf(c->stored, sizeof c->stored, "b:%d", part_on[k]), snprintf(c->def, sizeof c->def, "b:0");
             }
         }
+        if (i == says_saves) r->saves_which = MOD_SAVES_EVERY, snprintf(r->saves_text, sizeof r->saves_text, "Every save will need it.");
         if (nine_needs_parts && i == 9) snprintf(r->needs[0].id, CAT_ID, "%s", rows[8].id), r->need_count = 1;
         if (shelf && i == 6) r->flags |= CAT_F_AVAILABLE, snprintf(r->needs[0].id, CAT_ID, "%s-%s-%d", how[0], what[7], (7 * 7919) % 97), r->need_count = 1;
         if (special && i == 5) r->flags |= CAT_F_LUA;
@@ -109,6 +112,14 @@ static int source_page(const CatRow *r, ModView *out) {
 static std::string rows_id(int i) { return cat_row(i)->id; }
 static bool stops_at_once;      // Mod-5's script ends and its page goes while the setup is still being applied, as the script's thread may do it
 static int keeps_out = -1, refusal;   // the mod the library doesn't turn on, and its reason, read once
+// saves that need a mod: save_needs[i] is the one save i needs
+static std::vector<std::string> save_needs;
+int saves_need_count(int (*wanted)(const char *id, void *ctx), void *ctx) {
+    int n = 0;
+    for (const std::string &id : save_needs) n += wanted(id.c_str(), ctx) != 0;
+    return n;
+}
+uint32_t mod_state_needs_serial(void) { return 0; }
 int cat_part_id(int, const char *, char *, size_t) { return 0; }
 int mod_journal_damaged_at(int, char *) { return 0; }
 const char *cat_source_name(int) { return ""; }
@@ -655,6 +666,35 @@ static void a_running_script_that_goes_off() {
     mod_ui_reset(nullptr);
 }
 
+// Saves that need a mod: Apply and "Turn all mods off" say how many before it goes off, and their cursor starts on Cancel then.
+static void asks_about_saves() {
+    start(3);
+    says_saves = 4, rebuild = true, frames(3);
+    CatProfile p = {};
+    snprintf(p.id, sizeof p.id, "saves-test"), snprintf(p.name, sizeof p.name, "Saves test");
+    cat_profile_add_mod(&p, rows_id(0).c_str(), "", 1), cat_profile_add_mod(&p, rows_id(4).c_str(), "", 1);
+    cat_profile_save(&p), cat_profile_free(&p);
+    profiles_tab_opened(), frames(6);
+    open_box("saves-test");
+    check(seen("Every save will need it.") && !seen("of your saves") && on("Confirm"), "a mod that goes on says its sentence, and has the cursor on Confirm");
+    press(B);
+    save_needs = {rows_id(1), rows_id(2), rows_id(0)}, frames(2);
+    open_box("saves-test");
+    check(seen("2 of your saves need these mods") && seen("Every save will need it.") && on("Cancel"), "saves at stake: how many, and the cursor on Cancel");
+    press(A), frames(2);
+    check(!box_open() && on_now[1] && on_now[2] && !on_now[4], "Cancel changes nothing");
+    g_want = BOX_ALL_OFF, frames(4);
+    check(seen("3 of your saves need these mods") && on("Cancel"), "every mod off asks the same way");
+    press(A), frames(2);
+    check(!box_open() && on_now[0] && on_now[1] && on_now[2], "and Cancel leaves them on");
+    save_needs.clear(), frames(2), g_want = BOX_ALL_OFF, frames(4);
+    check(!seen("of your saves") && on("Confirm"), "no save needs one: as before");
+    save_needs = {rows_id(1)}, frames(6);
+    check(on("Cancel"), "one turns up under the box: the cursor goes to Cancel");
+    press(B);
+    says_saves = -1, rebuild = true, frames(3);
+}
+
 // A mod that is on and a script that starts with the setup both change settings: one heading, one count. And the values of a mod that
 // isn't here are words too, not the text of a settings file.
 static void settings_in_plain_words() {
@@ -741,6 +781,7 @@ int main(int argc, char **argv) {
     as_many_as_there_is_room_for();
     a_script_a_need_and_no_way_back();
     a_running_script_that_goes_off();
+    asks_about_saves();
     settings_in_plain_words();
     settings_are_written_together();
     ImGui::DestroyContext();

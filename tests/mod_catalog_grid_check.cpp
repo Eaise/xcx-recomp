@@ -213,6 +213,19 @@ int cat_mod_name(const char *id, char *out, size_t cap) {
     return i >= 0;
 }
 int modlib_set_enabled(const char *id, int on) { return !cat_set_on(cat_find(id), on); }
+static int saves_need;   // how many saves need the mod or the part that is asked about
+int saves_need_asking(int *) { return 0; }
+int cat_saves_of_mod(const char *) { return saves_need; }
+int cat_saves_mod_row(const char *id, int *) { return cat_find(id); }
+int cat_part_id(int row, const char *part, char *out, size_t cap) { return snprintf(out, cap, "%s.%s", rows[row].id, part), 1; }
+static const char *has_say;   // turning this mod on says something about saves
+int cat_saves_ask(const int *on, int on_n, const int *off, int off_n, CatSavesAsk *a) {
+    memset(a, 0, sizeof *a);
+    for (int i = 0; i < on_n; i++)
+        if (has_say && on[i] >= 0 && !rows[on[i]].on && !strcmp(rows[on[i]].id, has_say)) a->says[a->says_count++] = on[i];
+    for (int i = 0; i < off_n && saves_need; i++) a->saves = saves_need, a->mods++;
+    return a->says_count || a->saves;
+}
 static std::vector<ModLibNote> notes;   // on the mods folder (ui/catalog_folder.cpp is the real one)
 static uint64_t notes_generation = 1;
 static int left_out;
@@ -260,6 +273,12 @@ int catalog_page_hints(kit::Hint *, int) { return 0; }
 bool catalog_page_holds_keys(void) { return false; }
 
 static bool bar_waits;   // the restart bar has something to say
+namespace catsaves {   // ui/catalog_saves.cpp
+void wary_cursor(const CatSavesAsk &) {}
+void ask_body(const CatSavesAsk &a, int, float) {
+    if (a.says_count || a.saves) ImGui::Text("saves: %d sentence, %d saves", a.says_count, a.saves);
+}
+}
 bool catalog_restart_bar(float, bool) {
     if (!bar_waits && !mod_boot_without_mods()) return false;
     ImGui::TextUnformatted(mod_boot_without_mods() ? "[without mods]" : "[restart bar]");
@@ -832,6 +851,37 @@ static void load_order_hints() {
     check(seen("Beta stayed as it was: The mods folder could not be written to."), "refused: the reason, on that tab");
     refuse_id.clear();
     check(!load_order_off("not-listed"), "a mod the catalog doesn't list is the page's");
+}
+
+// A change that says something about the player's saves is asked first; one that saves need goes off only after a yes, and the
+// cursor starts on No.
+static void saves_are_asked_about() {
+    start();
+    rows[1].on = 0, has_say = "beta";
+    go("beta"), calls.clear();
+    press(X), frames(3);
+    check(calls.empty() && seen("saves: 1 sentence, 0 saves"), "on: its sentence first");
+    press(A);
+    check(calls == " +beta", "the cursor starts on Yes");
+    has_say = NULL, saves_need = 2, calls.clear(), frames(3);
+    press(X), frames(3);
+    check(calls.empty() && seen("saves: 0 sentence, 2 saves"), "off with saves that need it: asked");
+    press(A);
+    check(calls.empty(), "the cursor starts on No");
+    press(X), frames(3), press(UP), press(A);
+    check(calls == " -beta", "yes: off");
+    // Load order's Turn off
+    start(), calls.clear();
+    g_tab = TAB_LOAD_ORDER, frames(4);
+    check(load_order_off("beta"), "the catalog's mod");
+    frames(4);
+    check(calls.empty() && seen("saves: 0 sentence, 2 saves"), "asked first");
+    press(A);
+    check(calls.empty(), "No");
+    refuse_id = "beta", refuse_why = MODLIB_WHY_CANT_WRITE;
+    load_order_off("beta"), frames(4), press(UP), press(A), frames(2);
+    check(seen("Beta stayed as it was: The mods folder could not be written to."), "refused after the yes: said on that tab");
+    refuse_id.clear(), saves_need = 0;
 }
 
 static void add_note(int kind, const char *name, const char *more) {
@@ -1571,6 +1621,7 @@ int main(void) {
     clashing_mods();
     all_or_nothing();
     our_missing_folder_is_said();
+    saves_are_asked_about();
     the_tags_on_a_cover();
     a_cards_words();
     what_waits_for_a_restart();

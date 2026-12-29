@@ -27,6 +27,7 @@
 #include "mod_catalog_seen.h"
 #include "mod_catalog_withdrawn.h"
 #include "mod_data_pages.h"
+#include "mod_ids.h"
 #include "mod_in_play.h"
 #include "mod_json.h"
 #include "mod_library.h"
@@ -397,6 +398,22 @@ static void known_card(CatRow *r, unsigned traits) {
     if (traits & CAT_TRAIT_CHEATS) r->cats = (r->cats ? r->cats : 1u << r->category) | 1u << CAT_CATEGORY_CHEATS;
 }
 
+// A "saves_need" the runtime leaves out (its flag isn't declared, say) promises nothing here either: the page says why, for
+// the mod's author. Its reader looks at the mod's flags too, so it is asked, for the few mods that have the key.
+static void saves_checked(CatRow *r, int lua) {
+    ModManifest *m = calloc(1, sizeof *m);
+    if (!m) return;
+    const int got = mod_manifest_look(r->id, m);
+    const char *why = got < 0 ? "" : got && m->saves_which == MOD_SAVES_NONE ? m->saves_bad
+                      : lua && r->saves_which == MOD_SAVES_MARKED ? "\"marked\"" : NULL;   // mod_state.c read_lua_needs
+    if (why) {
+        r->saves_which = MOD_SAVES_NONE;
+        if (*why) snprintf(r->fyi, sizeof r->fyi, menu_text(UI_CAT_SN_BAD), why);   // else mod.json as a whole is refused, and says so
+    }
+    if (got == 1) mod_manifest_free(m);
+    free(m);
+}
+
 static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, const char *lang, char (*prio)[65],
                       int nprio, int log_now) {
     CatRow *r = &s->rows[s->count];
@@ -453,6 +470,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         }
     }
     free(json);
+    if (r->saves_which && lib->installed) saves_checked(r, !strcmp(lib->kind, "lua"));
     if (strcmp(lang, "en") && strcmp(en_tagline, r->tagline)) snprintf(r->tagline_en, sizeof r->tagline_en, "%s", en_tagline);
     if (!r->author[0]) snprintf(r->author, sizeof r->author, "%s", lib->author);
 
@@ -685,6 +703,7 @@ static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *
     library_card(r, lib, lang);
     if (r->tagline_en[0]) snprintf(en_tagline, CAT_LINE, "%s", r->tagline_en);
     else if (!strcmp(lang, "en")) snprintf(en_tagline, CAT_LINE, "%s", r->tagline);
+    r->saves_which = 0, r->saves_text[0] = 0;   // the game keeps that promise only from the mod's own mod.json
     if (r->coop == CAT_COOP_NEVER) r->coop = CAT_COOP_UNKNOWN;   // what counts is what the copy here says (known_card)
     library_pictures(r, lib);
 }
@@ -809,6 +828,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         g->on |= p->on;
         g->waits |= p->waits;
         g->saves_safe &= p->saves_safe;
+        if (!g->saves_which && p->saves_which) g->saves_which = p->saves_which, memcpy(g->saves_text, p->saves_text, sizeof g->saves_text);
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;
         if (cat_row_in(p, CAT_CATEGORY_CHEATS)) {   // the entry too, so its page says what the part does to achievements
