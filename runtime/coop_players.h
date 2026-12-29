@@ -58,5 +58,7 @@ void rt_coop_save(Cpu *c);
 int rt_coop_member_free(Cpu *c);
 // The owner's Active Members screen handles a press (main+0x89d2bc): 1 when an entry another player holds was refused.
 int rt_coop_member_pick(Cpu *c);
+// The game's command that places a party member runs (main+0x123890): 1 when it is left out, as the member stands there.
+int rt_coop_member_place(Cpu *c);
 
 #endif

@@ -36,7 +36,7 @@ character is there. Nothing is sent after a mere change of scene, when the looks
 | its station enters the session | a party entry is chosen: the highest one that is empty, else the highest one with a story member; never entry 0 |
 | a story member stands there | its record is kept, and the game's own removal takes the character out (main+0x1ef7e0) |
 | the entry is empty | the game is asked for the character with its own command (main+0x445f80) |
-| its station leaves, or the room ends | the character is removed, the record is written back through the game's setters, and the game places the story member as it does after a fall (main+0x12be18) |
+| its station leaves, or the room ends | the character is removed, the record is written back through the game's setters, and the game places the story member as it does after a fall (main+0x12be18). When a change of scene has built that member before the queued command (main+0x123890) runs, the command is left out: it would build a second one |
 
 Each player is in entry 0 of its own game, and its object says so. The object is told the entry it has here
 (main+0x43e4c0) before the game builds anything from it, and again after each read (hook at main+0x43ebbc). While the

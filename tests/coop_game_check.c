@@ -327,7 +327,7 @@ enum {
 static struct {
     unsigned rows;                  // of actors so distant; 16 is the first
     struct { uint32_t handle, weapon[2]; int in; } going[16];
-    struct { unsigned entry; uint64_t object; int in; } coming[16];
+    struct { unsigned entry; uint64_t object; int in; float place[3]; } coming[16];
     int built, returned, updates, unregistered, parts, own_made, told_looks, companions_made, told_companion;
     float yaw;
     uint32_t none;                  // a build was asked for with no place for it
@@ -381,13 +381,15 @@ static void go(uint32_t handle) {
             return;
         }
 }
-static void come(unsigned e, uint64_t object) {
+static void come_to(unsigned e, uint64_t object, const void *where) {
     for (unsigned i = 0; i < 16; i++)
         if (!party.coming[i].in) {
+            if (where) memcpy(party.coming[i].place, where, sizeof party.coming[i].place);
             party.coming[i].entry = e, party.coming[i].object = object, party.coming[i].in = 3;
             return;
         }
 }
+static void come(unsigned e, uint64_t object) { come_to(e, object, NULL); }
 static void party_tick(void) {
     for (unsigned i = 0; i < 16; i++) {
         if (party.going[i].in && !--party.going[i].in)
@@ -399,6 +401,14 @@ static void party_tick(void) {
         }
         if (party.coming[i].in && !--party.coming[i].in) {
             unsigned e = party.coming[i].entry;
+            if (!party.coming[i].object) {              // the game's command that places a member (main+0x123890)
+                uint64_t command = GAME(NOTES + 0x400);
+                for (unsigned k = 0; k < 3; k++) memcpy((void *)(uintptr_t)(command + 8 * k), &party.coming[i].place[k], 4);
+                put8(command + 0x30, (uint8_t)e);
+                Cpu run = {0};
+                run.x[0] = command;
+                if (rt_coop_member_place(&run)) continue;
+            }
             CHECK(e >= 1 && e <= 3 && !in_entry(e), "a character was built into entry %u, where somebody stands", e);
             place(e, party.coming[i].object);
             if (party.coming[i].object) put8(record_at(e) + 0x12, 0x20), put8(data_at(e) + 0x78, 1);
@@ -632,7 +642,7 @@ static int party_call(Cpu *c, uint64_t fn, const uint64_t *a, uint64_t x8, uint6
         uint32_t bits = (uint32_t)c->v[0];
         memcpy(&party.yaw, &bits, 4);
         party.returned++;
-        come((unsigned)a[0], 0);
+        come_to((unsigned)a[0], 0, (void *)(uintptr_t)a[1]);
         return 1;
     }
     case 0x445f80:
@@ -2073,6 +2083,34 @@ static void old_session_in_a_new_room(void) {
     arrives(2);
     for (int i = 0; i < 12; i++) read_player(2), steps(1);
     CHECK(game_sends(2, get64(GAME(SESSION + 0x108))) == 1 && sent[sent_count - 1].station == 2, "the new session's send");
+    coop_game_room(0, 0);
+    steps(50);
+}
+
+static void left_in_a_move(void) {
+    // the member is asked back, and a change of scene builds the party before the game's command for it runs: the
+    // command is left out, and the entry keeps the one member it has
+    party_reset(0xe);
+    players_room(1);
+    arrives(2);
+    for (int i = 0; i < 12; i++) read_player(2), steps(1);
+    CHECK(held == 8 && party.built == 1, "%s", logged);
+    member(2, 0);
+    for (int i = 0; i < 20 && !party.returned; i++) steps(1);
+    CHECK(party.returned == 1 && !in_entry(3), "its member was not asked back: %s", logged);
+    place(3, 0);
+    uint32_t stands = in_entry(3);
+    // the game's own command for that entry, after a fall, names another place: it runs
+    uint64_t command = GAME(NOTES + 0x400);
+    float elsewhere[3] = {1, 2, 3};
+    for (unsigned k = 0; k < 3; k++) memcpy((void *)(uintptr_t)(command + 8 * k), &elsewhere[k], 4);
+    put8(command + 0x30, 3);
+    Cpu fall = {0};
+    fall.x[0] = command;
+    CHECK(!rt_coop_member_place(&fall), "the game's own command was left out");
+    steps(12);
+    CHECK(!held && in_entry(3) == stands && log_has("already stands there"), "placed twice: %s", logged);
+    CHECK(!rt_coop_member_place(&fall), "a command was left out a second time");
     coop_game_room(0, 0);
     steps(50);
 }
@@ -3885,6 +3923,7 @@ int main(void) {
     one_request();
     ends_between_two_millis();
     old_session_in_a_new_room();
+    left_in_a_move();
     interrupted();
     companions();
     owner_companions();
