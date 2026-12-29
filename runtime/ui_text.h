@@ -473,6 +473,7 @@ typedef enum {
     UI_CAT_LIBRARY_FAILED,   // a job that failed (%s: the library's reason, English)
     UI_CAT_LIBRARY_OFFLINE,   // the library could not be read
     UI_CAT_P_COOP_NEVER,       // Compatibility: "coop": "never"
+    UI_CAT_P_COOP_NEVER_LIVE,  // the same of a mod that switches while the game runs
     UI_CAT_KEPT_OUT,           // F1 > Game: why Co-op, Hybrid or Add a player can't be picked: such a mod runs (mod_catalog_running.h)
     UI_CAT_JOB_UPDATE,            // the page's bar, an update to be had: %s its version, the installed one
     UI_CAT_JOB_UPDATE_ONLY,       // the same when the installed copy names no version
@@ -897,6 +898,8 @@ typedef enum {
     UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
+    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes the library of its .wasm
+    UI_CAT_P_MAKING_LINE,   // mod page layout: the action bar: the line under it
     UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
     UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start
     UI_CAT_P_ON_NEXT_LOAD,   // mod page layout: the action bar: turned on, waits for a save to load

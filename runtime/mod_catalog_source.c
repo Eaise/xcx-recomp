@@ -495,10 +495,12 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     r->on = lib->enabled != 0;
 
     // when a change takes effect: the author's value is a floor. Game files and the data tables are read at start, and so are some
-    // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card says.
+    // parts of a script mod (mod_in_play.h; its script says it when it runs). One without such a part switches at once, whatever its card
+    // says, and so does a mod without a script that only draws, has a page in the game's menu or has rules.
     // A built-in part that ships no game files only switches a feature of the runtime: that is live.
     const int feature_only = lib->builtin && !(r->flags & CAT_F_LUA) && !builtin_mods_game_files(r->id);
-    const int in_play = (r->flags & CAT_F_LUA) && (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir));
+    const int in_play = r->flags & CAT_F_LUA ? (lua && (lua->at_start || lua->status == MOD_LOADED) ? !lua->at_start : mod_in_play(dir))
+                                             : lib->no_files && !lib->builtin && mod_in_play(dir);
     if (in_play) r->applies = CAT_APPLIES_LIVE;
     else if ((r->flags & (CAT_F_DATA | CAT_F_LUA)) && !feature_only && r->applies < CAT_APPLIES_RESTART) r->applies = CAT_APPLIES_RESTART;
     Seen *first = seen_of(r->id, r->on);
@@ -564,7 +566,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     free(page);
     // Whatever the mod's own "applies" says, a setting read at start waits for the start. A mod whose switch needs one too
     // has nothing that reads it while it is off or before that start: its switch is what waits then, if anything.
-    if (changed_setting && (r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
+    if (changed_setting && (in_play ? r->on : r->applies != CAT_APPLIES_RESTART || (r->on && running))) r->waits |= CAT_WAITS_SETTING;
     r->setting_count = s->setting_count - at;
     if (r->setting_count) r->flags |= CAT_F_SETTINGS;
     s->count++;

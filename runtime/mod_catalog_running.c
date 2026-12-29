@@ -6,6 +6,7 @@
 #include "host.h"
 #include "mod_catalog_known.h"
 #include "mod_catalog_source.h"
+#include "mod_in_play.h"
 #include "mod_limits.h"
 #include "mod_settings.h"
 #include "platform/platform.h"
@@ -64,7 +65,22 @@ static void scripts_running(int mods_changed, const char *found[TRAITS]) {
     }
 }
 
-// ---- game-file mods
+// ---- game-file mods, and those with no script and no game files
+// Whether what the game started with of it stays until the game ends. One whose parts all come and go with its switch leaves nothing. What
+// was once found to stay does, whatever its folder holds since: the game may have read it.
+static int stays(const char *id) {
+    static char found[ROMFS_MODS_MAX][65];
+    static int count;
+    for (int i = 0; i < count; i++)
+        if (!strcmp(found[i], id)) return 1;
+    const unsigned char *own;
+    size_t size;
+    char dir[4300];
+    const char *root = romfs_mods_dir();
+    if (root && snprintf(dir, sizeof dir, "%s/%s", root, id) < (int)sizeof dir && !builtin_mods_file(id, "mod.json", &own, &size) && mod_in_play(dir)) return 0;
+    if (count < ROMFS_MODS_MAX) snprintf(found[count++], sizeof found[0], "%s", id);
+    return 1;
+}
 static unsigned next_start;   // what those that are on say: they run at the next start
 
 static void data_running(const char *found[TRAITS]) {
@@ -79,11 +95,12 @@ static void data_running(const char *found[TRAITS]) {
         int live;
         const unsigned says = mod_says(ids[i], &live);
         next_start |= says;
+        const int kept = start && says && stays(ids[i]);
         for (int t = 0; t < TRAITS; t++) {
             if (!(says >> t & 1)) continue;
-            if (start) {
+            if (kept) {
                 if (!started[t][0]) memcpy(started[t], ids[i], sizeof started[t]);
-            } else if (!now[t][0] && (live || romfs_mod_changed(ids[i]) != 2)) {   // 2: its data tables wait for the next start
+            } else if (!now[t][0] && (start || live || romfs_mod_changed(ids[i]) != 2)) {   // 2: its data tables wait for the next start
                 memcpy(now[t], ids[i], sizeof now[t]);
             }
         }

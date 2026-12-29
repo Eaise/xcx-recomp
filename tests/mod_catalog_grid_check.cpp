@@ -1386,6 +1386,10 @@ static void a_cards_words() {
     snprintf(r.author, sizeof r.author, "An author with a very long name, longer than any card is wide on any screen");
     gen++, frames(3);
     check(times("Quality of life") == cat + 1, "the first category stays with a long author");
+    snprintf(r.tagline, sizeof r.tagline, "What it does"), gen++, frames(3);
+    check(seen("What it does") && !seen("being made ready"), "its own words");
+    r.making = 1, gen++, frames(3);
+    check(seen("being made ready") && !seen("What it does"), "while the game makes it ready it says that");
 }
 
 static void what_waits_for_a_restart() {
