@@ -1,6 +1,6 @@
 // A mod that says "coop": "never" (docs/mod-catalog-cards.md) and a co-op room. While it runs no room is made or joined (online_kept_out,
 // runtime/online_route.c); while a room is on, it doesn't start. Two places see to that:
-// - mod_library.c refuses to turn it on, for everything that switches mods (modlib_set_enabled, MODLIB_WHY_COOP_ROOM), and lets an
+// - mod_library.c refuses to turn it on, for every switch of the player's (modlib_set_enabled, MODLIB_WHY_COOP_ROOM), and lets an
 //   update that brings the word wait for the next start;
 // - romfs_mods.c leaves it out (ROMFS_MOD_ROOM) when it is on all the same, for a list or a mod changed on the disk or a mod that was still
 //   being made ready when the room opened. Its script waits for that too (mod_game.c, mod_game_there). It comes in once the room is over.

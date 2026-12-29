@@ -248,8 +248,8 @@ void modlib_remove(const char *id);
 void modlib_remove_group(const char *group);
 // Mods switch while the game runs, but for those with parts that a start sets up (mod_in_play.h).
 // 1: the mod is now as asked (also when it already was). 0: refused or not written, and left as it was: no such mod, one
-// mod too many, a list of mods that can't be written, or a mod that isn't for co-op while this game is in a room. Everything that turns
-// a mod on goes through here.
+// mod too many, a list of mods that can't be written, or a mod that isn't for co-op while this game is in a room. Every switch of the
+// player's goes through here.
 int modlib_set_enabled(const char *id, int on);
 // Why the last modlib_set_enabled on this thread that was refused left the mod as it was: MODLIB_WHY_CANT_WRITE,
 // _LUA_LIMIT, _FILES_LIMIT, _COOP_ROOM, or _NONE when it is not known (no such mod). Read once: a second read gives _NONE.

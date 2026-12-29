@@ -5,9 +5,11 @@
 int looks;                 // the script host was told to look at the lists
 void rt_mods_look_again(void) { looks++; }
 int in_room, room_opens;   // a room is on; one opens once that many looks at it have gone by
+int room_gap;              // that look at a room finds none, once: it ended, and the next one is on
+int for_coop;              // alone doesn't say it isn't for co-op now
 int mod_room_on(void) {
-    if (in_room) return 1;
+    if (in_room) return !room_gap || --room_gap;
     if (room_opens && !--room_opens) in_room = 1;   // seen from the next look on
     return 0;
 }
-int mod_room_never(const char *folder) { return !strcmp(folder, "alone"); }
+int mod_room_never(const char *folder) { return !for_coop && !strcmp(folder, "alone"); }

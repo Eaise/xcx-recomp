@@ -235,7 +235,7 @@ restarts the game, so it counts those too.
 
 In a room, or while one is made or joined, such a mod doesn't start either:
 
-- Its switch is refused, in the catalog, on its page and in F1 > Mods, also when something else would turn it on: the switch stays off, with "It isn't for co-op. Turn it on after you leave the co-op room."
+- Its switch is refused, in the catalog and on its page, also when something else would turn it on: the switch stays off, with "It isn't for co-op. Turn it on after you leave the co-op room."
 - An update that brings the word to a mod that is on, or going back to a version that has it, waits for the next start of the game.
 - One that is turned on around the switch, in a file on disk or with **Revert to the start-up list**, waits until the room is over and then starts by itself, or with the
   next start of the game if it needs a restart. Its page says which.

@@ -466,7 +466,6 @@ static void rebuild(const char *list) {
     static char ids[MOD_CAP][65];
     njudging = 0;
     int again = 0, room = 0;
-    const int room_was = mod_room_on();
     char *over = NULL;   // the mods past MOD_CAP, "<id>\n" each
     size_t over_len = 0;
     int nover = 0;
@@ -622,14 +621,17 @@ static void rebuild(const char *list) {
     // the script host reads the lists only when told to: from here on it knows of the script that waits, and starts it when the room is over,
     // or that it is off the list again
     if (held) rt_mods_look_again();
-    // a room that opened after a mod was let in and before the map said so didn't see it (mod_room.h): judged again
+    // a room that opened after a mod was let in and before the map said so didn't see it (mod_room.h): judged again. One that opens from here on
+    // sees the map as it is now: what is in and isn't for co-op keeps it out
     const int room_now = mod_room_on();
-    if (!room_was && room_now) ask_rebuild();
-    // and one that opens from here on sees the map as it is now: what is in and isn't for co-op keeps it out
-    for (int i = 0; !room_now && i < njudging; i++) {
+    for (int i = 0; i < njudging; i++) {
         if (judging[i].unmet) continue;
         const int never = mod_room_never(judging[i].id);
         if (never == judging[i].was_in) continue;
+        if (room_now) {
+            if (never) ask_rebuild();
+            continue;
+        }
         plat_mutex_lock(&lock);
         judged[i].was_in = never;
         plat_mutex_unlock(&lock);

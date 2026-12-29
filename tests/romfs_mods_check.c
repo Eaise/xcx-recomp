@@ -58,7 +58,7 @@ int mod_requires_unmet(const char *folder, char *why, size_t cap) {
     if (why && cap) snprintf(why, cap, "%s", unmet == 1 ? "globe" : "");
     return unmet;
 }
-extern int looks, in_room, room_opens;   // tests/mod_room_stub.c: a co-op room, and a mod that isn't for co-op, alone
+extern int looks, in_room, room_opens, room_gap, for_coop;   // tests/mod_room_stub.c: a co-op room, and a mod that isn't for co-op, alone
 static int maker_says, again_asked;
 static int maker_state(const char *dir, char *why, size_t cap) {
     const int s = strstr(dir, "/made") ? maker_says : 0;
@@ -840,17 +840,36 @@ int main(void) {
     verify(!romfs_mods_unmet("alone", why, sizeof why) && romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out), "in before the room: it stays in");
     in_room = 0;
     put("romfs-enabled.txt", "a\nalone\nb\n");
-    room_opens = 3;   // after alone was judged
+    room_opens = 2;   // after alone was judged
     game_reads();
     verify(in_room, "the room opened during the look");
     game_reads();
     verify(!romfs_mods_unmet("alone", why, sizeof why), "in before the room that opened during a look: it stays in");
     in_room = 0;
+    for_coop = 1;   // its files change, and change back in a room
+    put("romfs-enabled.txt", "a\nb\nalone\n");
+    game_reads();
+    in_room = 1;
+    for_coop = 0;
+    put("romfs-enabled.txt", "a\nalone\nb\n");
+    game_reads();
+    verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM, "it was let in as one for co-op: out");
+    for (int k = 1; k <= 8; k++) {   // one room ends and the next is on, at each look at it in turn
+        put("romfs-enabled.txt", "a\n");
+        game_reads();
+        room_gap = k;
+        put("romfs-enabled.txt", "a\nalone\n");
+        game_reads();
+        game_reads();
+        room_gap = 0;
+        verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM, "no way in between two rooms");
+    }
+    in_room = 0;
     // the room opens after the mod was let in and before the map says so: looked at again, and out
     put("romfs-enabled.txt", "a\n");
     game_reads();
     put("romfs-enabled.txt", "a\nalone\n");
-    room_opens = 3;   // the rebuild's own look, then one for each mod
+    room_opens = 2;   // one look for each mod
     game_reads();
     verify(in_room, "the room opened during the look");
     game_reads();

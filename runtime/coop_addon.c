@@ -619,7 +619,8 @@ static void addon_start(void) {
 }
 
 int coop_addon_registered(void) { return g.registered; }
-int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening) || atomic_load(&g.retry); }
+// The room last, once more: one that was being opened, or waited for its next try, at the first look may be up by the others.
+int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening) || atomic_load(&g.retry) || atomic_load(&g.live); }
 
 void coop_addon_init(void) {
     const char *set = cfg_get("XCX_COOP_ADDON");
