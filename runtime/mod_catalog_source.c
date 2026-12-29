@@ -713,7 +713,7 @@ static void build_available(Set *s, const ModLibRow *lib, const char *lang) {
     add_includes(r, lib);
     library_pictures(r, lib);
     r->flags = CAT_F_AVAILABLE | (lib->manual ? CAT_F_MANUAL : 0) | (!strcmp(lib->kind, "lua") ? CAT_F_LUA : CAT_F_DATA) |
-               (lib->no_files ? CAT_F_NO_FILES : 0);
+               (lib->no_files ? CAT_F_NO_FILES : 0) | (lib->part_names[0] ? CAT_F_LISTS_PARTS : 0);
     r->maker = CAT_MAKER_COMMUNITY;
     r->applies = CAT_APPLIES_RESTART;
     r->on = 0;
