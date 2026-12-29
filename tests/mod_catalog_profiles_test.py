@@ -67,7 +67,7 @@ def run_check(name, tmp, langs=LANGS[:1]):
     # the catalog's files warning-free; the runtime files they link with keep their own build's flags
     subprocess.run([clang(), *flags, '-Wall', '-Wextra', '-Werror', '-I', str(tmp), '-c',
                     str(ROOT / f'tests/{name}.c'), '-o', str(check)], check=True)
-    subprocess.run([clang(), *flags, *stub, str(check), str(rt / 'mod_catalog_text.c'), str(rt / 'sha256.c'), str(rt / 'mod_zip.c'), str(rt / 'mod_carry_rows.c'), str(rt / 'mod_settings.c'),
+    subprocess.run([clang(), *flags, *stub, str(check), str(rt / 'mod_catalog_text.c'), str(rt / 'sha256.c'), str(rt / 'mod_carry_rows.c'), str(rt / 'mod_settings.c'),
                     str(rt / f'platform/{plat}.c'), str(rt / 'platform/common.c'), *libs, '-o', str(exe)],
                    check=True)
     work = tmp / 'work'

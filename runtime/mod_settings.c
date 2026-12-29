@@ -44,14 +44,6 @@ void mod_ui_publish(const ModView *view) {
     }
     release();
 }
-// Copies the header and the views in use only: the Mods tab takes a snapshot every frame.
-static void copy(ModSnapshot *out,int same) {
-    take();
-    same=same&&out->changes&&out->changes==snapshot.changes&&out->generation==snapshot.generation&&out->count==snapshot.count;
-    memcpy(out,&snapshot,offsetof(ModSnapshot,mods));
-    if(!same)memcpy(out->mods,snapshot.mods,(size_t)snapshot.count*sizeof *snapshot.mods);
-    out->pending=queued;out->intent_pending=intent_count;release();
-}
 void mod_ui_only(int (*known)(void *of,const char *id),void *of) {
     take();
     for (int i=0;i<snapshot.count && !stopped;++i) {
@@ -59,6 +51,14 @@ void mod_ui_only(int (*known)(void *of,const char *id),void *of) {
         if ((v->status==MOD_STARTING || v->status==MOD_INCOMPATIBLE) && !known(of,v->id)) {v->status=MOD_DISABLED;v->at_start=0;v->diagnostic[0]=0;++snapshot.changes;}
     }
     release();
+}
+// Copies the header and the views in use only: the Mods tab takes a snapshot every frame.
+static void copy(ModSnapshot *out,int same) {
+    take();
+    same=same&&out->changes&&out->changes==snapshot.changes&&out->generation==snapshot.generation&&out->count==snapshot.count;
+    memcpy(out,&snapshot,offsetof(ModSnapshot,mods));
+    if(!same)memcpy(out->mods,snapshot.mods,(size_t)snapshot.count*sizeof *snapshot.mods);
+    out->pending=queued;out->intent_pending=intent_count;release();
 }
 void mod_ui_snapshot(ModSnapshot *out) { copy(out,0); }
 // At 64 views a whole copy is a megabyte: the Mods tab and the catalog take one every frame they are open.
@@ -133,7 +133,7 @@ void mod_settings_directory(const char *dir) {take();if(!directory[0]&&dir)snpri
 
 // A mod's settings file (copy 0), or one of the copies kept beside it: <id>.ini.bak, <id>.ini.bak2 ... <id>.ini.bak9.
 #define COPIES 9
-// The id may come from someone else's setup: never a path out of the folder.
+// The id may come from a profile's file: never a path out of the folder.
 static int setting_name(const char *id,int copy,char *out,size_t size) {
     if(!id[0]||strpbrk(id,"/\\:"))return 0;
     if(copy>1)return snprintf(out,size,"%s.ini.bak%d",id,copy)<(int)size;

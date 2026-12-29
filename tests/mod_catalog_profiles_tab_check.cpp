@@ -32,6 +32,8 @@ static const int kMods = 60;
 static int on_now[kMods];
 static bool rebuild = true;
 static bool special;            // Mod-5 runs a script, Mod-6 too, and it needs Mod-7
+static bool parts;              // Mod-8 is an entry of three parts
+static int part_on[3];
 static ModView lua;             // Mod-5's page as its script has it, when that runs
 static std::string folder;       // argv[1]
 static std::string profiles;     // the test key's folder, a new one per part
@@ -54,6 +56,15 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
         snprintf(r->name, sizeof r->name, "Mod-%d", i);
         snprintf(r->version, sizeof r->version, "%d.%d.%d", i % 4, i * 13 % 10, i * 29 % 7);
         r->on = on_now[i], r->applies = CAT_APPLIES_LIVE;
+        if (parts && i == 8) {
+            r->flags |= CAT_F_PARTS, r->on = part_on[0] || part_on[1] || part_on[2];
+            for (int k = 0; k < 3; k++) {
+                CatSetting *c = &sets[(*ns)++];
+                memset(c, 0, sizeof *c);
+                c->row = i, c->key[0] = c->label[0] = (char)('a' + k);
+                snprintf(c->stored, sizeof c->stored, "b:%d", part_on[k]), snprintf(c->def, sizeof c->def, "b:0");
+            }
+        }
         if (special && i == 5) r->flags |= CAT_F_LUA;
         if (special && i == 6) r->flags |= CAT_F_LUA;
         if (special && i == 7) snprintf(rows[6].needs[0].id, CAT_ID, "%s", r->id), rows[6].need_count = 1;
@@ -87,6 +98,11 @@ void modlib_remove_group(const char *) {}
 void modlib_refresh(void) {}
 void modlib_status(ModLibStatus *out) { *out = {}; }
 int modlib_refusal(void) { const int r = refusal; refusal = 0; return r; }
+static int source_set_part(int, const char *key, int on) {   // b is kept out
+    if (on && key[0] == 'b') return refusal = MODLIB_WHY_FILES_LIMIT, -1;
+    part_on[key[0] - 'a'] = on;
+    return 0;
+}
 static int source_set_on(const CatRow *r, int on) {
     if (on && atoi(r->name + 4) == keeps_out) return refusal = MODLIB_WHY_FILES_LIMIT, -1;
     on_now[atoi(r->name + 4)] = on;
@@ -117,7 +133,7 @@ int menu_text_poll(char *out, size_t cap) {
     return entry_result;
 }
 }
-static const CatSource kSource = {.take = take, .set_on = source_set_on, .page = source_page};
+static const CatSource kSource = {.take = take, .set_on = source_set_on, .set_part = source_set_part, .page = source_page};
 CatCover catalog_picture(const char *, int) { return {}; }
 // The library has nothing here: the Collections tab's installs are tests/mod_catalog_collections_tab_check.cpp's
 extern "C" void cat_collection_get(const CatCollection *, CatCollectionPlan *, CatGetMany *out) { memset(out, 0, sizeof *out); }
@@ -364,6 +380,35 @@ static void the_library_refuses_one() {
     check(on_now[0] && !on_now[1] && on_now[2] && seen("1 change could not be made") && seen("Mod-1 stayed as it was: "), "which mod stayed off, and why");
 }
 
+// The library turns an entry in parts on whole or not at all; the profile then turns on the parts it can, and one refused is one change.
+static void a_part_is_refused() {
+    parts = true, start(9);
+    on_now[8] = 0, part_on[0] = part_on[1] = part_on[2] = 0, rebuild = true, frames(3);
+    CatProfile p = {};
+    cat_profile_from_rows(&p, "Two parts");
+    cat_profile_add_mod(&p, rows_id(8).c_str(), "", 1);
+    cat_profile_add_setting(&p, "a", "b:1"), cat_profile_add_setting(&p, "b", "b:1"), cat_profile_add_setting(&p, "c", "b:0");
+    cat_profile_save(&p), cat_profile_free(&p);
+    keeps_out = 8, open_box("two-parts"), press(A), frames(2), keeps_out = -1;
+    check(part_on[0] && !part_on[1] && !part_on[2] && seen("1 change could not be made") && seen("Mod-8 stayed as it was: "), "the one part, once");
+    parts = false, rebuild = true;
+}
+// With as many as there is room for, a new name says so and saves nothing. A long name is cut between two characters.
+static void as_many_as_there_is_room_for() {
+    start(2);
+    std::string wide = "A";
+    for (int i = 0; i < 39; i++) wide += "\xe6\x97\xa0";   // 118 bytes of 40 characters
+    button("Save"), answer(wide.c_str());
+    check(cat_profile_count() == 1 && strlen(cat_profile(0)->name) == 94, "whole characters only");
+    CatProfile p = {};
+    for (int i = 1; i < CATP_MAX; i++) {
+        char n[8];
+        snprintf(n, sizeof n, "p%02d", i);
+        cat_profile_from_rows(&p, n), cat_profile_save(&p), cat_profile_free(&p);
+    }
+    frames(3), button("Save"), answer("One more");
+    check(seen("There are 64 profiles already.") && cat_profile_count() == CATP_MAX, "no room for a new one");
+}
 // The setup turns Mod-5 (a script) and Mod-6 on, which needs Mod-7. The way back is saved before anything changes; when it can't be,
 // nothing changes without a yes.
 static void a_script_a_need_and_no_way_back() {
@@ -596,6 +641,8 @@ int main(int argc, char **argv) {
     from_the_keys_to_a_pad();
     a_setup_that_lacks_mods();
     the_library_refuses_one();
+    a_part_is_refused();
+    as_many_as_there_is_room_for();
     a_script_a_need_and_no_way_back();
     a_running_script_that_goes_off();
     settings_in_plain_words();

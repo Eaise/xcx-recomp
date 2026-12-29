@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 #define CATP_FORMAT 1
-#define CATP_MAX 64             // profile files the catalog lists
+#define CATP_MAX 64             // the player's own profiles, beside the rolling one
 
 // ---- profiles
 typedef struct { char key[CAT_ID], value[CAT_NAME]; } CatProfileSetting;   // as the ini stores the value
@@ -71,8 +71,9 @@ int cat_profile_find(const char *id);           // index, or -1
 // nothing is left, which is no name.
 int cat_name_trim(char *name);
 // Writes p to its file and reloads the list. p->name is trimmed (0 without a name); an empty p->id is made from it (unused
-// one); p->saved is set to today.
+// one); p->saved is set to today. 0 for a new one when there are CATP_MAX already.
 int cat_profile_save(CatProfile *p);
+int cat_profiles_full(void);                    // CATP_MAX of the player's own: no new one
 int cat_profile_delete(const char *id);         // reloads the list
 // The profile with that name, whatever its capitals and the spaces around it, or -1. Not the rolling one below: its name is the catalog's.
 int cat_profile_find_name(const char *name);

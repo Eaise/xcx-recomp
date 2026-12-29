@@ -56,7 +56,7 @@ empty, and fills with the setups you save.
 | Button | What it does |
 | --- | --- |
 | **Apply** | switches to the selected profile. Mods it doesn't list are turned off |
-| **Save current as...** | keeps the setup you have now under a name |
+| **Save current as...** | keeps the setup you have now under a name. There is room for 64 |
 | **Rename**, **Delete** | for the selected profile. Deleting it removes no mods |
 | **Turn all mods off** | lists what it would turn off, then does it. Their settings are kept |
 
@@ -79,4 +79,5 @@ A profile holds nothing from your saves. It keeps ids and settings, not the mods
 ## Checking that two setups match
 
 The **set code** at the top right of the Profiles tab is short enough to read aloud. The same code means the same mods,
-versions, settings and load order. It can't rebuild a setup.
+settings and load order, and the same major and minor versions. Compare it once nothing waits for a restart: until then a mod that
+has yet to start can change it. It can't rebuild a setup.

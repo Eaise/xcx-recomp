@@ -383,7 +383,7 @@ char *cat_profile_write(const CatProfile *p) {
 }
 
 // ---- the list
-static CatProfile g_profiles[CATP_MAX];
+static CatProfile g_profiles[CATP_MAX + 1];   // and the rolling one
 static int g_profile_count;
 static char g_profile_dir[1024];
 
@@ -406,15 +406,17 @@ static int file_of(const char *id, char *out, size_t cap) {
     if (!id[0] || id[0] == '.' || strpbrk(id, "/\\:")) return 0;
     return snprintf(out, cap, "%s/%s.json", directory(), id) < (int)cap;
 }
+// The player's own profiles, without the rolling one.
+static int own_count(void) { return g_profile_count - (cat_profile_find(CATP_BEFORE_ID) >= 0); }
 static int read_one(const char *name, void *ctx) {
-    (void)ctx;
     char id[CAT_ID], path[1200], err[128];
     size_t n = strlen(name);
     if (n <= 5 || n - 5 >= sizeof id) return 1;
     memcpy(id, name, n - 5);
     id[n - 5] = 0;
-    if (!file_of(id, path, sizeof path)) return 1;
-    if (g_profile_count >= CATP_MAX) {
+    const int rolling = !strcmp(id, CATP_BEFORE_ID);
+    if (rolling != (ctx != NULL) || !file_of(id, path, sizeof path)) return 1;
+    if (!rolling && own_count() >= CATP_MAX) {
         rt_log("[catalog] more than %d profiles: %s is not listed\n", CATP_MAX, name);
         return 1;
     }
@@ -439,6 +441,8 @@ static int by_name(const void *a, const void *b) {
 int cat_profiles_reload(void) {
     for (int i = 0; i < g_profile_count; i++) cat_profile_free(&g_profiles[i]);
     g_profile_count = 0;
+    static int rolling;   // that one alone, first: it has its place however many files there are
+    plat_file_list(directory(), ".json", read_one, &rolling);
     plat_file_list(directory(), ".json", read_one, NULL);
     qsort(g_profiles, (size_t)g_profile_count, sizeof *g_profiles, by_name);
     return g_profile_count;
@@ -465,10 +469,11 @@ static int new_id(const char *name, char *out, size_t cap) {
     }
     slug[n] = 0;
     if (!n) strcpy(slug, "profile");
-    for (int i = 1; i <= CATP_MAX + 1; i++) {
+    for (int i = 1; i <= CATP_MAX + 2; i++) {
         char path[1200];
         if (i == 1) snprintf(out, cap, "%s", slug);
         else snprintf(out, cap, "%s-%d", slug, i);
+        if (!strcmp(out, CATP_BEFORE_ID)) continue;   // the rolling one's, which the next apply writes over
         if (file_of(out, path, sizeof path) && !plat_file_exists(path)) return 1;
     }
     return 0;
@@ -505,8 +510,10 @@ int cat_name_trim(char *name) {
     name[end] = 0;
     return end != 0;
 }
+int cat_profiles_full(void) { return own_count() >= CATP_MAX; }
 static int save_to(CatProfile *p, const char *after) {
     if (!cat_name_trim(p->name)) return 0;
+    if (cat_profiles_full() && strcmp(p->id, CATP_BEFORE_ID) && cat_profile_find(p->id) < 0) return 0;   // it would not be listed
     if (!p->id[0] && !new_id(p->name, p->id, sizeof p->id)) return 0;
     const time_t now = time(NULL);
     const struct tm *t = localtime(&now);
@@ -1064,7 +1071,7 @@ static int gone_settings(const CatProfile *p) {
     return gone;
 }
 // The settings of the mods that aren't here, for whenever they come: the page a mod has then checks them as it reads them.
-static int settings_ahead(const CatProfile *p) {
+static int settings_ahead(const CatProfile *p, CatApplyResult *r) {
     for (int i = 0; i < p->mod_count; i++) {
         const CatProfileMod *m = &p->mods[i];
         if (!goes_ahead(m) || file_in(p, m->id)) continue;
@@ -1075,10 +1082,21 @@ static int settings_ahead(const CatProfile *p) {
             const CatProfileSetting *set = &p->settings[m->first_setting + s];
             if (set->value[0] && set->value[1] == ':') v[n++] = (ModStoredValue){set->key, set->value};
         }
-        if (n) rt_log("[catalog] %s isn't here: %d settings kept for it (%d refused)\n", m->id, n, mod_settings_replace(m->id, v, n));
+        if (n) {
+            const int refused = mod_settings_replace(m->id, v, n);   // -1: nothing was written
+            rt_log("[catalog] %s isn't here: %d settings for it, %d not kept\n", m->id, n, refused < 0 ? n : refused);
+            r->failed += refused < 0 ? n : refused;
+        }
         free(v);
     }
     return 1;
+}
+// A part of the entry is among the settings to write, to be turned on: each then counts by itself, and not the entry too.
+static int parts_follow(const CatApplyResult *r, int row) {
+    if (!(cat_row(row)->flags & CAT_F_PARTS)) return 0;
+    for (int i = 0; i < r->count; i++)
+        if (r->s[i].row == row && !strcmp(r->s[i].value, "b:1")) return 1;
+    return 0;
 }
 static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int coming_n, CatApplyResult *r) {
     CatDiff d;
@@ -1135,9 +1153,10 @@ static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int comi
                 moved = 1;
     }
     for (int i = 0; i < d.count; i++)
-        if (d.e[i].kind == CATD_TURN_ON && !one_of(coming, coming_n, d.e[i].id) && !cat_row(d.e[i].row)->on) toggle(r, d.e[i].row, 1);
+        if (d.e[i].kind == CATD_TURN_ON && !one_of(coming, coming_n, d.e[i].id) && !cat_row(d.e[i].row)->on && !parts_follow(r, d.e[i].row))
+            toggle(r, d.e[i].row, 1);
     count_later(p, &d, refused, r);
-    if (!settings_ahead(p)) goto fail;
+    if (!settings_ahead(p, r)) goto fail;
     kept_settings(p, r);
     r->failed += gone_settings(p);
     free(refused);

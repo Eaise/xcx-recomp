@@ -20,6 +20,7 @@ extern "C" {
 #include "mod_catalog_many.h"
 #include "mod_catalog_profiles.h"
 #include "mod_catalog_queue.h"
+#include "mod_catalog_text.h"
 #include "mod_data_pages.h"
 #include "mod_library.h"
 #include "mod_page.h"
@@ -334,6 +335,11 @@ static void named(void) {
     if (!cat_name_trim(g_name)) return;   // the messages say it as it is kept
     if (g_rename[0]) return rename_to(g_name);
     const int used = cat_profile_find_name(g_name);
+    if (used < 0 && cat_profiles_full()) {
+        char t[160];
+        snprintf(t, sizeof t, menu_text(UI_CAT_SETS_FULL), CATP_MAX);
+        return say(t);
+    }
     if (used < 0) return save_as(g_name, "");
     snprintf(g_replace, sizeof g_replace, "%s", cat_profile(used)->id);
     g_want = BOX_REPLACE;
@@ -355,7 +361,7 @@ void profiles_tab_text_poll(void) {
     if (!a) return;
     g_entry = false;
     if (a < 0 || !buf[0]) return;
-    snprintf(g_name, sizeof g_name, "%s", buf);
+    cat_text_copy(g_name, sizeof g_name, buf);   // whole characters
     named();
 }
 

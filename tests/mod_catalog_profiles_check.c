@@ -576,6 +576,39 @@ static void test_names(const char *tmp) {
     CHECK(cat_profile_find_name("by hand") == cat_profile_find("hand") && cat_profile_find("hand") >= 0, "a file's own spaces");
     CHECK(cat_profile_delete("hand"), "gone again");
 
+    // a name that would make the rolling one's id gets another, so no apply writes over it
+    CHECK(cat_profile_delete(CATP_BEFORE_ID) && cat_profile_from_rows(&p, "Before apply!") && cat_profile_save(&p), "a name like the rolling one's id");
+    CHECK(!strcmp(p.id, "before-apply-2") && cat_profile_find_name("before APPLY!") >= 0, p.id);
+    cat_profile_free(&p);
+    CatProfile kept = {0};
+    CHECK(cat_profile_from_rows(&kept, "Before X") && cat_profile_keep_before(&kept, "n") && cat_profile_find_name("Before apply!") >= 0, "still there after an apply");
+
+    // as many as there is room for: a new one is refused and not lost, one that is there can be saved over and renamed, and the rolling one has its place
+    CHECK(cat_profile_delete(CATP_BEFORE_ID), "without it");
+    char n[24];
+    for (int i = cat_profile_count(); i < CATP_MAX; i++) {
+        CHECK(!cat_profiles_full(), "room");
+        snprintf(n, sizeof n, "a%02d", i);
+        CHECK(cat_profile_from_rows(&p, n) && cat_profile_save(&p), n);
+        cat_profile_free(&p);
+    }
+    CHECK(cat_profiles_full() && cat_profile_count() == CATP_MAX && cat_profile_from_rows(&p, "Zed"), "full");
+    snprintf(path, sizeof path, "%s/zed.json", dir);
+    CHECK(!cat_profile_save(&p) && !plat_file_exists(path), "no more: said, and nothing written");
+    cat_text_copy(p.id, sizeof p.id, "a10"), cat_text_copy(p.name, sizeof p.name, "a10");
+    CHECK(cat_profile_save(&p) && cat_profile_rename("a10", "b10") == CATP_RENAME_OK, "saved over, renamed");
+    cat_profile_free(&p);
+    CHECK(cat_profile_from_rows(&kept, "Before X") && cat_profile_keep_before(&kept, "n") && cat_profile_find(CATP_BEFORE_ID) >= 0 &&
+          cat_profile_count() == CATP_MAX + 1, "the way back beside them");
+    write_file(path, "{\"format\":1,\"name\":\"Zed\",\"mods\":[]}");
+    CHECK(cat_profiles_reload() == CATP_MAX + 1 && cat_profile_find(CATP_BEFORE_ID) >= 0, "and with a file too many");
+    plat_file_delete(path), cat_profiles_reload();
+    for (int i = 0; i < CATP_MAX; i++) {
+        snprintf(n, sizeof n, "a%02d", i);
+        cat_profile_delete(n);
+    }
+    cat_profile_delete("before-apply-2");
+
     // another name: the file and the date stay
     snprintf(path, sizeof path, "%s/evening.json", dir);
     write_file(path, "{\"format\":1,\"id\":\"evening\",\"name\":\"Evening\",\"note\":\"mine\",\"saved\":\"2025-01-02\","
@@ -877,7 +910,7 @@ static void test_later(const char *tmp) {
     CHECK(!plat_file_exists(path), "off in the setup: nothing written");
     cat_profile_free(&far);
 
-    // ids of someone else's setup that would lead out of the folder: nothing written
+    // ids in a profile's file that would lead out of the folder: nothing written
     static const char *const out_of_it[] = {"../outside", "..\\outside2", "/outside3", "x:outside4"};
     for (int i = 0; i < 4; i++) {
         const ModStoredValue v = {"speed", "i:7"};
@@ -887,6 +920,16 @@ static void test_later(const char *tmp) {
     cat_profile_add_mod(&stray, "../outside", "", 1), cat_profile_add_setting(&stray, "speed", "i:7");
     cat_profile_apply(&stray, &r);
     cat_apply_result_free(&r), cat_profile_free(&stray);
+    // settings for a mod that isn't here, which can't be kept (a folder has the file's name): they count
+    snprintf(path, sizeof path, "%s/no-room.ini", dir);
+    plat_file_mkdir_p(path);
+    CatProfile lost = {0};
+    cat_profile_add_mod(&lost, "no-room", "", 1), cat_profile_add_setting(&lost, "speed", "i:7"), cat_profile_add_setting(&lost, "far", "i:2");
+    CHECK(cat_profile_apply(&lost, &r) && r.missing == 1, "applied without it");
+    const int with = r.failed;
+    cat_apply_result_free(&r), plat_fs_rmdir(path);
+    CHECK(cat_profile_apply(&lost, &r) && with == r.failed + 2, "settings that could not be kept are said");
+    cat_apply_result_free(&r), cat_profile_free(&lost), plat_file_delete(path);
     snprintf(path, sizeof path, "%s/outside.ini", tmp);
     CHECK(!plat_file_exists(path), "a setup wrote outside the settings folder");
 

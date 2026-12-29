@@ -130,7 +130,7 @@ Beside `xcx.exe`:
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
 | Settings of a mod | `mod-settings/<id>.ini` |
-| Profiles, and the setup before the last apply | `mod-profiles/<id>.json`, 64 at most |
+| Profiles, and the setup before the last apply | `mod-profiles/<id>.json`, 64 of the player's own at most |
 | What each collection turned on | `mod-collections.json` |
 | Changes that wait for the next start | `mods/.queue/` |
 | The version before an update | `mods/.versions/<id>/`, 2 GB in all |

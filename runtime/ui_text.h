@@ -849,7 +849,7 @@ typedef enum {
     UI_CAT_SETUP_LEFT_OUT,   // after "Applied ...", as the next three: the mods
     UI_CAT_ORDER_LATER,
     UI_CAT_ORDER_OFF_KEPT,   // mods that are off now
-    UI_CAT_ORDER_KEPT, UI_CAT_SETS_SAVED, UI_CAT_SETS_SAVE_FAILED, UI_CAT_ORDER_RENAMED, UI_CAT_ORDER_RENAME_FAILED, UI_CAT_ORDER_NAME_USED,
+    UI_CAT_ORDER_KEPT, UI_CAT_SETS_SAVED, UI_CAT_SETS_SAVE_FAILED, UI_CAT_SETS_FULL, UI_CAT_ORDER_RENAMED, UI_CAT_ORDER_RENAME_FAILED, UI_CAT_ORDER_NAME_USED,
     // ... the setup kept before an apply
     UI_CAT_SETUP_BEFORE, UI_CAT_SETUP_BEFORE_NOTE,
     UI_CAT_ORDER_BACK,   // the setup kept when the kept one is applied
