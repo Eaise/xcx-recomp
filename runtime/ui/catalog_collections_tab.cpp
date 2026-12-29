@@ -477,11 +477,12 @@ static void confirm(float scale) {
         done = true;
     }
     if (yes && c) {
+        const uint64_t from = plat_now_ms();
         const int turned = g_ask_off ? cat_collection_apply_off(c, &g_done) : cat_collection_apply(c, &g_done);
         if (install) drop_coming(&g_done.missing), drop_coming(&g_done.cannot);
         snprintf(g_done_of, sizeof g_done_of, "%s", c->id);
         g_done_until = ImGui::GetTime() + 10.0;
-        rt_log("catalog: collection %s turned %s %d, failed %d", c->id, g_ask_off ? "off" : "on", turned, g_done.cannot.count);
+        rt_log("catalog: collection %s turned %s %d, failed %d, in %d ms", c->id, g_ask_off ? "off" : "on", turned, g_done.cannot.count, (int)(plat_now_ms() - from));
     }
     if (yes || done) {
         rt_log("catalog: collection confirm %s", yes || install ? "accepted" : "closed");

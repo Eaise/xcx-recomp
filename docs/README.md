@@ -62,6 +62,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [World detail](world-detail.md) | how far out grass, objects and crowds appear, and grass that bends as you walk through it |
 | [Day and night](day-and-night.md) | how long a day lasts, dawn and dusk, how dark the night gets |
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
+| [Color](color.md) | contrast and saturation for SDR output |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
 | [Battle Spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |
@@ -91,6 +92,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Steam Deck](steam-deck.md) | the best way to set it up on the Deck |
 | [Achievements](achievements.md) | earning achievements when you start the game from RecompLauncher |
 | [Loading from the menu](menu-load-game.md) | loading a save from the in-game menu, not just the title screen |
+| [Play time](playtime.md) | session and profile totals in Game > Stats |
 | [Crash reports](crash-reports.md) | what to attach to a bug report |
 | [Game state in the log](state-log.md) | how the log records where you are in the game, so bugs can be tracked down |
 
