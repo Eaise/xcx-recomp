@@ -81,9 +81,18 @@ int cat_picture_path(int, const char *rel, char *out, size_t cap) { return pictu
 static int one_language, asked_folders;
 void mod_language_add_mod(ModLanguages *l, const char *) { asked_folders++, l->langs = one_language; }
 int mod_language_line(const ModLanguages *l, char *out, size_t cap) { return l->langs ? snprintf(out, cap, "only Japanese") : (*out = 0); }
+static ModOldver tables;   // what a mod's tables lack
+static int tables_asked, tables_known;
+void mod_oldver_show(const char (*)[132], int) { tables_asked++; }
+int mod_oldver_shown(ModOldver *out) { return tables_known ? *out = tables, 1 : 0; }
+int mod_oldver_line(const ModOldver *o, int i, char *out, size_t cap) {
+    return i < o->tables ? snprintf(out, cap, "older version line %d", i) : (*out = 0);
+}
 static std::string status;   // the mod's line about the loaded save
 int mod_status_line(const char *, char *out, size_t cap) { return snprintf(out, cap, "%s", status.c_str()); }
 int cat_set_on(int, int) { return 0; }
+static int asked_again;
+int cat_again(int) { return asked_again++, 0; }
 int cat_set_on_part(int, int) { return 0; }
 static CatSetting parts[8];   // the parts of rows[0] that are here
 static int part_count;
@@ -228,6 +237,9 @@ void cat_row_site(const CatRow *r, char *out, size_t cap) {   // the host, as th
     const char *h = strstr(r->homepage, "://");
     snprintf(out, cap, "%.*s", h ? (int)strcspn(h + 3, "/") : 0, h ? h + 3 : "");
 }
+void cat_part_site(const CatRow *, const char *, char *out, size_t) { *out = 0; }   // tests/mod_catalog_job_check.c
+static CatOwn own;   // the files from the mod's own page; n 0: none
+const CatOwn *cat_own(int) { return own.n ? &own : NULL; }
 static ModLibStatus lib;
 void modlib_status(ModLibStatus *s) { *s = lib; }
 int plat_open_url(const char *u) { return urls++, url = u, 1; }
@@ -281,6 +293,9 @@ extern "C" int menu_left_stick(float *x, float *y) { return *x = 0, *y = left_st
 // The queue's box and its answers are tests/mod_catalog_grid_check.cpp's.
 static int gets_asked;
 bool catalog_queue_ask(int) { return gets_asked++, true; }
+static int files_asked;
+const CatOwn *catalog_queue_own(int) { return own.n ? &own : NULL; }
+void catalog_queue_files(int) { files_asked++; }
 void catalog_queue_update(int row) { updated = rows[row].id; }
 
 // ---- driving it
@@ -613,6 +628,34 @@ static void the_switch_has_its_line() {
     check(seen("Not installed") && toggles == 3, "one that isn't here has no switch: X asks to install it");
 }
 
+// Files the game makes for a mod: the bar says how far they are, and has Try again when they could not be made.
+static void what_the_game_makes() {
+    CatRow *r = start("made", CAT_F_DATA | CAT_F_BUILTIN);
+    r->making = 2, snprintf(r->fyi, sizeof r->fyi, "3 of 7 done");
+    open();
+    check(times("3 of 7 done") == 2 && !seen("Try again"), "being made: how far, in the bar and under Compatibility");
+    check(seen(menu_text(UI_CAT_P_MAKING)) && !seen(menu_text(UI_CAT_P_MAKING_LINE)), "the bar is that of a mod being made ready, without the line about seconds");
+    check(seen(menu_text(UI_CAT_PAGE_APPLIES_RESTART)) && !seen(menu_text(UI_CAT_PAGE_APPLIES_LIVE)), "used from the next start, though its switch works at once later");
+    r->making = 0, r->fyi[0] = 0, r->again = 1, r->health = CAT_HEALTH_BLOCKED, snprintf(r->health_why, sizeof r->health_why, "The disk is full"), gen++;
+    frames(3);
+    check(seen("The disk is full") && seen("Try again"), "it could not be made: why, and the button");
+    asked_again = 0;
+    press(ImGuiKey_GamepadFaceDown);
+    check(asked_again == 1, "A asks for it once more");
+    waits_says = "A setting waits", gen++, frames(3);
+    check(seen("Try again") && seen("The disk is full") && !seen("A setting waits"), "a setting that waits for a restart leaves the button: a restart may not make the files");
+    r->waits = CAT_WAITS_UPDATE | CAT_WAITS_QUEUED, waits_says = "Another version waits", gen++, frames(3);
+    check(seen("Another version waits") && !seen("Try again"), "another version that waits for the restart does not: it may be the one that works");
+    r->waits = 0, waits_says.clear();
+    snprintf(lib.last_id, sizeof lib.last_id, "%s", r->id), lib.last_outcome = MODLIB_DONE_UPDATED, lib.last_kind = MODLIB_JOB_UPDATE, gen++, frames(3);
+    check(seen("Try again") && times("The disk is full") == 2 && !seen("Updated"), "just updated: the reason stays");
+    lib = {};
+    snprintf(r->version, sizeof r->version, "2.1"), g_tab = TAB_CHANGELOG, gen++, frames(3);
+    check(!seen("Active") && seen("Installed"), "its version is not in use");
+    r->on = 0, r->again = 0, gen++, frames(3);
+    check(!seen("Try again"), "not while the mod is off");
+}
+
 static void a_refusal_is_a_line() {
     start("refused", CAT_F_DATA);
     open();
@@ -894,6 +937,75 @@ static void a_mod_from_another_site() {
 }
 
 // Install, and what stands in its way.
+static void own_file(int state, const char *name, int on) {
+    CatOwnFile &f = own.file[own.n++];
+    f = CatOwnFile{};
+    f.state = state, f.on = on, f.size = 3 << 20;
+    snprintf(f.name, sizeof f.name, "%s", name);
+    own.parts |= name[0] != 0;
+    own.here += state == CAT_OWN_HERE || state == CAT_OWN_NEWER || state == CAT_OWN_OLD;
+    own.found += state == CAT_OWN_FOUND || state == CAT_OWN_NEWER, own.newer += state == CAT_OWN_NEWER;
+    own.missing += state == CAT_OWN_NOT || state == CAT_OWN_OLD;
+}
+
+// Its file was found in Downloads: Install in place of the address; a mod in parts says where each one is.
+static void files_that_were_found() {
+    CatRow *r = start("manual", CAT_F_AVAILABLE | CAT_F_MANUAL);
+    snprintf(r->homepage, sizeof r->homepage, "https://example.org/m");
+    r->on = 0, files_asked = 0, urls = 0;
+    own = CatOwn{}, own_file(CAT_OWN_FOUND, "", 0);
+    open();
+    check(seen("Found in Downloads") && seen("Install") && !seen("Come back here") && !seen("Copy link") && !seen("Parts"), "one file: Install");
+    press(A);
+    check(files_asked == 1 && !urls, "A installs it");
+    clip.clear();
+    press(ImGuiKey_GamepadFaceUp);
+    check(clip.empty() && !urls, "X has nothing to do");
+
+    own = CatOwn{}, own_file(CAT_OWN_FOUND, "Probe", 0), own_file(CAT_OWN_FOUND, "Loot", 0), own_file(CAT_OWN_NOT, "Skell", 0);
+    open();
+    check(seen("Install the 2 found") && seen("0 of 3 installed") && times("Found in Downloads") == 3 && seen("Not downloaded") && seen("The other one is on"), "two of three");
+    press(ImGuiKey_GamepadFaceUp);
+    check(urls == 1, "X opens the page for the rest");
+    own.unmet = 1, files_asked = 0;
+    open(), press(A);
+    check(!files_asked && seen("needs a newer XCX Recomp"), "it needs a newer game: said, and A does nothing");
+
+    own = CatOwn{}, own_file(CAT_OWN_NOT, "", 0);
+    snprintf(own.other, sizeof own.other, "camera.rar");
+    open();
+    check(seen("camera.rar in Downloads is not the file") && seen("may not be complete") && times("Open page") == 2, "another file with its name");
+
+    r = start("kit", CAT_F_PARTS);   // some of it is here
+    snprintf(r->homepage, sizeof r->homepage, "https://example.org/m");
+    own = CatOwn{}, own_file(CAT_OWN_HERE, "Camera", 1), own_file(CAT_OWN_NOT, "Probe", 0), own_file(CAT_OWN_NOT, "Loot", 0), own_file(CAT_OWN_HELD, "Skell", 0);
+    open(), urls = 0;
+    check(seen("1 of 4 installed") && seen("In \"Camera\"") && seen("The other 2 are on") && seen("Open page"), "one here, two on the page, one inside the first");
+    press(A);
+    check(urls == 1, "A opens the page");
+    own = CatOwn{}, own_file(CAT_OWN_NEWER, "Camera", 1);
+    r->flags |= CAT_F_UPDATE_PAGE, files_asked = 0;
+    open();
+    check(times("Newer version found") == 2 && seen("Update"), "a newer file was found");
+    press(A);
+    check(files_asked == 1, "A updates");
+    own = CatOwn{}, own_file(CAT_OWN_OLD, "Camera", 1);
+    open();
+    check(seen("A newer version is on its page.") && seen("Newer version on its page") && seen("Open page"), "the newer one is on the page");
+    own = CatOwn{};
+}
+
+// A mod installed from its own page's file still names that page, not the library that lists it.
+static void a_mod_from_its_own_page_names_it() {
+    CatRow *r = start("own", CAT_F_DATA | CAT_F_REMOVABLE | CAT_F_OWN_PAGE);
+    r->source = CAT_SRC_LIBRARY, snprintf(r->homepage, sizeof r->homepage, "https://example.org/camera");
+    open();
+    check(seen("From example.org") && !seen("From the mod library"), "the page it came from");
+    r->flags &= ~(unsigned)CAT_F_OWN_PAGE, gen++;
+    frames(3);
+    check(seen("From the mod library"), "one the library has the files of");
+}
+
 static void an_install_from_the_page() {
     CatRow *r = start("get", CAT_F_AVAILABLE);
     r->on = 0, r->size = 5 * 1048576;
@@ -1559,6 +1671,66 @@ static void x_is_the_parts() {
     open();
     check(!seen("Whole mod") && !seen("Parts"), "a mod without parts says it as ever");
 }
+static CatOwnFile &part_file(int state, const char *key, const char *name, const char *desc, const char *file, uint64_t size, const char *page) {
+    own_file(state, name, 0);
+    CatOwnFile &f = own.file[own.n - 1];
+    f.size = size;
+    snprintf(f.key, sizeof f.key, "%s", key), snprintf(f.desc, sizeof f.desc, "%s", desc);
+    snprintf(f.file, sizeof f.file, "%s", file), snprintf(f.page, sizeof f.page, "%s", page);
+    return f;
+}
+// A mod in parts: what each part does, its file and its own page, before and after some of it is here.
+static void parts_to_download() {
+    CatRow *r = start("kit", CAT_F_AVAILABLE | CAT_F_MANUAL);
+    r->on = 0, snprintf(r->homepage, sizeof r->homepage, "https://example.org/m");
+    own = CatOwn{};
+    part_file(CAT_OWN_NOT, "probe", "Probe", "Holds 100%s more.", "probe kit-1.rar", 3946, "https://example.org/m?file=2");
+    part_file(CAT_OWN_NOT, "loot", "Loot", "", "", 5 << 20, "");
+    open();
+    check(seen("Parts") && seen("probe kit-1.rar") && seen("4 KB") && !seen("0.0 MB") && says("the Parts tab"), "the Overview: the file's name and size, and where the rest is");
+    g_tab = TAB_SETTINGS, g_focus_new = true, redraw();
+    check(says("a download of its own from example.org"), "how it is done");
+    check(row_desc["get:probe"].find("Holds 100%s more.") == 0 && row_desc["get:probe"].find("File: \"probe kit-1.rar\" (4 KB)") != std::string::npos, "a part's own description, file and size");
+    check(row_desc["get:loot"].find("File size: 5.0 MB") == 0, "one without a description or a file name: its size");
+    check(!seen("Remove a part") && !row_desc.count("part:probe"), "nothing to switch or remove yet");
+    urls = 0, take("get:probe");
+    check(urls == 1 && url == "https://example.org/m?file=2", "the part's own page");
+    check(seen("Opened in your browser") && seen("https://example.org/m?file=2"), "the bar names that address");
+    press(ImGuiKey_GamepadFaceUp);
+    check(clip == "https://example.org/m?file=2", "which is the one Copy link copies");
+    take("get:loot");
+    check(urls == 2 && url == "https://example.org/m" && seen("https://example.org/m") && !seen("file=2"), "a part without a page: the mod's");
+    own.file[0].state = CAT_OWN_FOUND, own.found = 1, own.missing = 1, urls = 0;
+    take("get:probe");
+    check(urls == 1 && seen("Install") && seen("https://example.org/m?file=2"), "one was found: said beside Install too");
+    check(row_desc["get:probe"].find("Found in Downloads") != std::string::npos && row_desc["get:loot"].find("Found in") == std::string::npos, "and its row says it is here");
+    open();
+    check(!seen("file=2"), "gone with the page");
+
+    r = start("kit", CAT_F_DATA | CAT_F_REMOVABLE | CAT_F_UPDATE_PAGE);   // here in one piece, and the library's newer version comes in parts
+    r->setting_count = 1, has_data_page = 1;
+    memset(&data_page, 0, sizeof data_page);
+    data_page.field_count = 1, data_page.fields[0].type = MOD_BOOL;
+    snprintf(data_page.id, sizeof data_page.id, "kit"), snprintf(data_page.fields[0].id, sizeof data_page.fields[0].id, "mine");
+    open();
+    check(!says("the Parts tab"), "a mod here in one piece has no Parts tab to name");
+    g_tab = TAB_SETTINGS, g_focus_new = true, redraw();
+    check(row_desc.count("mod:mine") && !row_desc.count("get:probe") && !seen("Parts to download"), "it keeps its own settings");
+
+    r = start("kit", CAT_F_PARTS | CAT_F_REMOVABLE);
+    snprintf(r->homepage, sizeof r->homepage, "https://example.org/m");
+    own = CatOwn{}, part_count = 0;
+    part_file(CAT_OWN_HERE, "probe", "Probe", "Holds more.", "p.rar", 1, "https://example.org/1");
+    part_file(CAT_OWN_OLD, "loot", "Loot", "Finds more.", "l.rar", 1, "https://example.org/2");
+    part_here("probe", "Probe"), part_here("loot", "Loot"), part_here("own", "My own");
+    open(), g_tab = TAB_SETTINGS, g_focus_new = true, redraw();
+    check(row_desc["part:probe"] == "Holds more." && row_desc["part:own"] == "One part of it.", "here: the library's description, else the plain line");
+    check(!row_desc.count("get:probe") && row_desc.count("get:loot"), "only what is on the page is offered");
+    own = CatOwn{}, redraw();
+    check(row_desc["part:probe"] == "One part of it." && !seen("Parts to download") && row_desc.count("rm:probe"), "no library: the switches and Remove work as ever");
+    part_count = 0;
+}
+
 static void one_part_is_removed() {
     CatRow *r = in_two_parts();
     press(ImGuiKey_GamepadR2);
@@ -1869,6 +2041,22 @@ static void text_of_one_language() {
     one_language = 0;
 }
 
+static void made_for_an_older_game() {
+    start("mod", 0);
+    tables_asked = tables_known = 0, tables.tables = 2;
+    open();
+    check(!seen("older version line") && tables_asked == 1, "nothing is said while the tables are read, and they are asked for once");
+    tables_known = 1, frames(9);
+    check(seen("older version line 0") && seen("older version line 1") && tables_asked == 1, "then what they lack");
+    check(seen("No problems found"), "which is no problem");
+    gen++, frames(9);
+    check(tables_asked == 2, "asked for again as the mods change");
+    start("other", CAT_F_AVAILABLE);
+    open();
+    check(!seen("older version line") && tables_asked == 2, "a mod that isn't here has no tables to read");
+    tables.tables = 0;
+}
+
 static void footer_keeps_back() {
     CatRow *r = start("long", CAT_F_DATA);
     snprintf(r->author, sizeof r->author, "An Author With Quite A Long Name Indeed");
@@ -1912,6 +2100,7 @@ int main(void) {
     credits_and_links();
     chips_say_where_it_is_from();
     the_switch_has_its_line();
+    what_the_game_makes();
     a_refusal_is_a_line();
     the_right_pane_is_in_reach();
     who_needs_it_is_no_line();
@@ -1924,6 +2113,8 @@ int main(void) {
     remove_is_held();
     a_narrow_bar_shortens_remove();
     a_mod_from_another_site();
+    files_that_were_found();
+    a_mod_from_its_own_page_names_it();
     an_install_from_the_page();
     an_update_from_the_page();
     the_version_before();
@@ -1947,6 +2138,7 @@ int main(void) {
     the_settings_tab();
     a_lua_mods_settings();
     x_is_the_parts();
+    parts_to_download();
     one_part_is_removed();
     remove_over_the_settings();
     forgetting_asks_first();
@@ -1956,6 +2148,7 @@ int main(void) {
     the_sticks();
     show_me_how();
     text_of_one_language();
+    made_for_an_older_game();
     footer_keeps_back();
     ImGui::DestroyContext();
     if (!failures) printf("ok %d\n", checks);

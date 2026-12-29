@@ -88,6 +88,11 @@ int mod_ui_running(char (*ids)[65],int cap) {
     }
     release();return n;
 }
+int mod_ui_started(const char *id) {
+    int in=0;take();
+    for(int i=0;i<snapshot.count&&!in;++i)if(!strcmp(snapshot.mods[i].id,id))in=snapshot.mods[i].status==MOD_LOADED||snapshot.mods[i].status==MOD_FAULTED;
+    release();return in;
+}
 void mod_ui_interaction(int enabled) {
     take();
     if (active!=enabled) {

@@ -45,6 +45,8 @@ const char *menu_text(UiTextId id) {
     case UI_CAT_ORDER_WHY_LUA_LIMIT: return "only %d";
     case UI_CAT_QUEUE_WHY_FILES: return "only %d of files";
     case UI_CAT_REFUSED_WHY: return "refused";
+    case UI_CAT_FILE_GONE: return "gone";
+    case UI_CAT_QUEUE_SAME_FILE: return "%s: that file already";
     case UI_CAT_NEED_MISSING: return "missing %s%s";
     default: return "%s";
     }
@@ -73,6 +75,20 @@ int modlib_install_set(const char (*ids)[65], int n) {
     lib.state = MODLIB_WORKING;
     return set.serial = ++sets;
 }
+// the player's own files (mod_files.c, mod_catalog_found.c)
+static int tidied, file_failed;
+int mod_files_install(ModFile *files, int n) {
+    char ids[8][65];
+    for (int i = 0; i < n; i++) snprintf(ids[i], 65, "%s", files[i].row.id);
+    return modlib_install_set((const char (*)[65])ids, n);
+}
+int mod_files_failed(ModFileError *err, char name[96]) {
+    memset(err, 0, sizeof *err), name[0] = 0;
+    err->archive = MOD_AR_DAMAGED;
+    return file_failed;
+}
+void mod_files_tidy(void) { tidied++; }
+void cat_file_why(const ModFileError *e, char *out, size_t cap) { snprintf(out, cap, "file %d", e->archive); }
 static int stopped;   // the serial of the last modlib_stop
 void modlib_stop(int serial) { stops++, stopped = serial; }
 void modlib_install(const char *id) { (void)id; }
@@ -960,6 +976,135 @@ static void takes_no_job(void) {
     SAYS(asked, "next");
 }
 
+// ---- the player's own files
+static const char *other_file = "";   // the end of their names
+static const char *one_file, *picked = "";   // the file whatever the id, and the version picked in it
+// The files of an entry the player downloaded: "a>b" is part a, which holds b; "" the mod itself.
+static int own(const char *entry, const char *const *parts, int n, int act, int turn_on) {
+    memset(&plan, 0, sizeof plan);
+    ModFile *files = calloc((size_t)n, sizeof *files);
+    for (int i = 0; i < n; i++) {
+        const int k = (int)strcspn(parts[i], ">");
+        CatGetItem *it = &plan.item[plan.n++];
+        snprintf(it->id, sizeof it->id, "%s%s%.*s", entry, k ? "." : "", k, parts[i]);
+        snprintf(it->version, sizeof it->version, "%s", act == CAT_GET_UPDATE ? "9" : "3");
+        it->act = act, plan.fetch++;
+        snprintf(files[i].path, sizeof files[i].path, "downloads/%s%s", one_file ? one_file : it->id, other_file);
+        snprintf(files[i].layout.top, sizeof files[i].layout.top, "%s", picked);
+        snprintf(files[i].row.id, 65, "%s", it->id), snprintf(files[i].row.part, 65, "%.*s", k, parts[i]);
+        if (parts[i][k]) snprintf(files[i].row.includes, sizeof files[i].row.includes, "%s", parts[i] + k + 1);
+    }
+    return cat_queue_add_files(&plan, turn_on, entry, "The mod", files);
+}
+static void own_files(void) {
+    static const CatSource source = {.take = source_take, .set_on = source_set_on, .part = source_part, .set_part = source_set_part};
+    g_source = &source;
+    clear();   // one file
+    avail("hand", "3")->flags |= CAT_F_MANUAL;
+    const int tidy = tidied;
+    CHECK(own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && cat_queue_waits("hand"), "it waits");
+    CHECK(own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 1, "twice: once");
+    SAYS(note_of(), "The mod: that file already");
+    CHECK(tick() == CAT_QUEUE_WORKING && !cat_queue_waits("hand"), "it starts");
+    SAYS(asked, "hand");
+    lib_ends(MODLIB_SET_DONE, 0), tick(), tick();
+    CHECK(row("hand")->on && !count && tidied == tidy + 1, "here, on, and the files are let go");
+    SAYS(note_of(), "");
+
+    clear();   // parts: the one that holds the others goes on alone
+    avail("kit", "3")->flags |= CAT_F_MANUAL;
+    own("kit", (const char *const[]){"b", "a>b,c"}, 2, CAT_GET_INSTALL, 1), tick();
+    SAYS(asked, "kit.b kit.a");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick();
+    CHECK(tick() == CAT_QUEUE_PLACED, "the rows don't show it yet");
+    g_count = 0, kit(), snprintf(g_settings[0].stored, 4, "b:0"), g_settings[1].version[0] = '3';
+    tick();
+    CHECK(!count && parts_set[0] == 1 && !parts_set[1], "a is on, b in it");
+    SAYS(note_of(), "");
+
+    clear(), kit();   // the same, both apart, and one is refused
+    snprintf(g_settings[0].stored, 4, "b:0"), snprintf(refused_id, sizeof refused_id, "b");
+    own("kit", (const char *const[]){"a", "b"}, 2, CAT_GET_INSTALL, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && parts_set[0] == 1, "a is on");
+    CHECK(strstr(note_of(), "Part B: refused") != NULL, "why b isn't");
+
+    clear(), kit();   // installed only
+    own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 0), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && !parts_set[1], "it stays off");
+
+    clear(), kit();   // an update: it waits for the new version, and turns nothing on
+    own("kit", (const char *const[]){"b"}, 1, CAT_GET_UPDATE, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick();
+    CHECK(tick() == CAT_QUEUE_PLACED, "the old version still shows");
+    snprintf(g_settings[1].version, sizeof g_settings[1].version, "9"), tick();
+    CHECK(!count && !parts_set[1], "updated, as it was");
+
+    clear(), kit();   // two parts, one file after the other: both come, before the first has started and while it runs
+    snprintf(g_settings[0].stored, 4, "b:0");
+    own("kit", (const char *const[]){"a"}, 1, CAT_GET_INSTALL, 1);
+    CHECK(own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 0) && count == 2, "the second waits");
+    tick();
+    SAYS(asked, "kit.a");
+    CHECK(own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 1) && count == 2 && queue[1].turn_on, "the same one again only turns on");
+    SAYS(note_of(), "The mod: that file already");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick(), tick();
+    SAYS(asked, "kit.b");
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE;
+    tick(), tick();
+    CHECK(!count && parts_set[0] == 1 && parts_set[1] == 1, "both are on");
+
+    clear();   // two mods whose names give the same id
+    avail("mod", "3")->flags |= CAT_F_MANUAL;
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), other_file = " 2";
+    CHECK(own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 2, "another file of that id waits too");
+    SAYS(note_of(), "");
+    other_file = "";
+
+    clear();   // the screen gives an unknown file an id of its own each time: the file decides
+    avail("mod", "3")->flags |= CAT_F_MANUAL, avail("mod-2", "3")->flags |= CAT_F_MANUAL;
+    one_file = "a.zip", picked = "Red";
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1);
+    CHECK(own("mod-2", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 1, "the same file under another id: once");
+    SAYS(note_of(), "The mod: that file already");
+    picked = "Blue";
+    CHECK(own("mod-2", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1) && count == 2, "another version out of it is another mod");
+    SAYS(note_of(), "");
+    one_file = NULL, picked = "";
+
+    clear(), avail("mod", "3")->flags |= CAT_F_MANUAL;   // the library takes no job
+    own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), no_job = 1, tick();
+    CHECK(cat_queue_status(&st) == CAT_QUEUE_FAILED && st.why[0], "told, and not tried for ever");
+    no_job = 0, cat_queue_answer(CAT_QUEUE_YES), tick();
+    SAYS(asked, "mod");
+
+    clear();   // a damaged file
+    avail("hand", "3")->flags |= CAT_F_MANUAL;
+    own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), tick();
+    file_failed = 1, lib_ends(MODLIB_SET_FAILED, MODLIB_WHY_BAD_FILE);
+    CHECK(tick() == CAT_QUEUE_FAILED && !st.fetched, "it stands still, and nothing was downloaded");
+    SAYS(st.why, "file 3");
+    file_failed = 0, cat_queue_answer(CAT_QUEUE_YES), tick();
+    CHECK(sets == 2, "tried again with the same file");
+    lib_ends(MODLIB_SET_FAILED, MODLIB_WHY_IN_USE), tick();
+    SAYS(st.why, "in use");
+    cat_queue_answer(CAT_QUEUE_NO);
+    CHECK(!count && tick() == CAT_QUEUE_IDLE, "given up");
+
+    own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), tick();   // canceled, with one that waits
+    own("other", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), cat_queue_cancel();
+    lib_ends(MODLIB_SET_STOPPED, MODLIB_WHY_STOPPED), tick();
+    CHECK(!count, "canceled");
+    CHECK(!cat_queue_add_files(&plan, 1, "hand", "The mod", NULL) && !count, "the file is gone");
+    SAYS(note_of(), "The mod: gone");
+}
+
 int main(void) {
     if (!rows_room()) return 2;
     plans();
@@ -975,6 +1120,7 @@ int main(void) {
     setup_ends();
     updates();
     takes_no_job();
+    own_files();
     if (!failed) puts("ok");
     return failed;
 }

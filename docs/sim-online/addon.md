@@ -64,8 +64,8 @@ game's own failure window. While this game is in a room a second create or join 
 with an empty text ([coop.md](coop.md), "The handlers"), and the answer is 1.
 
 **A mod that isn't for co-op.** While one runs, no room is made or joined, by a card, by `coop_start` or for a second player on this PC: `begin` in
-`runtime/coop_addon.c` asks `online_kept_out` ([coop.md](coop.md)) for every one of them, logs it and answers a card's wait with the reason. A room
-that was up before such a mod was turned on goes on; it doesn't start again after its creator left.
+`runtime/coop_addon.c` asks `online_kept_out` ([coop.md](coop.md)) for every one of them, logs it and answers a card's wait with the reason. In a
+room, while one is made or joined and while it starts again, such a mod can't be turned on ([mod-catalog-cards.md](../mod-catalog-cards.md#a-mod-that-isnt-for-co-op)).
 
 **What a passcode is.** For a room on this computer its port in decimal, up to five digits, which fit the details
 screen's field. For a room with `coop_network = 1` an invite ([invite.md](invite.md)), which does not fit: the screen

@@ -299,6 +299,7 @@
     "arts": {"kind": "list", "wrong": "value", "item": "art"},
     "positions": {"kind": "object", "wrong": "value", "keys": {"back": {"takes": "arts"}, "side": {"takes": "arts"}}},
     "api": {"kind": "whole", "wrong": "script", "min": 1, "max": 2},
+    "build": {"kind": "word", "wrong": "mod", "words": ["facial-hair"]},
     "top": {"x-note": "mod.json itself.", "kind": "object", "wrong": "file", "keys": {
       "id": {"takes": "top-id"},
       "name": {"takes": "t96"},
@@ -321,6 +322,7 @@
       "menu": {"takes": "any"},
       "positions": {"takes": "positions"},
       "api": {"takes": "api"},
+      "build": {"takes": "build"},
       "features": {"takes": "features"},
       "options": {"takes": "options"},
       "variants": {"takes": "variants"},

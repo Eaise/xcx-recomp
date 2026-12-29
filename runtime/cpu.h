@@ -119,6 +119,7 @@ void rt_coop_enemy_defeated(Cpu *c);  // after main+0x1a426c's call: a copy this
 int rt_coop_enemy_engage(Cpu *c);     // main+0x52050 from main+0x4cd10: the owner's player beside who it fights
 void rt_coop_enemy_read(Cpu *c);       // main+0x43b77c: an enemy object's step after a read
 int rt_coop_member_pick(Cpu *c);       // main+0x89d2bc: a press on the Active Members screen (coop_players.c)
+int rt_coop_member_place(Cpu *c);      // main+0x123890: the command that places a party member (coop_players.c)
 void rt_tutorials_tables(void);                // tutorials.c: our tips in the game's tip tables
 int rt_tutorial_mark(Cpu *c, uint32_t bits, int set);
 int rt_session_test(Cpu *c);            // session_answers.c: 1 = answered the game's session test (x0) for its caller

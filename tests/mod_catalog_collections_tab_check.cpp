@@ -111,6 +111,7 @@ static const CatSource kSource = {take, source_set_on};
 CatCover catalog_picture(const char *, int) { return {}; }
 
 #include "menu_pad_last_stub.h"
+#include "mod_catalog_own_stub.h"
 
 // ---- driving it
 static int checks, failures;

@@ -373,6 +373,7 @@ int64_t plat_file_size(const char *path);                 // bytes of a file, -1
 // Size and last-write time (nanoseconds since an arbitrary epoch, comparable only with itself) of a file; 0 when
 // missing or unreadable.
 int plat_file_stat(const char *path, int64_t *size, int64_t *mtime_ns);
+int64_t plat_file_time_unix(int64_t mtime_ns);             // such a time in seconds since 1970, to show it
 // What copy tools can't carry over from another file: id[0] its change time (metadata or contents; Windows ChangeTime,
 // Linux st_ctime), id[1] and id[2] the file's identity on its volume (Windows FileId, Linux st_ino), id[3] the volume
 // (Windows serial number, Linux st_dev). 0 when the file can't be read or isn't on a file system known to keep both
@@ -452,6 +453,7 @@ enum { PLAT_LOCK_NONE = -1, PLAT_LOCK_TIMEOUT = 0, PLAT_LOCK_OK = 1 };
 int plat_file_lock(PlatFile *f, uint32_t timeout_ms);
 void plat_file_unlock(PlatFile *f);
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
+int plat_downloads_dir(char *out, size_t cap);            // the folder a browser saves to, there or not; 1 when known
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
 // The module (executable or library) holding code address addr: its file name without directories into name, its load

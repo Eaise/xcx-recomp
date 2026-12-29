@@ -3254,6 +3254,7 @@ void mod_capabilities_builtin(void) {
     mod_capability_set("setting-variants", 1);   // variants and "@setting:" table values (docs/mod-settings.md)
     mod_capability_set("patch-names", 1);   // file patches that ask for a name's number (docs/file-patches.md)
     mod_capability_set("wasm-mods", 1);   // "script": "main.wasm" (docs/wasm-mods.md)
+    mod_capability_set("mod-builds", 1);  // "build": files the game makes for a mod (docs/mod-builds.md)
     mod_capability_set("wasm-draw", 1);   // "draw": "main.wasm" (docs/wasm-mods.md, "Drawing")
 }
 

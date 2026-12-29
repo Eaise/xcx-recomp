@@ -51,8 +51,8 @@ controller or a Steam Deck), and open the **Mods** tab. Your mod is
 listed under **On now**. Click it to open its page in the Mod Catalog.
 
 [The Mod Catalog](mod-catalog.md) can turn mods on and off too, without leaving the game. It also installs, updates and removes
-the mods of the library: [Installing mods in the catalog](mod-catalog/installing.md). Files you downloaded yourself are added
-in XCX Setup.
+the mods of the library, and files you downloaded yourself:
+[Installing mods in the catalog](mod-catalog/installing.md).
 
 The catalog asks before it replaces a mod you put in the `mods` folder yourself or changed after it was installed. If you
 click **Replace**, your old copy is kept in `mods/.previous` in your game's folder. Nothing deletes it, so you can

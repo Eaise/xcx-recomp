@@ -26,6 +26,7 @@
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
 
 #include "ui/catalog_covers.h"
+#include "ui/catalog_file.h"
 #include "ui/catalog_folder.h"
 #include "ui/catalog_kit.h"
 #include "ui/catalog_mods_off.h"
@@ -652,6 +653,7 @@ static void confirm_draw(float scale) {
 // The box of a mod from another site: its name, where it comes from, the address (it stays in sight: a browser may not open
 // here), what to do with the download, Open page, Copy link and Cancel.
 static void get_draw(float scale) {
+    const int row = g_get.id[0] ? cat_find(g_get.id) : -1;
     if (g_get.want) {
         ImGui::OpenPopup("##cat_get");
         g_get.want = false;
@@ -665,11 +667,22 @@ static void get_draw(float scale) {
     if (g_get.failed) kit::centered(menu_text(UI_CAT_GRID_OPEN_FAILED), kit::kHealthNote);
     if (g_get.copied) kit::centered(menu_text(g_get.copied > 0 ? UI_CAT_GET_COPIED : UI_CAT_GET_COPY_FAILED), g_get.copied > 0 ? kit::kHealthOk : kit::kHealthNote);
     ImGui::Dummy(ImVec2(0, px(6, scale)));
-    kit::centered(menu_text(UI_CAT_GET_THEN), look::kText);
+    const CatOwn *own = row >= 0 ? catalog_queue_own(row) : NULL;
+    const bool found = own && own->found && !own->unmet, newer = found && own->newer == own->found;
+    if (found) kit::centered(menu_text(newer ? UI_CAT_FILE_NEWER : UI_CAT_FILE_FOUND), kit::kHealthOk);
+    else kit::centered(menu_text(UI_CAT_GET_THEN), look::kText);
     ImGui::Dummy(ImVec2(0, px(14, scale)));
+    if (found) {
+        if (kit::choice(menu_text(newer ? UI_MODS_UPDATE : UI_MODS_INSTALL), scale, true, 300)) {
+            ImGui::CloseCurrentPopup();
+            kit::box_end();
+            return catalog_queue_files(row);
+        }
+        ImGui::Dummy(ImVec2(0, px(4, scale)));
+    }
     bool done;
     if (g_get.url[0]) {
-        if (kit::choice(menu_text(UI_CAT_GRID_OPEN_PAGE), scale, true, 300)) {
+        if (kit::choice(menu_text(UI_CAT_GRID_OPEN_PAGE), scale, !found, 300)) {
             g_get.failed = !plat_open_url(g_get.url), g_get.copied = 0;
             rt_log("catalog: open page%s", g_get.failed ? ": no browser" : "");
             if (!g_get.failed) ImGui::CloseCurrentPopup();
@@ -1224,8 +1237,8 @@ static void keep_keys(void) {
     ImGui::SetKeyOwner(ImGuiKey_Space, owner);
 }
 
-// The footer of the Catalog tab's cards.
-static void cards_footer(float scale, bool pad) {
+// The footer of the Catalog tab's cards. right: the room "Install from a file" takes at its end.
+static void cards_footer(float scale, bool pad, float right) {
     kit::Hint hints[] = {
         {"A", "Enter", menu_text(UI_CAT_HINT_OPEN)}, {"X", "Space", menu_text(UI_CAT_HINT_TOGGLE)},
         {"Y", "Ctrl+F", menu_text(UI_CAT_HINT_SEARCH)}, {"LB/RB", "Q/E", menu_text(UI_CAT_HINT_TABS), 1},
@@ -1237,7 +1250,7 @@ static void cards_footer(float scale, bool pad) {
             const kit::Hint few[] = {ctl[0], hints[3], hints[4]};
             return kit::footer(few, 3, scale, pad);
         }
-        return kit::footer(ctl, 4, scale, pad);
+        return kit::footer(ctl, 4, scale, pad, right);
     }
     const CatRow *r = g_cursor_card >= 0 ? cat_row(g_cursor_card) : NULL;
     static char words[CAT_NAME + 96];
@@ -1263,7 +1276,7 @@ static void cards_footer(float scale, bool pad) {
         else if (cat_queue_waits(r->id)) hints[1] = {"", "", menu_text(UI_CAT_QUEUE_WAITING)};
         else if (avail) hints[1].word = menu_text(j.state == CAT_JOB_FAILED ? UI_CAT_GRID_RETRY : UI_CAT_INSTALL);
     }
-    kit::footer(hints, 5, scale, pad);
+    kit::footer(hints, 5, scale, pad, right);
 }
 
 static void order_footer(float scale, bool pad) {
@@ -1341,6 +1354,12 @@ bool catalog_window_draw(float scale) {
         const bool off = mod_boot_without_mods() && catalog_restart_bar(scale, page);
         if (!catalog_queue_strip(scale) && !off) catalog_restart_bar(scale, page);
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
+        // Before the cards: Dear ImGui drops their call for the cursor when the item that still has it comes after them
+        // (NavProcessItem, SetNavWindow).
+        float from_file = 0;
+        bool on_file = false;
+        if (g_tab == TAB_CATALOG && !page && !updates_list())
+            catalog_file_button(scale, pad, !popup_was_open && !typing_was && !g_search_entry, &from_file, &on_file);
         if (page) page_tab(scale, pad, foot);
         else if (g_tab == TAB_CATALOG) catalog_tab(scale, pad, foot);
         else if (g_tab == TAB_COLLECTIONS) {   // the cards and Load order say a note themselves
@@ -1350,6 +1369,7 @@ bool catalog_window_draw(float scale) {
             if (g_note[0] && ImGui::GetTime() < g_note_until) amber_line(g_note, g_note_plain);
             profiles_tab(scale, pad, foot);
         } else load_order_tab(scale, foot);
+        if (on_file) g_ctl_word = UI_CAT_HINT_OPEN;
         // keyboard: Ctrl+F (or /) to the search box
         if (g_tab == TAB_CATALOG && !page && !typing_was && !updates_list() && ((ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)))
             g_search_focus = true;
@@ -1359,7 +1379,7 @@ bool catalog_window_draw(float scale) {
         } else if (page) {
             kit::Hint hints[12];
             kit::footer(hints, catalog_page_hints(hints, 12), scale, pad);
-        } else if (g_tab == TAB_CATALOG) cards_footer(scale, pad);
+        } else if (g_tab == TAB_CATALOG) cards_footer(scale, pad, from_file);
         else if (g_tab == TAB_COLLECTIONS) collections_footer(scale, pad);
         else if (g_tab == TAB_PROFILES) profiles_footer(scale, pad);
         else order_footer(scale, pad);
@@ -1367,6 +1387,7 @@ bool catalog_window_draw(float scale) {
         catalog_folder_box(scale);
         confirm_draw(scale);
         catalog_queue_boxes(scale);
+        catalog_file_boxes(scale, pad);
     }
     kit::window_end();
     g_popup_last = ImGui::IsPopupOpen((const char *)NULL, ImGuiPopupFlags_AnyPopupId);

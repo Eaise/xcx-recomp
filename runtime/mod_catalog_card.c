@@ -741,46 +741,54 @@ void cat_card_defaults(CatRow *r, const char *id) {
     r->scope = CAT_SCOPE_ALL, r->coop = CAT_COOP_UNKNOWN, r->applies = CAT_APPLIES_LIVE;
 }
 
-int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWarn warn, void *ctx) {
+// t: the row as read so far, for the caller to keep or drop.
+static int read_json(CatRow *t, const char *json, size_t n, const char *lang, CatWarn warn, void *ctx) {
     static const char *const scopes[] = {"all", "save", NULL}, *const coops[] = {"shared", "local", "\x01", "never", NULL},   // by CAT_COOP_*: no word means unknown
                              *const applies[] = {"live", "area", "load", "restart", NULL};
-    static CatRow t;   // the row as read so far: r changes only when the whole file is JSON (one reader at a time)
     char saves_tr[CAT_SAVES_TEXT] = "", name_tr[CAT_NAME] = "";
     J j = {json, json + n, 0, warn, ctx, saves_tr, name_tr};
     if (!json) return 0;
     if (n >= 3 && !memcmp(json, "\xef\xbb\xbf", 3)) j.p += 3;   // a byte order mark, as Notepad writes
     if (lang && !strcmp(lang, "en")) lang = NULL;   // English is the card itself
-    t = *r;
     int count = 0;
     char k[24];
     if (!open(&j, '{')) return 0;
     while (member(&j, &count, k, sizeof k)) {
-        if (!strcmp(k, "card")) card(&j, &t, lang);
-        else if (!strcmp(k, "scope")) choice(&j, "scope", scopes, &t.scope);
-        else if (!strcmp(k, "coop")) choice(&j, "coop", coops, &t.coop);   // the Lua host's words (mod_package.c)
-        else if (!strcmp(k, "applies")) choice(&j, "applies", applies, &t.applies);
-        else if (!strcmp(k, "saves_need")) saves_need(&j, &t);
-        else if (!strcmp(k, "depends")) deps(&j, "depends", NULL, t.needs, &t.need_count);
-        else if (!strcmp(k, "conflicts")) deps(&j, "conflicts", t.id, t.conflicts, &t.conflict_count);
+        if (!strcmp(k, "card")) card(&j, t, lang);
+        else if (!strcmp(k, "scope")) choice(&j, "scope", scopes, &t->scope);
+        else if (!strcmp(k, "coop")) choice(&j, "coop", coops, &t->coop);   // the Lua host's words (mod_package.c)
+        else if (!strcmp(k, "applies")) choice(&j, "applies", applies, &t->applies);
+        else if (!strcmp(k, "saves_need")) saves_need(&j, t);
+        else if (!strcmp(k, "depends")) deps(&j, "depends", NULL, t->needs, &t->need_count);
+        else if (!strcmp(k, "conflicts")) deps(&j, "conflicts", t->id, t->conflicts, &t->conflict_count);
         else if (!strcmp(k, "name")) {
             char s[CAT_NAME];
-            if (some_text(&j, "name", s, sizeof s)) memcpy(t.name, s, sizeof s);
+            if (some_text(&j, "name", s, sizeof s)) memcpy(t->name, s, sizeof s);
         } else if (!strcmp(k, "tutorial") && at(&j, '{')) {
-            t.flags |= CAT_F_TUTORIAL;   // its pages are tutorials_mod.c's; the rows' source keeps this for our mods only
+            t->flags |= CAT_F_TUTORIAL;   // its pages are tutorials_mod.c's; the rows' source keeps this for our mods only
             if (!skip(&j, 1)) break;
-        } else if (!strcmp(k, "version") && !t.version[0]) version_text(&j, t.version);
+        } else if (!strcmp(k, "version") && !t->version[0]) version_text(&j, t->version);
         else if (!skip(&j, 1)) break;
         if (j.bad) break;
     }
     ws(&j);
     if (j.bad || j.p != j.e) return 0;
-    if (t.saves_which && saves_tr[0]) memcpy(t.saves_text, saves_tr, sizeof saves_tr);
-    if (name_tr[0] && strcmp(name_tr, t.name)) {   // the name before it stays for search
-        memcpy(t.name_en, t.name, sizeof t.name_en);
-        memcpy(t.name, name_tr, sizeof name_tr);
+    if (t->saves_which && saves_tr[0]) memcpy(t->saves_text, saves_tr, sizeof saves_tr);
+    if (name_tr[0] && strcmp(name_tr, t->name)) {   // the name before it stays for search
+        memcpy(t->name_en, t->name, sizeof t->name_en);
+        memcpy(t->name, name_tr, sizeof name_tr);
     }
-    *r = t;
     return 1;
+}
+
+int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWarn warn, void *ctx) {
+    CatRow *t = malloc(sizeof *t);   // r changes only when the whole file is JSON; not on the stack, which is small on some threads
+    if (!t) return 0;
+    *t = *r;
+    const int ok = read_json(t, json, n, lang, warn, ctx);
+    if (ok) *r = *t;
+    free(t);
+    return ok;
 }
 
 unsigned cat_card_traits(const char *json, size_t n, int *live) {

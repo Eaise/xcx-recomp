@@ -72,7 +72,8 @@ typedef struct {
     {"feats", 1, 1}, \
     {"positioning", 1, 1}, \
     {"kill-chain", 1, 1}, \
-    {"creator.hairstyles", 1, 1},
+    {"creator.hairstyles", 1, 1}, \
+    {"creator.facial-hair", 1, 1},
 #endif
 static const OurMod our_mods[] = {OUR_MODS {0, 0, 0}};
 

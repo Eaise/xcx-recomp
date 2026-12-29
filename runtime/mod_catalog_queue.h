@@ -19,6 +19,13 @@ int cat_queue_add(const CatGetPlan *plan, int turn_on);
 // The same, turned on for a collection (its id, "" none): what really goes on is noted as the collection's.
 // One that is in the queue already is noted too, unless it goes on because the player asked for the mod itself.
 int cat_queue_add_for(const CatGetPlan *plan, int turn_on, const char *collection);
+
+// The same for files the player downloaded (mod_files.h), one for each item of plan, as cat_own_plan and cat_own_files give them:
+// malloc'ed, and taken in any case. NULL: one of them is gone, which the note says. The files of an install that is in the queue are
+// not added twice, which the note says too; others of the same mod are. entry, name: the mod they are of. An update stays on or off
+// as it is.
+struct ModFile;
+int cat_queue_add_files(const CatGetPlan *plan, int turn_on, const char *entry, const char *name, struct ModFile *files);
 // The same for a setup that was applied: it goes on.
 int cat_queue_add_setup(const CatGetPlan *plan);
 // Another setup takes its place, or all mods go off: its installs end, and its load order (cat_queue_order). One the player also asked
