@@ -351,6 +351,10 @@ static void record_restore(Cpu *c, Body *p) {
     coop_call(c, COOP_MAIN(0x346d84), second, p->modes[1], 0, 0, 0);
     coop_call(c, COOP_MAIN(0x346dc0), second, p->modes[2], 0, 0, 0);
 }
+// The place each entry's member was asked back to, until the game's command for it runs. A session's end leaves them:
+// the command may still wait in the game's queue then.
+static struct { int asked; float place[3]; } returning[ENTRIES];
+
 // Asks the game to place the entry's story member, as it does after a fall, where this game's player stands.
 static int member_return(Cpu *c, const Body *p, uint64_t actor) {
     float yaw;
@@ -362,8 +366,32 @@ static int member_return(Cpu *c, const Body *p, uint64_t actor) {
     yaw *= 57.29578f;       // in degrees, in s0
     memcpy(&bits, &yaw, sizeof bits);
     c->v[0] = bits;
+    returning[p->entry].asked = 1;
+    memcpy(returning[p->entry].place, scratch->place, sizeof scratch->place);
     coop_call(c, COOP_MAIN(0x12be18), p->entry, coop_address(scratch->place), 0, 0, 0);
     c->v[0] = v0;
+    return 1;
+}
+// The game's command that places a member (main+0x123890) waits in a queue that a change of scene leaves as it is. It
+// lets go of whoever the entry names, without removing them, and builds the member. After a fall nobody is there. A
+// change of scene between member_return and the command builds the whole party, that member too: the command would build
+// it twice, and the first would stay in the world with its weapons. Their files are found by party entry alone, so the
+// next player in the entry got the first one's weapon files and the game crashed. That one command, known by its entry
+// and place, is left out when the member stands there already.
+int rt_coop_member_place(Cpu *c) {
+    enum { ENTRY = 0x30 };              // the command's: x, y and z eight bytes apart, and the party entry
+    if (thread != plat_thread_id()) return 0;
+    uint64_t command = c->x[0];
+    unsigned entry = coop_u8(command, ENTRY);
+    float place[3];
+    if (!entry || entry >= ENTRIES || !returning[entry].asked) return 0;
+    for (unsigned i = 0; i < 3; i++)
+        if (!coop_read(command + 8 * i, &place[i], sizeof place[i])) return 0;
+    if (memcmp(place, returning[entry].place, sizeof place)) return 0;
+    returning[entry].asked = 0;
+    if (!coop_actor(entry_handle(entry))) return 0;
+    rt_log("coop: party entry %u's member already stands there: it is not placed again", entry);
+    c->x[0] = 0;
     return 1;
 }
 
