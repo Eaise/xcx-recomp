@@ -367,7 +367,7 @@ class ModCatalogAvailTest(unittest.TestCase):
         self.assertEqual([l[-1] for l in out.splitlines() if l.startswith('order waits=')], list('10'))   # as it was: nothing waits
 
     def test_a_mods_settings_page_is_given(self):
-        (self.mods / 'potato/mod.json').write_text(json.dumps(PAGE), encoding='utf-8')
+        (self.mods / 'potato/mod.json').write_text(json.dumps({'settings': self.PAGE}), encoding='utf-8')
         out = self.run_check('en', 'rows', 'settings:potato', 'settings:by-hand')
         self.assertIn('settings potato 1 2\n', out)
         self.assertIn('settings by-hand 0 0\n', out)
