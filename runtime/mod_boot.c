@@ -46,7 +46,7 @@ int mod_boot_decide(int wish, int no_mods, int key) {
 // waits for nothing.
 static int key_held(void) {
 #ifdef _WIN32
-    if (TEST_HOOKS_ON() && !test_key_set("XCX_SAFE_START")) return 0;   // a test boot takes nothing from the keyboard
+    if (TEST_HOOKS_ON()) return 0;   // a test boot takes nothing from the keyboard: somebody can be typing at that PC
     for (int ms = 0; ms <= KEY_HOLD_MS; ms += 25) {
         if (!(GetAsyncKeyState(VK_LSHIFT) & 0x8000)) return 0;
         plat_sleep_ms(25);
