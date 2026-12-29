@@ -34,6 +34,7 @@
 // a change made after the crash. The good setup keeps the settings the run began with. One that waits for a restart changes nothing.
 // A start that hung until it was ended is no crash here, also when run_marker_check wrote a report of that end: it can't be told for sure from
 // a slow start that was given up. It moves neither the count nor the undo; the next start asks (mod_boot.h).
+// When mod-start.txt can't be written (a full disk), the start after a crash runs without mods, as crashes can't be counted.
 // Three starts in a row that ended while the setup was being put back: it isn't tried again, and the start runs without mods.
 // A crash of a start without mods, after one with them: the mods run again, and the offer says what that means. Not that they
 // aren't the cause when a save had begun to load: a save can need its mods.

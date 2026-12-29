@@ -14,10 +14,11 @@ static int step(int r) {
     if (cut_at >= 0 && ++cut_steps > cut_at) cut_at = -1, longjmp(cut_back, 1);
     return r;
 }
-#define plat_file_write_atomic(p, t, n) (step(0), plat_file_write_atomic(p, t, n))
+static int disk_full;   // nothing can be written any more, but files can be deleted
+#define plat_file_write_atomic(p, t, n) (step(0), !disk_full && plat_file_write_atomic(p, t, n))
 #define plat_file_delete(p) (step(0), plat_file_delete(p))
 #define plat_file_replace(a, b) (step(0), plat_file_replace(a, b))
-#define keep_write(p, k) (step(0), keep_write(p, k))
+#define keep_write(p, k) (step(0), !disk_full && keep_write(p, k))
 #define mod_journal_put(m, i, n) (step(0), mod_journal_put(m, i, n))
 #define mod_journal_swap(m, i, p) (step(0), mod_journal_swap(m, i, p))
 
@@ -1296,6 +1297,50 @@ static void held_files(void) {
     CHECK(mod_safestart_answer(0) == 1 && same("romfs-enabled.txt", "one\ntwo\nnew\n"));
 }
 
+// Nothing can be written: a crash can't be counted, so the start after it has no mods, until there is room again.
+static void full_disk(void) {
+    good_start();
+    disk_full = 1;
+    CHECK(!start() && !without);   // no crash: as ever
+    disk_full = 0;
+    put("romfs-enabled.txt", "one\ntwo\nnew\n");
+    CHECK(!start());
+    crash_report("crash");
+    disk_full = 1;
+    for (int i = 0; i < 3; i++) CHECK(!start() && without);
+    CHECK(!start_asked(SAFESTART_WITH) && !without);   // unless they are asked for
+    disk_full = 0;
+    CHECK(same("romfs-enabled.txt", "one\ntwo\nnew\n"));   // nothing half done
+    CHECK(start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));
+    CHECK(mod_safestart_answer(1) == 1);
+    settle();
+}
+// Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.
+static void damaged_files(void) {
+    static const char *const junk[] = {"", "\n\n", "start\nstate starting\ncrashes 99999999999999999999\ntries -5\nnow lua\nmark now\n",
+                                       "start 1\nstate starting\nreport 0 0\ntries 4000\ngood-set\ngood romfs ../../x\nnow romfs \n", "\x01\xff\xfe{]\"no end"};
+    char *big = (char *)malloc(300001);
+    memset(big, 'n', 300000), big[300000] = 0;
+    for (int i = 0; i < 6; i++)
+        for (int what = 0; what < 4; what++) {
+            static const char *const file[] = {"now", "good", "undo"};
+            char p[1300];
+            const char *t = i < 5 ? junk[i] : big;
+            good_start();
+            if (what < 3) kept_file(file[what], p);
+            else snprintf(p, sizeof p, "%s", state);
+            crash_report("crash");
+            plat_file_write_atomic(p, t, strlen(t));
+            start();
+            CHECK(same("romfs-enabled.txt", "one\ntwo\n"));
+            settle();
+            start(), mod_safestart_answer(1), settle();
+            CHECK(!start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));   // and it is as before from the next good start on
+            settle();
+        }
+    free(big);
+}
+
 // The menu asks for the good state while the watch thread names the kept files.
 static volatile int32_t asking;
 static void ask_often(void *arg) {
@@ -1696,6 +1741,8 @@ int main(int argc, char **argv) {
     closed_ends();
     asks_after_a_hang();
     held_files();
+    full_disk();
+    damaged_files();
     menu_and_watch();
     records();
     without_mods();

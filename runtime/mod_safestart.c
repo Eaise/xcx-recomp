@@ -1038,7 +1038,14 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
         if (!st->now_setup) rt_log("safe start: %s could not be written", path);
     }
     if (g_unread_is != UNREAD_ALL) {
-        if (!state_write(p->state_path, st)) rt_log("safe start: %s could not be written", p->state_path);
+        if (!state_write(p->state_path, st)) {   // a full disk, or a folder nothing can be written to
+            rt_log("safe start: %s could not be written", p->state_path);
+            if (crashed && !bare && !without && asked != SAFESTART_WITH) {
+                // crashes can't be counted, so with the mods the game might never start again
+                rt_log("safe start: the crash can't be written down, so this start runs without mods");
+                without = 1, offered = 0;
+            }
+        }
         undo_finish();
     }
     if (!without && !offered && g_unread_is != UNREAD_ALL) offered = still_open();
