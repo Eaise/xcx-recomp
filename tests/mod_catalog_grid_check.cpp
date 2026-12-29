@@ -228,6 +228,9 @@ int cat_saves_ask(const int *on, int on_n, const int *off, int off_n, CatSavesAs
     for (int i = 0; i < off_n && saves_need; i++) a->saves = saves_need, a->mods++;
     return a->says_count || a->saves;
 }
+int cat_saves_ask_files(int row, CatSavesAsk *a) { return cat_saves_ask(&row, 1, NULL, 0, a); }
+int cat_saves_placed(const char *, CatRow *) { return 0; }
+const char *cat_saves_sentence(const CatRow *r) { return r->saves_which ? "Every save will need it." : NULL; }
 static std::vector<ModLibNote> notes;   // on the mods folder (ui/catalog_folder.cpp is the real one)
 static uint64_t notes_generation = 1;
 static int left_out;
@@ -1186,6 +1189,63 @@ static void saves_are_asked_about() {
     refuse_id.clear(), saves_need = 0;
 }
 
+// The same before a file is installed: one found in Downloads, one of the library that was picked, one nobody knows.
+static void files_say_it_too() {
+    start();
+    own_plan = [](int row, CatGetPlan *p) {
+        memset(p, 0, sizeof *p), p->n = p->fetch = 1;
+        snprintf(p->item[0].id, CAT_ID, "%s", rows[row].id), snprintf(p->item[0].name, CAT_NAME, "%s", rows[row].name);
+        return p->item[0].act = CAT_GET_INSTALL, 1;
+    };
+    own_files = [](int row, const CatGetPlan *) {
+        ModFile *f = (ModFile *)calloc(1, sizeof *f);
+        return snprintf(f->row.id, sizeof f->row.id, "%s", rows[row].id), f;
+    };
+    // another mod's question first: beta goes off for it, which saves need
+    CatRow *b = &rows[cat_find("avail-b")];
+    needs("avail-b", "avail-a"), b->conflict_count = 1, snprintf(b->conflicts[0].id, CAT_ID, "beta"), saves_need = 2, has_say = "avail-a", gen++, frames(3);
+    catalog_queue_ask(cat_find("avail-b")), frames(3);
+    check(seen("saves: 1 sentence, 2 saves"), "a question with both");
+    press(B), saves_need = 0, has_say = NULL;
+    catalog_queue_files(cat_find("avail-a")), frames(3);
+    check(seen("Install Avail A?") && !seen("saves:"), "the next one, of a file from Downloads: nothing of the one before");
+    press(A);
+    check(handed == 1 && handed_id == "avail-a", "and the cursor on its first answer");
+    lib_ends(MODLIB_SET_DONE), frames(4);
+    check(rows[cat_find("avail-a")].on, "on");
+    start(), has_say = "avail-a";
+    catalog_queue_files(cat_find("avail-a")), frames(3);
+    check(seen("saves: 1 sentence, 0 saves"), "its own sentence, when it has one");
+    press(B), own_plan = NULL, own_files = NULL;
+
+    // picked: a file of the library
+    file("a.zip", MOD_FILE_IS_ZIP, "avail-a", "Avail A"), file("beta.zip", MOD_FILE_IS_ZIP, "beta", "Beta"), file("map.zip", MOD_FILE_IS_ZIP);
+    press(VIEW), press(A);
+    check(seen("Install Avail A?") && seen("saves: 1 sentence, 0 saves"), "a picked file of the library: its row's sentence");
+    has_say = NULL, frames(2);
+    check(seen("Install Avail A?") && !seen("saves:"), "none, no line");
+    press(B), has_say = "beta", rows[1].on = 0, rows[1].flags |= CAT_F_UPDATE_PAGE, snprintf(rows[1].version, sizeof rows[1].version, "1.0"), gen++, frames(3);
+    press(DOWN), press(A);
+    check(seen("Update Beta?") && !seen("saves:"), "an update turns nothing on");
+    press(B);
+
+    // one nobody knows: only its mod.json does, once it is here
+    memset(&the_file, 0, sizeof the_file), the_file.read = 1;
+    snprintf(the_file.row.id, sizeof the_file.row.id, "map"), snprintf(the_file.row.name, sizeof the_file.row.name, "Map");
+    press(DOWN), press(A), reading = MOD_FILE_READ, frames(5);
+    check(seen("Install Map?") && !seen("saves:"), "nothing is known of it yet");
+    press(A);
+    check(handed == 1 && handed_id == "map", "Install and turn on");
+    add("map", "Map", 0, 0)->saves_which = 1, lib_ends(MODLIB_SET_DONE), frames(4);
+    check(!rows[cat_find("map")].on && seen("Map is installed but still off. Every save will need it."), "it stays off, and why");
+    press(VIEW), has_say = "map", the_file.replaces = 1;
+    press(DOWN), press(DOWN), press(A), reading = MOD_FILE_READ, frames(5);
+    check(seen("It takes the place of the one that is here.") && seen("saves: 1 sentence, 0 saves"), "the same file again: now it is known");
+    press(A), lib_ends(MODLIB_SET_DONE), frames(4);
+    check(rows[cat_find("map")].on, "and a yes turns it on");
+    has_say = NULL, the_file.replaces = 0;
+}
+
 static void add_note(int kind, const char *name, const char *more) {
     ModLibNote n = {};
     n.error = kind != MODLIB_NOTE_MOVED, n.kind = kind;
@@ -1925,6 +1985,7 @@ int main(void) {
     all_or_nothing();
     our_missing_folder_is_said();
     saves_are_asked_about();
+    files_say_it_too();
     the_tags_on_a_cover();
     a_cards_words();
     what_waits_for_a_restart();

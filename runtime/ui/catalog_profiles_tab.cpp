@@ -76,9 +76,7 @@ static bool g_entry;                  // the text entry is open for a name
 
 static void say(const char *t) {
     snprintf(g_note, sizeof g_note, "%s", t);
-    int letters = 0;
-    for (const char *c = g_note; *c; c++) letters += (*c & 0xc0) != 0x80;
-    g_note_until = ImGui::GetTime() + fmax(5.0, letters / 15.0);   // a long one stays long enough to read
+    g_note_until = ImGui::GetTime() + kit::read_secs(g_note, 5.0);
 }
 
 void profiles_tab_opened(void) {

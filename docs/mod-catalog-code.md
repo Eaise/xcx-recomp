@@ -63,6 +63,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_profiles.c` | profiles, and the short code of a setup |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_catalog_saves.c` | saves that need a mod: how many, the words, what turning mods on or off asks |
+| `mod_catalog_placed.c` | the same from the files an install has just placed |
 | `mod_safestart.c`, `mod_start_keep.c` | safe start, and the setup it goes back to |
 | `mod_boot.c` | whether this start runs without mods, and the question after a start that hung (`gfx_window_ask.c` shows the window for it) |
 | `mod_catalog_dump.c` | the list in the log, for tests |

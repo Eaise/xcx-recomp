@@ -80,7 +80,7 @@ static bool g_search_entry;            // the menu's text entry is up for the se
 static bool g_search_focus;            // the search box takes the keyboard next frame
 static bool g_typing_last;             // a text field had the keyboard at the end of the last frame
 static bool g_popup_last;              // a popup (the confirm) was open at the end of the last frame
-static char g_note[512];               // a line under the controls: a refused switch
+static char g_note[CAT_QUEUE_NOTE];    // a line under the controls: a refused switch
 static bool g_note_plain;              // it is no fault (the player's own answer): dim, not amber
 static double g_note_until;
 static CatalogFrom g_from;             // the door the window was opened by: where B on the first page goes
@@ -320,7 +320,7 @@ static void watch_installs(void) {
     char t[sizeof g_note];
     int plain;
     if (!cat_queue_note(t, sizeof t, &plain)) return;
-    note(t, 8.0, plain != 0);
+    note(t, kit::read_secs(t, 8.0), plain != 0);
     if (g_shown && g_tab == TAB_CATALOG && catalog_page_shown()) catalog_page_note(t, plain != 0);   // in the page's bar: there is no list to say it over
 }
 

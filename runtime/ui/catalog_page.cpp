@@ -96,7 +96,7 @@ static bool g_right_opens;           // the right pane's link under the cursor l
 static bool g_notes_all;             // the notes for the mod's author: the ones past the first few show too
 static bool g_full_ask;              // open the full-screen picture at the next popup point
 static int g_took_back = -1;         // the frame the page used B itself (the window must not go back too)
-static char g_say[512];              // the action bar's line for a while (catalog_page_note)
+static char g_say[CAT_QUEUE_NOTE];   // the action bar's line for a while (catalog_page_note)
 static double g_say_until;
 static bool g_say_plain;             // it is no fault: dim, not amber
 static double g_page_until;          // ... or, after "Open its page", whether the browser started, and the address
@@ -143,7 +143,7 @@ static bool on_part(void) { return g_tab == TAB_SETTINGS && g_at == AT_BODY && g
 void catalog_page_note(const char *text, bool plain) {
     g_say_plain = plain;
     snprintf(g_say, sizeof g_say, "%s", text);
-    g_say_until = ImGui::GetTime() + 8.0;
+    g_say_until = ImGui::GetTime() + kit::read_secs(text, 8.0);
 }
 
 void catalog_page_open(int row, const char *key) {
@@ -810,7 +810,7 @@ struct Bar {
     char head[CAT_LINE + 64];
     ImU32 head_col;
     const char *cap;        // a button cap before the line ("X"), NULL none
-    char line[CAT_LINK + 300];
+    char line[CAT_QUEUE_NOTE];
     ImU32 line_col;
     char url[400];          // under the line: the address Open page opens, to type where no browser starts (a Steam Deck in game mode)
     const char *then;       // under the address: what to do with the download, NULL none

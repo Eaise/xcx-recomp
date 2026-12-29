@@ -9,13 +9,15 @@
 #include "../runtime/mod_catalog_need.c"
 #include "../runtime/mod_catalog_queue.c"
 #include "../runtime/mod_catalog_many.c"
+#include "mod_ids.h"
 
 static int failed;
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s (line %d)\n", what, __LINE__); failed = 1; } } while (0)
 #define SAYS(got, want) do { if (strcmp(got, want)) { printf("FAIL line %d: \"%s\", not \"%s\"\n", __LINE__, got, want); failed = 1; } } while (0)
 
 // ---- texts
-const char *menu_lang(void) { return "ru"; }
+static const char *lang = "ru";
+const char *menu_lang(void) { return lang; }
 const char *menu_text(UiTextId id) {
     switch (id) {
     case UI_CAT_QUEUE_CANT_VERSION: return "is %s, %s needs %s";
@@ -104,6 +106,13 @@ int cat_card_json(CatRow *r, const char *json, size_t n, const char *lang, CatWa
     (void)json, (void)n, (void)lang, (void)warn, (void)ctx;
     snprintf(r->needs[0].id, CAT_ID, "%s", page_needs);
     return r->need_count = 1;
+}
+const char *cat_saves_sentence(const CatRow *r) { return !r->saves_which ? NULL : r->saves_text[0] ? r->saves_text : r->saves_which == MOD_SAVES_EVERY ? "every save" : "new games"; }
+static struct { const char *id, *text; int which, no_card; } disk[4];   // what the placed files say, where the rows don't have it yet
+int cat_saves_placed(const char *id, CatRow *r) {
+    for (int i = 0; i < 4; i++)
+        if (disk[i].id && !strcmp(disk[i].id, id)) return r->saves_which = disk[i].which, snprintf(r->saves_text, sizeof r->saves_text, "%s", disk[i].text), disk[i].no_card ? 2 : 1;
+    return 0;
 }
 static int saves_box;   // the question before a save loads is up
 int saves_need_asking(int *slot) { (void)slot; return saves_box; }
@@ -208,6 +217,7 @@ static void clear(void) {
     memset(&lib, 0, sizeof lib), memset(&set, 0, sizeof set);
     lib.index_ok = 1, room = -1, page_of = NULL, refusal = 0, refused_id[0] = 0, sets = stops = asks = 0, asked[0] = 0;
     count = behind = 0, said[0] = 0, stopped = 0, saves_box = 0;
+    memset(disk, 0, sizeof disk);
 }
 
 // ---- the plan
@@ -378,7 +388,7 @@ static void three(void) {
     needs("pack", "core", ""), needs("pack", "cam", ""), needs("other", "core", "");
 }
 static const char *note_of(void) {
-    static char t[512];
+    static char t[CAT_QUEUE_NOTE];
     int plain;
     if (!cat_queue_note(t, sizeof t, &plain)) t[0] = 0;
     return t;
@@ -1105,6 +1115,167 @@ static void own_files(void) {
     SAYS(note_of(), "The mod: gone");
 }
 
+// What a mod says about saves is said before it goes on. One whose word the question didn't have is installed, and stays off with it.
+static void says(const char *id, int which, const char *text) {
+    CatRow *r = row(id);
+    r->saves_which = which, snprintf(r->saves_text, sizeof r->saves_text, "%s", text);
+}
+static void placed(void) { tick(), lib_ends(MODLIB_SET_DONE, 0), tick(); }   // the rows show it from here on
+static void one_unknown_file(int turn_on) {
+    clear(), own("mod", (const char *const[]){""}, 1, CAT_GET_INSTALL, turn_on), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE, tick(), mine("mod", "3", 0);
+}
+static void saves_said(void) {
+    one_unknown_file(1), says("mod", MOD_SAVES_EVERY, ""), tick();   // a file nobody knows
+    CHECK(!count && !row("mod")->on, "installed, and off");
+    SAYS(note_of(), "The mod off: every save");
+    one_unknown_file(1), tick();
+    CHECK(!count && row("mod")->on, "one that says nothing goes on");
+    SAYS(note_of(), "");
+    one_unknown_file(0), says("mod", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!count && !row("mod")->on, "Install only");
+    SAYS(note_of(), "");
+    char longest[CAT_SAVES_TEXT];
+    memset(longest, 'x', sizeof longest), longest[sizeof longest - 1] = 0;
+    one_unknown_file(1), says("mod", MOD_SAVES_NEW, longest), tick();
+    CHECK(strlen(note_of()) == strlen("The mod off: ") + sizeof longest - 1, "the longest text is told whole");
+
+    // one of the library, by its row
+    static const struct { int page, here; const char *page_text, *here_text; int on; } cases[] = {
+        {MOD_SAVES_EVERY, MOD_SAVES_EVERY, "", "", 1}, {MOD_SAVES_EVERY, MOD_SAVES_EVERY, "camps", "camps", 1},
+        {MOD_SAVES_EVERY, MOD_SAVES_EVERY, "camps", "", 1}, {MOD_SAVES_EVERY, MOD_SAVES_NONE, "camps", "", 1},
+        {MOD_SAVES_NONE, MOD_SAVES_EVERY, "", "", 0}, {MOD_SAVES_NEW, MOD_SAVES_EVERY, "", "", 0}, {MOD_SAVES_EVERY, MOD_SAVES_EVERY, "", "camps", 0},
+    };
+    for (int files = 0; files < 2; files++)
+        for (int i = 0; i < (int)(sizeof cases / sizeof *cases); i++) {
+            clear(), avail("hand", "3"), says("hand", cases[i].page, cases[i].page_text);
+            if (files) own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1);
+            else ask("hand", 1);
+            placed(), says("hand", cases[i].here, cases[i].here_text), tick();
+            CHECK(!count && row("hand")->on == cases[i].on, "on only when the question said it");
+            char want[64] = "";
+            if (!cases[i].on) snprintf(want, sizeof want, "%s off: %s", files ? "The mod" : "hand", cat_saves_sentence(row("hand")));
+            SAYS(note_of(), want);
+        }
+
+    clear(), mine("hand", "3", 1), own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1);   // the same file again, for a mod that is on
+    placed(), says("hand", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!count && row("hand")->on, "on as it was");
+    SAYS(note_of(), "");
+    clear(), avail("hand", "3"), lib.state = MODLIB_WORKING, own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 0);
+    says("hand", MOD_SAVES_EVERY, ""), own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1), note_of();
+    lib.state = MODLIB_IDLE, placed(), tick();
+    CHECK(row("hand")->on, "the same file picked again while it waits: that question counts");
+
+    for (int on = 0; on < 2; on++) {   // a mod that is here is replaced: its row is still the old one's
+        clear(), mine("hand", "3", on), own("hand", (const char *const[]){""}, 1, CAT_GET_INSTALL, 1);
+        disk[0].id = "hand", disk[0].which = MOD_SAVES_EVERY, disk[0].text = "camps", placed(), tick();
+        CHECK(!count && row("hand")->on == on, "by the new files");
+        SAYS(note_of(), on ? "" : "The mod off: camps");
+    }
+    for (int more = 0; more < 2; more++) {   // files without a card: the question had the library's words
+        clear(), avail("hand", "3"), says("hand", MOD_SAVES_EVERY, "camps"), ask("hand", 1), placed();
+        disk[0].id = "hand", disk[0].which = more ? MOD_SAVES_NEW : MOD_SAVES_EVERY, disk[0].text = "tents", disk[0].no_card = 1, tick();
+        CHECK(row("hand")->on == !more, "without a card only which saves counts");
+        note_of();
+    }
+    for (int more = 0; more < 2; more++) {   // the menu language changes under way
+        clear(), avail("hand", "3"), says("hand", MOD_SAVES_EVERY, "camps"), ask("hand", 1), placed();
+        lang = "en", says("hand", more ? MOD_SAVES_NEW : MOD_SAVES_EVERY, "tents"), tick(), lang = "ru";
+        CHECK(row("hand")->on == !more, "the same words in another language");
+        note_of();
+    }
+
+    // what it needs
+    three(), ask("pack", 1), placed(), says("core", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!row("pack")->on && !row("core")->on && !row("cam")->on, "nothing goes on");
+    SAYS(note_of(), "pack off: core: every save");
+    three(), says("core", MOD_SAVES_EVERY, ""), ask("pack", 1), placed(), tick();
+    CHECK(row("pack")->on && row("core")->on, "the question had it");
+    three(), says("cam", MOD_SAVES_EVERY, ""), ask("pack", 1), placed(), says("cam", 0, ""), says("core", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!row("pack")->on, "another mod's word is not this one's");
+    three(), ask("pack", 1), row("core")->flags &= ~CAT_F_AVAILABLE, row("core")->on = 1, placed(), says("core", MOD_SAVES_EVERY, ""), tick();
+    CHECK(row("pack")->on, "one that is on already asks nothing");
+    note_of();
+
+    // Install only first, and turned on by a later yes: that question counts
+    three(), lib.state = MODLIB_WORKING, ask("pack", 0), says("pack", MOD_SAVES_EVERY, ""), ask("pack", 1);
+    lib.state = MODLIB_IDLE, placed(), tick();
+    CHECK(row("pack")->on, "told by the second one");
+    three(), lib.state = MODLIB_WORKING, ask("pack", 1), tick();
+    avail("late", "1"), says("late", MOD_SAVES_EVERY, ""), needs("cam", "late", ""), lib.state = MODLIB_IDLE;
+    CHECK(tick() == CAT_QUEUE_CHANGED, "more is needed: asked again");
+    cat_queue_answer(CAT_QUEUE_YES_ON), placed(), tick();
+    CHECK(row("pack")->on && row("late")->on, "told by the queue's own question");
+    three(), says("pack", MOD_SAVES_EVERY, ""), cat_get_plan(cat_find("pack"), &plan), cat_queue_add_setup(&plan), placed(), tick();
+    CHECK(row("pack")->on, "told by a setup's");
+    three(), cat_get_plan(cat_find("pack"), &plan), cat_queue_add_setup(&plan), placed(), says("pack", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!row("pack")->on, "not told by a setup's");
+    note_of();
+
+    for (int setup = 0; setup < 3; setup++) {   // the box of a collection or a setup doesn't name a need that is here and off
+        three(), row("core")->flags &= ~CAT_F_AVAILABLE, says("core", MOD_SAVES_EVERY, ""), cat_get_plan(cat_find("pack"), &plan);
+        if (setup) cat_queue_add_setup(&plan);
+        else cat_queue_add_for(&plan, 1, "cams");
+        if (setup == 2) row("core")->on = 1;   // it is one of the setup's
+        placed(), tick();
+        CHECK(!count && row("pack")->on == (setup == 2), "a need the box didn't name");
+        SAYS(note_of(), setup == 2 ? "" : "pack off: core: every save");
+    }
+
+    // the update of a mod that is on goes on as it is, with what the new version needs
+    three(), update("shades", "1.0", "1.1", 1), runs = page_of = "shades", page_needs = "core";
+    cat_get_update(cat_find("shades"), &plan), cat_queue_add(&plan, 1), placed();
+    needs("shades", "core", ""), says("shades", MOD_SAVES_EVERY, ""), says("core", MOD_SAVES_EVERY, ""), tick();
+    CHECK(!count && row("shades")->on && row("core")->on, "an update of a mod that is on");
+    SAYS(note_of(), "");
+    runs = page_of = NULL;
+
+    // parts: the entry's row speaks for them
+    static const CatSource source = {.take = source_take, .set_on = source_set_on, .part = source_part, .set_part = source_set_part};
+    g_source = &source;
+    for (int told = 0; told < 2; told++) {
+        clear(), avail("kit", "3");
+        if (told) says("kit", MOD_SAVES_NEW, "");
+        own("kit", (const char *const[]){"a", "b"}, 2, CAT_GET_INSTALL, 1), tick();
+        set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE, tick();
+        g_count = 0, kit(), snprintf(g_settings[0].stored, 4, "b:0"), row("kit")->on = 0, says("kit", MOD_SAVES_NEW, ""), tick();
+        CHECK(!count && parts_set[0] == told && parts_set[1] == told, "parts go on only when the question said it");
+        SAYS(note_of(), told ? "" : "Part A, Part B off: new games");
+    }
+    for (int i = 0; i < 4; i++) {   // the entry is on, with what it says told; a says nothing, b the same, another thing, or nothing its row knows of
+        clear(), kit(), snprintf(g_settings[0].stored, 4, "b:0");
+        if (i < 3) says("kit", MOD_SAVES_NEW, "");
+        disk[0].id = "kit.a", disk[0].text = "", disk[1].id = "kit.b", disk[1].text = "", disk[1].which = i == 0 ? MOD_SAVES_NEW : i == 1 ? MOD_SAVES_EVERY : i == 2 ? 0 : MOD_SAVES_NEW;
+        own("kit", (const char *const[]){"b", "a"}, 2, CAT_GET_INSTALL, 1), tick();
+        set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE, tick(), tick();
+        CHECK(!count && parts_set[0] == 1 && parts_set[1] == (i == 0 || i == 2), "each part by its own word");
+        SAYS(note_of(), i == 1 ? "Part B off: every save" : i == 3 ? "Part B off: new games" : "");
+    }
+    for (int news = 0; news < 2; news++) {   // a mod needs a part of an entry that is on, and the install brought that part anew
+        clear(), avail("pack", "1"), kit(), needs("pack", "kit.b", ""), find_parts(), ask("pack", 1), tick();
+        for (int i = 0; i < queue[0].plan.n; i++)
+            if (!strcmp(queue[0].plan.item[i].id, "kit.b")) queue[0].plan.item[i].act = CAT_GET_UPDATE;
+        disk[0].id = "kit.b", disk[0].which = news ? MOD_SAVES_EVERY : 0, disk[0].text = "camps";
+        lib_ends(MODLIB_SET_DONE, 0), find_parts(), tick(), tick();
+        CHECK(!count && row("pack")->on == !news && parts_set[1] == !news, "a needed part by its new files");
+        if (news) CHECK(strstr(note_of(), "camps") != NULL, "with its sentence");
+    }
+    clear(), kit(), says("kit", MOD_SAVES_NEW, ""), snprintf(g_settings[1].stored, 4, "b:1");   // a part that is on, placed again
+    disk[0].id = "kit.b", disk[0].which = MOD_SAVES_EVERY, disk[0].text = "camps";
+    own("kit", (const char *const[]){"b"}, 1, CAT_GET_INSTALL, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE, tick(), tick();
+    CHECK(!count, "done");
+    SAYS(note_of(), "");
+    clear(), kit(), says("kit", MOD_SAVES_EVERY, "");   // another part, updated
+    own("kit", (const char *const[]){"a"}, 1, CAT_GET_UPDATE, 1), tick();
+    set.state = MODLIB_SET_DONE, lib.state = MODLIB_IDLE, tick();
+    snprintf(g_settings[0].version, sizeof g_settings[0].version, "9"), says("kit", MOD_SAVES_NEW, ""), tick();
+    CHECK(!count && row("kit")->on && !parts_set[0], "an updated part stays as it was");
+    SAYS(note_of(), "");
+    g_source = NULL;
+}
+
 int main(void) {
     if (!rows_room()) return 2;
     plans();
@@ -1121,6 +1292,7 @@ int main(void) {
     updates();
     takes_no_job();
     own_files();
+    saves_said();
     if (!failed) puts("ok");
     return failed;
 }

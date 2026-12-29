@@ -549,6 +549,12 @@ void names_line(const int *rows, const int *parts, int n, ImU32 col) {
     centered(line, col ? col : look::kText);
 }
 
+double read_secs(const char *text, double least) {
+    int letters = 0;
+    for (const char *c = text; *c; c++) letters += (*c & 0xc0) != 0x80;
+    return fmax(least, letters / 15.0);
+}
+
 const char *megabytes(uint64_t bytes, char out[24]) {
     const double v = (double)bytes / 1048576.0;
     if (v >= 9.95) snprintf(out, 24, "%.0f", v);

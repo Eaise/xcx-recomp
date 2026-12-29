@@ -133,6 +133,8 @@ void fit_text(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, ImU32 col, const ch
 void fit_text2(ImDrawList *dl, ImFont *f, float fs, ImVec2 p, float line, ImU32 col, const char *text, float w);
 // Megabytes as a player reads them: "14", "2.6", "0.1" for anything smaller.
 const char *megabytes(uint64_t bytes, char out[24]);
+// How long a note stays, in seconds: least, and longer for one that takes longer to read.
+double read_secs(const char *text, double least);
 // The mods of a list in a box, one after the other, and how many there are besides. parts: the one part of each that is meant
 // (CatPlan.turn_on_part), NULL for whole rows. col 0: the menu's text.
 void names_line(const int *rows, const int *parts, int n, ImU32 col = 0);

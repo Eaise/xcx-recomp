@@ -78,6 +78,14 @@ static void asks(int land, int kit, int lib, int plain) {
     CHECK(!cat_saves_ask(&land, 1, NULL, 0, &a), "on already: said before");
     int on[] = {plain, lib};
     CHECK(cat_saves_ask(on, 2, NULL, 0, &a) && a.says_count == 1 && a.says[0] == lib, "also as another mod's need");
+    CHECK(cat_saves_ask_files(lib, &a) && a.says_count == 1 && a.says[0] == lib && !cat_saves_ask_files(land, &a) && !cat_saves_ask_files(-1, &a), "the files of a mod");
+    CatRow *k = &g_rows[kit];
+    const CatRow was = *k;
+    k->on = 1, k->flags |= CAT_F_PARTS, k->saves_which = MOD_SAVES_NEW;
+    CHECK(!cat_saves_ask(&kit, 1, NULL, 0, &a) && cat_saves_ask_files(kit, &a) && a.says_count == 1 && a.says[0] == kit, "new parts of an entry that is on");
+    k->on = 0;
+    CHECK(cat_saves_ask_files(kit, &a) && a.says_count == 1, "off: said once");
+    *k = was;
     CHECK(!cat_saves_ask(NULL, 0, &lib, 1, &a), "off with no save that needs it: no question");
     int off[] = {land, plain, kit};
     CHECK(cat_saves_ask(NULL, 0, off, 1, &a) && a.saves == 2 && a.mods == 1, "off with saves");

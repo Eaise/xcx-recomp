@@ -52,7 +52,10 @@ static bool look_again(void) {
     g_q.gen = cat_generation();
     g_q.main = cat_find(g_q.id);
     if (g_q.main < 0) return false;
-    if (g_q.files) return g_q.can = cat_own_plan(g_q.main, &g_q.plan) != 0;
+    if (g_q.files) {   // all of one mod, and nothing goes off for it
+        cat_saves_ask_files(g_q.main, &g_q.saves);
+        return g_q.can = cat_own_plan(g_q.main, &g_q.plan) != 0;
+    }
     if (g_q.update) {
         g_q.can = cat_get_update(g_q.main, &g_q.plan) != 0;
         if (g_q.can && !g_q.plan.n) return false;   // it came another way

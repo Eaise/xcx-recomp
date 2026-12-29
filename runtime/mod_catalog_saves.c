@@ -115,6 +115,12 @@ int cat_saves_ask(const int *on, int on_count, const int *off, int off_count, Ca
     return out->says_count || out->saves;
 }
 
+int cat_saves_ask_files(int row, CatSavesAsk *out) {
+    const CatRow *r = cat_row(row);
+    if (!cat_saves_ask(&row, 1, NULL, 0, out) && r && (r->flags & CAT_F_PARTS) && cat_saves_sentence(r)) out->says[out->says_count++] = row;
+    return out->says_count;
+}
+
 int cat_saves_ask_diff(const CatDiff *d, CatSavesAsk *out) {
     static int on[CAT_MODS_MAX], off[CAT_MODS_MAX];
     static char part[CAT_MODS_MAX][CAT_ID];

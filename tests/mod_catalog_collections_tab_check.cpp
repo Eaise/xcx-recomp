@@ -102,6 +102,7 @@ void modlib_refresh(void) {}
 int modlib_refusal(void) { return 0; }
 int modlib_page(const char *, char *, size_t) { return 0; }
 int modlib_requires(const char *, char *) { return 0; }
+int cat_saves_placed(const char *, CatRow *) { return 0; }
 int cat_card_path_ok(const char *) { return 1; }
 int cat_card_json(CatRow *, const char *, size_t, const char *, CatWarn, void *) { return 0; }
 void cat_card_ini(CatRow *, const char *, size_t, CatWarn, void *) {}

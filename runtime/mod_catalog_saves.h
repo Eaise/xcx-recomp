@@ -36,6 +36,10 @@ void cat_saves_line(int saves, int mods, char *out, size_t cap);
 // What the row says about the saves made with it: the author's sentence, or the catalog's own for its "which"; NULL
 // when the mod declares nothing.
 const char *cat_saves_sentence(const CatRow *r);
+// The same from the files themselves, for a mod or part an install has just placed (mod_catalog_placed.c): its row may still be that of the
+// version before. The one that waits for the next start counts. Only saves_which and saves_text of *r are set. 1 read, 2 when the
+// file has no "card" (the library's page speaks for such a mod); 0, and r as it was, when there is no mod.json to read.
+int cat_saves_placed(const char *id, CatRow *r);
 
 // What turning these rows on and off asks the player: the rows that turn on and say something about saves (cat_saves_sentence;
 // those that are on already have said it), and how many saves need a mod that turns off.
@@ -45,6 +49,9 @@ typedef struct {
 } CatSavesAsk;
 // Returns 1 when there is something to ask.
 int cat_saves_ask(const int *on, int on_count, const int *off, int off_count, CatSavesAsk *out);
+// The same for files that are installed and turned on, all of the mod row. New parts of an entry that is on count as well: what they say
+// may be news.
+int cat_saves_ask_files(int row, CatSavesAsk *out);
 // The same for a profile's changes (cat_profile_diff), the parts of a folded row it turns off among them.
 int cat_saves_ask_diff(const CatDiff *d, CatSavesAsk *out);
 
