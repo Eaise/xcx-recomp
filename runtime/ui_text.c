@@ -1547,6 +1547,13 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "Installed",
     [UI_CAT_STRIP_PLACE] = "%d of %d",
     [UI_CAT_HINT_OPEN] = "Open",
+    [UI_MENU_STATS] = "Stats",
+    [UI_MENU_PLAY_TIME] = "Play time",
+    [UI_MENU_PLAY_TIME_DESC] = "View play time for this session and across all saves in this profile. Time counts while the game window has focus and the game draws frames.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "This session",
+    [UI_MENU_PLAY_TIME_TOTAL] = "All saves",
+    [UI_MENU_PLAY_TIME_SINCE] = "“All saves” counts from the first launch with this feature. Earlier play time is excluded.",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -3004,6 +3011,13 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "已安装",
     [UI_CAT_STRIP_PLACE] = "%d / %d",
     [UI_CAT_HINT_OPEN] = "打开",
+    [UI_MENU_STATS] = "统计",
+    [UI_MENU_PLAY_TIME] = "游戏时间",
+    [UI_MENU_PLAY_TIME_DESC] = "查看本次游戏时间和此配置下所有存档的累计游戏时间。仅在游戏窗口处于焦点且游戏正在绘制画面时计时。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小时 %02u 分钟",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次游戏",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存档",
+    [UI_MENU_PLAY_TIME_SINCE] = "“所有存档”从首次启动带有此功能的游戏版本时开始计时，不含之前的游戏时间。",
 };
 
 #include "i18n/de.inc"

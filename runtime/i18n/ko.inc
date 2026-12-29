@@ -742,4 +742,11 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "앞뒤",
     [UI_CREATOR_TILT] = "기울기",
     [UI_CREATOR_RESET] = "초기화",
+    [UI_MENU_STATS] = "통계",
+    [UI_MENU_PLAY_TIME] = "플레이 시간",
+    [UI_MENU_PLAY_TIME_DESC] = "이번 세션의 플레이 시간과 이 프로필의 모든 저장 데이터를 합한 총 플레이 시간을 표시합니다. 게임 창이 활성화되어 있고 게임이 프레임을 그리는 동안에만 시간이 누적됩니다.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu시간 %02u분",
+    [UI_MENU_PLAY_TIME_SESSION] = "이번 세션",
+    [UI_MENU_PLAY_TIME_TOTAL] = "모든 저장 데이터",
+    [UI_MENU_PLAY_TIME_SINCE] = "이 기능이 있는 버전으로 게임을 처음 실행한 시점부터 합산합니다. 이전 플레이 시간은 포함되지 않습니다.",
 };

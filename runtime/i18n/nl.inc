@@ -695,4 +695,11 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Achter / Voor",
     [UI_CREATOR_TILT] = "Kanteling",
     [UI_CREATOR_RESET] = "Herstellen",
+    [UI_MENU_STATS] = "Statistieken",
+    [UI_MENU_PLAY_TIME] = "Speeltijd",
+    [UI_MENU_PLAY_TIME_DESC] = "Bekijk de speeltijd van deze sessie en de totale speeltijd van alle opgeslagen spellen in dit profiel. De tijd telt zolang het spelvenster actief is en het spel beelden tekent.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu u %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "Deze sessie",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Alle opgeslagen spellen",
+    [UI_MENU_PLAY_TIME_SINCE] = "Het totaal telt vanaf de eerste keer dat je het spel met deze functie start. Eerdere speeltijd telt niet mee.",
 };

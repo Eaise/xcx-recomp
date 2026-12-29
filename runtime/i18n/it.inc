@@ -695,4 +695,11 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Indietro / Avanti",
     [UI_CREATOR_TILT] = "Inclinazione",
     [UI_CREATOR_RESET] = "Ripristina",
+    [UI_MENU_STATS] = "Statistiche",
+    [UI_MENU_PLAY_TIME] = "Tempo di gioco",
+    [UI_MENU_PLAY_TIME_DESC] = "Mostra il tempo di gioco della sessione e il totale di tutti i salvataggi di questo profilo. Il tempo viene conteggiato mentre la finestra del gioco è attiva e il gioco disegna fotogrammi.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "Sessione attuale",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Tutti i salvataggi",
+    [UI_MENU_PLAY_TIME_SINCE] = "Il totale parte dal primo avvio del gioco con questa funzione e non include le ore giocate in precedenza.",
 };

@@ -696,4 +696,11 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Atrás / Adelante",
     [UI_CREATOR_TILT] = "Inclinación",
     [UI_CREATOR_RESET] = "Restablecer",
+    [UI_MENU_STATS] = "Estadísticas",
+    [UI_MENU_PLAY_TIME] = "Tiempo de juego",
+    [UI_MENU_PLAY_TIME_DESC] = "Consulta el tiempo de esta sesión y el total de todas las partidas de este perfil. El tiempo cuenta mientras la ventana del juego esté activa y el juego dibuje fotogramas.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "Sesión actual",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Todas las partidas",
+    [UI_MENU_PLAY_TIME_SINCE] = "«Todas las partidas» cuenta desde la primera vez que inicias el juego con esta función. No incluye el tiempo anterior.",
 };

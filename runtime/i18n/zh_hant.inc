@@ -742,4 +742,11 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "前後",
     [UI_CREATOR_TILT] = "傾斜",
     [UI_CREATOR_RESET] = "重設",
+    [UI_MENU_STATS] = "統計",
+    [UI_MENU_PLAY_TIME] = "遊玩時間",
+    [UI_MENU_PLAY_TIME_DESC] = "查看本次遊玩時間和此設定檔所有存檔的累計遊玩時間。僅在遊戲視窗取得焦點且遊戲正在繪製畫面時計時。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小時 %02u 分鐘",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次遊戲",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存檔",
+    [UI_MENU_PLAY_TIME_SINCE] = "「所有存檔」從首次啟動具備此功能的遊戲版本時開始計時，不含之前的遊戲時間。",
 };

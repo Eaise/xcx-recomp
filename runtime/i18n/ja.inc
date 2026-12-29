@@ -742,4 +742,11 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_UPD_CARD_READY] = "XCX Recomp %s の準備ができました",
     [UI_UPD_CARD_READY_LINE] = "終了時に数秒で切り替わります",
     [UI_UPD_CARD_READY_PRESS] = "%s で今すぐアップデート",
+    [UI_MENU_STATS] = "統計",
+    [UI_MENU_PLAY_TIME] = "プレイ時間",
+    [UI_MENU_PLAY_TIME_DESC] = "今回のプレイ時間と、このプロフィールの全セーブデータの合計プレイ時間を表示します。ゲームウィンドウがアクティブで、ゲームがフレームを描画している間だけ計測します。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 時間 %02u 分",
+    [UI_MENU_PLAY_TIME_SESSION] = "今回のプレイ",
+    [UI_MENU_PLAY_TIME_TOTAL] = "全セーブデータ",
+    [UI_MENU_PLAY_TIME_SINCE] = "「全セーブデータ」は、この機能を備えたバージョンの初回起動時から集計されます。それ以前のプレイ時間は含まれません。",
 };

@@ -695,4 +695,11 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Zurück / Vor",
     [UI_CREATOR_TILT] = "Neigung",
     [UI_CREATOR_RESET] = "Zurücksetzen",
+    [UI_MENU_STATS] = "Statistik",
+    [UI_MENU_PLAY_TIME] = "Spielzeit",
+    [UI_MENU_PLAY_TIME_DESC] = "Zeigt die Spielzeit dieser Sitzung und die Gesamtzeit aller Spielstände dieses Profils. Die Zeit zählt, solange das Spielfenster den Fokus hat und das Spiel Bilder zeichnet.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "Diese Sitzung",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Alle Spielstände",
+    [UI_MENU_PLAY_TIME_SINCE] = "„Alle Spielstände“ zählt ab dem ersten Spielstart mit dieser Funktion. Frühere Spielzeit zählt nicht mit.",
 };

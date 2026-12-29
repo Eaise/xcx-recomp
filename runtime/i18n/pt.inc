@@ -695,4 +695,11 @@ static const char *const text_pt[UI_TEXT_COUNT] = {
     [UI_CREATOR_FORWARD] = "Trás / Frente",
     [UI_CREATOR_TILT] = "Inclinação",
     [UI_CREATOR_RESET] = "Redefinir",
+    [UI_MENU_STATS] = "Estatísticas",
+    [UI_MENU_PLAY_TIME] = "Tempo de jogo",
+    [UI_MENU_PLAY_TIME_DESC] = "Veja o tempo de jogo desta sessão e o total de todos os jogos salvos neste perfil. O tempo conta enquanto a janela do jogo está em foco e o jogo desenha quadros.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "Sessão atual",
+    [UI_MENU_PLAY_TIME_TOTAL] = "Todos os saves",
+    [UI_MENU_PLAY_TIME_SINCE] = "O total começa na primeira vez que você abre o jogo com este recurso. O tempo de jogo anterior não é incluído.",
 };
