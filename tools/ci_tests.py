@@ -39,6 +39,7 @@ TESTS = [
     (['tests/pr_checks_test.py', '-v'], BOTH, [], 'tools/pr_checks.py on a scratch repository'),
     (['tests/ci_tests_test.py', '-v'], BOTH, [], 'which tests this script runs at the same time'),
     (['tests/wide_fit_test.py', '-v'], BOTH, [], 'Ultrawide interface fit'),
+    (['tests/shader_outputs_test.py', '-v'], BOTH, [], 'Read packed shader outputs and reject damaged pairs'),
     (['tests/tex_trim_test.py', '-v'], BOTH, [],
      'Texture trim thresholds and headroom'),
     (['tests/spin_waits_test.py', '-v'], BOTH, [], 'tools/spin_waits.py on hand-assembled loops'),
