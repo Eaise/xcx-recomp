@@ -42,6 +42,12 @@ class CatalogAskTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn('all good', r.stdout)
 
+    def test_the_window_turns_the_list_on_itself(self):
+        """The option opens the window without a look at F1 > Mods, which is what turns the list of mods on otherwise."""
+        text = (ROOT / 'runtime/ui/catalog_window.cpp').read_text(encoding='utf-8')
+        body = text[text.index('\nvoid catalog_window_show(bool'):]
+        self.assertIn('    cat_source_install();', body[:body.index('\n}\n')])
+
 
 if __name__ == '__main__':
     unittest.main()
