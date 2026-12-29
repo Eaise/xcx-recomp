@@ -63,6 +63,7 @@ static int entry_answer, entries;
 extern "C" {
 void cat_refresh(void) {}
 static int watched;
+int cat_rows_clash(int, int) { return 0; }
 void cat_collection_notes_watch(void) { watched++; }
 int cat_collection_count(void) { return 0; }
 const CatCollection *cat_collection(int) { return NULL; }

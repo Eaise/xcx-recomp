@@ -15,7 +15,7 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
-| Turn on several mods that go well together | [Collections](mod-catalog/setups.md#collections) |
+| Turn on several mods that go well together | [Collections](mod-catalog/setups.md) |
 | Choose which mod wins when two clash | [Load order](#load-order) |
 
 ## The Mods page

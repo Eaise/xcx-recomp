@@ -34,6 +34,12 @@ static int picture_ok(const char *p) {
     return cat_card_path_ok(p);
 }
 
+static int lists(const CatCollection *c, const char *id) {
+    for (int i = 0; i < c->mod_count; i++)
+        if (!strcmp(c->mods[i].id, id)) return 1;
+    return 0;
+}
+
 int cat_collection_parse(const char *json, size_t len, const char *lang, CatCollection *out, char *err, size_t cap) {
     memset(out, 0, sizeof *out);
     CatJson *root = cat_json_parse(json, len, err, cap);
@@ -44,7 +50,7 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
     cat_json_string(root, "name", out->name, sizeof out->name);
     cat_json_string(root, "author", out->author, sizeof out->author);
     cat_json_string(root, "pitch", out->pitch, sizeof out->pitch);
-    if (!format || format->type != CATJ_NUMBER || (int)format->num != CATC_FORMAT) why = "not \"format\": 1";
+    if (!format || format->type != CATJ_NUMBER || format->num != CATC_FORMAT) why = "not \"format\": 1";
     else if (!out->id[0]) why = "no \"id\"";
     else if (!out->name[0]) why = "no \"name\"";
     else if (!mods || mods->type != CATJ_ARRAY || !mods->child) why = "no \"mods\" list";
@@ -62,6 +68,7 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
             if (v && (v->type != CATJ_STRING || strcmp(v->str, clean))) snprintf(m.range, sizeof m.range, "?");
         }
         if (!m.id[0]) why = "a mod with no \"id\"";
+        else if (lists(out, m.id)) continue;   // named twice: the first entry counts
         else if (out->mod_count >= CATC_MODS) why = "too many mods";
         else out->mods[out->mod_count++] = m;
     }
@@ -70,6 +77,7 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
         const CatJson *tr = cat_json_get(cat_json_get(root, "text"), lang);
         if (cat_json_string(tr, "name", t, sizeof t)) cat_text_copy(out->name, sizeof out->name, t);
         if (cat_json_string(tr, "pitch", t, sizeof t)) cat_text_copy(out->pitch, sizeof out->pitch, t);
+        text_clean(out->name, 0), text_clean(out->author, 0), text_clean(out->pitch, 0);   // one line each, as a card's texts
         char cover[CAT_PATH];
         if (cat_json_string(root, "cover", cover, sizeof cover) && picture_ok(cover))
             cat_text_copy(out->cover, sizeof out->cover, cover);
@@ -102,6 +110,14 @@ static int collect(const char *name, void *ctx) {
     if (f->count < CATC_PER_MOD) f->count++;
     return 1;
 }
+// Why the file just read, the one after the last listed, is not to be listed; NULL when it is.
+static const char *not_listed(const char *mod_id) {
+    const char *id = g_shelves[g_shelf_count].id;
+    if (!strcmp(id, CATC_CORE_ID) || !strcmp(id, CATC_CLASSIC_ID)) return "its id belongs to one of the catalog's own collections";
+    for (int i = 0; i < g_shelf_count; i++)
+        if (!strcmp(g_shelves[i].id, id) && !strcmp(g_shelves[i].from_mod, mod_id)) return "another file of the mod has its id";
+    return NULL;
+}
 void cat_collections_add_folder(const char *mod_id, const char *folder) {
     if (!g_shelves && !(g_shelves = calloc(CATC_MAX, sizeof *g_shelves))) return;
     char dir[1100], path[1300], err[128];
@@ -110,21 +126,26 @@ void cat_collections_add_folder(const char *mod_id, const char *folder) {
     plat_file_list(dir, ".json", collect, &files);
     if (files.more) rt_log("[catalog] %s: only %d collection files are read\n", mod_id, CATC_PER_MOD);
     for (int i = 0; i < files.count; i++) {
-        if (g_shelf_count >= CATC_MAX) {
-            rt_log("[catalog] more than %d collections: the rest are not listed\n", CATC_MAX);
+        if (g_shelf_count >= CATC_MAX - CATC_OWN) {
+            rt_log("[catalog] more than %d collections: the rest are not listed\n", CATC_MAX - CATC_OWN);
             return;
         }
         uint64_t size = 0;
         snprintf(path, sizeof path, "%s/%s", dir, files.name[i]);
         uint8_t *data = plat_file_read(path, &size);
         CatCollection *c = &g_shelves[g_shelf_count];
-        if (data && cat_collection_parse((const char *)data, (size_t)size, menu_lang(), c, err, sizeof err)) {
+        const int read = data && cat_collection_parse((const char *)data, (size_t)size, menu_lang(), c, err, sizeof err);
+        const char *why = read ? not_listed(mod_id) : data ? err : "the file is empty or unreadable";
+        if (!why) {
+            if (c->cover[0]) {   // looked for once, here: the tab draws the pattern for a cover that isn't there
+                snprintf(path, sizeof path, "%s/%s", folder, c->cover);
+                if (plat_file_size(path) <= 0) c->cover[0] = 0;
+            }
             cat_text_copy(c->from_mod, sizeof c->from_mod, mod_id);
             cat_text_copy(c->folder, sizeof c->folder, folder);
             g_shelf_count++;
         } else {
-            rt_log("[catalog] %s: collection %s not read: %s\n", mod_id, files.name[i],
-                   data ? err : "the file is empty or unreadable");
+            rt_log("[catalog] %s: collection %s not read: %s\n", mod_id, files.name[i], why);
         }
         free(data);
     }
@@ -146,12 +167,9 @@ static int shelf_by_name(const void *a, const void *b) {
 static int is_core(const CatRow *r) { return (r->flags & CAT_F_CORE) != 0; }
 static int is_classic(const CatRow *r) { return r->category == CAT_CATEGORY_CLASSIC || !strncmp(r->id, "classic.", 8); }
 
-// One of the catalog's own collections, made from the rows; not listed when it would be empty or a shipped file
-// already has its id. hue: the drawn cover's (Core: teal; Classic: the Wii U's warm gold).
+// One of the catalog's own collections, made from the rows; not listed when it would be empty. hue: the drawn cover's (Core: teal; Classic: the Wii U's warm gold).
 static void add_computed(const char *id, UiTextId name, UiTextId pitch, int hue, int order, int (*member)(const CatRow *)) {
     if (g_shelf_count >= CATC_MAX) return;
-    for (int k = 0; k < g_shelf_count; k++)
-        if (!strcmp(g_shelves[k].id, id)) return;
     CatCollection *c = &g_shelves[g_shelf_count];
     memset(c, 0, sizeof *c);
     for (int j = 0; j < cat_count() && c->mod_count < CATC_MODS; j++)
@@ -167,6 +185,13 @@ static void add_computed(const char *id, UiTextId name, UiTextId pitch, int hue,
 
 void cat_collections_finish(void) {
     if (!g_shelves && !(g_shelves = calloc(CATC_MAX, sizeof *g_shelves))) return;
+    int files = 0;   // run again when only the rows changed: the catalog's own are made anew
+    for (int i = 0; i < g_shelf_count; i++) {
+        if (g_shelves[i].computed) continue;
+        if (files != i) g_shelves[files] = g_shelves[i];
+        files++;
+    }
+    g_shelf_count = files;
     // Two collections with one id: the first by mod id wins.
     qsort(g_shelves, (size_t)g_shelf_count, sizeof *g_shelves, by_owner);
     int kept = 0;
@@ -229,14 +254,8 @@ static int planned(const CatCollectionPlan *p, int row, int part) {
 }
 // A conflict between row and a row already in the plan (cat_plan_toggle only knows the mods that are on now).
 static int clashes(const CatCollectionPlan *p, int row) {
-    const CatRow *r = cat_row(row);
-    for (int i = 0; i < p->turn_on_count; i++) {
-        const CatRow *o = cat_row(p->turn_on[i]);
-        for (int c = 0; c < r->conflict_count; c++)
-            if (!strcmp(r->conflicts[c].id, o->id)) return p->turn_on[i];
-        for (int c = 0; c < o->conflict_count; c++)
-            if (!strcmp(o->conflicts[c].id, r->id)) return p->turn_on[i];
-    }
+    for (int i = 0; i < p->turn_on_count; i++)
+        if (cat_rows_clash(row, p->turn_on[i])) return p->turn_on[i];
     return -1;
 }
 // Add row and what it needs to the plan, needs first. 0 with why when it can't turn on without turning something off.

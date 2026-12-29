@@ -1,8 +1,6 @@
-# Setups
+# Collections
 
 Part of [the Mod Catalog's guide](../mod-catalog.md).
-
-## Collections
 
 The **Collections** tab has sets of mods that go well together. A collection comes with a mod, or from the catalog itself.
 

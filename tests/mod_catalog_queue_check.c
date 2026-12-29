@@ -654,6 +654,18 @@ static void for_a_collection(void) {
     CHECK(!cat_queue_collection_on(of_it, &went_on), "told once");
     CHECK(watched == 3, "older notes are looked at before each");
 
+    // what goes on with the same yes counts as on: one that is here, and one from the library
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    shelf.mod_count = 0, memset(&on_plan, 0, sizeof on_plan);
+    shelf_of("here", ""), shelf_of("foe", ""), shelf_of("pack", ""), shelf_of("late", "");
+    on_plan.turn_on[on_plan.turn_on_count++] = cat_find("here");
+    for (int i = 1; i < 4; i++) on_plan.missing[on_plan.missing_count++] = i;
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    CHECK(on_plan.missing_count == 2 && on_plan.missing[0] == 1 && on_plan.missing[1] == 3, "the two that clash stay out");
+    SAYS(on_plan.missing_why[0], "turns off here");
+    SAYS(on_plan.missing_why[1], "turns off cam");
+
     three(), mine("lens", "1", 1), needs("pack", "lens", "");   // a need that was on, and one that is refused
     static const CatSource source = {.take = source_take, .set_on = source_set_on};
     g_source = &source, noted[0] = 0;

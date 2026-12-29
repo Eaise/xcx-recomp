@@ -162,6 +162,10 @@ static void test_collections(const char *tmp) {
                "{\"format\":1,\"id\":\"webp-shelf\",\"name\":\"W\",\"cover\":\"card/w.webp\",\"mods\":[\"step-counter\"]}");
     mod_folder(mods, "a-mod", "dup.json",
                "{\"format\":1,\"id\":\"cameras\",\"name\":\"First\",\"cover\":\"../x.webp\",\"mods\":[\"step-counter\"]}");
+    snprintf(path, sizeof path, "%s/b-mod/card", mods);
+    plat_file_mkdir_p(path);
+    snprintf(path, sizeof path, "%s/b-mod/card/c.jpg", mods);
+    write_file(path, "a picture");
     static const char *const five[] = {"1.json", "2.json", "3.json", "4.json", "5.json"};
     for (int i = 0; i < 5; i++) {
         char text[200];
@@ -198,6 +202,35 @@ static void test_collections(const char *tmp) {
         for (int i = 2; i < 5; i++) CHECK(cat_version_matches("1.0.0", o.mods[i].range) < 0, "a range that can't");
     }
 
+    {   // texts are one line, a mod named twice counts once, and the format is a whole number
+        static const char two[] = "{\"format\":1,\"id\":\"two\",\"name\":\"A\\nB\",\"author\":\"C\\u202eD\",\"pitch\":\"E\\tF\",\"mods\":[\"a\",{\"id\":\"b\"},\"a\"]}";
+        CatCollection o;
+        char err[160];
+        CHECK(cat_collection_parse(two, sizeof two - 1, "en", &o, err, sizeof err) && o.mod_count == 2, "each mod once");
+        CHECK(!strpbrk(o.name, "\n\t") && !strstr(o.author, "\xe2\x80\xae") && !strpbrk(o.pitch, "\n\t"), "nothing that breaks or turns a line");
+        static const char odd[] = "{\"format\":1.9,\"id\":\"two\",\"name\":\"A\",\"mods\":[\"a\"]}";
+        CHECK(!cat_collection_parse(odd, sizeof odd - 1, "en", &o, err, sizeof err) && strstr(err, "format"), "format 1.9 isn't 1");
+    }
+    {   // what a file can't take: the ids of the catalog's own, or one another file of its mod has; and the places of its own ones
+        char many[600];
+        snprintf(many, sizeof many, "%s/many", tmp);
+        mod_folder(many, "a", "1.json", "{\"format\":1,\"id\":\"" CATC_CORE_ID "\",\"name\":\"Mine\",\"mods\":[\"ghost\"]}");
+        mod_folder(many, "a", "2.json", "{\"format\":1,\"id\":\"twin\",\"name\":\"One\",\"cover\":\"card/none.jpg\",\"mods\":[\"ghost\"]}");
+        mod_folder(many, "a", "3.json", "{\"format\":1,\"id\":\"twin\",\"name\":\"Two\",\"mods\":[\"ghost\"]}");
+        cat_collections_scan(many);
+        CHECK(collection(CATC_CORE_ID) && collection(CATC_CORE_ID)->computed, "Core Experience stays ours");
+        CHECK(collection("twin") && !strcmp(collection("twin")->name, "One"), "the first file by name");
+        CHECK(!collection("twin")->cover[0], "a cover that isn't there: the drawn pattern");
+        for (int i = 0; i < CATC_MAX; i++) {
+            char id[16], text[160];
+            snprintf(id, sizeof id, "m%d", i);
+            snprintf(text, sizeof text, "{\"format\":1,\"id\":\"c%d\",\"name\":\"C\",\"mods\":[\"ghost\"]}", i);
+            mod_folder(many, id, "1.json", text);
+        }
+        cat_collections_scan(many);
+        CHECK(cat_collection_count() == CATC_MAX && collection(CATC_CORE_ID) && collection(CATC_CLASSIC_ID), "however many mods bring");
+    }
+
     char file[800];
     snprintf(file, sizeof file, "%s/a-mod/collections/dup.json", mods);
     plat_file_delete(file);
@@ -216,6 +249,13 @@ static void test_collections(const char *tmp) {
         cat_collections_scan(mods);
         CHECK(collection(CATC_CLASSIC_ID)->mod_count == before + (old == CAT_CATEGORY_CLASSIC ? 0 : 1), "a Classic category joins");
         ((CatRow *)cat_row(row))->category = old;
+        // only the rows changed: its members follow, and no file is read
+        const int all = cat_collection_count();
+        snprintf(file, sizeof file, "%s/b-mod/collections/mine.json", mods);
+        plat_file_delete(file);
+        cat_collections_finish();
+        CHECK(collection(CATC_CLASSIC_ID)->mod_count == before && cat_collection_count() == all && collection("cameras"), "made anew by itself");
+        c = collection("cameras");
     }
 
     // turning it on only adds: what the listed mods need first, the rest listed as not turned on
@@ -242,6 +282,15 @@ static void test_collections(const char *tmp) {
     cat_collection_plan(&one, &plan);
     CHECK(plan.turn_on_count == 0 && plan.skipped_count == 1 && strstr(plan.skipped_why[0], "Step Counter"), "conflict: skipped");
     CHECK(cat_collection_apply(&one, &done) == 0 && done.cannot.count == 1 && is_on("step-counter"), "nothing is turned off");
+
+    // two of its own mods that clash, and a conflict with another version only
+    cat_set_on(cat_find("step-counter"), 0);
+    cat_text_copy(one.mods[one.mod_count++].id, sizeof one.mods[0].id, "step-counter");
+    cat_collection_plan(&one, &plan);
+    CHECK(plan.turn_on_count == 1 && plan.skipped_count == 1, "only the first of two that clash");
+    cat_text_copy(grass->conflicts[0].range, sizeof grass->conflicts[0].range, "<0.0.1");
+    cat_collection_plan(&one, &plan);
+    CHECK(plan.turn_on_count == 2 && !plan.skipped_count, "a conflict with an older version is none");
 
     // a mod that is only in the library: not installed, never counted as turned on, and no download starts
     fresh();

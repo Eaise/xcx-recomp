@@ -11,6 +11,8 @@
 
 static CatGetPlan g_one;   // the plan of the mod being looked at
 static int g_unknown;      // a size isn't known
+static int g_goes[CAT_MODS_MAX], g_goes_n;   // the rows that go on with a collection, as far as it is planned
+static int g_rival;        // the one of them that the mod being looked at clashes with, or -1
 
 static int comes(const CatGetMany *m, int row) {
     for (int i = 0; i < m->comes_n; i++)
@@ -34,9 +36,27 @@ static int put(CatGetMany *m, int row) {
     return 1;
 }
 
+static void goes(int row) {
+    for (int i = 0; i < g_goes_n; i++)
+        if (g_goes[i] == row) return;
+    if (row >= 0 && g_goes_n < CAT_MODS_MAX) g_goes[g_goes_n++] = row;
+}
+// What g_one turns on, against all that goes on already: cat_get_plan only knows the mods that are on now.
+static int rival(void) {
+    for (int i = 0; i < g_one.n; i++) {
+        const int row = cat_find(g_one.item[i].id);
+        for (int k = 0; row >= 0 && k < g_goes_n; k++)
+            if (cat_rows_clash(row, g_goes[k])) return g_goes[k];
+    }
+    return -1;
+}
 // Row can be had and turned on, with something to download and nothing that goes off besides.
 static int helps(CatGetMany *m, int row) {
-    return row >= 0 && cat_get_plan(row, &g_one) && g_one.fetch && !g_one.off_n && !g_one.on_why[0] && put(m, row);
+    g_rival = -1;
+    if (row < 0 || !cat_get_plan(row, &g_one) || !g_one.fetch || g_one.off_n || g_one.on_why[0]) return 0;
+    if ((g_rival = rival()) >= 0 || !put(m, row)) return 0;
+    for (int i = 0; i < g_one.n; i++) goes(cat_find(g_one.item[i].id));
+    return 1;
 }
 
 // Why helps said no to the mod id, asked for at range; fits: its row in the library is at such a version, and g_one is its plan.
@@ -60,6 +80,8 @@ static void why_not(const char *id, const char *range, int fits, char *out, size
     } else if (g_one.cant_id[0]) {
         snprintf(needs, sizeof needs, menu_text(UI_CAT_P_NEEDS_FIRST), g_one.cant_name);
         snprintf(out, cap, "%s: %s", needs, g_one.cant_why);
+    } else if (g_rival >= 0) {
+        snprintf(out, cap, menu_text(UI_CAT_QUEUE_NO_OFF), cat_row(g_rival)->name);
     } else if (g_one.off_n) {
         snprintf(out, cap, menu_text(UI_CAT_QUEUE_NO_OFF), cat_row(cat_find(g_one.off[0]))->name);
     } else {
@@ -69,7 +91,8 @@ static void why_not(const char *id, const char *range, int fits, char *out, size
 
 void cat_collection_get(const CatCollection *c, CatCollectionPlan *plan, CatGetMany *out) {
     memset(out, 0, sizeof *out);
-    g_unknown = 0;
+    g_unknown = g_goes_n = 0;
+    for (int i = 0; i < plan->turn_on_count; i++) goes(plan->turn_on[i]);
     int kept = 0;
     for (int i = 0; i < plan->missing_count; i++) {
         const CatCollectionMod *mod = &c->mods[plan->missing[i]];
