@@ -530,7 +530,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
     RomfsMaking make;
-    if (building && romfs_mods_making(r->id, &make)) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
+    if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
     else if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];

@@ -50,7 +50,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MODS_OVER] = "On, not loaded: at most %d mods of game files are on at once, and it is below them. Move it up or turn another off.",
     // a mod with a .wasm (runtime/wasm_make.c); %s: the sentence that says why, in English
     [UI_MODS_BUILDING] = "On, not loaded yet: the game is making it ready for this PC. That takes a few seconds.",
-    [UI_MODS_MAKING] = "On, not loaded yet: the game is making its files, %d of %d done. That takes about a minute, and you can play on.",
+    [UI_MODS_MAKING] = "Not loaded yet: the game is making its files, %d of %d done. That takes about a minute, and you can play on.",
     [UI_MODS_AGAIN] = "Try again",
     [UI_MODS_READY] = "On and ready: it is used from the next start of the game.",
     [UI_MODS_UNBUILT] = "On, not loaded. %s",
@@ -2149,7 +2149,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MODS_REMOVE] = "移除",
     [UI_MODS_STATE_LUA_LIMIT] = "已开启，但未运行：同时最多运行 64 个脚本模组",
     [UI_MODS_BUILDING] = "已开启，尚未加载：游戏正在为此电脑准备该模组，只需几秒钟。",
-    [UI_MODS_MAKING] = "已开启，尚未加载：游戏正在制作该模组的文件，已完成%d/%d。大约需要一分钟，期间可以继续游戏。",
+    [UI_MODS_MAKING] = "尚未加载：游戏正在制作该模组的文件，已完成%d/%d。大约需要一分钟，期间可以继续游戏。",
     [UI_MODS_AGAIN] = "重试",
     [UI_MODS_READY] = "已开启并准备就绪：下次启动游戏时生效。",
     [UI_MODS_UNBUILT] = "已开启，未加载。%s",

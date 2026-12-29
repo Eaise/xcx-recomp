@@ -1598,7 +1598,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
 UiTextId catpage::version_pill(const CatRow *r) {
     if (r->flags & CAT_F_AVAILABLE) return UI_CAT_P_NOT_INSTALLED;
     if ((r->waits & CAT_WAITS_UPDATE) && !(r->waits & CAT_WAITS_QUEUED)) return UI_CAT_PAGE_NEXT_START;   // its files were replaced while it runs
-    if (!r->on == !switch_waits(r) || r->making) return UI_CAT_FILE_INSTALLED;   // off, being made ready, or on from the next start or load: not in use now
+    if (!r->on == !switch_waits(r) || r->making || r->again) return UI_CAT_FILE_INSTALLED;   // off, being made ready or could not be, or on from the next start or load: not in use now
     return UI_CAT_P_ACTIVE_PILL;
 }
 ImU32 catpage::pill_plate(UiTextId pill) {

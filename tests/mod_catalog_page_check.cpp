@@ -627,6 +627,8 @@ static void what_the_game_makes() {
     snprintf(lib.last_id, sizeof lib.last_id, "%s", r->id), lib.last_outcome = MODLIB_DONE_UPDATED, lib.last_kind = MODLIB_JOB_UPDATE, gen++, frames(3);
     check(seen("Try again") && times("The disk is full") == 2 && !seen("Updated"), "just updated: the reason stays");
     lib = {};
+    snprintf(r->version, sizeof r->version, "2.1"), g_tab = TAB_CHANGELOG, gen++, frames(3);
+    check(!seen("Active") && seen("Installed"), "its version is not in use");
     r->on = 0, r->again = 0, gen++, frames(3);
     check(!seen("Try again"), "not while the mod is off");
 }
