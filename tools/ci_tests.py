@@ -228,6 +228,7 @@ TESTS = [
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
     (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
      'damaged archives, a crash, a hang, a caller that is gone'),
+    (['tests/mod_read_test.py', '-v'], BOTH, [], "the reader for files others can write: limits, hostile files, ids in paths, texts for the screen"),
     (['tests/mod_layout_c_test.py', '-v'], BOTH, [], "where an archive's files go: the game's rules against Setup's, on "
      "the archives of mods_archive_test.py and made-up ones"),
     (['tests/file_name_case_test.py', '-v'], BOTH, [], 'names in includes, mod.json and links match the files in upper and '
