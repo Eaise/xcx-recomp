@@ -1845,9 +1845,9 @@ int plat_open_folder(const char *path) {
     return xdg_open(path);
 }
 
-// A link the menu offers (the update window's Release page): https only, to the desktop's browser through xdg-open.
 int plat_left_shift_down(void) { return 0; }   // only a window's own events tell, and there is no window yet
 
+// A link the menu offers (the update window's Release page): https only, to the desktop's browser through xdg-open.
 int plat_open_url(const char *url) { return strncmp(url, "https://", 8) ? 0 : xdg_open(url); }
 
 // ---- dynamic libraries
