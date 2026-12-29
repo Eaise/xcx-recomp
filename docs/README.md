@@ -42,6 +42,11 @@ In a crowded fight it's hard to tell who's attacking whom. Target Lines draw an 
 colored by side, so you can follow the whole fight at a glance. It's off by default: turn it on in the Mod
 Catalog.
 
+### [Kill Chain](kill-chain.md)
+
+Hunt one family of enemies and the chests get better the longer you keep at it. A counter under the minimap shows how many
+you have in a row, and breaks apart when something ends the chain. It's off by default: turn it on in the Mod Catalog.
+
 ### [Every hairstyle in the character creator](character-creator.md) *(coming soon)*
 
 Pick from all 122 hairstyles on any face, for either gender. The original game gives each face its own short list; this
@@ -57,9 +62,11 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [World detail](world-detail.md) | how far out grass, objects and crowds appear, and grass that bends as you walk through it |
 | [Day and night](day-and-night.md) | how long a day lasts, dawn and dusk, how dark the night gets |
 | [Effects](effects.md) | ambient occlusion, bloom, rain on the camera, depth of field, water reflections |
+| [Color](color.md) | contrast and saturation for SDR output |
 | [Battle results](battle-results.md) | the EXP, the Battle Spoils window and the notices at the end of a fight |
 | [Battle Spoils](battle-spoils.md) | taking a fight's loot without the Battle Spoils window |
 | [Target Lines](target-lines.md) | arcs from each fighter to its target |
+| [Kill Chain](kill-chain.md) | better chests for defeating one family of enemies in a row |
 | [Feats](feats.md) | a record book of what the Achievements don't count, with tiers |
 | [Battle music](battle-music.md) | keeping the field music playing through ordinary fights, and the fight's music through Overdrive |
 | [Surround sound](surround-sound.md) | stereo or 5.1 speakers |
@@ -83,6 +90,7 @@ Each page covers one group of settings in the F1 menu: what each option does and
 | [Steam Deck](steam-deck.md) | the best way to set it up on the Deck |
 | [Achievements](achievements.md) | earning achievements when you start the game from RecompLauncher |
 | [Loading from the menu](menu-load-game.md) | loading a save from the in-game menu, not just the title screen |
+| [Play time](playtime.md) | session and profile totals in Game > Stats |
 | [Crash reports](crash-reports.md) | what to attach to a bug report |
 | [Game state in the log](state-log.md) | how the log records where you are in the game, so bugs can be tracked down |
 

@@ -292,7 +292,8 @@ skills add is not in `ask.bonus`: the game adds it later, inside the roll.
 A script's answer stays one number given ahead (`host.answer.set`).
 
 `examples/mods/kill-chain-rules/mod.json` is the chain through a table above, with notices: Kill Chain in its simplest form, with no counter on
-the screen. Copy its folder into `mods/` and turn on `kill-chain-rules` in the Mods tab. A mod of rules alone needs no `romfs` folder.
+the screen. Copy its folder into `mods/` and turn on `kill-chain-rules` in the Mods tab, with Kill Chain itself off: together
+their points add up. A mod of rules alone needs no `romfs` folder.
 `examples/mods/gold-chests/mod.json` counts the player's own defeats since the last gold chest and says so when the next one drops.
 
 ## What it costs

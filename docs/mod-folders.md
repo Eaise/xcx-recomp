@@ -1,7 +1,7 @@
 # Our own mods as folders
 
-A feature whose code is part of XCX Recomp can be a mod with a folder in `mods/`, as any other mod is. The code is in `xcx.exe`;
-everything else of the feature is in its folder: what it is called, its page and pictures, its settings, its texts, its
+A feature whose code is part of XCX Recomp can be a mod with a folder in `mods/`, as any other mod is. Its code is in `xcx.exe`, or,
+as for [Kill Chain](kill-chain.md), in the folder too, as rules and a script; everything else of the feature is in its folder: what it is called, its page and pictures, its settings, its texts, its
 tutorial, its artwork. On or off is in `mods/romfs-enabled.txt` and the choices are in `mod-settings/<id>.ini`, as for any
 mod. Nothing of a mod is in `xcx.ini`.
 
@@ -23,7 +23,7 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 
 | Path | Holds |
 |---|---|
-| `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
+| `mod.json` | id, `version`, `"all_or_nothing": true` ([mod-all-or-nothing.md](mod-all-or-nothing.md): about the game's files, not our code), `scope`, `coop`, `applies`, `features`, `requires`, `logic` ([mod-logic.md](mod-logic.md)), `draw`, `card`, `credits`, `settings`, `tutorial` ([mod-state.md](mod-state.md), [mod-catalog-cards.md](mod-catalog-cards.md), [mod-settings.md](mod-settings.md)) |
 | `library.ini` | name, descriptions, `builtin = 1`, `default` ([builtin-mods.md](builtin-mods.md)) |
 | `README.md`, `README.<lang>.md` | the page's Overview: what the mod is and does, for the player ([mod-page.md](mod-page.md)) |
 | `CHANGELOG.md`, `CHANGELOG.<lang>.md` | the page's Versions tab: `## 1.0.0`, an empty line, `- Initial release`; the newest version on top |
@@ -32,10 +32,11 @@ This page is the format. `tools/check_mod_folders.py` checks a folder against it
 | `text/words.json` | the game's own words those texts use |
 | `tutorial/` | the tutorial's pictures |
 | `art/` | PNG pieces of the feature's own artwork |
+| `main.wasm`, `main.c` | the script of a mod that `mod.json` names it in (`"draw"` or `"script"`, [wasm-mods.md](wasm-mods.md)), always with its source. `tools/wasm_mod/make_ours.py` makes the one of the other |
 | `romfs/` | data tables and patches, only for a mod that has some |
 
 The source of a folder is `tools/data/builtin-mods/<id>/`, laid out the same with one difference: `romfs/` is called
-`files/` there, since a folder named `romfs` is kept for game files. Nothing in it is generated. A source folder with a
+`files/` there, since a folder named `romfs` is kept for game files. Nothing in it is generated but a script's `main.wasm`. A source folder with a
 `README.md` is installed by XCX Setup (`installer/mod_folders.py`); one without is still built into `xcx.exe`
 ([builtin-mods.md](builtin-mods.md)).
 
@@ -100,8 +101,8 @@ In `mod.json`:
 - `title` and `text` are names in `text/`. A page has at most three lines, broken with `\n` (the game's window doesn't wrap),
   and at most 511 bytes.
 - `tab` is `combat`, `field`, `menu` or `system`. 1 to 8 pages. A picture is a baseline JPEG of 704 x 400.
-- `id` is what a save keeps to know the tutorial was shown. It never changes. For a mod that isn't ours it is ignored: the mod's id counts.
-- When the tutorial opens in play is the feature's code, and in a mod that isn't ours its rules, its script or `"opens": "start"`
+- `id` is what a save keeps to know the tutorial was shown. It never changes. For a mod without `features`, ours or anyone's, it is ignored: the mod's id counts.
+- When the tutorial opens in play is the feature's code, and in a mod without `features` its rules, its script or `"opens": "start"`
   ([tutorials.md](tutorials.md#from-any-mod)).
 - **Show me how** on the page of a mod of ours in the Mod Catalog shows the same pages in a window of its own, in the menu's language,
   with the mod on or off and no save loaded. It draws the button icons and leaves out the game's other text tags, wraps a line that is
@@ -125,4 +126,5 @@ The mod keeps working. Each thing that doesn't match falls back alone:
 
 A mod is stopped only when it asks for that, with `"requires": ["<id>-<number>"]` ([mod-state.md](mod-state.md), "Mods that need a
 capability"): for data tables or patches that would harm a save, crash, or change the game wrongly with other code. The code
-registers every number it still works with, so an older folder goes on working. A folder without data has no reason to ask.
+registers every number it still works with, so an older folder goes on working. A folder without data asks only when it
+has rules or a script: for the capabilities they use.
