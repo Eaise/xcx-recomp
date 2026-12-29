@@ -1427,7 +1427,7 @@ static void test_split(void) {
     coop_addon_title();
     CHECK(!atomic_load(&g.live) && g.again, "tried again later");
     coop_addon_poll();
-    CHECK(!atomic_load(&g.live), "not at once");
+    CHECK(!atomic_load(&g.live) && coop_addon_in_room(), "not at once, and in between no mod comes in that isn't for co-op");
     g.again = 1;
     couch_port = 0;
     CHECK(until(addon_active) && couch_port == port, "on port %u, not %u", couch_port, port);
@@ -1448,7 +1448,7 @@ static void test_split(void) {
     g.again = 0;
     coop_addon_close();
     for (int k = 0; k < 3; k++) coop_addon_poll();
-    CHECK(!g.again && !atomic_load(&g.live), "left: not made again");
+    CHECK(!g.again && !coop_addon_in_room(), "left: not made again");
     couch_port = 0;
     char passcode[ONLINE_ADDON_PASSCODE_MAX + 1];
     CHECK(addon_create(passcode, sizeof passcode) == 2 && until(addon_active) && couch_port == port,

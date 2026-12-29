@@ -391,10 +391,19 @@ static int judge_now(const char *id, char *why, size_t cap, int *later, int file
 // every reader of the enabled mods and the Mods tab agree with the file map until the next rebuild; judged under
 // check_lock while the list is walked, published under lock with the map.
 #define JUDGED_CAP MOD_CAP
-typedef struct { char id[65]; int unmet, later; char why[ROMFS_MOD_WHY]; } Judged;   // later: judged again soon
+// later: judged again soon. was_in: it isn't for co-op and was let in with no room on, so it keeps rooms out and none puts it out
+typedef struct { char id[65]; int unmet, later, was_in; char why[ROMFS_MOD_WHY]; } Judged;
 static Judged judging[JUDGED_CAP], judged[JUDGED_CAP];
 static int njudging, njudged;
 #define OVER_WHY "%d mods of game files are on above it, the most at once"   // why a mod past MOD_CAP is left out
+// Whether a mod that isn't for co-op was in before there was a room. A look at the mods between a card's question and its answer must not
+// put it out: the room would open, with what the game read of it at the start still in use. Under check_lock, as rebuild.
+static int in_before_room(const char *id) {
+    for (int i = 0; i < njudged; i++)
+        if (!strcmp(judged[i].id, id)) return !judged[i].unmet && judged[i].was_in;
+    return 0;
+}
+
 static int room_waits;    // a mod is left out for a co-op room: looked at again when that is over (room_over)
 static int judge_again;   // a mod's verdict needs the game's tables, which the last rebuild came too early for
 
@@ -489,6 +498,8 @@ static void rebuild(const char *list) {
             }
             char why[ROMFS_MOD_WHY];
             int later = 0, unmet = valid ? judge_now(line, why, sizeof why, &later, 1) : 0;
+            const int was_in = unmet == ROMFS_MOD_ROOM && in_before_room(line);
+            if (was_in) unmet = 0;
             again |= later;
             room |= unmet == ROMFS_MOD_ROOM;
             if (valid) {
@@ -496,6 +507,7 @@ static void rebuild(const char *list) {
                 memcpy(j->id, line, n + 1);
                 j->unmet = unmet;
                 j->later = later;
+                j->was_in = was_in;
                 snprintf(j->why, sizeof j->why, "%s", unmet ? why : "");
             }
             char reason[ROMFS_MOD_WHY + 120];
@@ -604,7 +616,15 @@ static void rebuild(const char *list) {
     for (size_t i = 0; i < nold; i++) free_file(&old[i]);
     free(old);
     // a room that opened after a mod was let in and before the map said so didn't see it (mod_room.h): judged again
-    if (!room_was && mod_room_on()) ask_rebuild();
+    const int room_now = mod_room_on();
+    if (!room_was && room_now) ask_rebuild();
+    // and one that opens from here on sees the map as it is now: what is in and isn't for co-op keeps it out
+    for (int i = 0; !room_now && i < njudging; i++) {
+        if (judging[i].unmet || !mod_room_never(judging[i].id)) continue;
+        plat_mutex_lock(&lock);
+        judged[i].was_in = 1;
+        plat_mutex_unlock(&lock);
+    }
     write_status(judging, njudging, over, nover);
     free(over);
     if (nover) rt_log("romfs mods: %d mod%s left out: at most %d are on at once, the first ones of romfs-enabled.txt", nover,

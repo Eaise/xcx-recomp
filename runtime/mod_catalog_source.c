@@ -515,8 +515,9 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
     // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
     // restart for; made too late for this run, the mod waits for the next start; one that can't be made waits for nothing.
-    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
-    const int room = unmet == ROMFS_MOD_ROOM;   // it starts by itself once the co-op room is over
+    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, late = r->applies == CAT_APPLIES_RESTART;
+    // kept out by a co-op room, it starts by itself once that is over; one that needs a restart starts with the next start all the same
+    const int room = unmet == ROMFS_MOD_ROOM && !late, ready = unmet == ROMFS_MOD_READY || (unmet == ROMFS_MOD_ROOM && late);
     if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
     else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !room && !lib->over_limit) r->flags |= CAT_F_PENDING;
     if (r->applies == CAT_APPLIES_RESTART) {

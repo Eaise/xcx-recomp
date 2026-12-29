@@ -85,6 +85,7 @@ static struct {
     // 1 from a create or join until the session's end was told: what the poll reads before it takes the lock, so a
     // run with no room pays one load per controller read.
     atomic_int live;
+    atomic_int retry;       // split screen: the room ended and is made again at `again`; none in between for a mod (mod_room.h)
     atomic_int opening;     // begin is at it: up before it asks whether a mod keeps the room out (mod_room.h)
 } g;
 
@@ -315,6 +316,7 @@ static void couch_again(void) {
     unsigned longer = g.couch_wait * 2 < COUCH_AGAIN_MAX_MS ? g.couch_wait * 2 : COUCH_AGAIN_MAX_MS;
     g.couch_wait = couch_brief() ? longer : COUCH_AGAIN_MS;
     g.again = plat_now_ms() + g.couch_wait;
+    atomic_store(&g.retry, 1);
     atomic_store(&g.start_read, 0);
 }
 
@@ -382,8 +384,8 @@ static void on_session(void *context, int started, unsigned reason) {
     memset(&g.mine, 0, sizeof g.mine);
     g.count_due = 0;
     g.port = 0;
+    couch_again();   // before squad_off: this game is in a room without a break
     if (!g.restart.on) squad_off();
-    couch_again();
     g.up_at = 0;
 }
 
@@ -616,7 +618,7 @@ static void addon_start(void) {
 }
 
 int coop_addon_registered(void) { return g.registered; }
-int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening); }
+int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening) || atomic_load(&g.retry); }
 
 void coop_addon_init(void) {
     const char *set = cfg_get("XCX_COOP_ADDON");
@@ -674,8 +676,10 @@ void coop_addon_poll(void) {
         !atomic_load_explicit(&g.live, memory_order_relaxed))
         return;
     plat_mutex_lock(&g.lock);
-    if (!atomic_load(&g.start_read) && !atomic_load(&g.live) && plat_now_ms() >= g.again)
+    if (!atomic_load(&g.start_read) && !atomic_load(&g.live) && plat_now_ms() >= g.again) {
         atomic_store(&g.start_read, 1), start_from_settings();
+        if (atomic_load(&g.start_read)) atomic_store(&g.retry, 0);   // a room by now, or no later try
+    }
     if (g.session) coop_session_poll(g.session);
     if (g.restart.on) again_step();
     if (g.session) tell_addresses();

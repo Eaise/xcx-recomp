@@ -6,8 +6,9 @@
 //   being made ready when the room opened. Its script waits for that too (mod_game.c, mod_game_there). It comes in once the room is over.
 //
 // A room can open while a mod is being turned on. Each side first says what it is about to do and then looks at the other: the room counts as
-// on (mod_room_on) before online_kept_out is asked, and the switch is in the lists before the room is looked at again. So one of the two always
-// sees the other, whichever comes first; both may give way.
+// on (mod_room_on) before online_kept_out is asked, and the switch is in the lists before the room is looked at again. online_kept_out goes by
+// what runs, not by the lists, so a mod that is listed and not in yet lets the room open: it is left out then, as above. Both may give way.
+// A mod that was in before the room stays in: the room is the one to be refused.
 #pragma once
 
 #ifdef __cplusplus
@@ -21,7 +22,7 @@ int mod_room_on(void);
 // mod's place yet, such as an update's. Any thread.
 int mod_room_never(const char *folder);
 
-// Whether the mod must not start now. Nothing is read while there is no room.
+// Whether the mod must not start now. Its files are read only while there is a room.
 static inline int mod_room_keeps_out(const char *folder) { return mod_room_on() && mod_room_never(folder); }
 
 #ifdef __cplusplus

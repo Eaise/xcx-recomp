@@ -108,6 +108,8 @@ static const char *lua_ids[4];
 static int lua_count;
 static uint64_t lua_changes;
 uint64_t mod_ui_changes(void) { return lua_changes; }
+static int lua_waits;   // the scripts are on and haven't started
+int mod_ui_started(const char *id) { return (void)id, !lua_waits; }
 int mod_ui_running(char (*ids)[65], int cap) {
     for (int i = 0; i < lua_count && i < cap; i++) snprintf(ids[i], 65, "%s", lua_ids[i]);
     return lua_count;
@@ -319,6 +321,13 @@ int main(int argc, char **argv) {
         file_is(0, "lua-plain/mod.ini", "id=lua-plain\napi=1\ncoop=never\n");
         lua_ids[0] = "lua-plain", lua_count = 1, lua_changes++;
         CHECK(cat_coop_kept_out());
+        mods[at("lua-plain")].unmet = ROMFS_MOD_ROOM, lua_changes++;   // a room is asked for while it runs, and its view changed: it runs on
+        CHECK(cat_coop_kept_out());
+        lua_waits = 1, lua_changes++;                                  // one that the room keeps out doesn't stop the room
+        CHECK(!cat_coop_kept_out());
+        file_is(1, "enabled.txt", "lua-plain\n");
+        clock_ms += 1000;
+        CHECK(cat_coop_kept_out_next());                               // it runs at the next start
     } else if (!strcmp(what, "coop-known")) {
         set("fhav6x-tweaks.multiguns", 1);     // by its folder's name, with no library.ini
         CHECK(cat_coop_kept_out() && !cat_cheats_running());

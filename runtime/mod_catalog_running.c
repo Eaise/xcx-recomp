@@ -65,7 +65,10 @@ static void scripts_running(int mods_changed, const char *found[TRAITS]) {
     }
     for (int t = 0; t < TRAITS; t++) found[t] = NULL;
     for (int i = 0; i < count; i++) {
-        if (!says[i] || romfs_mods_unmet(ids[i], NULL, 0)) continue;
+        if (!says[i]) continue;
+        // one that a co-op room keeps out waits and doesn't count, but a script that was in before runs on: the room is what has to wait
+        const int unmet = romfs_mods_unmet(ids[i], NULL, 0);
+        if (unmet && !(unmet == ROMFS_MOD_ROOM && mod_ui_started(ids[i]))) continue;
         for (int t = 0; t < TRAITS; t++)
             if (says[i] >> t & 1 && !found[t]) found[t] = ids[i];
     }
@@ -140,7 +143,8 @@ static unsigned scripts_next(uint32_t mods) {
             int live;
             if (len && len < sizeof id && *p != '#') {
                 snprintf(id, sizeof id, "%.*s", (int)len, p);
-                if (!romfs_mods_unmet(id, NULL, 0)) says |= mod_says(id, &live);
+                const int unmet = romfs_mods_unmet(id, NULL, 0);
+                if (!unmet || unmet == ROMFS_MOD_ROOM) says |= mod_says(id, &live);   // the next start has no room yet
             }
             p += line, p += strspn(p, "\r\n");
         }

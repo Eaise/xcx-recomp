@@ -830,7 +830,17 @@ int main(void) {
     in_room = 0;
     verify(romfs_mods_settled() && romfs_mods_generation() != in_it && !romfs_mods_unmet("alone", why, sizeof why), "the room is over: it comes in");
     verify(romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out), "with its files");
+    // it is in when a room is asked for: a look at the mods meanwhile leaves it in, and the room is refused for it
+    in_room = 1;
+    put("romfs-enabled.txt", "a\nalone\nb\n");
+    game_reads();
+    put("romfs-enabled.txt", "b\na\nalone\n");
+    game_reads();
+    verify(!romfs_mods_unmet("alone", why, sizeof why) && romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out), "in before the room: it stays in");
+    in_room = 0;
     // the room opens after the mod was let in and before the map says so: looked at again, and out
+    put("romfs-enabled.txt", "a\n");
+    game_reads();
     put("romfs-enabled.txt", "a\nalone\n");
     room_opens = 3;   // the rebuild's own look, then one for each mod
     game_reads();
