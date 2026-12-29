@@ -65,12 +65,11 @@ This is for a zip, RAR or 7z file of a mod that has no card. Only install files 
 
 ### A mod with a script
 
-Some mods are small programs. Their page says so, or you find a file whose name ends in `.lua` or `.wasm` when you unpack the
-download. **Install from a file** can't be used for them: it refuses the file, or leaves the script out and the mod does nothing.
-Only take such a mod from someone you trust, and copy it in yourself:
+Some mods are small programs, with a file in them whose name ends in `.lua` or `.wasm`. **Install from a file** refuses such a mod:
+it says that the mod runs code of its own. Only take one from someone you trust, and copy it in yourself:
 
 1. Unpack the file you downloaded.
-2. Find the folder that has the script right inside it, with a `mod.ini` or a `mod.json` beside it.
+2. Find the folder that has a `mod.ini` or a `mod.json` right inside it.
 3. Give that folder the mod's id as its name. Open `mod.ini` with a text editor: the id is what comes after `id=`. If there is
    only a `mod.json`, it is what comes after `"id":`, without the quotation marks. If neither has an id, keep the name if it
    has only lowercase letters, numbers and dashes and starts with a letter. Rename it to one like that if not.
