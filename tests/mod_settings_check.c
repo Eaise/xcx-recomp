@@ -7,6 +7,8 @@
 //                             log hears>" when there is something
 //       other                 from now on the notes are in another language: each is "[<kind>]", with its number or name
 //       set:<field>:<value>   sets and saves: "set <ok> dirty=<n> note=<save_note>"
+//       stored                the file's lines, without a page: "stored <result> <key>=<value> ..."
+//       replace:<k=v,k=v>     writes them as the file's values: "replace <refused, or -1>"
 //       hold / drop           another program has demo.ini open and shares nothing (Windows)
 #include "../runtime/mod_settings.c"
 #include <stdarg.h>
@@ -46,6 +48,11 @@ static void page(void) {
     add("size", MOD_INTEGER, 1, 9, 4);
 }
 
+static void say(void *ctx, const char *key, const char *value) {
+    (void)ctx;
+    printf(" %s=%s", key, value);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -73,6 +80,22 @@ int main(int argc, char **argv) {
                 if (!strcmp(v.fields[f].id, field)) v.fields[f].value = atoi(value);
             const int ok = mod_settings_save(&v);
             printf("set %d dirty=%d note=%s\n", ok, v.persistence_dirty, v.save_note);
+        } else if (!strcmp(cmd, "stored")) {
+            printf("stored");
+            const int r = mod_settings_stored("demo", say, NULL);
+            printf(" result=%d\n", r);
+        } else if (!strcmp(cmd, "replace") && field) {
+            ModStoredValue list[8];
+            int n = 0;
+            if (value) value[-1] = ':';   // a value has a colon of its own
+            for (char *t = strtok(field, ","); t && n < 8; t = strtok(NULL, ",")) {
+                list[n].key = t, list[n].value = "";
+                char *eq = strchr(t, '=');
+                if (eq) *eq = 0, list[n].value = eq + 1;
+                n++;
+            }
+            const int refused = mod_settings_replace("demo", list, n);
+            printf("replace %d\n", refused);
         } else if (!strcmp(cmd, "other")) {
             mod_settings_texts(other_language);
 #ifdef _WIN32
