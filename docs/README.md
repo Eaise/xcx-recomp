@@ -78,8 +78,8 @@ Each page covers one group of settings in the F1 menu: what each option does and
 
 | Page | What it covers |
 |---|---|
+| [Installing a mod](installing-a-mod.md) | installing your first mod in the game step by step, turning it off again, and what to try when it doesn't work |
 | [Installing mods in the catalog](mod-catalog/installing.md) | installing, updating and removing mods inside the game, and copying one in by hand |
-| [Installing a mod](installing-a-mod.md) | adding a mod step by step, turning it on and off, and what to try when it doesn't work |
 | [Bigger Item Stacks](bigger-item-stacks.md) | the mod that lets you hold 255 of an item instead of 99 |
 | [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |
 | [Installer](installer.md) | how XCX-Setup builds the game from your own copy |
