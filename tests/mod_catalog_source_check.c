@@ -60,6 +60,8 @@
 //   settings:<id>                    "settings <id> <cat_page> <its fields>"
 //   search:<text>                    "search <ids of cat_query's rows>" and "settings <keys>"
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
+//   snbad:<id>:<why>                 the runtime's reader leaves that mod's "saves_need" out for <why> ("-": refuses mod.json)
+//   saves                            "saves <id>|<which>|<sentence>" of every row that has one
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
 // The environment's NO_FILES=<id> is a mod without game files. OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
 // have no folder, CORE=<id> the one marked core (builtin_mods_core).
@@ -116,6 +118,16 @@ static uint64_t late_ms, first_look_ms;   // late:<ms>
 static PlatMutex lib_lock = PLAT_MUTEX_INIT;
 static char unmet_id[65], unmet_why[ROMFS_MOD_WHY], tag_id[65], tag_text[200];
 static int tag_flags;
+static char sn_id[65], sn_why[200];
+int mod_manifest_look(const char *folder, ModManifest *m) {   // the runtime's reader: every declaration fine but snbad's
+    m->saves_which = MOD_SAVES_EVERY;
+    if (strcmp(folder, sn_id)) return 1;
+    m->saves_which = MOD_SAVES_NONE;
+    snprintf(m->saves_bad, sizeof m->saves_bad, "%s", sn_why);
+    return strcmp(sn_why, "-") ? 1 : -1;
+}
+void mod_manifest_free(ModManifest *m) { (void)m; }
+
 static void field(char **p, char *out, size_t cap) {
     char *tab = strchr(*p, '\t');
     size_t n = tab ? (size_t)(tab - *p) : strcspn(*p, "\r\n");
@@ -638,6 +650,14 @@ static int run_one(char *a) {
         snprintf(unmet_why, sizeof unmet_why, "%s", c + 1);
         return 0;
     }
+    if (!strncmp(a, "snbad:", 6)) {
+        char *c = strchr(a + 6, ':');
+        if (!c) return 2;
+        *c = 0;
+        snprintf(sn_id, sizeof sn_id, "%s", a + 6);
+        snprintf(sn_why, sizeof sn_why, "%s", c + 1);
+        return 0;
+    }
     if (!strcmp(a, "nohooks")) {
         no_hooks = 1;
         return 0;
@@ -697,6 +717,11 @@ static int run_one(char *a) {
     }
     if (!strcmp(a, "rows")) {
         print_rows();
+    } else if (!strcmp(a, "saves")) {
+        for (int i = 0; i < cat_count(); i++) {
+            const CatRow *r = cat_row(i);
+            if (r->saves_which || r->saves_text[0]) printf("saves %s|%d|%s\n", r->id, r->saves_which, r->saves_text);
+        }
     } else if (!strncmp(a, "switch:", 7)) {
         char *c = strchr(a + 7, ':');
         if (!c) return 2;

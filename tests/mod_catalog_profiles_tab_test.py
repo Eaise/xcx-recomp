@@ -15,7 +15,7 @@ from pathlib import Path
 from mods_priority_test import ROOT, clangxx
 
 MODEL = ('ui_text.c', 'mod_catalog.c', 'mod_catalog_category.c', 'mod_catalog_query.c', 'mod_catalog_version.c', 'mod_catalog_deps.c',
-         'mod_catalog_text.c', 'mod_catalog_job.c', 'mod_catalog_profiles.c', 'mod_catalog_collections.c', 'mod_catalog_collection_off.c', 'sha256.c',
+         'mod_catalog_text.c', 'mod_catalog_saves.c', 'mod_catalog_job.c', 'mod_catalog_profiles.c', 'mod_catalog_collections.c', 'mod_catalog_collection_off.c', 'sha256.c',
          'mod_zip.c', 'mod_carry_rows.c', 'mod_settings.c', 'platform/common.c')
 
 
@@ -52,7 +52,7 @@ class CatalogProfilesTabTest(unittest.TestCase):
                 subprocess.run([clangxx(), '-x', 'c', '-std=gnu11', '-O0', '-w', *flags, '-c', str(f), '-o', objs[-1]], check=True)
             exe = tmp / ('profiles_tab_check' + ('.exe' if win else ''))
             subprocess.run([clangxx(), '-std=gnu++17', '-O0', '-w', f'-I{rt}', f'-I{im}', f'-I{tmp}',
-                            str(ROOT / 'tests/mod_catalog_profiles_tab_check.cpp'), str(rt / 'ui/catalog_kit.cpp'), str(rt / 'ui/catalog_collections_tab.cpp'),
+                            str(ROOT / 'tests/mod_catalog_profiles_tab_check.cpp'), str(rt / 'ui/catalog_kit.cpp'), str(rt / 'ui/catalog_saves.cpp'), str(rt / 'ui/catalog_collections_tab.cpp'),
                             str(rt / 'ui/menu_look.cpp'), str(im / 'imgui.cpp'), str(tmp / 'draw_spy.cpp'),
                             str(im / 'imgui_tables.cpp'), str(im / 'imgui_widgets.cpp'), *objs, '-o', str(exe)] +
                            (['-static', '-lwinmm', '-lbcrypt'] if win else ['-lpthread', '-lm', '-ldl']), check=True)

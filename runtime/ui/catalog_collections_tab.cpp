@@ -14,6 +14,7 @@
 
 #include "ui/catalog_covers.h"
 #include "ui/catalog_kit.h"
+#include "ui/catalog_saves.h"
 #include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 
@@ -271,7 +272,7 @@ static void draw_card(ImDrawList *dl, const CatCollection *c, ImVec2 a, float w,
 // ---- the confirm
 
 // What turning it off changes: what goes off, what of it waits, and what stays on and why, the ones the player had on first.
-static void off_body(float scale) {
+static void off_body(const CatSavesAsk &saves, float scale) {
     const CatCollectionOff &p = g_plan_off;
     if (p.turn_off_count) {
         kit::centered(menu_text(UI_CAT_PLAN_DIFF_OFF), look::kLabel);
@@ -312,6 +313,7 @@ static void off_body(float scale) {
         ImGui::Spacing();
     }
     if (!p.turn_off_count) return;
+    catsaves::ask_body(saves, -1, scale);
     ImGui::Dummy(ImVec2(0, px(6, scale)));
     if (!p.noted) kit::centered(menu_text(UI_CAT_COLL_NO_NOTE), kit::kDim);
     kit::centered(menu_text(UI_CAT_SETS_ALL_OFF_NOTE), kit::kDim);
@@ -356,13 +358,15 @@ static void confirm(float scale) {
     int changes = 0;   // how many mods it would switch
     // The rows are built again every few seconds (mod_catalog_source.c): the question stays open and says what is so now.
     if (c && g_plan_generation != cat_generation()) plan(c);
+    CatSavesAsk off_saves = {};
     if (c && g_ask_off) {
         changes = g_plan_off.turn_off_count;
         char t[256];
         snprintf(t, sizeof t, menu_text(changes ? UI_CAT_COLL_OFF_ASK : UI_CAT_COLL_OFF_NONE), c->name);
         kit::centered(t, look::kText);
         kit::rule(scale);
-        off_body(scale);
+        cat_saves_ask(NULL, 0, g_plan_off.turn_off, changes, &off_saves);
+        off_body(off_saves, scale);
     } else if (c) {
         changes = g_plan.turn_on_count;
         char t[256];
@@ -396,6 +400,8 @@ static void confirm(float scale) {
             ImGui::Spacing();
         }
         cattab::scripts(g_all, g_all_n);
+        CatSavesAsk saves;
+        if (cat_saves_ask(g_all, g_all_n, NULL, 0, &saves)) catsaves::ask_body(saves, -1, scale);
         int left = 0, shown = 0;   // not installed: a line each, with why the library can't help
         for (int i = 0; i < g_plan.missing_count; i++) left += !cat_collection_other_version(c, g_plan.missing[i]);
         if (left) kit::centered(menu_text(UI_CAT_P_NOT_INSTALLED), look::kLabel);
@@ -454,10 +460,11 @@ static void confirm(float scale) {
             install = kit::choice(menu_text(UI_CAT_QUEUE_YES_ON), scale, true);
             ImGui::Dummy(ImVec2(0, px(4, scale)));
         }
-        if (answers) {
-            if (changes) yes = kit::choice(menu_text(!g_ask_off && g_get.n ? UI_CAT_QUEUE_COLL_HERE : UI_CAT_YES), scale, !gets);
+        if (answers) {   // with saves at stake the cursor starts there too
+            if (changes) yes = kit::choice(menu_text(!g_ask_off && g_get.n ? UI_CAT_QUEUE_COLL_HERE : UI_CAT_YES), scale, !gets && !off_saves.saves);
             ImGui::Dummy(ImVec2(0, px(4, scale)));
-            done = kit::choice(menu_text(UI_CAT_NO), scale, false);
+            done = kit::choice(menu_text(UI_CAT_NO), scale, off_saves.saves > 0);
+            catsaves::wary_cursor(off_saves);
         } else {
             done = kit::choice(menu_text(UI_CAT_OK), scale, true);
             if (done && g_ask_off) cat_collection_apply_off(c, &g_done), g_does.known = false;   // off as far as it can be: its note ends

@@ -81,6 +81,8 @@ enum {
     CAT_MOTIF_GRASS, CAT_MOTIF_PEAKS, CAT_MOTIF_EYE, CAT_MOTIF_RAIN, CAT_MOTIF_COUNT
 };
 
+#define CAT_SAVES_TEXT 400   // the sentence of mod.json "saves_need" (mod_ids.h MOD_SAVES_TEXT)
+
 // Row flags.
 enum {
     CAT_F_BUILTIN = 1u << 0,      // ships with the game build (builtin_mods.c); can't be removed
@@ -182,6 +184,10 @@ typedef struct {
     char wait_version[CAT_VERSION], kept_version[CAT_VERSION];
     int kept;
     int saves_safe;               // mod.json "saves_need" with "which": "none": saves keep working without the mod (the page's Save safe)
+    // The same key's other words (docs/mod-state.md, "Saves that need a mod"): MOD_SAVES_* (mod_ids.h; 0 none), and the author's
+    // sentence about it in the menu language, "" when the mod gives none (mod_catalog_saves.h writes one then).
+    int saves_which;
+    char saves_text[CAT_SAVES_TEXT];
     // What the mod costs in frame time, as we measured it: on a PC, and on a Steam Deck. "" = not measured; our own mods only.
     char perf[CAT_LINE], perf_deck[CAT_LINE];
 } CatRow;

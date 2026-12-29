@@ -11,6 +11,7 @@
 extern "C" {
 #endif
 
+#define CAT_QUEUE_NOTE 1024
 #define CAT_QUEUE_MAX 64
 
 // Adds an install the player said yes to; turn_on: the mod and what it needs go on once they are here. 1 when it was added or is
@@ -74,7 +75,7 @@ void cat_queue_cancel(void);
 int cat_queue_waits(const char *id);
 
 // Something to tell about an install that ended other than asked: installed but still off, or the player's own copy was kept.
-// Once each. plain: it is no fault. 0 when there is nothing.
+// Once each, at most CAT_QUEUE_NOTE bytes: a mod's own sentence about saves may be in it. plain: it is no fault. 0 when there is nothing.
 int cat_queue_note(char *out, size_t cap, int *plain);
 
 // The mods the queue has turned on for collection id since the last call, once each; 0 when none.

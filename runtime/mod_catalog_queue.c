@@ -8,9 +8,11 @@
 #include "mod_catalog_collection_off.h"
 #include "mod_catalog_found.h"
 #include "mod_catalog_job.h"
+#include "mod_catalog_saves.h"
 #include "mod_catalog_source.h"
 #include "mod_catalog_withdrawn.h"
 #include "mod_library.h"
+#include "saves_need.h"
 #include "ui_text.h"
 
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -33,12 +35,15 @@ typedef struct {
     char entry[CAT_ID], entry_name[CAT_NAME];   // ... the mod they are of
     ModFileError file_why;   // ... FAILED on one of them
     char message[400];
+    uint32_t told[CAT_GET_MAX * 2];   // what the player was told about saves before they said to turn it on (saves_words)
+    int told_n;
+    char told_lang[16];   // ... in this language
 } Install;
 
 static Install queue[CAT_QUEUE_MAX];
 static int count;
 static int behind;   // downloads done since the queue was last empty
-static char said[512];
+static char said[CAT_QUEUE_NOTE];
 static int said_plain;
 
 static int goes_on(const Install *q) { return q->turn_on || q->from_setup; }
@@ -46,6 +51,49 @@ static const CatGetItem *the_mod(const Install *q) { return &q->plan.item[q->pla
 static int is_update(const Install *q) { return !q->files && the_mod(q)->act == CAT_GET_UPDATE; }
 static const char *mod_id(const Install *q) { return q->files ? q->entry : the_mod(q)->id; }
 static const char *mod_name(const Install *q) { return q->files ? q->entry_name : the_mod(q)->name; }
+
+// What r says about saves, as a number; 0 when it says nothing. id: the row it counts for, an entry's for its parts. own: with the mod's
+// own words, not only which saves it is about.
+static uint32_t saves_words(const char *id, const CatRow *r, int own) {
+    if (!r || !r->saves_which) return 0;
+    uint32_t h = 2166136261u ^ (uint32_t)r->saves_which;   // FNV-1a
+    for (const char *p = id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    h *= 16777619u;
+    for (const char *p = own ? r->saves_text : ""; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    return h ? h : 1;
+}
+static int was_told(const Install *q, uint32_t words) {
+    for (int i = 0; i < q->told_n; i++)
+        if (q->told[i] == words) return 1;
+    return 0;
+}
+
+// The player said to turn plan on: their question showed what the rows say about saves now. The one of a collection or a setup names what
+// comes, not a mod it needs that is here and off. A file nobody knows has no row, and a mod's own mod.json may say more than the library's
+// page: turn_on and turn_on_parts find what the question didn't have.
+static void note_told(Install *q, const CatGetPlan *plan, int only_comes) {
+    snprintf(q->told_lang, sizeof q->told_lang, "%s", menu_lang());
+    for (int i = 0; i < plan->n; i++) {
+        if (only_comes && plan->item[i].act == CAT_GET_ON) continue;
+        const CatSetting *part = cat_setting(cat_part_setting(plan->item[i].id));
+        const CatRow *r = cat_row(q->files ? cat_find(q->entry) : part ? part->row : cat_find(plan->item[i].id));
+        for (int own = 0; r && own < 2; own++) {
+            const uint32_t words = saves_words(r->id, r, own);
+            if (words && !was_told(q, words) && q->told_n < CAT_GET_MAX * 2) q->told[q->told_n++] = words;
+        }
+    }
+}
+
+// What a mod says about saves when the player's question did not; NULL when there is nothing new. id: the mod's or a part's, row: its row.
+// placed: this install brought it, so its files say it. Only which saves it is about counts in another menu language than the
+// question's, and for files without a card, whose words the question took from the library's page.
+static const char *untold(const Install *q, const char *id, int row, int placed) {
+    static CatRow now;
+    now = *cat_row(row);
+    const int read = placed ? cat_saves_placed(id, &now) : 0;
+    const uint32_t words = saves_words(cat_row(row)->id, &now, read != 2 && !strcmp(q->told_lang, menu_lang()));
+    return words && !was_told(q, words) ? cat_saves_sentence(&now) : NULL;
+}
 
 static void tell(int plain, const char *text) {
     snprintf(said, sizeof said, "%s", text);
@@ -77,6 +125,7 @@ static int queue_up(const CatGetPlan *plan, int turn_on, const char *collection,
     for (int i = 0; i < count; i++)
         if (!queue[i].canceled && !strcmp(mod_id(&queue[i]), id)) {
             Install *q = &queue[i];
+            if (turn_on) note_told(q, plan, setup || collection[0]);
             if (setup) return q->from_setup = 1;
             if (collection[0] && !q->collection[0] && !q->turn_on) snprintf(q->collection, sizeof q->collection, "%s", collection);
             q->turn_on |= turn_on, q->asked = 1;
@@ -90,6 +139,7 @@ static int queue_up(const CatGetPlan *plan, int turn_on, const char *collection,
     memset(q, 0, sizeof *q);
     q->plan = *plan, q->turn_on = turn_on && !setup, q->from_setup = setup, q->asked = !setup, q->state = CAT_QUEUE_WORKING;
     snprintf(q->collection, sizeof q->collection, "%s", collection);
+    if (turn_on) note_told(q, plan, setup || collection[0]);
     rt_log("mod queue: %s %d to download%s", id, plan->fetch, turn_on ? ", to turn on" : "");
     return 1;
 }
@@ -141,6 +191,7 @@ int cat_queue_add_files(const CatGetPlan *plan, int turn_on, const char *entry, 
         if (!queue[i].canceled && same_files(&queue[i], files, plan->n)) {   // another part, or another mod, waits its turn
             char t[sizeof said];
             queue[i].turn_on |= turn_on;
+            if (turn_on) note_told(&queue[i], plan, 0);
             snprintf(t, sizeof t, menu_text(UI_CAT_QUEUE_SAME_FILE), name);
             tell(1, t);
             return free(files), 1;
@@ -153,6 +204,7 @@ int cat_queue_add_files(const CatGetPlan *plan, int turn_on, const char *entry, 
     memset(q, 0, sizeof *q);
     q->plan = *plan, q->turn_on = turn_on, q->asked = 1, q->state = CAT_QUEUE_WORKING, q->files = files;
     snprintf(q->entry, sizeof q->entry, "%s", entry), snprintf(q->entry_name, sizeof q->entry_name, "%s", name);
+    if (turn_on) note_told(q, plan, 0);
     rt_log("mod queue: %s, %d of the player's files%s", entry, plan->n, turn_on ? ", to turn on" : "");
     return 1;
 }
@@ -162,12 +214,11 @@ static int has_item(const CatGetPlan *p, const char *id, int fetched) {
         if (!strcmp(p->item[i].id, id)) return !fetched || p->item[i].act != CAT_GET_ON;
     return 0;
 }
-// Whether the question listed what p turns on at k.
-static int has_on(const CatGetPlan *q, const CatPlan *p, int k) {
-    if (!p->turn_on_part[k]) return has_item(q, cat_row(p->turn_on[k])->id, 0);
+// The question's line for what p turns on at k; NULL when it had none.
+static const CatGetItem *item_on(const CatGetPlan *q, const CatPlan *p, int k) {
     for (int i = 0; i < q->n; i++)
-        if (cat_part_setting(q->item[i].id) == p->turn_on_part[k] - 1) return 1;
-    return 0;
+        if (p->turn_on_part[k] ? cat_part_setting(q->item[i].id) == p->turn_on_part[k] - 1 : !strcmp(q->item[i].id, cat_row(p->turn_on[k])->id)) return &q->item[i];
+    return NULL;
 }
 static int goes_off(const CatGetPlan *p, const char *id) {
     for (int i = 0; i < p->off_n; i++)
@@ -312,9 +363,22 @@ static int turn_on(const Install *q, int row) {
     cat_plan_on(&row, 1, &p);
     if (p.blocked[0]) return left_off(q, p.blocked);
     int listed = 1;
-    for (int i = 0; i < p.turn_on_count; i++) listed &= has_on(&q->plan, &p, i);
+    for (int i = 0; i < p.turn_on_count; i++) listed &= item_on(&q->plan, &p, i) != NULL;
     for (int i = 0; i < p.turn_off_count; i++) listed &= goes_off(&q->plan, cat_row(p.turn_off[i])->id);
     if (!listed) return left_off(q, menu_text(UI_CAT_QUEUE_WHY_MORE));
+    const CatRow *mod = cat_row(cat_find(mod_id(q)));
+    for (int i = 0; i <= p.turn_on_count && !(is_update(q) && mod && mod->on); i++) {   // an update of a mod that is on goes on with it
+        const int need = i < p.turn_on_count, it = need ? p.turn_on[i] : row;
+        const CatGetItem *line = need ? item_on(&q->plan, &p, i) : NULL;
+        const char *id = need ? line->id : cat_row(row)->id;
+        const int placed = has_item(&q->plan, id, 1);
+        if (cat_row(it)->on && !(need && placed)) continue;   // on already; a part of it that is new may say more
+        const char *saves = untold(q, id, it, placed);
+        if (!saves) continue;
+        char t[CAT_NAME + CAT_SAVES_TEXT + 4];
+        snprintf(t, sizeof t, need ? "%s: %s" : "%.0s%s", need ? line->name : "", saves);
+        return left_off(q, t);
+    }
     static CatIdList turned;   // whole mods that were off
     turned.count = 0;
     for (int i = 0; i <= p.turn_on_count + p.turn_off_count; i++) {
@@ -344,8 +408,10 @@ static int turn_on(const Install *q, int row) {
     return 1;
 }
 
-// The same for parts the player downloaded: the new ones, but one that another part holds stays off beside it.
+// The same for parts the player downloaded: the new ones, but one that another part holds stays off beside it, and so do those that say
+// something about saves the question did not.
 static void turn_on_parts(const Install *q) {
+    char off[CAT_LABEL * 2] = "", why_off[CAT_SAVES_TEXT] = "";
     for (int i = 0; i < q->plan.n; i++) {
         const int at = q->plan.item[i].act == CAT_GET_INSTALL ? cat_part_setting(q->plan.item[i].id) : -1;
         const CatSetting *part = cat_setting(at);
@@ -357,6 +423,15 @@ static void turn_on_parts(const Install *q) {
                 held = strcspn(p, ",") == n && !strncmp(p, part->key, n) && !cat_withdrawn(q->entry, q->files[k].row.part);
         }
         if (held || cat_withdrawn(q->entry, part->key)) continue;
+        if (!strcmp(part->stored, "b:1")) continue;   // it was on, and stays
+        const char *saves = untold(q, q->plan.item[i].id, part->row, 1);
+        if (saves) {
+            const size_t k = strlen(off);
+            if (k + strlen(part->label) + 3 <= sizeof off) snprintf(off + k, sizeof off - k, "%s%s", k ? ", " : "", part->label);
+            snprintf(why_off, sizeof why_off, "%s", saves);
+            rt_log("mod queue: %s stays off: %s", q->plan.item[i].id, saves);
+            continue;
+        }
         (void)modlib_refusal();
         if (!cat_set_on_part(at, 1)) continue;
         char why[300], t[CAT_LABEL + 304];
@@ -367,11 +442,21 @@ static void turn_on_parts(const Install *q) {
         left_off(q, t);
         return;
     }
+    if (off[0]) {   // by name: the others of the entry may be on
+        char t[sizeof said];
+        snprintf(t, sizeof t, menu_text(UI_CAT_QUEUE_LEFT_OFF), off, why_off);
+        tell(0, t);
+        return;
+    }
     rt_log("mod queue: the new parts of %s are on", q->entry);
 }
 
 // Waits until the rows show what was placed, then turns it on.
 static void settle(Install *q, uint64_t now) {
+    if (saves_need_asking(NULL)) {   // its box holds row numbers (ui/saves_ask.cpp): the rows stay as they are under it
+        q->placed = now;
+        return;
+    }
     cat_refresh();   // the catalog may be closed
     for (int i = 0; i < q->plan.n; i++) {
         const CatGetItem *it = &q->plan.item[i];
@@ -453,6 +538,7 @@ void cat_queue_answer(int what) {
     }
     memset(&q->file_why, 0, sizeof q->file_why);
     if (q->state == CAT_QUEUE_CHANGED && !is_update(q)) q->turn_on = what == CAT_QUEUE_YES_ON, q->from_setup = 0, q->asked = 1;   // the player's own word now
+    if (q->state == CAT_QUEUE_CHANGED && goes_on(q)) note_told(q, &q->plan, 0);
     q->state = CAT_QUEUE_WORKING;
 }
 

@@ -864,7 +864,10 @@ static uint32_t save_change_path(const char *path, char *out, size_t cap) {
     int kind = M_FREE;
     uint32_t r = host_path_kind(path, out, cap, &kind);
     if (!r && (kind == M_SAVE_RO || kind == M_AOC)) return FS_R_UNSUPPORTED_OPEN;
-    if (!r && kind == M_SAVE) save_touched();
+    if (!r && kind == M_SAVE) {
+        mod_state_slots_changed();
+        save_touched();
+    }
     return r;
 }
 

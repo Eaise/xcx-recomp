@@ -11,6 +11,7 @@
 
 #include "ui/catalog_kit.h"
 #include "ui/catalog_queue.h"
+#include "ui/catalog_saves.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -353,6 +354,14 @@ static int cant(const char *why, float scale) {
     return kit::choice(menu_text(UI_CAT_OK), scale, true) ? NO : NOTHING;
 }
 
+// What turning on the mod of this id says about saves, as far as its row knows: a file nobody knows has none, and the queue looks again
+// once its files are here (mod_catalog_queue.c, untold).
+static void saves(const char *id, float scale) {
+    const int row = cat_find(id);
+    static CatSavesAsk a;
+    if (cat_saves_ask_files(row, &a)) gap(6, scale), catsaves::ask_body(a, row, scale);
+}
+
 static int listed_body(float scale) {
     const ModLibRow &r = g_f.item.row;
     if (r.unmet[0]) return cant(menu_text(UI_CAT_JOB_WHY_NEEDS_GAME), scale);
@@ -366,6 +375,7 @@ static int listed_body(float scale) {
     fact(t, size, scale);
     gap(6, scale);
     if (have(r) && !update) kit::centered(menu_text(UI_CAT_FILE_REPLACES), kit::kDim);
+    if (!update) saves(entry_of(r), scale);
     kit::centered(menu_text(UI_CAT_NEXT_START), kit::kDim);
     gap(10, scale);
     return answers(scale, update, false);
@@ -490,6 +500,7 @@ static int stranger_body(const ModFile &f, float scale) {
         snprintf(t, sizeof t, menu_text(UI_CAT_FILE_BESIDE), name);
         kit::centered(t, look::kText);
     }
+    if (f.replaces) saves(f.row.id, scale);
     kit::centered(menu_text(UI_CAT_NEXT_START), kit::kDim);
     kit::centered(menu_text(UI_CAT_FILE_STAYS), kit::kDim);
     gap(10, scale);

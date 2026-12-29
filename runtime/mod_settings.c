@@ -20,14 +20,14 @@
 static atomic_flag gate=ATOMIC_FLAG_INIT;
 static ModSnapshot snapshot;
 static ModAction queue[MOD_UI_MAX*MOD_FIELD_MAX];   // one per field: the host's own always fit
-static int queued,active,stopped;
+static int queued,active,stopped,started;
 static ModIntent intents[MOD_ACTION_MAX];static int intent_count;
 static char directory[4096];
 static void take(void) { while (atomic_flag_test_and_set_explicit(&gate,memory_order_acquire)) {} }
 static void release(void) { atomic_flag_clear_explicit(&gate,memory_order_release); }
 void mod_ui_reset(const char *root) {
     take(); uint64_t generation=snapshot.generation+1; memset(&snapshot,0,sizeof snapshot);snapshot.generation=generation;snapshot.session=1;
-    queued=active=stopped=intent_count=0;snprintf(directory,sizeof directory,"%s",root?root:""); release();
+    started=1;queued=active=stopped=intent_count=0;snprintf(directory,sizeof directory,"%s",root?root:""); release();
 }
 // The host's value for a field: the page has it, though the mod did not take it yet (with the gate taken).
 static void show_native(ModView *v,const ModAction *a) {
@@ -68,6 +68,7 @@ int mod_ui_loaded(const char *id,const char *page) {
     for(int i=0;i<snapshot.count&&!ok;++i)ok=!strcmp(id,snapshot.mods[i].id)&&snapshot.mods[i].status==MOD_LOADED&&(!page||!strcmp(page,snapshot.mods[i].page_id));
     release();return ok;
 }
+int mod_ui_host_started(void) { take();int yes=started;release();return yes; }
 int mod_ui_own_page(const char *id) {
     take();int yes=0;
     for(int i=0;i<snapshot.count&&!yes;++i)yes=!strcmp(id,snapshot.mods[i].id)&&snapshot.mods[i].status==MOD_LOADED&&snapshot.mods[i].field_count;

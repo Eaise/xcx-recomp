@@ -522,6 +522,12 @@ class ModsPage:
         both = mods.overlaps(e, mid) if on and part else []
         note = self.cat('mods.overlap_note', name=part['name'], others=', '.join(both)) if both else ''
 
+        # a mod whose saves will need it says so before it goes on, as the game's own Mods pages do
+        need = mods.saves_need(mods.mods_dir(self.dest) / mid, self.cat.lang) if on else None
+        if need and not self.ask('mods.turn_on', 'mods.confirm_saves_need', name=target['name'],
+                                 text=need[1] or self.cat('mods.saves_need_' + need[0])):
+            return
+
         def done(listing):
             self.show(listing)
             if note:
@@ -574,7 +580,7 @@ class ModsPage:
         return self.ask('mods.install', 'mods.confirm_layout' if plan.sure else 'mods.confirm_layout_unsure',
                         center=False, width=1100, lines=lines)
 
-    def ask(self, yes, text='mods.confirm_download', safe=False, center=True, width=800, **params):
+    def ask(self, yes, text='mods.confirm_download', /, safe=False, center=True, width=800, **params):
         return ui.ask(self.desk, self.cat(text, **params), self.cat(yes), self.cat('mods.cancel'), safe, center, width)
 
     def on_refresh(self):

@@ -8,6 +8,7 @@
 #include "imgui.h"
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_saves.h"
 #include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 
@@ -40,6 +41,7 @@ static struct {
     CatGetPlan plan;
     bool can;           // plan is one that can be had
     uint64_t gen;       // the rows (cat_generation) it was worked out from
+    CatSavesAsk saves;  // what the change says about the player's saves
     int main;           // the mod's row
     bool open_failed;   // no browser came up
     int copied;         // Copy link: 1 on the clipboard, -1 it could not be put there
@@ -50,12 +52,22 @@ static bool look_again(void) {
     g_q.gen = cat_generation();
     g_q.main = cat_find(g_q.id);
     if (g_q.main < 0) return false;
-    if (g_q.files) return g_q.can = cat_own_plan(g_q.main, &g_q.plan) != 0;
+    if (g_q.files) {   // all of one mod, and nothing goes off for it
+        cat_saves_ask_files(g_q.main, &g_q.saves);
+        return g_q.can = cat_own_plan(g_q.main, &g_q.plan) != 0;
+    }
     if (g_q.update) {
         g_q.can = cat_get_update(g_q.main, &g_q.plan) != 0;
         if (g_q.can && !g_q.plan.n) return false;   // it came another way
         if (g_q.can && !cat_row(g_q.main)->on) cat_get_only_fetched(&g_q.plan);
     } else g_q.can = cat_get_plan(g_q.main, &g_q.plan) != 0;
+    int on[CAT_GET_MAX], off[CAT_GET_MAX], n = 0, m = 0;
+    for (int i = 0; i < g_q.plan.n; i++) {
+        const CatSetting *part = cat_setting(cat_part_setting(g_q.plan.item[i].id));   // one part of an entry: its row
+        on[n++] = part ? part->row : cat_find(g_q.plan.item[i].id);
+    }
+    for (int i = 0; i < g_q.plan.off_n; i++) off[m++] = cat_find(g_q.plan.off[i]);
+    cat_saves_ask(on, n, off, m, &g_q.saves);
     return true;
 }
 
@@ -232,22 +244,25 @@ static int plan_body(const CatGetPlan &p, bool more, float scale) {
             ImGui::Spacing();
         }
     }
+    catsaves::ask_body(g_q.saves, g_q.main, scale);
     if (p.on_why[0]) kit::centered(p.on_why, kit::kHealthNote);
     else if (r->applies >= CAT_APPLIES_LOAD) kit::centered(menu_text(r->applies == CAT_APPLIES_RESTART ? UI_CAT_NEXT_START : UI_CAT_NEXT_LOAD), kit::kDim);
     gap(10, scale);
     int answer = -1;
+    const bool wary = g_q.saves.saves > 0;   // with saves at stake the cursor starts on the answer that changes nothing
     if (g_q.update) {
-        if (kit::choice(menu_text(UI_MODS_UPDATE), scale, true)) answer = CAT_QUEUE_YES;
+        if (kit::choice(menu_text(UI_MODS_UPDATE), scale, !wary)) answer = CAT_QUEUE_YES;
         gap(4, scale);
     } else if (!p.on_why[0]) {
-        if (kit::choice(menu_text(UI_CAT_QUEUE_YES_ON), scale, true)) answer = CAT_QUEUE_YES_ON;
+        if (kit::choice(menu_text(UI_CAT_QUEUE_YES_ON), scale, !wary)) answer = CAT_QUEUE_YES_ON;
         gap(4, scale);
     }
     if (!g_q.update) {
-        if (kit::choice(menu_text(UI_CAT_QUEUE_YES), scale, p.on_why[0] != 0)) answer = CAT_QUEUE_YES;
+        if (kit::choice(menu_text(UI_CAT_QUEUE_YES), scale, p.on_why[0] && !wary)) answer = CAT_QUEUE_YES;
         gap(4, scale);
     }
-    if (kit::choice(menu_text(UI_CAT_NO), scale, false)) answer = CAT_QUEUE_NO;
+    if (kit::choice(menu_text(UI_CAT_NO), scale, wary)) answer = CAT_QUEUE_NO;
+    catsaves::wary_cursor(g_q.saves);
     return answer;
 }
 

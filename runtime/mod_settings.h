@@ -64,6 +64,7 @@ int mod_ui_loaded(const char *id,const char *page);
 // ids of those whose script this start runs (loaded, starting or stopped by a fault), up to cap: how many.
 int mod_ui_status(const char *id);
 int mod_ui_own_page(const char *id);   // 1 when mod id's script runs and gave its page itself (not its mod.json): the script saves it
+int mod_ui_host_started(void);   // 1 once the script host was started and its mods are listed (a run without it never does)
 int mod_ui_running(char (*ids)[65],int cap);
 // 1 when the script of mod id was started this run and is still in: loaded, or stopped by a fault. 0 for one that waits to start.
 int mod_ui_started(const char *id);

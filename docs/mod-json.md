@@ -63,7 +63,7 @@ The rest of the game skips them, except for `coop` in a mod with a `script`. The
 |---|---|---|---|
 | `card` | an object, [below](#card) | a plain card | that part is left off |
 | `credits` | up to 8 groups: `group`, `names` (16, 64 bytes each), `line` (160 bytes), `text` | only the author | the group is left out |
-| `saves_need` | `{"which": "none"}` when saves keep working without the mod, as you've tried: its page says **Save safe** | nothing is said | nothing is said |
+| `saves_need` | which saves can't do without the mod: `which` (`"every"`, `"new"`, `"marked"`, or `"none"` for the **Save safe** badge), `flag` for `"marked"`, `text` (399 bytes): [Saves that need your mod](mod-catalog-cards.md#saves-that-need-your-mod) | its saves need nothing, and nothing is said | the same, with a line in the log; a `text` that is too long is left out alone |
 | `scope` | `"all"`, `"save"` | `"all"` | the default |
 | `coop` | `"shared"`, `"local"`, `"never"` ([not for co-op](mod-catalog-cards.md#a-mod-that-isnt-for-co-op)) | unknown, counted as shared | the default; a mod with a `script` isn't started |
 | `applies` | `"live"`, `"area"`, `"load"`, `"restart"` | `"live"` | the default |
@@ -137,7 +137,7 @@ Everything in it is optional.
 | `hue` | 0 to 359, the pattern's color | picked from the id |
 | `video` | an `https` address, 256 bytes | none |
 | `links` | `docs`, `source`, `support`: `https` addresses, 256 bytes each | none |
-| `text` | `name`, `tagline` and `points` for each other language of the menu | English |
+| `text` | `name`, `tagline`, `points` and `saves_need` for each other language of the menu | English |
 
 A picture's path is inside the mod's folder, in lower case, at most 128 bytes, and ends in `.png` or `.jpg`. Keep all pictures of a
 mod together within 4 MB. Text that is too long is cut; anything else that is wrong is left out.

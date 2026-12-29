@@ -83,7 +83,9 @@ class CheckTest(Laid, unittest.TestCase):
         for name, folder, case in self.cases:
             with self.subTest(name):
                 if 'setup' in case:
-                    self.assertEqual({'kind': mods.kind_of(folder.parent, folder.name)}, case['setup'])
+                    need = mods.saves_need(folder)
+                    self.assertEqual({'kind': mods.kind_of(folder.parent, folder.name), 'saves': need and need[0]},
+                                     {'saves': None, **case['setup']})
 
 
 @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64, or XCX_CLANG)')

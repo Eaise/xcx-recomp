@@ -80,6 +80,9 @@ applies anything.
 When a profile turns off a mod that runs a script and also has settings for it, those are saved for when the mod is on again, and the
 message names the mod.
 
+When saves need a mod that a profile, a collection or **Turn all mods off** would turn off, the question says how many, and starts on
+**Cancel**. [Saves that need a mod](../mod-state.md#saves-that-need-a-mod) has the rest.
+
 A profile holds nothing from your saves. It keeps ids and settings, not the mods themselves.
 
 ## Checking that two setups match

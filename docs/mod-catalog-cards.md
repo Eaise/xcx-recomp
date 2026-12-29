@@ -199,7 +199,8 @@ reads, the blocks of its own and the credits.
 
 ## Translations
 
-The card's `text` holds `name`, `tagline` and `points` for each language of the menu (`fr`, `zh-Hans`, ...). `name` is the
+The card's `text` holds `name`, `tagline`, `points` and `saves_need` (the sentence of "Saves that need your mod" below)
+for each language of the menu (`fr`, `zh-Hans`, ...). `name` is the
 name of the whole mod. English is the card itself, so there is no `en` entry. Anything you don't translate stays
 English. A settings page has its own `text` map ([mod-settings.md](mod-settings.md)).
 
@@ -243,6 +244,66 @@ In a room, or while one is made or joined, such a mod doesn't start either:
 
 All of them ask `runtime/mod_room.h`. The switch is `modlib_set_enabled` (`runtime/mod_library.c`), and its answer `MODLIB_WHY_COOP_ROOM`: code that turns mods on goes
 through it, and `mod_room_keeps_out(id)` says beforehand what it would answer.
+
+## Saves that need your mod
+
+Most mods can be turned off at any time, and their saves keep working. If you know that yours is one of them, say so, at the
+top of `mod.json` beside `id`:
+
+```json
+"saves_need": { "which": "none" }
+```
+
+The mod's page then carries a green **Save safe** badge. Say it only when you have
+tried it: make a save with the mod on, turn the mod off, restart, load the save, and play on. Your mod may stop
+working, and what it kept beside the save may wait until it is back, but the save itself loses nothing. It isn't true of a mod that adds
+weapons, for one: a save with one of them equipped can't be loaded without it. If you aren't sure, leave the key out: the catalog then
+shows no badge, and never guesses one. A game from before the badge ignores it.
+
+If a save made with your mod breaks or makes no sense without it (one with camps the mod added, say), tell the game which ones:
+
+```json
+"flags": [ { "name": "own-camp", "type": 1 } ],
+"saves_need": {
+  "which": "marked",
+  "flag": "own-camp",
+  "text": "Saves with a camp of your own will need it. Your other saves aren't affected."
+}
+```
+
+| Value of `which` | The saves that need your mod |
+|---|---|
+| `"every"` | Every save written while your mod runs, the autosave included. A save the player loads and saves again counts from then on. |
+| `"new"` | The saves of a New Game started while your mod runs. Older saves never do. |
+| `"marked"` | The saves written while the flag named by `flag` is set. |
+| `"none"` | None: the **Save safe** badge, as above. It takes no `flag` and no `text`. |
+
+Pick the narrowest one that is true. With `every`, trying your mod for ten minutes on a long save ties that save to it.
+
+What the player sees:
+
+- Turning your mod on asks first and shows `text`. Without one, the catalog has a sentence of its own for each `which`.
+  XCX Setup asks the same.
+- Turning it off, or removing it, asks only when saves need it, and says how many.
+- While it isn't running, the Save and Load screens name your mod beside those saves. Continue and Load Game ask before
+  they load one: turn your mod on and restart, load anyway, or cancel. Nothing is hidden or deleted.
+
+The limits:
+
+- `text` is at most 399 bytes, plain, in a sentence or two. A longer one is left out whole. Translate it as
+  `card.text.<lang>.saves_need`.
+- `flag` goes with `marked` only. It is one of your own `flags`, a stored one: a flag with an `answer` marks nothing,
+  because no save keeps it.
+- A Lua mod with a `mod.ini` can use `every` and `new`, not `marked`: the flags of such a mod are not kept. Describe the mod in
+  `mod.json` with a `script` instead.
+- Once a save needs your mod it goes on needing it, also after the flag is cleared or the mod's data is forgotten.
+- A declaration the game can't use is left out, with a line in the log and a note on your mod's page.
+
+**When to set the mark.** Set the flag when the run that needs your mod really begins, not at the title screen: a New Game
+empties the flags about two seconds after its world loads. From the runtime, wait until `mod_state_save_loads()` has moved
+since the New Game; from a mod's rules, use an event of the new world. Set it again whenever that save is played if you can't tell, since
+setting it twice changes nothing. Then save, and look in `mods/state-<slot>.json` for your mod's id under `needs`.
+More on how it is kept: [mod-state.md](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-state.md), "Saves that need a mod".
 
 ## Needing and clashing with other mods
 
