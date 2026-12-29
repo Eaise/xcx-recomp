@@ -1229,7 +1229,7 @@ int mod_safestart_answer(int keep) {
         rt_log("safe start: %s can't be read, so nothing was put back", path);
         return -1;
     }
-    int ok = 1, failed = 0, romfs = 0, bad = 0;
+    int ok = 1, failed = 0, back = 0, romfs = 0, bad = 0;
     g_unread[0] = 0;
     for (int i = 0; i < undo.n && !bad; i++)
         if (!strncmp(undo.f[i].name, "put/", 4)) free(setup_text(undo.f[i].name + 4, &bad));
@@ -1252,11 +1252,13 @@ int mod_safestart_answer(int keep) {
             rt_log("safe start: %s could not be written", f->name + 4);
             ok = 0, failed = 1;
         } else {
+            back = 1;
             romfs |= !strcmp(f->name + 4, "romfs-enabled.txt");
         }
         free(now);
     }
     if (keep_get(&undo, "versions")) {   // they run now, so they change at the next start
+        back = 1;
         const char *t = keep_get(&undo, "versions")->text;
         int n, all = 0;
         for (; (t = strchr(t, '\n')); t++) all++;
@@ -1266,6 +1268,10 @@ int mod_safestart_answer(int keep) {
         free(m);
     }
     keep_free(&undo);
+    if (failed && !back) {   // a full disk, or a folder that is read-only
+        rt_log("safe start: nothing could be put back yet");
+        return -1;
+    }
     if (!failed) plat_file_delete(path);   // else it is offered again at the next start
     rt_log("safe start: the changes are back%s", ok ? "" : " (not every one)");
     mod_safestart_switched();   // what crashed before may come in now

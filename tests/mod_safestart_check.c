@@ -14,13 +14,13 @@ static int step(int r) {
     if (cut_at >= 0 && ++cut_steps > cut_at) cut_at = -1, longjmp(cut_back, 1);
     return r;
 }
-static int disk_full;   // nothing can be written any more, but files can be deleted
+static int disk_full;   // 1: nothing can be written any more, but files can be deleted; 2: a folder that is read-only, where that fails as well
 #define plat_file_write_atomic(p, t, n) (step(0), !disk_full && plat_file_write_atomic(p, t, n))
-#define plat_file_delete(p) (step(0), plat_file_delete(p))
-#define plat_file_replace(a, b) (step(0), plat_file_replace(a, b))
+#define plat_file_delete(p) (step(0), disk_full < 2 ? plat_file_delete(p) : (void)0)
+#define plat_file_replace(a, b) (step(0), disk_full < 2 && plat_file_replace(a, b))
 #define keep_write(p, k) (step(0), !disk_full && keep_write(p, k))
-#define mod_journal_put(m, i, n) (step(0), mod_journal_put(m, i, n))
-#define mod_journal_swap(m, i, p) (step(0), mod_journal_swap(m, i, p))
+#define mod_journal_put(m, i, n) (step(0), disk_full ? 0 : mod_journal_put(m, i, n))
+#define mod_journal_swap(m, i, p) (step(0), disk_full < 2 ? mod_journal_swap(m, i, p) : 0)
 
 // A file another program holds: it is there, and can't be read. By the end of its path, NULL none.
 static const char *held;
@@ -1298,21 +1298,26 @@ static void held_files(void) {
 }
 
 // Nothing can be written: a crash can't be counted, so the start after it has no mods, until there is room again.
-static void full_disk(void) {
+static void cannot_write(int how) {
     good_start();
-    disk_full = 1;
+    disk_full = how;
     CHECK(!start() && !without);   // no crash: as ever
     disk_full = 0;
     put("romfs-enabled.txt", "one\ntwo\nnew\n");
     CHECK(!start());
     crash_report("crash");
-    disk_full = 1;
+    disk_full = how;
     for (int i = 0; i < 3; i++) CHECK(!start() && without);
     CHECK(!start_asked(SAFESTART_WITH) && !without);   // unless they are asked for
+    CHECK(!mod_safestart_wish_set(state, 1));          // "Restart without mods" says that it can't
     disk_full = 0;
     CHECK(same("romfs-enabled.txt", "one\ntwo\nnew\n"));   // nothing half done
     CHECK(start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));
-    CHECK(mod_safestart_answer(1) == 1);
+    disk_full = how;
+    CHECK(mod_safestart_answer(0) == -1);
+    disk_full = 0;
+    CHECK(same("romfs-enabled.txt", "one\ntwo\n"));
+    CHECK(start() && mod_safestart_answer(1) == 1);
     settle();
 }
 // Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.
@@ -1741,7 +1746,8 @@ int main(int argc, char **argv) {
     closed_ends();
     asks_after_a_hang();
     held_files();
-    full_disk();
+    cannot_write(1);   // a full disk
+    cannot_write(2);   // a read-only folder
     damaged_files();
     menu_and_watch();
     records();

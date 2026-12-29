@@ -118,7 +118,7 @@ typedef struct {
 int mod_safestart_offer(SafeStartOffer *out);
 // The answer. keep: 1 closes the offer; 0 puts the player's files back as they were (those nobody has changed since) and
 // returns 1 when every one went back, 0 when one could not (it says which in the log), -1 when nothing did, as one of the files can't
-// be read: asked again at the next start.
+// be read or none could be written: asked again at the next start.
 int mod_safestart_answer(int keep);
 
 // ---- the parts below are the check itself, on given paths (tests/mod_safestart_test.py)
