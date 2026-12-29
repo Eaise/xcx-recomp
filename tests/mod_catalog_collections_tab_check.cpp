@@ -165,9 +165,8 @@ static void start() {
     cat_collection_notes_file(notes);
     collections_tab_opened();
     g_cursor = 0;
-    frames(3);
-    ImGui::SetNavCursorVisible(true);
-    frames(2);
+    ImGui::SetNavCursorVisible(false);   // opened by --mod-catalog: nothing was pressed yet
+    frames(5);
 }
 static bool a_says(const char *t) { return !strcmp(collections_tab_hint(), t); }
 static bool x_says(const char *t) { const char *x = collections_tab_hint_x(); return t ? x && !strcmp(x, t) : !x; }

@@ -545,7 +545,10 @@ void collections_tab(float scale, bool pad, float foot) {
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
         ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
-        if (g_place_cursor && i == g_cursor) ImGui::SetKeyboardFocusHere();
+        if (g_place_cursor && i == g_cursor) {   // shown too: opened by --mod-catalog, nothing was pressed that would show it
+            ImGui::SetKeyboardFocusHere();
+            ImGui::SetNavCursorVisible(true);
+        }
         // labeled with its name, so scripted tests press it by that name
         char label[192];
         snprintf(label, sizeof label, "%s###shelf", c->name);
