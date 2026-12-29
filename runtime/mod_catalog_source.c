@@ -552,8 +552,10 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
     r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
-    RomfsMaking make;
-    if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
+    RomfsMaking make = {0};
+    r->builds = romfs_mods_making(r->id, &make);
+    if (r->builds && !r->on && make.next_start) r->applies = CAT_APPLIES_RESTART;   // for what asks before it is turned on; after the lines above, as nothing waits yet
+    if (building && r->builds && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
     else if (building || ready || room) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : ready ? UI_MODS_READY : UI_MODS_ROOM));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];

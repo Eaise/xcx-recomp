@@ -17,6 +17,7 @@ int mod_make_parts(int b);     // of how many parts it tells when one is done
 // or not whole, or from another PC. Reads all of it (some MB).
 int mod_make_there(int b, char made[1300]);
 int mod_make_seen(int b);      // 1 when there is something, from a look at the names alone
+int mod_make_any(int b);       // the same, what an older version of it made too
 // The reason of the last try, when that would fail again: kept beside the results until the player asks for another one (mod_make_forget).
 int mod_make_failed(int b, char *why, size_t cap);
 void mod_make_forget(int b);

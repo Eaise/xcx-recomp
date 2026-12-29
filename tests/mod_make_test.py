@@ -211,6 +211,38 @@ class Game(unittest.TestCase):
         self.assertNotIn('log:', said)
         self.assertEqual(self.runs(), 1)
 
+    def test_what_waits_for_the_next_start(self):
+        """Said before the mod is turned on, and to the safe start, for which a run without the files says nothing about the mod."""
+        def told(*what):
+            got, said = self.run_game(*what)
+            return [x.split(' ', 1)[1] if x.startswith('waits') else x.split(' comes in ')[1] for x in said.splitlines() if x.startswith(('waits', 'turned on now'))]
+        later, now = 'at the next start', 'now'
+        self.mode(100)
+        # off and never made; on and being made; made, and too late for this run, also after it is turned off
+        self.assertEqual(told('waits', 'making:hair', 'ask:hair', 'waits', 'parts:1:hair', 'making:hair', 'waits', 'done:hair', 'making:hair', 'waits',
+                              'off:hair', 'making:hair', 'waits', 'again:hair', 'ask:hair', 'waits'),
+                         ['0', later, '1', later, '1', later, '1', later, '0', '1'])
+        # there from the start of this run, off or on
+        self.assertEqual(told('making:hair', 'ask:hair', 'making:hair', 'waits', 'off:hair', 'making:hair', 'waits'), [now, now, '0', now, '0'])
+        # what an older version made is in use while new files are made
+        (self.game / 'romfs' / 'romfs.bin').write_bytes(b'the game, updated')
+        self.assertEqual(told('making:hair', 'ask:hair', 'making:hair', 'waits', 'logged:1', 'making:hair', 'waits'), [now, now, '0', now, '0'])
+
+    def test_an_update_that_waits_is_of_no_mod_in_this_run(self):
+        self.mode(100)
+        at = self.mod('hair').parent / '.queue' / 'ready'
+        at.mkdir(parents=True)
+        shutil.copytree(at.parent.parent / 'hair', at / 'hair')
+        got, said = self.run_game('ask:.queue/ready/hair', 'waits', 'ask:hair', 'waits')
+        self.assertIn('waits 0\n', said)
+        self.assertIn('waits 1\n', said)
+
+    def test_what_can_not_be_made_waits_for_nothing(self):
+        self.mode(0, 7, 1)
+        got, said = self.run_game('ask:hair', 'done:hair', 'waits', 'making:hair')
+        self.assertIn('waits 0\n', said)
+        self.assertIn('hair comes in at the next start\n', said)   # should it work the next time
+
     def test_nothing_is_made_when_mods_are_only_looked_at(self):
         got, said = self.run_game('look', 'ask:hair', 'sleep:300')
         self.assertEqual(got, [(1, 'the game makes it ready for this PC at its next start')], said)

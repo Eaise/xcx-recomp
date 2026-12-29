@@ -92,10 +92,11 @@ int cat_set_on(int row, int on) {
     r->on = !!on;
     for (int i = 0; !on && (r->flags & CAT_F_PARTS) && i < g_setting_count; i++)   // off is every part off
         if (g_settings[i].row == row) snprintf(g_settings[i].stored, sizeof g_settings[i].stored, "b:0");
-    if (r->applies >= CAT_APPLIES_LOAD) r->flags ^= CAT_F_PENDING;   // back to where it was clears the pending mark
+    const int waits = !(on && r->builds);   // its files are made first: that is nothing to restart for, and the source's next set says so
+    if (waits && r->applies >= CAT_APPLIES_LOAD) r->flags ^= CAT_F_PENDING;   // back to where it was clears the pending mark
     // A mod in parts has the bit while any part waits, and some may have waited before this: it stays set until the source
     // counts them again.
-    if (r->applies == CAT_APPLIES_RESTART) r->waits = r->flags & CAT_F_PARTS ? r->waits | CAT_WAITS_SWITCH : r->waits ^ CAT_WAITS_SWITCH;
+    if (waits && r->applies == CAT_APPLIES_RESTART) r->waits = r->flags & CAT_F_PARTS ? r->waits | CAT_WAITS_SWITCH : r->waits ^ CAT_WAITS_SWITCH;
     cat_deps_apply(g_rows, g_count);   // dependencies on it follow
     g_generation++;
     return 0;
