@@ -114,7 +114,7 @@ void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int
 int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, int sw, int sh, const int crop[4],
                   VkImage dst, int dx, int dy, uint32_t dw, uint32_t dh);
 void vk_fsr_release(void);   // before the device goes away
-// Color adjustment on the SDR present (vk_color.c): src's crop with brightness, contrast, saturation and gamma applied
+// Color adjustment on the SDR present (vk_color.c): src's crop with contrast and saturation applied
 // (XCX_COLOR_*, at the neutral values nothing is recorded), as RGBA16F of the crop's size; VK_NULL_HANDLE = nothing
 // recorded, the caller uses src. Takes the place of vk_hdr_encode on an HDR10 swapchain.
 VkImage vk_color_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, const int crop[4]);

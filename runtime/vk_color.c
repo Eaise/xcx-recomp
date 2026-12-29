@@ -1,9 +1,6 @@
-// Color adjustment on the present: brightness, contrast, saturation and gamma of the game's picture, after the game
-// and before the FSR 1 pass or the blit scale it to the window. Settings XCX_COLOR_BRIGHTNESS (-30..30, % added),
-// XCX_COLOR_CONTRAST and XCX_COLOR_SATURATION (%, 100 = unchanged) and XCX_COLOR_GAMMA (exponent, 1 = unchanged), read
-// when the settings change; the menu's color profiles only write these four. At the default values nothing is
-// recorded and the present is what it was. Design and preset values: STS78721's color profiles (issue #136).
-//
+// Adjust contrast and saturation before the SDR picture is scaled. At 100% for both, no pass runs.
+// Based on STS78721's color profiles (issue #136).
+
 // One compute pass (shaders/color_grade.comp) reads the crop rectangle of the game's image and writes an RGBA16F image
 // of its size, which present_image then hands to FSR or the blit in place of the game's image. The HUD is part of that
 // picture and is adjusted with it; the in-game menu is drawn later, straight into the swapchain image, and is not.
@@ -35,7 +32,7 @@ static struct {
     uint32_t w, h;
     VkImageView src_view[SLOTS];   // the source view each slot's last frame read
     unsigned seen;                 // cfg_version the values below were read at
-    float adj[4];                  // brightness (added), contrast, saturation, gamma
+    float adj[2];                  // contrast, saturation
 } C = {.seen = ~0u};
 
 static int init(VkCtx *c) {
@@ -49,7 +46,7 @@ static int init(VkCtx *c) {
     VkDescriptorSetLayoutCreateInfo dci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
                                            .bindingCount = 2, .pBindings = b};
-    VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 32};
+    VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 24};
     VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
                                      .pSetLayouts = &C.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
     VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST,
@@ -122,12 +119,10 @@ static int adjusting(void) {
     unsigned v = cfg_version();
     if (v != C.seen) {
         C.seen = v;
-        C.adj[0] = (float)cfg_double("XCX_COLOR_BRIGHTNESS") / 100.0f;
-        C.adj[1] = (float)cfg_double("XCX_COLOR_CONTRAST") / 100.0f;
-        C.adj[2] = (float)cfg_double("XCX_COLOR_SATURATION") / 100.0f;
-        C.adj[3] = (float)cfg_double("XCX_COLOR_GAMMA");
+        C.adj[0] = (float)cfg_double("XCX_COLOR_CONTRAST") / 100.0f;
+        C.adj[1] = (float)cfg_double("XCX_COLOR_SATURATION") / 100.0f;
     }
-    return C.adj[0] != 0.0f || C.adj[1] != 1.0f || C.adj[2] != 1.0f || C.adj[3] != 1.0f;
+    return C.adj[0] != 1.0f || C.adj[1] != 1.0f;
 }
 
 static void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkPipelineStageFlags2 ss, VkAccessFlags2 sa,
@@ -169,8 +164,8 @@ VkImage vk_color_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat
          .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = &oi}};
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, C.pipe);
     rec_push(C.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, C.layout, 0, 2, w);
-    struct { int32_t offset[2], size[2]; float adj[4]; } pc = {{crop[0], crop[1]}, {crop[2], crop[3]},
-                                                              {C.adj[0], C.adj[1], C.adj[2], C.adj[3]}};
+    struct { int32_t offset[2], size[2]; float adj[2]; } pc = {{crop[0], crop[1]}, {crop[2], crop[3]},
+                                                              {C.adj[0], C.adj[1]}};
     vkCmdPushConstants(cb, C.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
     vkCmdDispatch(cb, ((uint32_t)crop[2] + 7) / 8, ((uint32_t)crop[3] + 7) / 8, 1);
     // later submissions that write src wait for this read; FSR and the blit read the output
