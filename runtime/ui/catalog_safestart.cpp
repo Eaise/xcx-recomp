@@ -83,6 +83,7 @@ bool catalog_safestart_draw(float scale, bool *close) {
     const char *id = "##safe_start";
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id), g_focus = true;   // again after the menu was closed
     if (!kit::box_begin(id, 1100, scale)) return true;
+    cat_source_install();   // at the title nothing else has turned the list on yet
     cat_refresh();   // the mods' names
     if (offer) g_asked = o.kind == SAFESTART_ASKED;
     kit::centered(menu_text(g_asked ? UI_CAT_RESCUE_BACK : UI_CAT_SAFE_TITLE), look::kLabel);
