@@ -86,6 +86,7 @@ extern "C" {
 #include "mod_texts.h"
 // host.h and vk.h pull in cpu.h, which is C only: the functions the menu needs from them, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int vk_hdr_active(void);
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
 void res_sizes(unsigned out[2], unsigned scene[2]);
@@ -916,7 +917,7 @@ static const char *present_note(void) {
 // monitor, Graphics what the game draws, Game how it plays, Sound what it sounds like.
 
 // Display: how the picture reaches the monitor (window, game resolution, presentation, frame rate, the card that draws
-// it), then its fit and brightness, HDR, and the performance overlay. What the game draws is on the Graphics tab.
+// it), then its fit, brightness and color, HDR, and the performance overlay. What the game draws is on the Graphics tab.
 static void tab_display(float scale) {
     opt_begin("##display", scale);
     static const UiTextId mode[] = {UI_MENU_MODE_WINDOW, UI_MENU_MODE_BORDERLESS, UI_MENU_MODE_FULLSCREEN};
@@ -942,6 +943,12 @@ static void tab_display(float scale) {
     static const UiTextId fit[] = {UI_MENU_PICTURE_FIT_KEEP, UI_MENU_PICTURE_FIT_STRETCH};
     opt_choice("XCX_PICTURE_FIT", UI_MENU_PICTURE_FIT, fit, 2, UI_MENU_PICTURE_FIT_DESC);
     opt_slider("XCX_BRIGHTNESS", UI_MENU_BRIGHTNESS, 40, 120, UI_MENU_BRIGHTNESS_DESC, 5, "%.0f %%");
+    // HDR is a restart setting. Follow the current swapchain even if the display declined HDR.
+    bool hdr = vk_hdr_active();
+    if (hdr) opt_disable_next(UI_MENU_COLOR_HDR);
+    opt_slider("XCX_COLOR_CONTRAST", UI_MENU_COLOR_CONTRAST, 70, 150, UI_MENU_COLOR_CONTRAST_DESC, 5, "%.0f %%");
+    if (hdr) opt_disable_next(UI_MENU_COLOR_HDR);
+    opt_slider("XCX_COLOR_SATURATION", UI_MENU_COLOR_SATURATION, 50, 200, UI_MENU_COLOR_SATURATION_DESC, 5, "%.0f %%");
     opt_group(UI_MENU_HDR_GROUP);
     opt_toggle("XCX_HDR", UI_MENU_HDR, UI_MENU_HDR_DESC);
     opt_slider("XCX_HDR_PEAK_NITS", UI_MENU_HDR_PEAK, 400, 10000, UI_MENU_HDR_PEAK_DESC, 50, "%.0f");
