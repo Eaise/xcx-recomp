@@ -16,10 +16,12 @@
 #include "ui/menu_look.h"
 
 extern "C" {
+#include "mod_catalog_job.h"
 #include "mod_catalog_many.h"
 #include "mod_catalog_profiles.h"
 #include "mod_catalog_queue.h"
 #include "mod_data_pages.h"
+#include "mod_library.h"
 #include "mod_page.h"
 #include "mod_settings.h"
 #include "mods.h"
@@ -227,7 +229,9 @@ static int apply_with(const CatProfile *p, const char *name, const CatGetMany *g
     int failed = res.failed + cat_profile_files_back(p, 1);
     for (int i = 0; i < res.count; i++) {
         const int row = cat_find(res.s[i].mod);
+        (void)modlib_refusal();
         if (write_setting(&res.s[i], &res)) continue;
+        if (row >= 0) cat_apply_refused(&res, cat_row(row)->name);   // a part that the library refused
         rt_log("catalog: setting not written: %s.%s = %s (the mod is %s)", res.s[i].mod, res.s[i].key, res.s[i].value, row < 0 ? "gone" : cat_row(row)->on ? "on" : "off");
         failed++;
     }
@@ -238,6 +242,13 @@ static int apply_with(const CatProfile *p, const char *name, const CatGetMany *g
     rt_log("catalog: profile %s applied (%d on, %d off, %d settings, %d for the next start, %d failed)",
            p->id[0] ? p->id : name, res.turned_on, res.turned_off, res.count, res.later, failed);
     cat_apply_message(&res, name, failed, msg, cap);
+    if (res.why) {   // as the window says it for one switch
+        const size_t k = strlen(msg);
+        char reason[300], t[NOTE_MAX];
+        cat_why_text(res.why, CAT_JOB_NONE, "", reason, sizeof reason);
+        snprintf(t, sizeof t, menu_text(UI_CAT_REFUSED), res.why_name, reason);
+        if (k + strlen(t) + 2 < cap) snprintf(msg + k, cap - k, " %s", t);
+    }
     if (ended && !get) {   // else the strip shows this setup's
         const size_t k = strlen(msg);
         char t[160];

@@ -5,6 +5,7 @@
 #include "mod_catalog_deps.h"
 #include "mod_catalog_source.h"
 #include "mod_catalog_text.h"
+#include "mod_library.h"
 #include "mod_settings.h"
 #include "sha256.h"
 #include "ui_plural.h"
@@ -928,6 +929,12 @@ void cat_apply_kept_off(CatApplyResult *r, const char *name) {
     if (r->off && r->off <= CATP_MISSING_NAMED && !strncmp(r->off_name[r->off - 1], name, CAT_NAME - 1)) return;
     if (r->off++ < CATP_MISSING_NAMED) cat_text_copy(r->off_name[r->off - 1], CAT_NAME, name);
 }
+void cat_apply_refused(CatApplyResult *r, const char *name) {
+    const int why = modlib_refusal();   // read once: it is gone after this
+    if (!why || r->why) return;
+    r->why = why;
+    cat_text_copy(r->why_name, sizeof r->why_name, name);
+}
 void cat_apply_message(const CatApplyResult *r, const char *name, int failed, char *out, size_t cap) {
     char said[512], names[200], t[320];
     if (failed)
@@ -965,7 +972,9 @@ static int turn(CatApplyResult *r, int row, int on) {
     return 1;
 }
 static void toggle(CatApplyResult *r, int row, int on) {
+    (void)modlib_refusal();   // one left by another switch is not this one's
     if (!turn(r, row, on)) {
+        cat_apply_refused(r, cat_row(row)->name);
         if (!r->failed) cat_text_copy(r->failed_id, sizeof r->failed_id, cat_row(row)->id);
         r->failed++;
     }

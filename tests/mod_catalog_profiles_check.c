@@ -9,6 +9,8 @@
 #include "../runtime/mod_catalog_deps.c"
 #include "../runtime/mod_catalog_profiles.c"
 #include "../runtime/mod_settings.h"
+static int g_refusal;   // read once, as mod_library.c has it
+int modlib_refusal(void) { const int r = g_refusal; g_refusal = 0; return r; }
 #include "mod_catalog_profiles_texts.h"   // menu_text with the real English texts, written by the .py
 
 #include <stdarg.h>
@@ -313,6 +315,7 @@ static int refuse_set_on(const CatRow *r, int on) {
         fflush(stdout);
         exit(1);
     }
+    g_refusal = refusals == 2 ? MODLIB_WHY_FILES_LIMIT : refusals == 3 ? MODLIB_WHY_LUA_LIMIT : 0;
     return -1;
 }
 static const CatSource kRefuses = {.take = no_take, .set_on = refuse_set_on};
@@ -325,7 +328,7 @@ static void only_in_library(const char *id) {
 static void test_refused(void) {
     fresh();
     cat_source_use(&kRefuses);
-    refusals = 0;
+    refusals = 0, g_refusal = MODLIB_WHY_IN_USE;   // left by a switch before this
     CatProfile p = {0};
     static const char *const ids[] = {"tailwind", "pose-kit", "photo-plus", "far-grass"};
     for (int i = 0; i < 4; i++) cat_profile_add_mod(&p, ids[i], "", 1);
@@ -337,6 +340,7 @@ static void test_refused(void) {
     CatApplyResult r;
     CHECK(cat_profile_apply(&p, &r), "apply ends when every row refuses");
     CHECK(!r.turned_on && !r.turned_off && r.failed == on + off && r.failed_id[0], "all of them failed");
+    CHECK(r.why == MODLIB_WHY_FILES_LIMIT && r.why_name[0], "the first reason the library gave, with its mod");
     CHECK(on_count() == before && !r.missing, "and nothing changed");
     cat_apply_result_free(&r);
     cat_profile_free(&p);

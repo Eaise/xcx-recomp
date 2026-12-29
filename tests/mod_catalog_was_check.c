@@ -10,6 +10,7 @@
 #include "../runtime/mod_catalog_deps.c"
 #include "../runtime/mod_catalog_profiles.c"
 #include "../runtime/mod_was.h"
+int modlib_refusal(void) { return 0; }
 
 static const char *mods;
 void rt_log(const char *fmt, ...) { (void)fmt; }

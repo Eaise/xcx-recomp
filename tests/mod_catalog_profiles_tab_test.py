@@ -15,7 +15,7 @@ from pathlib import Path
 from mods_priority_test import ROOT, clangxx
 
 MODEL = ('ui_text.c', 'mod_catalog.c', 'mod_catalog_category.c', 'mod_catalog_query.c', 'mod_catalog_version.c', 'mod_catalog_deps.c',
-         'mod_catalog_text.c', 'mod_catalog_profiles.c', 'mod_catalog_collections.c', 'mod_catalog_collection_off.c', 'sha256.c',
+         'mod_catalog_text.c', 'mod_catalog_job.c', 'mod_catalog_profiles.c', 'mod_catalog_collections.c', 'mod_catalog_collection_off.c', 'sha256.c',
          'mod_zip.c', 'mod_carry_rows.c', 'mod_settings.c', 'platform/common.c')
 
 

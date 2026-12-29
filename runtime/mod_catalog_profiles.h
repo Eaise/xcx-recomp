@@ -150,6 +150,8 @@ typedef struct {
     int count, cap;
     int turned_on, turned_off, failed;   // turned_*: rows that really changed
     char failed_id[CAT_ID];       // the first mod that did not turn on or off
+    int why;                      // the first reason the library gave for one (modlib_refusal), and the name of that mod
+    char why_name[CAT_NAME];
     int missing;                  // mods the profile has on that are not installed, and the first names of them
     char missing_name[CATP_MISSING_NAMED][CAT_NAME];
     int later, later_mods;        // settings written for script mods that read them when they start, and those mods
@@ -159,6 +161,8 @@ typedef struct {
     int off;                      // script mods that are off now, with settings written into their files for when they are on again
     char off_name[CATP_MISSING_NAMED][CAT_NAME];
 } CatApplyResult;
+// Call it after a switch of the mod called name that failed: takes the library's reason, if it gave one.
+void cat_apply_refused(CatApplyResult *r, const char *name);
 // The caller wrote a setting of the mod called name into its file, as the mod is off (each mod counts once, its settings in a row).
 void cat_apply_kept_off(CatApplyResult *r, const char *name);
 // Turns mods on and off with cat_set_on (offs first, then ons with what they need first) and lists the setting values

@@ -78,7 +78,17 @@ static int source_page(const CatRow *r, ModView *out) {
 }
 static std::string rows_id(int i) { return cat_row(i)->id; }
 static bool stops_at_once;      // Mod-5's script ends and its page goes while the setup is still being applied, as the script's thread may do it
+static int keeps_out = -1, refusal;   // the mod the library doesn't turn on, and its reason, read once
+int cat_part_id(int, const char *, char *, size_t) { return 0; }
+int mod_journal_damaged_at(int, char *) { return 0; }
+const char *cat_source_name(int) { return ""; }
+void modlib_remove(const char *) {}
+void modlib_remove_group(const char *) {}
+void modlib_refresh(void) {}
+void modlib_status(ModLibStatus *out) { *out = {}; }
+int modlib_refusal(void) { const int r = refusal; refusal = 0; return r; }
 static int source_set_on(const CatRow *r, int on) {
+    if (on && atoi(r->name + 4) == keeps_out) return refusal = MODLIB_WHY_FILES_LIMIT, -1;
     on_now[atoi(r->name + 4)] = on;
     if (stops_at_once && !on && !strcmp(r->id, lua.id)) lua.status = MOD_DISABLED, lua.field_count = 0, mod_ui_publish(&lua);
     return 0;
@@ -342,6 +352,18 @@ static void open_box(const char *id) {   // the cursor on the profile, then its 
     for (int i = 0; i < 40 && !on("Save"); i++) press(DOWN);
     go("Apply", LEFT), press(A);
 }
+// A mod that the library doesn't turn on: the rest is applied, and the message has its name and the reason.
+static void the_library_refuses_one() {
+    start(3);
+    CatProfile p = {};
+    cat_profile_from_rows(&p, "Three");
+    cat_profile_save(&p), cat_profile_free(&p);
+    for (int i = 0; i < 3; i++) on_now[i] = 0;
+    rebuild = true, frames(3);
+    keeps_out = 1, open_box("three"), press(A), frames(2), keeps_out = -1;
+    check(on_now[0] && !on_now[1] && on_now[2] && seen("1 change could not be made") && seen("Mod-1 stayed as it was: "), "which mod stayed off, and why");
+}
+
 // The setup turns Mod-5 (a script) and Mod-6 on, which needs Mod-7. The way back is saved before anything changes; when it can't be,
 // nothing changes without a yes.
 static void a_script_a_need_and_no_way_back() {
@@ -573,6 +595,7 @@ int main(int argc, char **argv) {
     the_mods_of_a_profile();
     from_the_keys_to_a_pad();
     a_setup_that_lacks_mods();
+    the_library_refuses_one();
     a_script_a_need_and_no_way_back();
     a_running_script_that_goes_off();
     settings_in_plain_words();
