@@ -48,7 +48,6 @@ static const char *const text_pt[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "O mod %s é incompatível com este jogo e não foi aplicado. Confira Mods no menu F1.",
     [UI_MODS_NOTICE_MANY] = "%d mods são incompatíveis com este jogo e não foram aplicados. Confira Mods no menu F1.",
     [UI_MODS_STATE_PARTS] = "%d de %d partes sobre",
-    [UI_MODS_KIND_ROMFS] = "Arquivos de jogos. Mudar se aplica ao que o jogo carrega a seguir (uma nova área, um menu, um modelo que entra em exibição); mods que mudam tabelas de dados se aplicam após um reinício. Um salvamento feito com um mod pode perder missões ou itens adicionados quando o mod é removido.",
     [UI_MENU_TAB_CHEATS] = "Trapaças",
     [UI_MENU_CHEATS] = "Trapaças",
     [UI_MENU_CHEATS_DESC] = "Mostra a aba Cheats, onde as fraudes são ligadas uma por uma. Off mantém cada trapaça fora; os escolhidos são mantidos para a próxima vez. F3 abre-a.",

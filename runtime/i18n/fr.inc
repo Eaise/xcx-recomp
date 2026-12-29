@@ -48,7 +48,6 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "Le mod %s est incompatible avec ce jeu et n’a pas été appliqué. Consultez les mods dans le menu F1.",
     [UI_MODS_NOTICE_MANY] = "%d mods incompatibles avec ce jeu n’ont pas été appliqués. Consultez les mods dans le menu F1.",
     [UI_MODS_STATE_PARTS] = "%d de %d parties sur",
-    [UI_MODS_KIND_ROMFS] = "Des fichiers de jeu. La commutation s'applique à ce que le jeu charge ensuite (une nouvelle zone, un menu, un modèle qui entre en vue); les mods qui changent les tables de données s'appliquent après un redémarrage. Une sauvegarde effectuée avec un mod peut perdre des missions ou des éléments qu'il a ajoutés lorsque le mod est supprimé.",
     [UI_MENU_TAB_CHEATS] = "Triches",
     [UI_MENU_CHEATS] = "Triches",
     [UI_MENU_CHEATS_DESC] = "Affiche l'onglet Cheats, où les tricheurs sont activés un par un. Off garde chaque tricheur; ceux choisis sont gardés pour la prochaine fois. F3 l’ouvre.",

@@ -91,10 +91,10 @@ static CatSetting parts[8];   // the parts of rows[0] that are here
 static int part_count;
 int cat_setting_count(void) { return part_count; }
 const CatSetting *cat_setting(int i) { return i >= 0 && i < part_count ? &parts[i] : NULL; }
-static int has_data_page;    // the mod has a settings page (mod_data_page), and what is on it
+static int has_data_page;    // the mod has a settings page (mod_data_page; -1: a refused one), and what is on it
 static ModView data_page;
 static std::string setting_set;   // "<field> <value>"
-int mod_data_page(const char *, ModView *out) { return has_data_page ? *out = data_page, 1 : 0; }
+int mod_data_page(const char *, ModView *out) { return has_data_page ? *out = data_page, has_data_page : 0; }
 static int set_done;             // the change is finished: saved at once
 int mod_data_page_set(const char *, const char *field, int value, int done) { return set_done = done, setting_set = std::string(field) + " " + std::to_string(value), 1; }
 static std::map<std::string, std::string> ui_texts;   // "<lang>/<key>" of mod.json's texts
@@ -1501,6 +1501,52 @@ static void a_lua_mods_settings() {
     check(lua_intents == 1, "and its button does nothing");
 }
 
+// A script mod whose settings are in its mod.json: its rows are the page's, and what the script says is under them.
+static void a_script_beside_a_settings_page() {
+    CatRow *r = start("both", CAT_F_LUA);
+    snprintf(data_page.id, sizeof data_page.id, "both");
+    a_field(MOD_BOOL, "glow", "Glow", 1);
+    lua_now.count = 1;
+    ModView &m = lua_now.mods[0];
+    snprintf(m.id, sizeof m.id, "both"), m.status = MOD_LOADED;
+    snprintf(m.diagnostic, sizeof m.diagnostic, "Missed 3 events."), snprintf(m.ui_status, sizeof m.ui_status, "Three found.");
+    const char *const missed = "Missed 3 events.", *const line = "Three found.", *const saved = menu_text(UI_MODS_SETTINGS_SAVED);
+    open(), g_tab = TAB_SETTINGS, redraw();
+    check(row_desc.count("mod:glow") && row_why["mod:glow"].empty(), "the row of its mod.json");
+    check(times(missed) == 1 && times(line) == 1, "what its script missed, and the line it set, once each");
+    check(y_of("THE ROWS") < y_of(missed) && y_of(missed) < y_of(line), "under the rows, as for a script without a page");
+    snprintf(data_page.save_note, sizeof data_page.save_note, "%s", saved), data_page.note_kind = MOD_NOTE_SAVED, redraw();
+    check(seen(line) && y_of(line) < y_of(saved), "Saved comes last, so they stay where they are");
+
+    // the page came with an update, and the script that runs is still the one with rows of its own
+    m.field_count = 1, m.fields[0].type = MOD_BOOL, snprintf(m.fields[0].id, sizeof m.fields[0].id, "loud"), snprintf(m.fields[0].label, sizeof m.fields[0].label, "Loud");
+    snprintf(m.save_note, sizeof m.save_note, "%s", saved);
+    lua_actions = 0, setting_set.clear(), redraw();
+    check(!row_desc.count("mod:loud") && times(saved) == 1 && times(line) == 1, "nothing twice: the page's rows and notes stand");
+    press_row = "mod:glow", frames(2);
+    check(setting_set == "glow 0" && !lua_actions, "a press is the page's");
+    m.field_count = 0, m.save_note[0] = 0;
+
+    // an error: its reason is under Compatibility, and the page's rows need no script
+    m.status = MOD_FAULTED, redraw();
+    check(!seen(missed) && times(line) == 1 && row_desc.count("mod:glow") && row_why["mod:glow"].empty() && !says(menu_text(UI_CAT_LUA_STOPPED)), "stopped: its rows still change");
+    // turned on, and only a start runs it
+    m.status = MOD_DISABLED, m.at_start = 1, m.ui_status[0] = 0, r->applies = CAT_APPLIES_RESTART, redraw();
+    check(!seen(missed) && row_desc.count("mod:glow") && row_why["mod:glow"].empty(), "it waits for a restart: no note of a script that doesn't run");
+    lua_now.count = 0, redraw();
+    check(row_desc.count("mod:glow") && !seen(missed), "no script this run");
+    // off
+    lua_now.count = 1, m.at_start = 0, r->on = 0, gen++, redraw();
+    check(!row_why["mod:glow"].empty() && !seen(missed), "off: greyed, without notes");
+    m.status = MOD_LOADED, snprintf(m.ui_status, sizeof m.ui_status, "%s", line), redraw();
+    check(!row_why["mod:glow"].empty() && !seen(missed) && times(line) == 1, "off, and its script runs until the restart: its line stands, as for a script without a page");
+
+    // a page that can't be used takes the rows, not the script's words
+    r->on = 1;
+    has_data_page = -1, r->setting_count = 0, data_page.note_kind = 0, snprintf(data_page.diagnostic, sizeof data_page.diagnostic, "a bad field"), gen++, redraw();
+    check(seen("a bad field") && times(missed) == 1 && times(line) == 1, "a refused page: the reason, and the script's notes");
+}
+
 // A mod in parts: X on a part's row switches that part, anywhere else the whole mod, and every word says which.
 static void part_here(const char *key, const char *label) {
     CatSetting &s = parts[part_count++];
@@ -1935,6 +1981,7 @@ int main(void) {
     its_page_opens();
     the_settings_tab();
     a_lua_mods_settings();
+    a_script_beside_a_settings_page();
     x_is_the_parts();
     one_part_is_removed();
     remove_over_the_settings();

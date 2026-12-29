@@ -48,7 +48,6 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "Die Mod %s ist mit diesem Spiel inkompatibel und wurde nicht angewendet. Siehe Mods im F1-Menü.",
     [UI_MODS_NOTICE_MANY] = "%d Mods sind mit diesem Spiel inkompatibel und wurden nicht angewendet. Siehe Mods im F1-Menü.",
     [UI_MODS_STATE_PARTS] = "%d von %d Teilen auf",
-    [UI_MODS_KIND_ROMFS] = "Spieldateien. Der Wechsel gilt für das, was das Spiel als nächstes lädt (ein neuer Bereich, ein Menü, ein Modell, das in Sicht kommt); Mods, die Datentabellen ändern, gelten nach einem Neustart. Ein Speichern mit einem Mod kann Missionen oder Elemente verlieren, die es hinzugefügt hat, wenn der Mod entfernt wird.",
     [UI_MENU_TAB_CHEATS] = "Cheats",
     [UI_MENU_CHEATS] = "Cheats",
     [UI_MENU_CHEATS_DESC] = "Zeigt den Cheats-Tab an, auf dem Cheats eins nach dem anderen eingeschaltet werden. Off hält jeden betrug ab; die ausgewählten werden für das nächste mal gehalten. F3 öffnet ihn.",
