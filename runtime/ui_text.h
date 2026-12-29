@@ -475,6 +475,38 @@ typedef enum {
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
     UI_WN_ROW, UI_WN_ROW_DESC,
+    UI_SAVE_NEEDS_MOD,        // a row of the game's Save and Load screens: the mod its save needs (%s); English only, as the row's
+                              // typeface has no Chinese characters
+    // Saves that need a mod (runtime/mod_catalog_saves.h, runtime/ui/saves_ask.h): menu text
+    UI_CAT_SN_THIS_ONE,        // %d saves need the mod of the page or the confirm: 1 of them
+    UI_CAT_SN_THIS,            // %d many
+    UI_CAT_SN_THESE_ONE,       // the same when several mods go off
+    UI_CAT_SN_THESE,           // many
+    UI_CAT_SN_EVERY,           // mod.json "saves_need" without a text of its own: which = every
+    UI_CAT_SN_NEW,             // which = new
+    UI_CAT_SN_MARKED,          // which = marked
+    UI_CAT_SN_MORE,            // the confirm, over the names of mods whose sentence has no room
+    UI_CAT_SN_REMOVE_ONE,   // the page's Remove question: 1 save needs the mod
+    UI_CAT_SN_REMOVE,
+    UI_CAT_SN_FORGET,          // why Forget this save's data is greyed
+    UI_CAT_SN_BAD,             // a note for the mod's author: %s what the reader said (English)
+    // the question before such a save loads (ui/saves_ask.h); %s: the mod
+    UI_CAT_SN_ASK_OFF,         // one mod, off
+    UI_CAT_SN_ASK_WAITS,       // on, waiting for the next start
+    UI_CAT_SN_ASK_IDLE,        // on, and still not running
+    UI_CAT_SN_ASK_GONE,        // not installed
+    UI_CAT_SN_ASK_MANY,        // several mods: a line for each follows
+    UI_CAT_SN_EACH_OFF,
+    UI_CAT_SN_EACH_WAITS,
+    UI_CAT_SN_EACH_IDLE,
+    UI_CAT_SN_EACH_GONE,
+    UI_CAT_SN_WITHOUT_ONE,     // what can go wrong without the mod
+    UI_CAT_SN_WITHOUT,         // without the mods
+    UI_CAT_SN_RESTARTS,        // what follows turning on
+    UI_CAT_SN_UNSAVED,         // asked in the world, from the main menu's Load
+    UI_CAT_SN_TURN_ON,         // the choices: one mod off
+    UI_CAT_SN_TURN_ON_ALL,     // several off
+    UI_CAT_SN_ANYWAY,
     // What mods need of each other (runtime/mod_catalog_deps.c, mod_catalog_version.c): menu text
     UI_CAT_NEED_MISSING,      // %s: the needed mod, with its version range
     UI_CAT_NEED_HAS,          // %s the same, %s the installed version
@@ -775,6 +807,7 @@ typedef enum {
     UI_CAT_NOTE_DOES_DEFAULT,
     UI_CAT_NOTE_DOES_VALUE,
     UI_CAT_NOTE_DOES_ENTRY,
+    UI_CAT_NOTE_DOES_SAVES,
     UI_CAT_NOTE_DOES_PAGE,
     UI_CAT_NOTE_DOES_RULES,
     UI_CAT_NOTE_DOES_STATE,

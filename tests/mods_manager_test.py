@@ -1233,6 +1233,21 @@ class ModsTest(unittest.TestCase):
                              text=True, encoding='utf-8', check=True).stdout.splitlines()
         self.assertEqual(dict(line.split(' ', 3)[1:3] for line in out if line.startswith('row ')), want)
 
+    def test_saves_need_is_read_from_a_large_mod_json(self):
+        # the game reads the data of a mod without a script from a file past the Lua host's 64 KB
+        folder = self.dest / 'mods' / 'large'
+        folder.mkdir(parents=True)
+
+        def need(size, **more):
+            data = json.dumps({'saves_need': {'which': 'every'}, **more}).encode()
+            (folder / 'mod.json').write_bytes(data.ljust(size))
+            return mods.saves_need(folder)
+        self.assertEqual(need(70000), ('every', ''))
+        self.assertEqual(need(1 << 20), ('every', ''))
+        self.assertIsNone(need((1 << 20) + 1))
+        self.assertEqual(need(65536, script='main.lua'), ('every', ''))
+        self.assertIsNone(need(70000, script='main.lua'))   # its script is refused, so the mod doesn't run
+
     def test_no_more_than_256_mods_of_game_files_are_on(self):
         # the game loads the first 256 lines of romfs-enabled.txt (ROMFS_MODS_MAX, runtime/romfs_mods.h)
         game = Path(self.tmp.name) / 'game'

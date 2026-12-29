@@ -88,7 +88,7 @@ static void show(char *out, size_t cap, const char *s, size_t n) {
 }
 
 static int severity_of(int code, int effect) {
-    if (effect >= MOD_EFFECT_PAGE) return MOD_NOTE_ERROR;
+    if (effect >= MOD_EFFECT_SAVES) return MOD_NOTE_ERROR;
     if (effect != MOD_EFFECT_NONE || code == MOD_NOTE_FILE_UTF8) return MOD_NOTE_WARN;
     return MOD_NOTE_INFO;
 }
@@ -1095,7 +1095,7 @@ const char *mod_note_code_name(int code) {
     return code >= 0 && code < MOD_NOTE_CODES ? names[code] : names[0];
 }
 const char *mod_note_effect_name(int effect) {
-    static const char *const names[] = {"none", "cut", "default", "value", "entry", "settings", "rules", "names", "script", "file", "all-but-script", "mod"};
+    static const char *const names[] = {"none", "cut", "default", "value", "entry", "saves", "settings", "rules", "names", "script", "file", "all-but-script", "mod"};
     _Static_assert(sizeof names / sizeof *names == MOD_EFFECTS, "a name for each ModNoteEffect");
     return effect >= 0 && effect < MOD_EFFECTS ? names[effect] : names[0];
 }

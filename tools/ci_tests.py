@@ -116,6 +116,10 @@ TESTS = [
     (['tests/ui_widgets_test.py'], BOTH, [], "shared native layout widget helpers (runtime/ui_widgets.c)"),
     (['tests/save_pages_check.py'], BOTH, [], 'the save slot pages: path mapping, names, pad hook'),
     (['tests/save_pages_hook_test.py', '-v'], BOTH, [], "recomp/save_pages.py's hook text"),
+    (['tests/saves_need_test.py', '-v'], BOTH, [], "saves that need a mod: mod.json's saves_need, the list in the state "
+     'file, a New Game, and which mods run'),
+    (['tests/saves_ask_test.py', '-v'], BOTH, [], "saves that need a mod which isn't running: the labels, and the "
+     'question before one loads'),
     (['tests/tbl_check.py'], BOTH, [], "runtime/simd.h's TBL/TBX against the byte loop"),
     (['tests/fcmp_cond_check.py'], BOTH, [], 'the direct FCMP conditions of recomp/flags.py against the packed flags'),
     (['tests/vlocals_test.py'], BOTH, [], "recomp/vlocals.py's rewrite on made-up functions"),
@@ -267,6 +271,7 @@ TESTS = [
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
     (['tests/mod_catalog_job_test.py', '-v'], BOTH, [], "the mod catalog's installs, updates and removals: a row's job and its texts"),
+    (['tests/installer_saves_need_test.py', '-v'], BOTH, [], "XCX Setup asks before it turns on a mod whose saves need it"),
     (['tests/mod_catalog_restart_test.py', '-v'], BOTH, [], "the mod catalog's restart bar: when it shows, and its texts"),
     (['tests/mod_safestart_test.py', '-v'], BOTH, [], 'the safe start after a crash, a start without mods, and the question after a hang'),
     (['tests/save_copies_test.py', '-v'], BOTH, [], 'which copies of the save go: the oldest, never a folder of the player'),
