@@ -5,6 +5,7 @@
 #include "folder_json.h"
 #include "host.h"
 #include "mod_boot.h"
+#include "mod_data_pages.h"
 #include "mod_journal.h"
 #include "mod_id_rule.h"
 #include "mod_library.h"
@@ -1247,7 +1248,7 @@ int mod_safestart_answer(int keep) {
         rt_log("safe start: %s can't be read, so nothing was put back", path);
         return -1;
     }
-    int ok = 1, failed = 0, back = 0, romfs = 0, bad = 0;
+    int ok = 1, failed = 0, back = 0, romfs = 0, pages = 0, bad = 0;
     g_unread[0] = 0;
     for (int i = 0; i < undo.n && !bad; i++)
         if (!strncmp(undo.f[i].name, "put/", 4)) free(setup_text(undo.f[i].name + 4, &bad));
@@ -1272,6 +1273,7 @@ int mod_safestart_answer(int keep) {
         } else {
             back = 1;
             romfs |= !strcmp(f->name + 4, "romfs-enabled.txt");
+            pages |= !strncmp(f->name + 4, F_SETTINGS, sizeof F_SETTINGS - 1);
         }
         free(now);
     }
@@ -1293,6 +1295,7 @@ int mod_safestart_answer(int keep) {
     if (!failed) plat_file_delete(path);   // else it is offered again at the next start
     rt_log("safe start: the changes are back%s", ok ? "" : " (not every one)");
     mod_safestart_switched();   // what crashed before may come in now
+    if (pages) mod_data_pages_reread();
     if (romfs) romfs_mods_reload();
     modlib_reread_enabled();   // the F1 menu's Mods tab and the catalog follow the lists
     return ok;

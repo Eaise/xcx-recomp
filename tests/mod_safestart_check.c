@@ -87,7 +87,8 @@ char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad) {
     *bad = is_held(path);
     return *bad ? NULL : (char *)plat_file_read(path, size);
 }
-static int reloads, rereads;
+static int reloads, rereads, page_rereads;
+void mod_data_pages_reread(void) { page_rereads++; }
 void romfs_mods_reload(void) { reloads++; }
 void modlib_reread_enabled(void) { rereads++; }
 static int placed, changed_copy;
@@ -484,7 +485,8 @@ static void settings_and_order(void) {
     CHECK(start() && mod_safestart_offer(&o) && o.settings.count == 1 && !strcmp(o.settings.name[0], "Mod One"));
     CHECK(!o.off.count && !o.on.count && !o.updated.count && !o.order && !o.cheats);
     CHECK(set_is("one", "speed=1\n") && same("romfs-enabled.txt", "one\ntwo\n"));
-    CHECK(mod_safestart_answer(0) == 1 && set_is("one", "speed=900\n"));
+    page_rereads = 0;
+    CHECK(mod_safestart_answer(0) == 1 && set_is("one", "speed=900\n") && page_rereads == 1);   // or the open page would save the old values over them
     // a settings file that wasn't there: gone again, and back with the undo
     good_start();
     set_put("two", "level=3\n");
@@ -1731,7 +1733,7 @@ int main(int argc, char **argv) {
     CHECK(!mod_safestart_offer(&o));
     CHECK(same("enabled.txt", "# Lua mods\ngood\nbadlua\n"));
     CHECK(same("romfs-enabled.txt", "tweaks\r\nbaddata\nbadlua\n"));
-    CHECK(reloads == 1 && rereads == 1);
+    CHECK(reloads == 1 && rereads == 1 && !page_rereads);
 
     // the next start begins with them (their Lua side waited for it) and crashes again: offered again; kept off
     CHECK(!start());
