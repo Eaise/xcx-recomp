@@ -44,6 +44,7 @@
 // (romfs_mods_priority), which says why. So is a mod that gives something it adds a number of its own
 // (mod_strict_refused, runtime/mod_strict.c). Each rebuild decides once per mod (romfs_mods_unmet), and everything that
 // reads the enabled mods uses that verdict until the next one.
+#include "mod_boot.h"
 #include "mod_data_pages.h"
 #include "mod_id_rule.h"
 #include "mod_ids.h"
@@ -435,6 +436,7 @@ static int judge_again;   // a mod's verdict needs the game's tables, which the 
 // over: the nover mods past MOD_CAP, a line each (NULL: none).
 static void write_status(const Judged *j, int n, const char *over, int nover) {
     size_t cap = 200 + (size_t)n * (sizeof j->id + sizeof j->why + 120) + (size_t)nover * 200;
+    if (mod_boot_without_mods()) return;   // the file keeps what the last start with mods said
     char *text = malloc(cap), path[4200];
     if (!text) return;
     size_t w = (size_t)snprintf(text, cap, "# Written by xcx.exe at each look at romfs-enabled.txt: mod, state, reason\n");
@@ -711,7 +713,7 @@ static void check(int look) {
         static char buf[LIST_CAP + 2];   // under check_lock
         snprintf(path, sizeof path, "%s/romfs-enabled.txt", root);
         int64_t len = -1;
-        PlatFile *f = plat_file_open(path);
+        PlatFile *f = mod_boot_without_mods() ? NULL : plat_file_open(path);   // without mods: as if there were no list
         if (f) {
             len = plat_file_pread(f, buf, LIST_CAP + 1, 0);
             plat_file_close(f);
@@ -1616,8 +1618,14 @@ static int read_enabled(char (*ids)[65], int cap, int loaded) {
 
 const char *romfs_mods_dir(void) { return mods_root() ? root : NULL; }
 
-int romfs_mods_enabled(char (*ids)[65], int cap) { return mods_root() ? read_enabled(ids, cap, 1) : 0; }
-int romfs_mods_numbered(char (*ids)[65], int cap) { return mods_root() ? read_enabled(ids, cap, 2) : 0; }
+// Which mods run: none in a start without mods (mod_boot.h). romfs_mods_priority and the switches below are the player's
+// own list, which stays as it is.
+int romfs_mods_enabled(char (*ids)[65], int cap) {
+    return mods_root() && !mod_boot_without_mods() ? read_enabled(ids, cap, 1) : 0;
+}
+int romfs_mods_numbered(char (*ids)[65], int cap) {
+    return mods_root() && !mod_boot_without_mods() ? read_enabled(ids, cap, 2) : 0;
+}
 uint32_t romfs_mods_generation(void) { return __atomic_load_n(&generation, __ATOMIC_RELAXED); }
 
 void romfs_mods_reload(void) {
@@ -2141,6 +2149,7 @@ int romfs_mods_premerge_state(void) {
 }
 
 int romfs_mods_next(void) {
+    if (mod_boot_without_mods()) return ROMFS_NEXT_LATER;
     maybe_reload();
     next_look();
     plat_mutex_lock_shared(&lock);

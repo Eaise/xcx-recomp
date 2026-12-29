@@ -514,6 +514,9 @@ int main(void) {
     verify(MADE() == ROMFS_NEXT_MADE && (prepared == one || !strncmp(prepare_said, "a=a/romfs/bdat/x.bdat level", 27)),
            "made again, for the one mod left (whether one mod's file is merged is the merge's to say)");
     verify(romfs_mods_in_tables("a") && !romfs_mods_in_tables("b"), "only a loaded mod with tables is in them");
+    mod_boot_off_now = 1;
+    verify(romfs_mods_next() == ROMFS_NEXT_LATER, "a start without mods merges nothing");
+    mod_boot_off_now = 0;
     put("romfs-enabled.txt", "a\nb\n");
     __atomic_store_n(&next_check_ms, 0, __ATOMIC_RELAXED);
     romfs_mods_next_waits(NULL);

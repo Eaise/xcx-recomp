@@ -195,3 +195,5 @@ memory as in the file. It needs no exceptions, guard pages or `longjmp`: each ac
 (`tools/wasm_mod/guard_win.inc`, `guard_linux.inc`).
 
 If the game itself crashes in a module's library all the same, `crash.txt` names the mod ([crash-reports.md](crash-reports.md)).
+When that was at the start, or within a minute of play after the mod was turned on or updated, the next start goes back to the
+[last setup that worked](mod-catalog/problems.md#if-the-game-crashes-after-you-turn-on-a-mod).

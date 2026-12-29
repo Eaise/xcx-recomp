@@ -49,9 +49,11 @@
 //   or under a runtime owner that is always read (mod_state_owner).
 //
 // XCX_MOD_STATE=0 turns it all off (mod ids then reach the game's storage, as without this file).
+#include "mod_boot.h"
 #include "mod_state.h"
 #include "mod_variants.h"
 #include "mod_ids.h"
+#include "mod_safestart.h"
 #include "mod_settings.h"
 #include "cfg.h"
 #include "dispatch.h"
@@ -2455,6 +2457,7 @@ void mod_state_menu_load(void) {
     // The world loads again, as after the title: until its files load, a moved save time is not followed, and
     // simulated online (runtime/sim_online.c, sim_online_poll) leaves its squad, with mod state off too.
     romfs_mods_load_started();
+    mod_safestart_save_loads();
     if (!enabled()) return;
     plat_mutex_lock(&lock);
     // The save loaded is the slot the Load screen read last (it reads the chosen slot again after listing them all).
@@ -2503,7 +2506,18 @@ void mod_state_menu_load(void) {
 static int load_screen;   // the in-game menu's Load screen is up (set on the game thread)
 void mod_state_load_screen(int up) { __atomic_store_n(&load_screen, up, __ATOMIC_RELEASE); }
 
+// A save loads: the title goes with one in the game data. (The newest one is there at the title too, and its mod state can be applied
+// there, but nobody has picked it yet. A New Game has no save time.) With the mod state off too.
+static void save_from_title(void) {
+    static int at_title;
+    const int title = romfs_mods_at_title();
+    const uint64_t gd = at_title && !title ? LD64(GAMEDATA_PTR) : 0;
+    if (gd && LD32(gd + GD_SAVE_TIME)) mod_safestart_save_loads();
+    at_title = title;
+}
+
 void mod_state_update(void) {
+    save_from_title();
     if (!enabled()) return;
     uint64_t now_ms = plat_now_ms();
     int sample = now_ms >= next_sample;
@@ -2658,6 +2672,7 @@ static int caps_published;   // mod_capabilities_publish has run: a later switch
 // read_capabilities), which can't know what a build has. Written whole through a temp file and a rename.
 static PlatMutex caps_file_lock = PLAT_MUTEX_INIT;
 static void caps_write(void) {
+    if (mod_boot_without_mods()) return;   // the mods folder stays as it is
     const char *dir = romfs_mods_dir();
     char path[1300];
     if (!dir || snprintf(path, sizeof path, "%s/capabilities.txt", dir) >= (int)sizeof path) return;

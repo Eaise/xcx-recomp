@@ -340,8 +340,9 @@ static ModFileItem *file(const char *name, int is, const char *id = NULL, const 
 
 static bool bar_waits;   // the restart bar has something to say
 bool catalog_restart_bar(float, bool) {
-    if (bar_waits) ImGui::TextUnformatted("[restart bar]");
-    return bar_waits;
+    if (!bar_waits && !mod_boot_without_mods()) return false;
+    ImGui::TextUnformatted(mod_boot_without_mods() ? "[without mods]" : "[restart bar]");
+    return true;
 }
 
 void opt_section(const char *) {}
@@ -1513,6 +1514,28 @@ static void the_banner_comes_whole() {
     covers_wait = pad_page = false;
 }
 
+// A start without mods: its line stays above the strip of an install, which takes only the restart bar's place, and no mod is
+// said to run.
+static void without_mods_the_line_stays() {
+    start();
+    bar_waits = true;
+    go("avail-a");
+    check(times("[restart bar]") == 1 && marks() == 2 && !seen("Next start"), "a usual start: the restart bar, and a check mark on each of the two mods that are on");
+    press(X);
+    check(!seen("[restart bar]") && seen("Installing 1 of 1"), "the strip takes the bar's place");
+    start();
+    mod_boot_off_now = 1;
+    go("avail-a");
+    check(times("[without mods]") == 1 && times("Next start") == 2 && !marks(), "without mods: the line, and Next start on the cards of the mods that are on");
+    press(X);
+    check(times("[without mods]") == 1 && seen("Installing 1 of 1") && find_text("[without mods]")->y < find_text("Installing 1 of 1")->y, "the line stays above the strip");
+    catalog_window_hide();
+    pad_page = true;
+    frames(4);
+    check(seen("On from the next start with mods") && !seen("On now") && times("Next start") == 2 && !marks(), "F1 > Mods says so too");
+    pad_page = false, bar_waits = false, mod_boot_off_now = 0;
+}
+
 static void a_check_mark_says_on() {
     start();
     go("gamma");
@@ -1819,6 +1842,7 @@ int main(void) {
     a_check_mark_says_on();
     collections_hear_of_switches();
     collections_say_what_x_does();
+    without_mods_the_line_stays();
     a_question_keeps_its_mods();
     filters_at_the_opening();
     a_pads_search();

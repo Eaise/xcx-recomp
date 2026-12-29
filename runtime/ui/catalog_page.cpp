@@ -35,6 +35,7 @@
 #include "ui/catalog_queue.h"
 #include "ui/catalog_settings.h"
 #include "ui/catalog_tutorial.h"
+#include "ui/catalog_mods_off.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -979,7 +980,7 @@ static Bar bar_of(const CatRow *r) {
         snprintf(b.line, sizeof b.line, "%s", r->making == 2 ? r->fyi : menu_text(UI_CAT_P_MAKING_LINE));   // files: how far they are
     } else if (r->on) {
         b.sw = 1, b.sw_right = true;
-        snprintf(b.head, sizeof b.head, "%s", menu_text(UI_MENU_ON));
+        snprintf(b.head, sizeof b.head, "%s", menu_text(mod_boot_without_mods() ? UI_CAT_RESCUE_ON_NEXT : UI_MENU_ON));
         b.head_col = kOnText;
         if (ours) snprintf(b.line, sizeof b.line, "%s", menu_text(UI_CAT_P_BUILTIN_LINE));
         else {

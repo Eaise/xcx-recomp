@@ -17,6 +17,7 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
 | Turn on several mods that go well together | [Collections](mod-catalog/setups.md) |
 | Choose which mod wins when two clash | [Load order](#load-order) |
+| Find out why a mod or the game doesn't work | [When something goes wrong with a mod](mod-catalog/problems.md) |
 
 ## The Mods page
 
@@ -27,6 +28,8 @@ F1 > **Mods** is where you start:
 - **On now**: the mods that are on. A opens a mod's page, X turns it off. With more than twelve, the last row opens the catalog
   with all of them.
 - **Mods folder**: where it is, and a button to look for mods you copied in.
+- **Back to the last setup that worked** and **Restart without mods**, for when a mod causes
+  [trouble](mod-catalog/problems.md).
 
 Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
 

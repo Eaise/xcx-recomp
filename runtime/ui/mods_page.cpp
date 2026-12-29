@@ -32,6 +32,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #include "test_hooks.h"
 #include "imgui_internal.h"   // SetFocusID, NavMoveRequestCancel
 #include "ui/option_rows.h"   // opt_section: the menu's section heading
+#include "ui/catalog_mods_off.h"   // the last rows: back to the last good setup, Restart without mods
 #include "ui/catalog_window.h" // the launch pad at the top of the page
 #include "ui/catalog_page.h"   // a Lua mod's menu entry opens its page
 #include "ui/catalog_folder.h"   // the mods folder: its path, Open, Look for new mods
@@ -947,6 +948,8 @@ void mods_page(float scale,float bottom,bool focus_first) {
         // Lua mod author mode (docs/lua-mods.md): said at the top, where nobody misses it
         if(rt_mods_author_on()){ImGui::PushTextWrapPos(0);ImGui::TextColored(ImVec4(1.0f,0.85f,0.4f,1),"%s",menu_text(UI_MODS_AUTHOR_MODE));ImGui::PopTextWrapPos();}
         folder_part(scale);   // the library itself is in the catalog
+        ImGui::Spacing();
+        catalog_mods_off_row(scale);
         }
     }
     ImGui::EndChild();

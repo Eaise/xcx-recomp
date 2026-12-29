@@ -46,10 +46,20 @@ static void page(void) {
     add("size", MOD_INTEGER, 1, 9, 4);
 }
 
+// Who asked to hear of each file that is written (mod_settings_on_save): once for each, and never for one that wasn't.
+static int heard, wrong;
+static const ModView *heard_page;
+static void hear(const char *id, const ModView *page) { heard++, heard_page = page, wrong |= strcmp(id, "demo") != 0; }
+static void heard_is(int want, const ModView *page) {
+    if (heard != want || (want && heard_page != page) || wrong) printf("heard %d, not %d\n", heard, want), exit(3);
+    heard = 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     setvbuf(stdout, NULL, _IONBF, 0);
     mod_ui_reset(argv[1]);
+    mod_settings_on_save(hear);
 #ifdef _WIN32
     HANDLE held = INVALID_HANDLE_VALUE;
 #endif

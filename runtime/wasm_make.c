@@ -34,7 +34,7 @@ static int running, ending;  // a worker runs (written under lock); the game end
 static int makes;            // 0: nothing is made in this run
 static int cancel;           // the builder's run is not wanted any more: its mod was switched off or removed
 static Module *current;      // under lock: what the worker makes
-static void (*on_end)(void);   // wasm_make_init's; set before the first library
+static void (*on_end)(int made);   // wasm_make_init's; set before the first library
 
 static int stopping(void) { return __atomic_load_n(&ending, __ATOMIC_ACQUIRE); }
 static int unwanted(void) { return stopping() || __atomic_load_n(&cancel, __ATOMIC_ACQUIRE); }
@@ -287,7 +287,7 @@ static void worker(void *none) {
         __atomic_store_n(&cancel, 0, __ATOMIC_RELEASE);
         plat_mutex_unlock(&lock);
 
-        int ok = 1;
+        int ok = 1, now = 0;   // now: made in this run
         why[0] = 0;
         const uint64_t began = plat_now_ms();
         if (!cut) ok = again || say(why, "The PC is out of memory.");
@@ -299,7 +299,7 @@ static void worker(void *none) {
         else if (again ? other_compiler(w, sha) : !wasm_lib_there(sha)) {
             const uint64_t t0 = plat_now_ms();
             ok = make(w, path, sha, why);
-            made |= ok;
+            made |= ok, now = ok;
             if (ok) rt_log("wasm mods: %s: made ready in %.1f s", brief(path), (double)(plat_now_ms() - t0) / 1000);
             else if (!stopping()) rt_log("wasm mods: %s: %s%s", brief(path), again ? "not made again with the new compiler: " : "", why);
         }
@@ -314,7 +314,7 @@ static void worker(void *none) {
         plat_mutex_unlock(&lock);
         if (same) {
             romfs_mods_reload(), romfs_mods_check_files();   // the mods are judged again, now
-            if (on_end) on_end();                            // then their scripts
+            if (on_end) on_end(now);                         // then their scripts
         }
         plat_mutex_lock(&lock);
     }
@@ -548,7 +548,7 @@ static void unmake(const char *dir, const char *now) {
     if (!o.any) mod_make_remove(builder);
 }
 
-void wasm_make_init(int on, void (*ended)(void)) {
+void wasm_make_init(int on, void (*ended)(int made)) {
     on_end = ended;
     static const RomfsModsBuilder b = {state, again, switched_off, files, making, unmake};
     makes = on;

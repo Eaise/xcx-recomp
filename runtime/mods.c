@@ -1,6 +1,7 @@
 // Ordinary-game lifecycle adapter. Lua executes only on this dedicated host thread.
 #include "mods.h"
 #include "mod_internal.h"
+#include "mod_boot.h"
 #include "mod_game.h"
 #include "mod_in_play.h"
 #include "mod_library.h"
@@ -118,6 +119,7 @@ void rt_mods_start(void) {
         if(s && (size_t)(s-settings)+14<sizeof settings)strcpy(s+1,"mod-settings");else settings[0]=0;
     }
     mod_ui_reset(settings);
+    if (mod_boot_without_mods()) return;   // the list of Lua mods that run is empty, not unknown (mod_ui_started); what is switched waits
     char root[4096]; const char *configured=getenv("XCX_MOD_DIR");
     if (configured) {
 #ifdef _WIN32

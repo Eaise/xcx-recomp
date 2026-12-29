@@ -180,6 +180,13 @@ void rt_log(const char *fmt, ...) {
     }
 }
 void rt_mods_shutdown(void) {}
+// XCX_TEST_SWITCHES: the safe start hears of a change, and whether the data mods were read again since the one before ("heard 0").
+static uint32_t read_before;
+void mod_safestart_switched(void) {
+    const uint32_t now = romfs_mods_generation();
+    if (getenv("XCX_TEST_SWITCHES")) printf("heard %d\n", now != read_before);
+    read_before = now;
+}
 // A co-op room (runtime/online_route.c stands behind mod_room_on) and what a mod's folder says of co-op, from its mod.json. The steps "room on",
 // "room off", and "room late": one that opens right after the next look at it, as while a switch is under way.
 static int room, room_looks;

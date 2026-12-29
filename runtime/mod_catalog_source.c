@@ -1070,6 +1070,8 @@ static void changed(void) {
     plat_mutex_unlock(&lock);
 }
 
+void cat_lists_changed(void) { changed(); }
+
 int cat_folded_row(const char *mod_id) {
     int row = -1;
     if (!started || !mod_id) return -1;

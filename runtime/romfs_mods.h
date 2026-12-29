@@ -174,10 +174,10 @@ int romfs_mods_premerge(void);
 // bdat_merge_next_status, bdat_merge_next_mod_tag).
 int romfs_mods_premerge_state(void);
 // For the mod catalog, what the next start's data tables will be: as this run's (SAME: bdat_merge_overlaps holds), made
-// ahead (MADE: bdat_merge_next_overlaps), or not known yet (CHECKING). A change of the list, a mod's files, a version that waits or a
+// ahead (MADE: bdat_merge_next_overlaps), not known yet (CHECKING), or not to be known in this run, one without mods (LATER). A change of the list, a mod's files, a version that waits or a
 // next-start setting leads to one merge ahead once nothing has changed for a moment, on a thread of its own, below normal priority.
 // Asked over and over by a worker thread while the catalog is open (it may read the mods' settings), never by the menu's.
-enum { ROMFS_NEXT_SAME, ROMFS_NEXT_CHECKING, ROMFS_NEXT_MADE };
+enum { ROMFS_NEXT_SAME, ROMFS_NEXT_CHECKING, ROMFS_NEXT_MADE, ROMFS_NEXT_LATER };
 int romfs_mods_next(void);
 // With MADE: 1 for a mod that merge says nothing of, as its version that waits, or its variants for the next start, can't be judged yet.
 int romfs_mods_next_unknown(const char *id);

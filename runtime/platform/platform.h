@@ -505,6 +505,7 @@ int plat_clipboard_set(const char *utf8);                 // replaces the clipbo
 // functions are gfx_window_sdl.c's: SDL wants its video thread for them, which they wait for a short while at most.
 size_t plat_clipboard_get(char *out, size_t cap);
 int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+int plat_left_shift_down(void);                         // the key is down now, in whatever window (0 where that can't be read)
 int plat_open_url(const char *url);                     // opens an https:// link in the default browser; 1 when started
 // Starts the program exe with args (NULL-terminated, not counting exe itself; may be NULL) in the folder cwd (NULL: this
 // process's), with this process's environment and no window of its own, detached: it outlives this process, inherits
