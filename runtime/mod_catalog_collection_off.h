@@ -21,6 +21,9 @@ void cat_collection_notes_add(const CatCollection *c, const char (*ids)[CAT_ID],
 // A noted mod that is installed and off was turned off since, by the player or something else: it leaves its note, so turned on again
 // it is the player's own. One that is not installed stays noted. Cheap while the rows are the same: may be called each frame.
 void cat_collection_notes_watch(void);
+// The watch passes over the rows there are now and looks at the next set: these say mods are off that are being turned back
+// on (the safe start's answer), so they would leave their notes though the player never switched them.
+void cat_collection_notes_skip(void);
 // The mods c's note holds, into out (at most cap); returns how many there are, 0 without a note. A note belongs to the
 // collection's id and the mod that ships it: one of the same id from another mod has none.
 int cat_collection_noted(const CatCollection *c, char (*out)[CAT_ID], int cap);
