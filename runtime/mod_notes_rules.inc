@@ -311,6 +311,7 @@ static const Key POSITIONS_KEYS[] = {
     {NULL, NULL, 0}};
 static const Spec POSITIONS = {.kind = K_OBJECT, .effect = MOD_EFFECT_VALUE, .keys = POSITIONS_KEYS};
 static const Spec API = {.kind = K_WHOLE, .effect = MOD_EFFECT_SCRIPT, .lo = 1, .hi = 2};
+static const Spec BUILD = {.kind = K_WORD, .effect = MOD_EFFECT_MOD, .words = "|facial-hair|"};
 static const Key TOP_KEYS[] = {
     {"id", &TOP_ID, 0},
     {"name", &T96, 0},
@@ -333,6 +334,7 @@ static const Key TOP_KEYS[] = {
     {"menu", &ANY, 0},
     {"positions", &POSITIONS, 0},
     {"api", &API, 0},
+    {"build", &BUILD, 0},
     {"features", &FEATURES, 0},
     {"options", &OPTIONS, 0},
     {"variants", &VARIANTS, 0},

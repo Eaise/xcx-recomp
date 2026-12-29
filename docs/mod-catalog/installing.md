@@ -5,8 +5,8 @@ Part of [the Mod Catalog's guide](../mod-catalog.md).
 | Where the mod is | What to do |
 | --- | --- |
 | In the community library | [Install it from its card](#from-the-library) |
-| On a site such as GameBanana, listed in the catalog | [Download it there, then add the file in XCX Setup](#from-another-site) |
-| A zip or RAR file that isn't listed | add it in [XCX Setup's Mods tab](../installer.md#mods) |
+| On a site such as GameBanana, listed in the catalog | [Download it there, then install it from the catalog](#from-another-site) |
+| A zip, RAR or 7z file | [Install from a file](#install-from-a-file) |
 | A folder | [Copy it in by hand](#copying-a-mod-in-by-hand) |
 
 ## From the library
@@ -45,11 +45,50 @@ Some mods in the list are downloaded from their author's own page. Their card sa
 
 1. Press X on the card. **Open page** opens the page in your browser, and **Copy link** copies its address.
 2. Download the file.
-3. Close the game, open XCX Setup's [Mods tab](../installer.md#mods) and add the file there. The mod then has its own card in
-   the catalog.
+3. Come back to the game. Once the file is in your Downloads folder, the button changes to **Install**.
+
+The catalog finds the file by its contents, so its name doesn't matter. When the file there isn't the one the library lists,
+the mod's page says so: the download may not be complete, or there is a newer version.
+
+A mod in parts shows on its page which parts are here and which are still to download, each with its own page on the **Parts**
+tab. You don't need all of them.
 
 Once it is installed, the button beside the author's name (**Open its GameBanana page**, say) takes you back there, for the
 full description, its versions and its comments. With a controller or the keyboard: Up from the tabs and the switch.
+
+## Install from a file
+
+For a mod that isn't in the library, or one somebody sent you. In the grid, press **Install from a file** at the bottom right
+(View or - on a controller, I on a keyboard). It lists the newest zip, RAR and 7z files in your Downloads folder and in
+`mods`. Choose one.
+
+![Install from a file: a list of archives from the Downloads folder](../images/mod-catalog-from-file.webp)
+
+The catalog looks inside and asks before it installs anything. It says:
+
+- how many files are for the game, and what it leaves out, such as documents and code made for the console;
+- files that match nothing in the game, and so do nothing;
+- cheats, if the file has some;
+- when the mod was made for an older version of the game, and what it lacks. You can install it all the same.
+
+**Show the files** lists them all. **Install and turn on** or **Install only** go on. The downloaded file stays where it is.
+
+- **An archive with several versions** asks which one you want.
+- **Another version of a mod you have** can update it, or be installed as a separate mod.
+- **A mod the library lists** is recognized, and gets its name and updates from there.
+- **A mod that isn't in the library** says **Not checked by the mod library**. Install those only from people you trust.
+
+A mod that runs code of its own (a script, a module that draws, or a page) can't be installed from a file, and the catalog says so. It
+comes from the library, or you [copy its folder in](#copying-a-mod-in-by-hand).
+
+| When it says | Do this |
+| --- | --- |
+| The archive is damaged | download it again |
+| The archive is locked with a password | unpack it with the password, and copy the folder in by hand |
+| The file is one piece of an archive in several files | get all the pieces, unpack them, and pack the result as one zip |
+| The archive only holds another archive | unpack it once, and use the one inside |
+| The zip has a file that is too large to unpack | unpack it, and pack it again as a 7z |
+| The archive is for another game, or has no files of this game | it can't be used here |
 
 ## Copying a mod in by hand
 

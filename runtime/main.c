@@ -1,5 +1,6 @@
 #include "mod_archive.h"
 #include "mod_boot.h"
+#include "mod_catalog_ask.h"
 #include "mod_check.h"
 #include "mods.h"
 #include "mod_wasm.h"
@@ -1230,6 +1231,7 @@ static const char USAGE[] =
     "  --no-mods         this one start without any mod; the mods, their settings and the saves stay as they are\n"
     "  --exefs DIR, --romfs DIR, --profile DIR\n"
     "                    the game's ExeFS, RomFS and save folders (default: exefs/, romfs/, profile/ beside the exe)\n"
+    "  --mod-catalog     open the mod catalog on Collections once, at the title screen\n"
     "  --help            this text\n"
     "\n"
     "modes (none: play the game):\n"
@@ -1424,6 +1426,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--shot")) {
             if (++i == argc) return usage(argv[0]);
             cfg.shot = argv[i];
+        } else if (!strcmp(argv[i], "--mod-catalog")) {
+            catalog_ask();   // the catalog opens on Collections once, at the title screen (mod_catalog_ask.h)
         } else if (!strcmp(argv[i], "--no-mods")) {
             no_mods = 1;
         } else if (!mode && !strncmp(argv[i], "--", 2)) {

@@ -8,14 +8,17 @@
 #include "imgui.h"
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 
 extern "C" {
 #include "mod_catalog_job.h"
 #include "mod_catalog_queue.h"
 #include "mod_catalog_source.h"
+#include "mod_found.h"
 #include "mod_library.h"
 #include "platform/platform.h"
+#include "test_hooks.h"
 #include "ui_plural.h"
 #include "ui_text.h"
 }
@@ -26,17 +29,13 @@ static float px(float v, float scale) { return roundf(v * scale); }
 
 using kit::megabytes;
 
-// A mod that runs a script of someone else's.
-static bool runs_script(int row) {
-    const CatRow *r = cat_row(row);
-    return r && (r->flags & CAT_F_LUA) && !(r->flags & CAT_F_BUILTIN);
-}
-
 // ---- the question
 
 static struct {
     bool want, up;      // open it; it waits for an answer
     char id[CAT_ID];    // the mod
+    char name[CAT_NAME];   // ... of files
+    bool files;         // from the files the player downloaded (mod_catalog_found.h)
     bool update;        // it is here: its new version, on or off as it is
     CatGetPlan plan;
     bool can;           // plan is one that can be had
@@ -51,6 +50,7 @@ static bool look_again(void) {
     g_q.gen = cat_generation();
     g_q.main = cat_find(g_q.id);
     if (g_q.main < 0) return false;
+    if (g_q.files) return g_q.can = cat_own_plan(g_q.main, &g_q.plan) != 0;
     if (g_q.update) {
         g_q.can = cat_get_update(g_q.main, &g_q.plan) != 0;
         if (g_q.can && !g_q.plan.n) return false;   // it came another way
@@ -67,7 +67,7 @@ bool catalog_queue_ask(int row) {
     cat_queue_status(&s);
     if (cat_queue_waits(r->id) || (cat_row_job(row, &job) == CAT_JOB_INSTALLING && !s.canceled)) return true;   // it is on its way
     snprintf(g_q.id, sizeof g_q.id, "%s", r->id);
-    g_q.update = false;
+    g_q.update = g_q.files = false;
     look_again();
     const bool here = !(r->flags & CAT_F_AVAILABLE);
     if (here && (!g_q.can || !g_q.plan.fetch)) return false;
@@ -83,7 +83,7 @@ void catalog_queue_update(int row) {
     CatJob job;
     if (!r || !(r->flags & CAT_F_UPDATE) || cat_queue_waits(r->id) || cat_row_job(row, &job) == CAT_JOB_INSTALLING || job.state == CAT_JOB_UPDATING) return;
     snprintf(g_q.id, sizeof g_q.id, "%s", r->id);
-    g_q.update = true;
+    g_q.update = true, g_q.files = false;
     if (!look_again()) return;
     if (g_q.can && g_q.plan.n == 1 && !g_q.plan.off_n && !g_q.plan.on_why[0]) {
         cat_queue_add(&g_q.plan, r->on);
@@ -92,6 +92,42 @@ void catalog_queue_update(int row) {
     g_q.want = true, g_q.open_failed = false, g_q.copied = 0;
     rt_log("catalog: asks about updating %s: %d to download, %d go off%s%s", r->id, g_q.plan.fetch, g_q.plan.off_n, g_q.can ? "" : ", can't be had: ",
            g_q.can ? "" : g_q.plan.cant_id);
+}
+
+void catalog_queue_downloads(void) {
+    static bool once;
+    if (!once && TEST_HOOKS_ON()) {   // a scripted run never reads the player's own Downloads folder
+        const char *folder = test_key("XCX_CATALOG_DOWNLOADS");
+        mod_found_downloads(folder ? folder : "");
+    }
+    once = true;
+}
+
+const CatOwn *catalog_queue_own(int row) {
+    catalog_queue_downloads();
+    return cat_own_show(row);
+}
+
+// The mod or its files went away before they were installed: the queue's note says so.
+static void files_gone(void) { cat_queue_add_files(&g_q.plan, 0, g_q.id, g_q.name, NULL); }
+
+// The files of the plan to the queue; the player said yes.
+static void add_files(bool turn_on) {
+    const CatRow *r = cat_row(g_q.main);
+    cat_queue_add_files(&g_q.plan, turn_on, r->id, r->name, cat_own_files(g_q.main, &g_q.plan));
+}
+
+void catalog_queue_files(int row) {
+    const CatRow *r = cat_row(row);
+    CatJob job;
+    if (!r || cat_queue_waits(r->id) || cat_row_job(row, &job) == CAT_JOB_INSTALLING || job.state == CAT_JOB_UPDATING) return;
+    snprintf(g_q.id, sizeof g_q.id, "%s", r->id), snprintf(g_q.name, sizeof g_q.name, "%s", r->name);
+    const CatOwn *o = cat_own(row);
+    g_q.files = true, g_q.update = o && o->newer && o->newer == o->found;
+    if (!look_again()) return files_gone();
+    if (g_q.update) return add_files(false);   // on or off as it is: nothing to ask
+    g_q.want = true, g_q.open_failed = false, g_q.copied = 0;
+    rt_log("catalog: asks about installing %s: %d downloaded files", r->id, g_q.plan.n);
 }
 
 static void gap(float h, float scale) { ImGui::Dummy(ImVec2(0, px(h, scale))); }
@@ -111,7 +147,7 @@ static void item_row(const CatGetItem &it, bool main, float scale) {
         snprintf(right, sizeof right, menu_text(size[0] ? update ? UI_CAT_QUEUE_UPDATED : UI_CAT_QUEUE_NEEDED
                                                         : update ? UI_CAT_QUEUE_UPDATED_PLAIN : UI_CAT_QUEUE_NEEDED_PLAIN), size);
     }
-    if (it.act != CAT_GET_ON && runs_script(cat_find(it.id))) {
+    if (it.act != CAT_GET_ON && cattab::runs_script(cat_find(it.id))) {
         char rest[sizeof right];
         snprintf(rest, sizeof rest, "%s", right);
         snprintf(right, sizeof right, "%s%s%s", menu_text(UI_CAT_SETS_RUNS_SCRIPT), rest[0] ? "   " : "", rest);
@@ -164,23 +200,23 @@ static int plan_body(const CatGetPlan &p, bool more, float scale) {
     const CatRow *r = cat_row(g_q.main);
     const bool here = !(r->flags & CAT_F_AVAILABLE);
     char t[700], num[24];
-    snprintf(t, sizeof t, menu_text(g_q.update ? UI_CAT_QUEUE_ASK_UPDATE : here ? UI_CAT_CONFIRM_ON : UI_CAT_QUEUE_ASK), r->name);
+    snprintf(t, sizeof t, menu_text(g_q.update ? UI_CAT_QUEUE_ASK_UPDATE : here && !g_q.files ? UI_CAT_CONFIRM_ON : UI_CAT_QUEUE_ASK), r->name);
     kit::centered(t, look::kText);
     kit::rule(scale);
     if (more) kit::centered(menu_text(UI_CAT_QUEUE_MORE_NOW), kit::kHealthNote);
-    const int needed = here && !g_q.update ? p.fetch : p.fetch - 1;
+    const int needed = g_q.files ? 0 : here && !g_q.update ? p.fetch : p.fetch - 1;
     size_t k = 0;
     if (needed)
         k = (size_t)snprintf(t, sizeof t, menu_text(ui_plural_id(menu_lang(), needed, UI_CAT_QUEUE_NEEDS_ONE, UI_CAT_QUEUE_NEEDS)), needed);
     t[k] = 0;
-    if (p.bytes) {
+    if (p.bytes && !(g_q.files && p.n == 1)) {   // its row says it
         if (k) t[k++] = ' ';
         snprintf(t + k, sizeof t - k, menu_text(UI_CAT_QUEUE_IN_ALL), megabytes(p.bytes, num));
     }
     if (t[0]) kit::centered(t, look::kText);
     gap(10, scale);
     const int shown = p.n > SHOWN ? SHOWN - 1 : p.n;
-    for (int i = 0; i < shown; i++) item_row(p.item[i ? i - 1 : p.n - 1], !i, scale);   // the mod itself, then what it needs
+    for (int i = 0; i < shown; i++) item_row(p.item[g_q.files ? i : i ? i - 1 : p.n - 1], g_q.files || !i, scale);   // the mod itself, then what it needs
     if (p.n > shown) {
         snprintf(t, sizeof t, menu_text(UI_CAT_QUEUE_AND_MORE), p.n - shown);
         kit::centered(t, kit::kDim);
@@ -221,7 +257,7 @@ static void question(float scale) {
     if (changed && !g_q.want && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {   // the queue asks about its own again
         const CatGetPlan *p = cat_queue_plan();
         snprintf(g_q.id, sizeof g_q.id, "%s", p->item[p->n - 1].id);
-        g_q.update = p->item[p->n - 1].act == CAT_GET_UPDATE;
+        g_q.update = p->item[p->n - 1].act == CAT_GET_UPDATE, g_q.files = false;
         g_q.open_failed = false, g_q.copied = 0;
         if (look_again()) g_q.want = true;
         else cat_queue_answer(CAT_QUEUE_YES);   // gone, or here by now: the queue finds that out itself, and its note says it
@@ -234,6 +270,7 @@ static void question(float scale) {
     if (of_queue && strcmp(of_queue->item[of_queue->n - 1].id, g_q.id)) of_queue = NULL;
     if (done) {
         if (of_queue) cat_queue_answer(CAT_QUEUE_YES);
+        else if (g_q.files) files_gone();
     } else if (!g_q.can) {
         done = cant_body(scale) || kit::cancelled();
         if (done && of_queue) cat_queue_answer(CAT_QUEUE_NO);
@@ -244,6 +281,7 @@ static void question(float scale) {
         if (done) {
             rt_log("catalog: install %s: %s", g_q.id, answer == CAT_QUEUE_NO ? "canceled" : answer == CAT_QUEUE_YES_ON ? "and turn on" : "only");
             if (of_queue) cat_queue_answer(answer);
+            else if (g_q.files && answer != CAT_QUEUE_NO) add_files(answer == CAT_QUEUE_YES_ON);
             else if (answer != CAT_QUEUE_NO) cat_queue_add(&g_q.plan, g_q.update ? cat_row(g_q.main)->on : answer == CAT_QUEUE_YES_ON);
         }
     }

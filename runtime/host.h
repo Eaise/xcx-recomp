@@ -174,6 +174,9 @@ uint32_t mem_unmap_physical(uint64_t a, uint64_t n);                            
 void mem_alias_runs(uint64_t lo, uint64_t hi, void (*fn)(void *ctx, uint64_t a, uint64_t n), void *ctx);
 // Copies n bytes at a when every page of them is mapped in the alias region (not a moved thread stack); 0 otherwise.
 int mem_alias_read(uint64_t a, void *out, size_t n);
+// Sets bits in the u32 at a while the u32 at guard, masked, is value, both in one mapped page or two of the alias region:
+// 1, or 0 with nothing written. For an object the game may have freed: no page is unmapped between the check and the write.
+int mem_alias_or32_if(uint64_t a, uint32_t bits, uint64_t guard, uint32_t mask, uint32_t value);
 int mem_info(uint32_t id, uint64_t *out);                  // GetInfo memory ids 2-7, 12-17, 21, 22, 28; 0 if not a memory id
 void *mem_kernel_alloc(uint64_t size, uint64_t align);     // zeroed, guest-visible, in the kernel region; align <= 64 KiB
 uint64_t mem_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max);

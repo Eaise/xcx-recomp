@@ -164,6 +164,7 @@ A mod brings its own pictures, in its own folder: one cover and up to 8 gallery 
 |---|---|---|
 | `cover` | 16:9, 1280 x 720 at most | 300 KB at most |
 | `gallery` | 16:9, 1920 x 1080 at most | 500 KB each at most |
+| a collection's `cover` | 16:9, 1920 x 1080 at most | 500 KB at most |
 | `icon` | square, 256 x 256 | |
 | all pictures of a mod together | | 4 MB at most |
 
@@ -185,7 +186,7 @@ and words in the picture don't translate: put them in a caption. Leave controlle
 player's controller and bindings may differ.
 
 **Installing from a zip:** the game and XCX Setup take `mod.json`, `README.md`, `CHANGELOG.md`
-and their translations, `card/`, `pictures/` and
+and their translations, `card/`, `pictures/`, `collections/` and
 [a few more folders](mod-json.md#other-files-and-folders) from beside the zip's `romfs/` folder. A picture in a folder
 with a name of your own is lost.
 
@@ -233,6 +234,16 @@ restarts the game, so it counts those too.
 - A merged mod counts as `never`: its files don't say which mods are in it.
 - A version of XCX Recomp from before this word doesn't start a script mod that has it, and plays a game-file mod in co-op as one with an unknown `coop`.
 
+In a room, or while one is made or joined, such a mod doesn't start either:
+
+- Its switch is refused, in the catalog and on its page, also when something else would turn it on: the switch stays off, with "It isn't for co-op. Turn it on after you leave the co-op room."
+- An update that brings the word to a mod that is on, or going back to a version that has it, waits for the next start of the game.
+- One that is turned on around the switch, in a file on disk or with **Revert to the start-up list**, waits until the room is over and then starts by itself, or with the
+  next start of the game if it needs a restart. Its page says which.
+
+All of them ask `runtime/mod_room.h`. The switch is `modlib_set_enabled` (`runtime/mod_library.c`), and its answer `MODLIB_WHY_COOP_ROOM`: code that turns mods on goes
+through it, and `mod_room_keeps_out(id)` says beforehand what it would answer.
+
 ## Needing and clashing with other mods
 
 ```json
@@ -273,6 +284,39 @@ no range in `depends`, and counts as a conflict for every range in `conflicts`.
 A Lua mod's `requires=` in `mod.ini` counts as `depends` with any version, within the same 16, and the game doesn't start that mod
 while a mod it names is off.
 
+## Collections
+
+A collection is a set of mods that go well together: your own, or anybody's. It is a file in your mod's folder,
+`collections/<id>.json`, and shows on the catalog's **Collections** tab. A mod has up to 4, and each lists up to 64 mods:
+
+```json
+{
+  "format": 1,
+  "id": "mira-skies",
+  "name": "Mira skies",
+  "author": "Mira Modder",
+  "pitch": "Weather, nights and clouds that work well together.",
+  "cover": "card/collection.jpg",
+  "hue": 210,
+  "mods": [{"id": "weather-front", "version": ">=1.4"}, "quiet-nights"],
+  "text": {"fr": {"name": "Le ciel de Mira", "pitch": "Une météo, des nuits et des nuages qui vont bien ensemble."}}
+}
+```
+
+Write `id` as you would a mod's id. The entries of `mods` are written as in `depends`, but each names a whole mod, not one
+part of a mod in parts. `cover` follows the
+[picture rules](#pictures). The card shows two lines of the pitch and ends a longer one with `...`, so put the point first.
+
+Turning a collection on turns on the listed mods that are off, with what they need, after one question. It never turns
+anything off and never changes a setting. Listed mods that aren't installed can be downloaded in the same step when the library
+has them, or the player turns on only what is there. When two collections share an id, the one from the first mod by id wins,
+and the log names the other. The ids `technooerba-core` and `classic-xenoblade-x` are the catalog's own.
+
+A mod can be nothing but collections: a `mod.json` with its `id`, `name` and card, and the `collections/` folder beside it.
+
+Two collections come with the catalog: Core Experience and Classic Xenoblade X. A mod in the category `classic` joins the
+Classic one by itself, and so does one whose id starts with `classic.`.
+
 ## What the game does with these keys now
 
 Every key on this page is optional, and none of them stops a mod from loading, except a wrong `coop` in a mod with a
@@ -282,4 +326,4 @@ script. Three things to know:
   at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
 - **A mod with a `script`** takes only `shared`, `local` or `never` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.
-- **Pictures** are files the game ignores.
+- **Pictures and collections** are files the rest of the game ignores.

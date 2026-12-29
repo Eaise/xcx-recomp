@@ -97,8 +97,10 @@ enum {
                                   // parts, one toggle each
     CAT_F_UPDATE = 1u << 12,      // the library has a newer version than the one installed
     CAT_F_MANUAL = 1u << 13,      // Available, but downloaded from its homepage (the library can't fetch it)
+    CAT_F_CORE = 1u << 16,        // ours: in the catalog's collection "TechnoOerba's Core Experience"
     CAT_F_NO_FILES = 1u << 17,    // CAT_F_DATA by the list it is switched in, but it changes no game files
     CAT_F_UPDATE_PAGE = 1u << 18, // installed, with a newer version on its homepage only (the library can't fetch it)
+    CAT_F_OWN_PAGE = 1u << 19,    // installed, and the library only lists it: its files are on its homepage
     CAT_F_LISTED = 1u << 22,      // installed, and the library lists it (or its entry): once removed, its card stays as Available
     CAT_F_UPDATED = 1u << 23,     // installed, at a newer version than the player saw last (cat_row_seen); never with CAT_F_NEW
 };
@@ -141,7 +143,8 @@ typedef struct {
     int parts;                    // parts the mod groups (library.ini group), 0 = none
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
-    int making;                   // on, and left out only until the game has made the library of its .wasm; fyi says so
+    int making;                   // on, and left out only until the game has made its library (1) or its files (2, fyi has how far); fyi says so
+    int again;                    // on, and its library or files could not be made; health_why says why, cat_again tries once more
     char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
                                   // changes as another mod (mod_catalog_attention.h); "" when none
     char cheat_parts[CAT_LINE];   // an entry in parts: the names of those in Cheats, ", " between (while none is installed, of all the list offers)
@@ -236,6 +239,7 @@ uint64_t cat_generation(void);
 int cat_count(void);
 const CatRow *cat_row(int i);              // NULL out of range
 int cat_find(const char *id);              // the row of a mod id, or -1
+int cat_find_installed(const char *id);    // the same, and -1 for a mod that is only in the library (CAT_F_AVAILABLE)
 // The player has looked at the row's mod at the version it has: it stops being CAT_F_NEW or CAT_F_UPDATED, now and at later
 // starts. Cheap when that is known already.
 void cat_row_seen(int row);
@@ -252,6 +256,8 @@ int cat_picture_path(int row, const char *rel, char *out, size_t cap);
 // Turning an Available row on (CAT_F_AVAILABLE) starts its install from the library: the row stays Available until the
 // install lands, then comes back installed and off.
 int cat_set_on(int row, int on);
+// Asks once more for what could not be made (CatRow.again): 0, or -1 when there is nothing to ask for or the source refused.
+int cat_again(int row);
 // The same for one part of a folded row (CAT_F_PARTS): part is its setting (cat_setting). The other parts stay as they are.
 int cat_set_on_part(int part, int on);
 

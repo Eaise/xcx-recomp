@@ -15,6 +15,7 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
+| Turn on several mods that go well together | [Collections](mod-catalog/setups.md) |
 | Choose which mod wins when two clash | [Load order](#load-order) |
 | Find out why a mod or the game doesn't work | [When something goes wrong with a mod](mod-catalog/problems.md) |
 
@@ -42,6 +43,7 @@ Square and Y is Triangle.
 | Open a mod's page | A | Enter or click |
 | Turn a mod on or off, or install it, on its card or its page | X | Space, or click the switch on its page |
 | Search | Y | Ctrl+F or /, or click the search box |
+| In the grid: [Install from a file](mod-catalog/installing.md#install-from-a-file) | View or - | I |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
 | On a page: from section to section of a long text | up / down on the D-pad | Up / Down |
@@ -152,8 +154,9 @@ the others with a script switch at once ([Lua mods](lua-mods.md) says which), an
 have a page in the game's menu or have rules. The cards of those that wait say **Next start** until then, and putting the change back takes that off again.
 
 Some mods have a part that the game first makes ready for your PC, after an install and after some updates of the game. Their cards say
-**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. If it
-can't be done, the mod's page says why and what to do, such as opening XCX Setup once.
+**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. For some,
+such as Facial Hair Styles, the game makes the mod's files: that takes about a minute, the mod's page says how far it is, and the mod is used from
+the next start ([mod-builds.md](mod-builds.md)). If it can't be done, the mod's page says why and what to do, such as opening XCX Setup once, and has **Try again**.
 
 When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts settings that are
 read when the game starts, and mods that wait for a start after you turned them on or off or updated them. A script mod that
