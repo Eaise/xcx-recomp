@@ -157,6 +157,7 @@ static void read_lib(void) {
         if (strchr(libf, 'K')) r->kept = 1, snprintf(r->kept_version, sizeof r->kept_version, "8");
         r->page_update = strchr(libf, 'W') != NULL;
         r->manual = strchr(libf, 'M') != NULL;
+        r->no_files = strchr(libf, 'N') != NULL;
         if (strchr(libf, 'S')) r->size = strtoull(strchr(libf, 'S') + 1, NULL, 10);
         field(&p, r->part_names, sizeof r->part_names);
         r->installed = strcmp(r->kind, "-") != 0;   // kind "-": in the library, not installed

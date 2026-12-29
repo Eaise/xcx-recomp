@@ -5729,6 +5729,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
+    bool catalog = false;   // the mod catalog is up: a window over the whole game
     if (text) {
         plat_mutex_lock(&text_lock);
         int answer = layout_text(t->width, t->height, scale, pad);
@@ -5754,7 +5755,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         }
         // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
         // is the mod catalog, which otherwise draws in F1's place while it is shown
-        else if (upd_ui_alone() || !catalog_window_draw(scale)) {
+        else if (upd_ui_alone() || !(catalog = catalog_window_draw(scale))) {
             if (upd_ui_alone()) mod_ui_interaction(0);
             else {
                 if (was_boxed && g_tab_request < 0) g_focus_page = g_tab;   // F1's window appears anew: its first row takes the cursor
@@ -5777,6 +5778,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     mod_screen_draw(t);
     mod_toast_draw(t);
     feats_screen_draw(t);   // over the HUD pieces above: the screen hides the game
+    // the catalog's window lets a little through, and the pieces above are over the black it laid under itself: black once more
+    if (catalog) ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)t->width, (float)t->height), IM_COL32(0, 0, 0, 255));
     key_note_draw(t, frame);
     perf_draw(t, scale);
     prep_draw(scale, prep_pct);

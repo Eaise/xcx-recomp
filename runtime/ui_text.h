@@ -746,6 +746,7 @@ typedef enum {
     UI_CAT_CHECK_WASM_FILE,             // %s: why, English
     UI_CAT_CHECK_DRAW_NAME,             // %s: as written
     UI_CAT_CHECK_DRAW_REQUIRES,
+    UI_CAT_CHECK_DRAW_NONE,
     UI_CAT_CHECK_MENU,                  // %s: why, English
     UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT,   // as UI_CAT_NOTE_DOES_FILE, of a mod whose script runs all the same
     // two mods that set the same values (mod_catalog_attention.c); TABLE: a data table in a player's words
