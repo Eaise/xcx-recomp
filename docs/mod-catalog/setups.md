@@ -53,6 +53,8 @@ A new order applies after a restart. **Revert to the start-up list** takes back 
 A profile is a whole setup of yours: which mods are on, their settings and the load order. The **Profiles** tab starts out
 empty, and fills with the setups you save.
 
+![The Profiles tab: the mods in the profile Big fights on the left, and what applying it would change on the right.](../images/mod-catalog-profiles.webp)
+
 | Button | What it does |
 | --- | --- |
 | **Apply** | switches to the selected profile. Mods it doesn't list are turned off |
