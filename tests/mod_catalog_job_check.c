@@ -185,6 +185,15 @@ int main(void) {
     strcpy(rows[2].homepage, "https://example.org\\@www.nexusmods.com/");
     cat_row_site(&rows[2], t, sizeof t);
     SAYS(t, "example.org");
+    // a part's own page: said only when it is on another site
+    static const struct { const char *page, *site; } parts[] = {
+        {"https://www.nexusmods.com/x/mods/10?tab=files", ""}, {"https://NexusMods.com/x", ""}, {"https://example.org/x", "example.org"},
+        {"https://www.nexusmods.com@example.org/x", "example.org"}, {"https://nexusmods.com.example.org", "nexusmods.com.example.org"}, {"", ""}};
+    strcpy(rows[2].homepage, "https://www.nexusmods.com/x/mods/10");
+    for (unsigned i = 0; i < sizeof parts / sizeof *parts; i++) {
+        cat_part_site(&rows[2], parts[i].page, t, sizeof t);
+        SAYS(t, parts[i].site);
+    }
 
     // a failed job says what could not be done in the menu's language, then the library's words; in English those alone
     finished("hello", MODLIB_DONE_FAILED, "Hello was not installed: no room.");

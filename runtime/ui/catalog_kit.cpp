@@ -848,14 +848,14 @@ GridEvent grid(const char *id, const int *rows, int n, int *focus, float min_w, 
 // A face button's cap is a disc, a shoulder's or a key's a box.
 static bool round_cap(const char *c, bool pad) { return pad && c[0] && !c[1]; }
 
-void footer(const Hint *hints, int n, float scale, bool pad) {
+void footer(const Hint *hints, int n, float scale, bool pad, float right) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
     const ImGuiStyle &st = ImGui::GetStyle();
     const float fh = ImGui::GetFrameHeight(), y = wp.y + ws.y - st.WindowPadding.y - fh, cy = y + fh * 0.5f;
     dl->AddLine(ImVec2(wp.x + st.WindowPadding.x * 0.7f, y - px(6, scale)), ImVec2(wp.x + ws.x - st.WindowPadding.x * 0.7f, y - px(6, scale)),
                 IM_COL32(126, 219, 229, 64), 1.0f);
-    const float gap = px(22, scale), room = ws.x - st.WindowPadding.x * 2;
+    const float gap = px(22, scale), room = ws.x - st.WindowPadding.x * 2 - right;
     float used = -gap;
     uint32_t out = 0;   // the hints left out, a bit each
     auto width = [&](int i) {

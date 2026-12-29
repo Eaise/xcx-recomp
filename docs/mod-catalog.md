@@ -40,6 +40,7 @@ Square and Y is Triangle.
 | Open a mod's page | A | Enter or click |
 | Turn a mod on or off, or install it, on its card or its page | X | Space, or click the switch on its page |
 | Search | Y | Ctrl+F or /, or click the search box |
+| In the grid: [Install from a file](mod-catalog/installing.md#install-from-a-file) | View or - | I |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
 | On a page: from section to section of a long text | up / down on the D-pad | Up / Down |

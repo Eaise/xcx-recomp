@@ -397,6 +397,7 @@ void catalog_settings_confirm(const CatRow *r, float scale) {
 }
 
 void catalog_settings_body(int row, const CatRow *r, float scale) {
+    if (in_parts(r) && (r->flags & CAT_F_AVAILABLE)) return parts_body(row, r, scale);   // not here: only what there is to download
     catalog_attention_page(row, scale);   // ui/catalog_attention.cpp: the quiet note, the acknowledgement
     if (in_parts(r)) parts_body(row, r, scale);
     else settings(row, r, scale);
