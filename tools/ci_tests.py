@@ -253,6 +253,10 @@ TESTS = [
     (['tests/mod_catalog_docs_test.py', '-v'], BOTH, [], "a mod's README and CHANGELOG as safe Markdown"),
     (['tests/mod_catalog_news_test.py', '-v'], BOTH, [], "what's new in a mod's update, read from the library before it is installed"),
     (['tests/mod_catalog_queue_test.py', '-v'], BOTH, [], 'a mod installed with everything it needs, one install after the other'),
+    (['tests/mod_catalog_collections_test.py', '-v'], BOTH, [], "the mod catalog's collections: reading them, and what turning one on does"),
+    (['tests/mod_catalog_collection_off_test.py', '-v'], BOTH, [], 'which mods a collection turned on, which go off with it, and what the catalog says after'),
+    (['tests/mod_catalog_collections_tab_test.py', '-v'], BOTH, [], 'the Collections tab: turning one on and off, its box and its hints, without a game'),
+    (['tests/mod_catalog_ask_test.py', '-v'], BOTH, [], '--mod-catalog: when it opens the catalog'),
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
