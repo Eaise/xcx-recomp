@@ -270,7 +270,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PICTURE_GROUP] = "Picture", [UI_MENU_OVERLAY_GROUP] = "Overlay", [UI_MENU_QUALITY_GROUP] = "Image quality",
     [UI_MENU_OUTPUT_RES] = "Game resolution",
     [UI_MENU_UI_FIT] = "Fit interface to widescreen",
-    [UI_MENU_UI_FIT_DESC] = "Keep the interface in proportion on screens wider than 16:9. Turn off to stretch it. The 3D view stays wide.",
+    [UI_MENU_UI_FIT_DESC] = "Keep the interface in proportion up to the chosen width on screens wider than it. Full stretches it. The 3D view stays wide.",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     [UI_MENU_OUTPUT_RES_DESC] = "Resolutions wider than 16:9 expand the 3D view. Higher resolutions use more video "
                                 "memory and GPU time.",
     [UI_MENU_RENDER_SCALE] = "3D render scale",
@@ -413,6 +414,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS_BILINEAR] = "Bilinear does not sharpen.",
     [UI_MENU_BRIGHTNESS] = "Brightness",
     [UI_MENU_BRIGHTNESS_DESC] = "Lower it if daylight, water or white armour burn out to white. 100% is the game's own level.",
+    [UI_MENU_COLOR_CONTRAST] = "Contrast",
+    [UI_MENU_COLOR_CONTRAST_DESC] = "Spreads colors away from mid-gray (above 100 %) or towards it; 100 % leaves them.",
+    [UI_MENU_COLOR_SATURATION] = "Saturation",
+    [UI_MENU_COLOR_SATURATION_DESC] = "Color strength against gray; 100 % leaves it.",
+    [UI_MENU_COLOR_HDR] = "Unavailable while HDR is on.",
     [UI_MENU_HDR_GROUP] = "HDR",
     [UI_MENU_HDR] = "HDR output",
     [UI_MENU_HDR_DESC] = "Bright highlights on an HDR display. Needs HDR turned on in Windows (\"Use HDR\") or in a "
@@ -1269,6 +1275,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_FILE] = "The game can't use this .wasm file: %s",
     [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" can't be what draws: \"draw\" takes a file name of a-z, 0-9, _ and - that ends in .wasm.",
     [UI_CAT_CHECK_DRAW_REQUIRES] = "A mod with \"draw\" needs \"wasm-draw\" in \"requires\".",
+    [UI_CAT_CHECK_DRAW_NONE] = "\"draw\" names a .wasm file that has no draw function, so it draws nothing.",
     [UI_CAT_CHECK_MENU] = "The game can't take this \"menu\": %s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "The script runs all the same, but without the mod's card, settings page, flags and rules.",
     [UI_CAT_LEFT_OUT] = "Some of its changes are left out (%s).",
@@ -1601,6 +1608,13 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "Installed",
     [UI_CAT_STRIP_PLACE] = "%d of %d",
     [UI_CAT_HINT_OPEN] = "Open",
+    [UI_MENU_STATS] = "Stats",
+    [UI_MENU_PLAY_TIME] = "Play time",
+    [UI_MENU_PLAY_TIME_DESC] = "View play time for this session and across all saves in this profile. Time counts while the game window has focus and the game draws frames.",
+    [UI_MENU_PLAY_TIME_HM] = "%llu h %02u min",
+    [UI_MENU_PLAY_TIME_SESSION] = "This session",
+    [UI_MENU_PLAY_TIME_TOTAL] = "All saves",
+    [UI_MENU_PLAY_TIME_SINCE] = "“All saves” counts from the first launch with this feature. Earlier play time is excluded.",
 };
 
 static const char *const text_zh_hans[UI_TEXT_COUNT] = {
@@ -1666,7 +1680,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_QUALITY_GROUP] = "画质",
     [UI_MENU_OUTPUT_RES] = "游戏分辨率",
     [UI_MENU_UI_FIT] = "适配超宽屏界面",
-    [UI_MENU_UI_FIT_DESC] = "在宽高比大于 16:9 时保持界面比例。关闭后界面会横向拉伸，不影响 3D 视野。",
+    [UI_MENU_UI_FIT_DESC] = "将界面宽度限制在 16:9 或 21:9。选择 Full 会将界面拉伸至整个画面宽度。3D 视野保持宽屏。",
+    [UI_MENU_UI_FIT_FULL] = "Full", [UI_MENU_UI_FIT_21_9] = "21:9", [UI_MENU_UI_FIT_16_9] = "16:9",
     [UI_MENU_OUTPUT_RES_DESC] = "宽高比大于 16:9 时，3D 视野会变宽。分辨率越高，占用的显存和 GPU 时间越多。",
     [UI_MENU_RENDER_SCALE] = "3D 渲染比例",
     [UI_MENU_RENDER_SCALE_DESC] = "3D 场景相对于游戏分辨率的尺寸，由游戏内 FSR 放大到该尺寸。游戏：交给游戏的动态分辨率决定；百分比：固定该比例。需要超采样时，把游戏分辨率设得高于窗口。重启后生效。",
@@ -1751,6 +1766,12 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SHARPNESS] = "锐化",
     [UI_MENU_BRIGHTNESS] = "亮度",
     [UI_MENU_BRIGHTNESS_DESC] = "若日光、水面或白色装甲亮成一片白，请调低。100% 为游戏原有亮度。",
+    [UI_MENU_COLOR_CONTRAST] = "对比度",
+    [UI_MENU_COLOR_CONTRAST_DESC] = "把颜色从中灰向外拉开（高于 100%）或向中灰收拢；"
+                                    "100% 表示不调整。",
+    [UI_MENU_COLOR_SATURATION] = "饱和度",
+    [UI_MENU_COLOR_SATURATION_DESC] = "颜色相对灰色的强度；100% 表示不调整。",
+    [UI_MENU_COLOR_HDR] = "启用 HDR 时不可用。",
     [UI_MENU_HDR_GROUP] = "HDR",
     [UI_MENU_HDR] = "HDR 输出",
     [UI_MENU_HDR_DESC] = "在 HDR 显示器上输出明亮高光。需先在 Windows 中开启“使用 HDR”，或在支持色彩管理的 Wayland 合成器中开启；否则画面仍为 SDR。重启后生效。",
@@ -2780,6 +2801,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_CHECK_WASM_FILE] = "游戏无法使用此 .wasm 文件：%s",
     [UI_CAT_CHECK_DRAW_NAME] = "\"%s\" 不能用于绘制：\"draw\" 的文件名只能用 a-z、0-9、_ 和 -，并以 .wasm 结尾。",
     [UI_CAT_CHECK_DRAW_REQUIRES] = "带有 \"draw\" 的模组需要在 \"requires\" 中写上 \"wasm-draw\"。",
+    [UI_CAT_CHECK_DRAW_NONE] = "\"draw\" 指定的 .wasm 文件没有 draw 函数，因此不会绘制任何内容。",
     [UI_CAT_CHECK_MENU] = "游戏无法使用此 \"menu\"：%s",
     [UI_CAT_CHECK_DOES_ALL_BUT_SCRIPT] = "脚本仍会运行，但模组的卡片、设置页、标志和规则都不会生效。",
     [UI_CAT_LEFT_OUT] = "部分更改未被采用（%s）。",
@@ -3112,6 +3134,13 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_FILE_INSTALLED] = "已安装",
     [UI_CAT_STRIP_PLACE] = "%d / %d",
     [UI_CAT_HINT_OPEN] = "打开",
+    [UI_MENU_STATS] = "统计",
+    [UI_MENU_PLAY_TIME] = "游戏时间",
+    [UI_MENU_PLAY_TIME_DESC] = "查看本次游戏时间和此配置下所有存档的累计游戏时间。仅在游戏窗口处于焦点且游戏正在绘制画面时计时。",
+    [UI_MENU_PLAY_TIME_HM] = "%llu 小时 %02u 分钟",
+    [UI_MENU_PLAY_TIME_SESSION] = "本次游戏",
+    [UI_MENU_PLAY_TIME_TOTAL] = "所有存档",
+    [UI_MENU_PLAY_TIME_SINCE] = "“所有存档”从首次启动带有此功能的游戏版本时开始计时，不含之前的游戏时间。",
 };
 
 #include "i18n/de.inc"

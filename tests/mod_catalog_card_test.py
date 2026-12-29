@@ -558,6 +558,8 @@ class ModCatalogCardTest(unittest.TestCase):
                 self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
         self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}}))
         self.assertEqual(self.rows(self.run_check('en', 'rows', extra=('lua:json-lua:1:',)))['json-lua']['applies'], '0')   # it runs
+        for status in 'a1', 'a2':   # a part only the running script knows of (a menu entry it registered), whatever its files say
+            self.assertEqual(self.rows(self.run_check('en', 'rows', extra=(f'lua:json-lua:{status}:',)))['json-lua']['applies'], '3', status)
         self.write('json-lua/romfs/a.bin', 'x')
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
 
