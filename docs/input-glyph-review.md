@@ -1,6 +1,6 @@
 # HUD glyph styles reviewer guide
 
-Review this as an experimental adapter for the Appendage and shared-widget guides listed in [coverage](prompt-coverage.md). Appendage, weapon and NPC interaction are owner-accepted; other field-A captions, Target R and Board ZL remain visually unconfirmed. The feature defaults to Original. It does not replace HUD paths outside that inventory or menu/tutorial/QTE prompts, change input mappings or add Lua integration. Player instructions are in [Controls](controls.md#experimental-appendage-glyphs); build identity, commands and contracts are in the [developer reference](input-glyph-styles.md).
+Review this as an experimental adapter for the Appendage and shared-widget guides listed in [coverage](prompt-coverage.md). Appendage, weapon and NPC interaction are owner-accepted; other field-A captions, Target R and Board ZL remain visually unconfirmed. The feature defaults to Automatic. It does not replace prompts outside that inventory, change input mappings or add Lua integration. Player instructions are in [Controls](controls.md#button-icons); build identity, commands and contracts are in the [developer reference](input-glyph-styles.md).
 
 ## Suggested review order
 

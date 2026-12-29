@@ -45,6 +45,7 @@ Square and Y is Triangle.
 | Turn a mod on or off, or install it, on its card or its page | X | Space, or click the switch on its page |
 | Search | Y | Ctrl+F or /, or click the search box |
 | In the grid: [Install from a file](mod-catalog/installing.md#install-from-a-file) | View or - | I |
+| Change the tab of the catalog | LB / RB | Q / E |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
 | On a page: from section to section of a long text | up / down on the D-pad | Up / Down |
@@ -179,9 +180,17 @@ The **Load order** tab says which mod wins where two change the same thing: [Loa
 The **Profiles** tab keeps whole setups of yours, mods, settings and load order, and switches between them. It shows what would
 change before it does, and keeps the setup you had so you can go back: [Profiles](mod-catalog/setups.md#profiles).
 
+## Coming from 0.2
+
+- **Mods** are managed in the catalog now, instead of in a list on the F1 menu's Mods tab. The mods in your `mods` folder show
+  there as cards.
+- **Target Lines** was a setting on F1 > **Game** and is a mod now. If you had it on, the mod is on, with the same choice.
+- **Updates:** 0.2 can't update itself. Get 0.3.0 with its XCX Setup and pick the folder you already have; your saves and
+  settings are kept. From then on [the game does it](in-game-updates.md).
+
 ## Languages
 
-The catalog is in the language of the F1 menu. A mod's own texts are in the languages its author wrote, and otherwise in
+The catalog is in English and Simplified Chinese for now. With the F1 menu in another language, the catalog shows English. A mod's own texts are in the languages its author wrote, and otherwise in
 English.
 
 ## For mod authors

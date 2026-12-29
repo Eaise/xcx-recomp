@@ -22,7 +22,12 @@ Report problems as issues, following [CONTRIBUTING.md](CONTRIBUTING.md). Ideas a
 - Native code, not emulation
 - Update 2.0.0 and the Exploration Support Package add-on content
 - XCX-Setup for Windows and Linux: builds the game from a folder with your extracted 2.0.0 game (`exefs` and `romfs`), or a `.nup` file of it
-- In-game settings menu (F1) and performance overlay (F10)
+- Settings menu (F1) and performance overlay (F10)
+- Mods from inside the game: the [Mod Catalog](docs/mod-catalog.md) installs them, updates them and turns them on and off, and nine come with the game
+- [Simulated online](docs/sim-online/README.md): squads, squad tasks and the Player List with no server
+- [Co-op with friends](docs/coop-with-friends.md) on other computers, or in [split screen](docs/split-screen.md) on one Windows PC. It is still being worked on
+- [Ultrawide](docs/ultrawide.md) and other screen shapes
+- [Updates from inside the game](docs/in-game-updates.md)
 - HDR10 output with peak, game and HUD brightness settings
 - Keyboard, mouse and gamepad
 - Surround sound on 5.1 speaker systems
@@ -39,15 +44,9 @@ Missing entries use English. Chinese, Japanese and Korean need a system font. On
 Additional menu translations are machine-assisted. Corrections are welcome, especially from native speakers.
 Please include the language, the setting and the wording you suggest.
 
-## Experimental source mods
+## Making mods
 
-You can write mods in Lua, on Windows and Linux, with no compiler: settings and buttons in F1/Esc → Mods, a shortcut in the game's Online menu and, in builds newer than release 0.2.0, mods that react to what happens in the game and give the player items. Start with the [mod-author guide](docs/mods/README.md). These are separate from mods that replace or add game files.
-
-## Planned
-
-- Mods made for emulators: unpack a mod into a `mods` folder
-- Custom aspect ratios, including ultrawide
-- VRR
+A mod can change the game's files, run a script in Lua, or both, on Windows and Linux. A Lua mod needs no compiler: it can add settings and buttons to its page in the Mod Catalog, react to what happens in the game and give the player items. Start with the [mod-author guide](docs/mods/README.md).
 
 ## Installing
 
@@ -78,15 +77,17 @@ If AppImages don't run on your system, unpack `XCX-Setup-<version>-linux.tar.gz`
 
 ### Updating
 
-Download the newer Setup for your system, start it, pick the same install folder and press *Start*. On Linux, make the new AppImage executable first. Saves and settings are kept, and steps that did not change are skipped. Setup does not ask for the game again, whatever files the folder was first installed from.
+From 0.3.0 on, the game says when a newer release is out and can install it for you: F1, then the version at the top right ([In-game updates](docs/in-game-updates.md)). Started from RecompLauncher, the launcher installs it.
+
+From an older version, or whenever you prefer: download the newer Setup for your system, start it, pick the same install folder and press *Start*. On Linux, make the new AppImage executable first. Saves and settings are kept, and steps that did not change are skipped. Setup does not ask for the game again, whatever files the folder was first installed from.
 
 ### Installing mods
 
-[Installing a mod](docs/installing-a-mod.md) goes through it one step at a time, for Windows, Linux and Steam Deck.
+Press F1, open **Mods** and choose **Open the Mod Catalog**. [Installing a mod](docs/installing-a-mod.md) goes through it one step at a time, for Windows, Linux and Steam Deck. If you used mods or Target Lines in 0.2, read [Coming from 0.2](docs/mod-catalog.md#coming-from-02).
 
 ### Settings and more
 
-Settings are in the in-game menu and in `xcx.ini` ([xcx.ini.example](xcx.ini.example) lists every key), or for one run on the command line (`xcx.exe --fullscreen --set fps_limit=40`, on Linux `./xcx` with the same options, [docs/command-line.md](docs/command-line.md)). Controls: [docs/controls.md](docs/controls.md). Started from [RecompLauncher](https://recomplauncher.com), the game reports Recomp Achievements ([docs/achievements.md](docs/achievements.md)).
+Settings are in the F1 menu and in `xcx.ini` ([xcx.ini.example](xcx.ini.example) lists every key), or for one run on the command line (`xcx.exe --fullscreen --set fps_limit=40`, on Linux `./xcx` with the same options, [docs/command-line.md](docs/command-line.md)). Controls: [docs/controls.md](docs/controls.md). Started from [RecompLauncher](https://recomplauncher.com), the game reports Recomp Achievements ([docs/achievements.md](docs/achievements.md)).
 
 On RecompLauncher, a new release shows on the game's GitHub page right away, and the launcher offers it as an update once its store has checked it. *Install Anyway* gets it sooner, but pauses the launcher's automatic updates for the game until you're back on the newest version.
 
