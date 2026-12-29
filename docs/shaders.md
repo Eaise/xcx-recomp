@@ -72,14 +72,17 @@ Opening many small files can stall a first camera turn. The game reads a transla
 list together from `shader-outputs.pack` when available. As in TotK Recomp (`runtime/gfx_shader.c`, `disk_load`),
 a miss falls back to the loose files. XCX already packs the inputs and masks separately.
 
-`--prepare-shaders` builds the pack automatically after successful translation. With in-game preparation, the
-game packs on normal exit. Exiting also picks up new translations from play and pairs read from loose files.
-A run served entirely by the pack skips the rewrite. The next launch reads the new index (80 bytes per pair).
-The game keeps the original files for recovery. A failed checksum or invalid shader falls back to them.
+Command-line shader preparation builds the pack after successful translation. With in-game preparation
+enabled, one idle-priority thread checks the cache 30 seconds after preparation finishes or the game finds
+an already prepared cache. It builds a missing pack in small batches. An existing pack is replaced only
+after at least 256 new complete pairs have accumulated across launches. The game checks once per launch.
+Pairs added later remain available as loose files and count towards the next check.
 
-Packing costs extra time at preparation or exit and roughly another copy of the translated files on disk.
-A refresh needs room for the previous pack and its replacement until the write completes. A failed write
-leaves the previous pack in place. Clearing the shader cache removes the pack too.
+Quitting never waits for packing. An interrupted write leaves the previous pack usable. The next check
+removes the abandoned temporary file. The game keeps the loose files for recovery and reads them on a
+miss or a failed checksum. The pack costs roughly another copy of the translated files on disk and 80 bytes
+per pair for the index in memory. A refresh needs room for both packs until publication. Clearing the
+shader cache removes both the pack and its temporary files.
 
 ## In the background while the game runs
 

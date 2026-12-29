@@ -3071,7 +3071,7 @@ void vk_pipeline_stats(VkPipeStats *s) {
 
 static PlatMutex save_lock = PLAT_MUTEX_INIT;   // one cache save at a time; shutdown takes it to destroy the cache
 
-static void save_cache(void) {
+void vk_pipeline_save(void) {
     if (P.ready) keys_flush();
     if (P.ready && P.gpl) {
         rt_log("vk_pipeline: gpl: %llu fast links (%llu by workers; avg %.2f ms, max %.2f ms, %llu failed), %llu draws "
@@ -3115,11 +3115,6 @@ static void save_cache(void) {
     plat_mutex_unlock(&save_lock);
 }
 
-void vk_pipeline_save(void) {
-    save_cache();
-    if (P.ready && !coop_couch_guest()) gfx_shader_pack_outputs();
-}
-
 // The game never shuts the device down (boot.c and the window end the process), so the cache is saved while it
 // runs: at most every 20 s, and only after new pipelines were built. New pipeline keys are appended every 2 s.
 static void autosave_once(void) {
@@ -3133,7 +3128,7 @@ static void autosave_once(void) {
     vk_pipeline_stats(&s);
     if (s.graphics + s.compute == last_n) return;
     last_n = s.graphics + s.compute, last_ms = now;
-    save_cache();
+    vk_pipeline_save();
 }
 
 // On its own thread: the save (vkGetPipelineCacheData and the file write, about 60 ms) and the key appends (a flush to
@@ -3158,7 +3153,7 @@ void vk_pipeline_shutdown(void) {
     if (!P.ready) return;
     lb_stop();
     workers_drain();   // jobs point at layouts and Pipe entries freed below
-    save_cache();
+    vk_pipeline_save();
     plat_mutex_lock(&P.lock);
     vkDeviceWaitIdle(P.device);
     for (int i = 0; i < PIPE_BUCKETS; i++) {
@@ -3414,7 +3409,7 @@ int vk_pipeline_selftest(void) {
         const VkPipeInfo *again;
         if (vk_pipeline_compute(s, &again) != p || again != info) cached = 0;
     }
-    save_cache();
+    vk_pipeline_save();
     VkPipeStats st;
     vk_pipeline_stats(&st);
     long errors = vk_validation_errors_total() - err0;

@@ -16,12 +16,13 @@ void rt_mods_shutdown(void) {}
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
     if (!strcmp(argv[2], "fail")) fail_write = 2;
-    if (fail_write || !strcmp(argv[2], "pack")) {
+    int background = !strcmp(argv[2], "background");
+    if (fail_write || background || !strcmp(argv[2], "pack")) {
         char path[1152];
         snprintf(path, sizeof path, "%s/" SHADER_OUTPUT_FILE, argv[1]);
         ShaderOutputs old = {0};
         outputs_open(&old, path);
-        printf("%d", outputs_pack(argv[1], &old));
+        printf("%d", outputs_pack(argv[1], &old, background));
         if (old.file) plat_file_close(old.file);
         free(old.entries);
         return 0;

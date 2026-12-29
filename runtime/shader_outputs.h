@@ -1,4 +1,4 @@
-// Snapshot of translated shader pairs from the last preparation or game exit. The index and file
+// Snapshot of translated shader pairs from preparation or background work. The index and file
 // belong to the process, like the translator identity. Positional reads let preparation and draws share it.
 #pragma once
 #include <stdio.h>
@@ -24,7 +24,6 @@ typedef struct {
     PlatFile *file;
     ShaderOutput *entries;
     uint32_t count;
-    volatile int32_t readers, closing;
 } ShaderOutputs;
 
 static int output_compare(const void *key, const void *entry) {
@@ -50,7 +49,7 @@ static void outputs_open(ShaderOutputs *out, const char *path) {
         next += e->spv + e->json;
     }
     if (next != id.size) goto bad;
-    *out = (ShaderOutputs){f, entries, h.count, 0, 0};
+    *out = (ShaderOutputs){f, entries, h.count};
     return;
 bad:
     free(entries);
@@ -74,16 +73,14 @@ static int output_fetch(const ShaderOutputs *out, const ShaderOutput *e, uint8_t
     return !memcmp(digest, e->digest, sizeof digest);
 }
 
-static int outputs_read(ShaderOutputs *out, const uint8_t key[32], uint8_t **spv, uint64_t *spv_size,
+static int output_lookup(ShaderOutputs *out, const uint8_t key[32], uint8_t **spv, uint64_t *spv_size,
                         uint8_t **json, uint64_t *json_size) {
     if (!out->count) return 0;
     const ShaderOutput *e = bsearch(key, out->entries, out->count, sizeof *e, output_compare);
     if (!e) return 0;
     uint8_t *pair = malloc(e->spv + e->json);
     if (!pair) return 0;
-    plat_inc32(&out->readers);
-    int ok = !__atomic_load_n(&out->closing, __ATOMIC_SEQ_CST) && output_fetch(out, e, pair);
-    plat_dec32(&out->readers);
+    int ok = output_fetch(out, e, pair);
     if (!ok) return free(pair), 0;
     uint8_t *text = malloc(e->json + 1);
     if (!text) return free(pair), 0;
@@ -97,6 +94,16 @@ static int outputs_read(ShaderOutputs *out, const uint8_t key[32], uint8_t **spv
     return 1;
 }
 
+// A draw can use the loose files during publication instead of waiting on a rename or a disk flush.
+static PlatMutex output_lock = PLAT_MUTEX_INIT;
+static int outputs_read(ShaderOutputs *out, const uint8_t key[32], uint8_t **spv, uint64_t *spv_size,
+                        uint8_t **json, uint64_t *json_size) {
+    if (!plat_mutex_trylock_shared(&output_lock)) return 0;
+    int ok = output_lookup(out, key, spv, spv_size, json, json_size);
+    plat_mutex_unlock_shared(&output_lock);
+    return ok;
+}
+
 static void key_hex(const uint8_t key[32], char out[65]) {
     static const char hex[] = "0123456789abcdef";
     for (int i = 0; i < 32; i++) out[i * 2] = hex[key[i] >> 4], out[i * 2 + 1] = hex[key[i] & 15];
@@ -106,6 +113,7 @@ static void key_hex(const uint8_t key[32], char out[65]) {
 // Collect sizes from the directory listing, ignoring links and incomplete pairs. No file opens until
 // the index fits. Shader keys include the translator identity and all translation inputs.
 typedef struct {
+    const char *dir;
     ShaderOutput *items;
     uint32_t n, cap;
     int failed;
@@ -113,6 +121,16 @@ typedef struct {
 
 static int output_list(const char *name, int kind, uint64_t size, int64_t mtime, void *ctx) {
     OutputList *l = ctx;
+    // A quit can interrupt the detached writer. Leave other live writers and unrelated files alone.
+    unsigned pid, tid;
+    int end = 0;
+    if (kind == PLAT_FS_FILE && !strncmp(name, SHADER_OUTPUT_FILE ".", sizeof SHADER_OUTPUT_FILE) &&
+        sscanf(name, SHADER_OUTPUT_FILE ".%u.%u.tmp%n", &pid, &tid, &end) == 2 && end && !name[end] && pid &&
+        plat_wait_process_exit(pid, 0)) {
+        char tmp[1200];
+        snprintf(tmp, sizeof tmp, "%s/" SHADER_OUTPUT_FILE ".%u.%u.tmp", l->dir, pid, tid);
+        if (!strcmp(tmp + strlen(l->dir) + 1, name)) plat_file_delete(tmp);
+    }
     if (kind != PLAT_FS_FILE || !size || size > OUTPUT_LIMIT || strlen(name) < 68) return 1;
     int code = !strcmp(name + 64, ".spv");
     if (code ? size < 20 || size % 4 : strcmp(name + 64, ".res.json")) return 1;
@@ -140,6 +158,7 @@ typedef struct {
     PlatFile *dst;
     ShaderOutput *entries;
     int32_t count;
+    int background;
     volatile int32_t next, failed;
 } OutputWriter;
 
@@ -169,6 +188,9 @@ static void output_worker(void *arg) {
     while (!w->failed) {
         int32_t i = plat_inc32(&w->next) - 1;
         if (i >= w->count) break;
+        // Low CPU priority alone still lets a steady stream of file opens compete with draws.
+        // Yield between small groups in play. Command-line preparation can use the full drive.
+        if (w->background && i && i % 4 == 0) plat_sleep_ms(8);
         ShaderOutput *e = w->entries + i;
         uint32_t bytes = e->spv + e->json;
         uint8_t *pair = malloc(bytes);
@@ -183,8 +205,9 @@ static void output_worker(void *arg) {
 }
 
 // Publish only a complete snapshot. Keep the loose cache usable on a full disk, a concurrent sweep or
-// an interrupted write. Only called after preparation or as the game exits.
-static int outputs_pack(const char *dir, ShaderOutputs *previous) {
+// an interrupted write. Count complete new keys across sessions, including files never loaded this run.
+#define OUTPUT_BATCH 256
+static int outputs_pack(const char *dir, ShaderOutputs *previous, int background) {
     char path[1152], tmp[1200];
     if (strlen(dir) >= 1024) return -1;
     snprintf(path, sizeof path, "%s/" SHADER_OUTPUT_FILE, dir);
@@ -198,7 +221,7 @@ static int outputs_pack(const char *dir, ShaderOutputs *previous) {
         plat_file_close(old);
         if (!own) return -1;
     }
-    OutputList l = {0};
+    OutputList l = {.dir = dir};
     if (plat_fs_list_stat(dir, output_list, &l) != PLAT_FS_OK || l.failed) return free(l.items), -1;
     if (!l.n) return free(l.items), 0;
     qsort(l.items, l.n, sizeof *l.items, output_compare);
@@ -211,6 +234,13 @@ static int outputs_pack(const char *dir, ShaderOutputs *previous) {
         if (a.spv && a.json && a.spv + a.json <= OUTPUT_LIMIT) l.items[n++] = a;
     }
     if (!n) return free(l.items), 0;
+    if (background && previous->count) {
+        uint32_t added = 0;
+        for (uint32_t i = 0; i < n && added < OUTPUT_BATCH; i++)
+            if (!bsearch(l.items[i].key, previous->entries, previous->count, sizeof *l.items, output_compare))
+                added++;
+        if (added < OUTPUT_BATCH) return free(l.items), 0;
+    }
     OutputHeader h = {"XCXOUT01", n, sizeof *l.items};
     uint32_t bytes = n * sizeof *l.items;
     uint64_t pos = sizeof h + bytes;
@@ -223,12 +253,12 @@ static int outputs_pack(const char *dir, ShaderOutputs *previous) {
         pos += e->spv + e->json;
     }
     // Allocate the final length once. Workers write disjoint ranges, leaving the header until last.
-    OutputWriter w = {dir, previous, dst, l.items, (int32_t)n, 0, 0};
+    OutputWriter w = {dir, previous, dst, l.items, (int32_t)n, background, 0, 0};
     if (plat_file_set_size(dst, pos) == PLAT_FS_OK) {
         PlatThread *workers[5];
         int count = 0;
         uint32_t limit = plat_cpu_count();
-        while (n >= 128 && count < 5 && count + 1u < limit) {
+        while (!background && n >= 128 && count < 5 && count + 1u < limit) {
             PlatThread *t = plat_thread_new_ex(output_worker, &w, "shader pack", PLAT_STACK_MIN);
             if (!t) break;
             workers[count++] = t;
@@ -240,16 +270,16 @@ static int outputs_pack(const char *dir, ShaderOutputs *previous) {
          plat_file_pwrite(dst, l.items, bytes, sizeof h) == bytes && plat_file_fsync(dst);
     free(l.items);
     plat_file_close(dst);
-    // Windows can refuse replacement even with FILE_SHARE_DELETE. The guest may still have readers
-    // at quit. Let those reads finish before closing and send any later lookups to the loose cache.
-    if (ok && previous->file) {
-        plat_xchg32(&previous->closing, 1);
-        while (__atomic_load_n(&previous->readers, __ATOMIC_SEQ_CST)) plat_sleep_ms(1);
-        plat_file_close(previous->file);
-        previous->file = NULL;
-    }
-    if (ok && (kind == PLAT_FS_MISSING ? plat_fs_rename(tmp, path, 1) == PLAT_FS_OK : plat_file_replace(tmp, path)))
-        return (int)n;
-    plat_file_delete(tmp);
-    return -1;
+    if (!ok) return plat_file_delete(tmp), -1;
+    // Windows can refuse replacement with an open reader. Close it only once the new pack is durable.
+    // Reopen the previous version if publication fails. No other writer runs in this process.
+    plat_mutex_lock(&output_lock);
+    if (previous->file) plat_file_close(previous->file);
+    free(previous->entries);
+    *previous = (ShaderOutputs){0};
+    ok = kind == PLAT_FS_MISSING ? plat_fs_rename(tmp, path, 1) == PLAT_FS_OK : plat_file_replace(tmp, path);
+    outputs_open(previous, path);
+    plat_mutex_unlock(&output_lock);
+    if (!ok) plat_file_delete(tmp);
+    return ok ? (int)n : -1;
 }

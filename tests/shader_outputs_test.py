@@ -84,6 +84,39 @@ class ShaderOutputs(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(self.read(179), '716 5 179 [179]')
 
+    def test_background_batches_new_keys_across_launches(self):
+        def run():
+            return int(subprocess.check_output([self.exe, self.root, 'background']))
+
+        self.assertEqual(run(), 3)
+        old = self.path.read_bytes()
+        for i in range(256):
+            base = self.root / f'{i + 1:064x}'
+            base.with_suffix('.spv').write_bytes(bytes([i]) * 20)
+            if i != 255:
+                base.with_suffix('.res.json').write_text(f'[{i}]')
+        self.assertEqual(run(), 0)
+        self.assertEqual(self.path.read_bytes(), old)
+        base.with_suffix('.res.json').write_text('[255]')
+        self.assertEqual(run(), 259)
+        self.assertEqual(run(), 0)
+        self.assertEqual(self.read(7), '20 3 7 [7]')
+
+    def test_cleanup_only_abandoned_pack_writes(self):
+        # A completed child supplies a real, recently exited process id.
+        child = subprocess.Popen([self.exe, self.path, '7'], stdout=subprocess.PIPE)
+        child.communicate(timeout=10)
+        self.assertEqual(child.returncode, 0)
+        abandoned = self.root / f'shader-outputs.pack.{child.pid}.1.tmp'
+        active = self.root / f'shader-outputs.pack.{os.getpid()}.2.tmp'
+        unrelated = self.root / f'shader-outputs.pack.{child.pid}.1.tmp.keep'
+        for path in (abandoned, active, unrelated):
+            path.write_bytes(b'in progress')
+        self.assertEqual(self.pack(), 3)
+        self.assertFalse(abandoned.exists())
+        self.assertTrue(active.exists())
+        self.assertTrue(unrelated.exists())
+
     def test_interrupted_refresh(self):
         self.assertEqual(self.pack(), 3)
         old = self.path.read_bytes()

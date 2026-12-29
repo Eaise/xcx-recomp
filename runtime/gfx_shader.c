@@ -2791,22 +2791,20 @@ static int prepare_seed(const char *dir, int threads, int procs, int background)
     return ok ? 0 : 1;
 }
 
-// On normal exit this also covers background preparation. Never run the directory scan on an autosave.
-void gfx_shader_pack_outputs(void) {
-    static volatile int32_t started;
-    if (!cache_dir[0] || xlate_kind == XLATE_NONE || RC.reads_only || (outputs.count && !loose_used && !n_xlated) ||
-        plat_xchg32(&started, 1)) return;
+static void pack_outputs(int background) {
     uint64_t start = plat_now_ms();
-    int n = outputs_pack(cache_dir, &outputs);
+    int n = outputs_pack(cache_dir, &outputs, background);
     if (n > 0) rt_log("gfx_shader: packed %d shader pairs in %llu ms", n, (unsigned long long)(plat_now_ms() - start));
     if (n < 0) rt_log("gfx_shader: could not refresh " SHADER_OUTPUT_FILE ", keeping the loose shaders");
+    if (!n && background) rt_log("gfx_shader: no shader pack update needed");
 }
 
 int gfx_shader_prepare_seed(const char *dir, int threads, int procs) {
     prep_console = 1;
     int rc = prepare_seed(dir, threads, procs, 0);
     gfx_shader_sweep_finish();
-    if (!rc) gfx_shader_pack_outputs();
+    if (!rc && cache_dir[0] && xlate_kind != XLATE_NONE && (!outputs.count || loose_used || n_xlated))
+        pack_outputs(0);
     prep_console = 0;
     return rc;
 }
@@ -2857,6 +2855,8 @@ int gfx_shader_prepared_current(const char *dir) {
     return prepared_current(dir);
 }
 
+static void start_output_pack(void);
+
 static void bg_main(void *arg) {
     (void)arg;
     plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
@@ -2864,9 +2864,10 @@ static void bg_main(void *arg) {
                          "menu)", bg_threads);
     else rt_log("gfx_shader: preparing the setup's shader seed in the background on %d thread(s) (shader_prepare = 0 "
                 "turns this off)", bg_threads);
-    prepare_seed(bg_dir, bg_threads, 0, 1);
+    int rc = prepare_seed(bg_dir, bg_threads, 0, 1);
     plat_xchg64(&bg_total, 0);   // a later press shows no stale percentage
     plat_xchg32(&bg_running, 0);
+    if (!rc) start_output_pack();
 }
 
 // Starts the background pass. asked: from the menu's "Prepare shaders now" (shader_prepare = 0 does not stop it, and
@@ -2925,7 +2926,7 @@ void gfx_shader_prepare_start(void) {
     const char *test = getenv("XCX_TEST_PREPARE_SHADERS");   // a test key: the environment only, as every test key
     // a --shot image must not depend on background work (rt_boot leaves the pipeline builds synchronous for it too)
     if (!cfg_bool("XCX_SHADER_PREPARE") || (test && !strcmp(test, "1")) || rt_config()->shot) return;
-    prepare_begin(0);
+    if (prepare_begin(0) == GFX_PREPARE_DONE) start_output_pack();
 }
 
 int gfx_shader_prepare_now(void) { return prepare_begin(1); }
@@ -2955,6 +2956,25 @@ typedef struct {
 } SweepList;
 
 static volatile int64_t sweep_busy, sweep_hurry;   // a sweep thread runs; --prepare-shaders waits for it
+
+// At most one scan per launch. Wait out startup and the old translator's sweep. The detached thread
+// never holds up a save or window close. Later translations count towards the next launch's batch.
+static void output_background(void *arg) {
+    (void)arg;
+    plat_thread_priority(PLAT_PRIO_IDLE);
+    plat_sleep_ms(30000);
+    while (sweep_busy || bg_running) plat_sleep_ms(250);
+    rt_log("gfx_shader: background pack check at frame %llu", (unsigned long long)gfx_stats().frames);
+    pack_outputs(1);
+    rt_log("gfx_shader: background pack finished at frame %llu", (unsigned long long)gfx_stats().frames);
+}
+
+static void start_output_pack(void) {
+    static volatile int32_t started;
+    if (!cache_dir[0] || xlate_kind == XLATE_NONE || RC.reads_only || plat_xchg32(&started, 1)) return;
+    if (!plat_thread_spawn(output_background, NULL, "shader pack", 0)) plat_xchg32(&started, 0);
+}
+
 
 static int sweep_name(const char *name) { return strlen(name) >= 64 && strlen(name) < 200 && own_name(name, 0); }
 
