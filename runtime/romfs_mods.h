@@ -82,6 +82,7 @@ int romfs_mods_numbered(char (*ids)[65], int cap);
 typedef struct {
     int made, busy;    // the files are there and nothing is about to replace them; they are being made now
     int done, total;   // parts of them (for facial hair, heads)
+    int next_start;    // turned on now, the mod comes in with the next start: this run began without the files
 } RomfsMaking;
 typedef struct {
     int (*state)(const char *dir, char *why, size_t cap);

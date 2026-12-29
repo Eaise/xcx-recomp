@@ -64,6 +64,7 @@ static int at_work(void) {
 //   unmake:<mod>   the mod is removed
 //   in_play:<mod>  whether it can be switched while the game runs
 //   move:<a>:<b>   a file or folder put in another's place (the old one is moved away)
+//   waits          whether a mod that is on has not run with what is made for it (wasm_make_waits)
 //   sleep:<ms>     and  stop  the game ends
 //   logged:<n>     until the builder has written n lines, a minute at most
 //   gone:<file>    until this file of mods-built/ is cleaned away, a minute at most: that comes after a mod is ready, and not once the game ends
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
             const int any = asked->making(dir, &m);
             if (!asked->files(dir, to, sizeof to)) strcpy(to, "/-");
             printf("making %s %d: made %d busy %d, %d of %d, used %s\n", name, any, m.made, m.busy, m.done, m.total, plat_last_sep(to) + 1);
+            printf("turned on now, %s comes in %s\n", name, m.next_start ? "at the next start" : "now");
         } else if (!strcmp(what, "parts")) {
             char *b = strchr(name, ':');
             const uint64_t end = plat_now_ms() + 60000;
@@ -108,6 +110,7 @@ int main(int argc, char **argv) {
             while (asked->making(dir, &m) && m.done < atoi(name) && plat_now_ms() < end) plat_sleep_ms(5);
             printf("parts %d\n", m.done);
         }
+        else if (!strcmp(what, "waits")) printf("waits %d\n", wasm_make_waits());
         else if (!strcmp(what, "in_play")) printf("%s in play: %d\n", name, mod_in_play(dir));
         else if (!strcmp(what, "sleep")) plat_sleep_ms((uint32_t)atoi(name));
         else if (!strcmp(what, "move")) {

@@ -1681,7 +1681,7 @@ void catpage::overview_card(const CatRow *r, float scale, bool keys) {
     struct Tile { UiTextId title; char text[160]; } tiles[8];
     int nt = 0;
     // a built-in part that ships no game files (live, mod_catalog_source.c) is a feature of the runtime too
-    const bool files = (r->flags & CAT_F_DATA) && !((r->flags & CAT_F_BUILTIN) && r->applies < CAT_APPLIES_RESTART);
+    const bool files = (r->flags & CAT_F_DATA) && !((r->flags & CAT_F_BUILTIN) && (r->builds || r->applies < CAT_APPLIES_RESTART));
     if ((r->flags & CAT_F_DATA) && !files) tiles[nt].title = UI_CAT_PAGE_ADDS_FEATURE, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_FEATURE_TEXT));
     if (r->setting_count && !(r->flags & CAT_F_PARTS)) tiles[nt].title = UI_CAT_PAGE_ADDS_SETTINGS, snprintf(tiles[nt++].text, 160, menu_text(ui_plural_id(menu_lang(), r->setting_count, UI_CAT_PAGE_ADDS_SETTINGS_ONE, UI_CAT_PAGE_ADDS_SETTINGS_TEXT)), r->setting_count);
     if (r->flags & CAT_F_TUTORIAL) tiles[nt].title = UI_CAT_PAGE_ADDS_TUTORIAL, snprintf(tiles[nt++].text, 160, "%s", menu_text(UI_CAT_PAGE_ADDS_TUTORIAL_TEXT));

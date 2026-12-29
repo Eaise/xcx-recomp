@@ -89,6 +89,9 @@ void mod_safestart_switched(void);
 // A mod that was on without running comes in now, as its library has just been made (wasm_make.h). Any thread. The setup is the same, but this
 // run is watched from anew, and it doesn't make the setup the good one: the next start does.
 void mod_safestart_came(void);
+// Who says whether a mod that is on has not run in this start, as what it needs is still being made or is used from the next start on
+// (wasm_make_waits): such a run doesn't make its setup the good one. NULL, as before the first call: none does.
+void mod_safestart_waits(int (*waits)(void));
 
 // mod-start.txt beside xcx.exe, NULL when its place is not known. It also holds the wish for one start (mod_boot.h):
 // MOD_WISH_* (mod_boot.h). take reads it and removes it; one that can't be removed doesn't count, or every start

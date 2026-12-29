@@ -148,7 +148,8 @@ case: "could not be reached" goes away once a look has read the list.
 - **`cat_…` calls are for the menu thread** unless the header says otherwise.
 - **The source's thread has a small stack**, so large arrays there are `static` or allocated.
 - **Tell the safe start first.** Code that switches mods in play calls `mod_safestart_switched` once the lists are written and
-  before anything of the mod runs.
+  before anything of the mod runs. A run in which a mod that is on still waits for what the game makes for it (`wasm_make_waits`) doesn't make
+  its setup the good one.
 - **A bad card never costs a mod its row.** Drop the value, write one line to the log, go on.
 - **A collection only adds.** Turning one on turns nothing off and changes no setting. Turning it off takes the mods it turned on,
   by its note, and never one the player had on. Without a note (every mod in it turned on by hand) the question lists them all

@@ -507,10 +507,11 @@ static int making(const char *dir, RomfsMaking *out) {
     plat_mutex_lock(&lock);
     const Module *m = known(path);
     out->busy = m && m == current && m->state == MAKING;
-    const int waits = m && (m->state == NEW || m->state == MAKING);   // files that were changed are made again in their place
+    const int late = m && m->asked ? m->late : -1, waits = m && (m->state == NEW || m->state == MAKING);   // files that were changed are made again in their place
     plat_mutex_unlock(&lock);
     out->made = !waits && mod_make_seen(builder);
     out->done = out->made ? out->total : out->busy ? mod_make_done() : 0;
+    out->next_start = late < 0 ? !mod_make_any(builder) : late;
     return 1;
 }
 
@@ -553,6 +554,14 @@ void wasm_make_init(int on, void (*ended)(int made)) {
     static const RomfsModsBuilder b = {state, again, switched_off, files, making, unmake};
     makes = on;
     romfs_mods_builder(&b);
+}
+
+int wasm_make_waits(void) {
+    int any = 0;
+    plat_mutex_lock(&lock);
+    for (const Module *m = modules; m && !any; m = m->next) any = m->late && !m->off && m->state != FAILED && !strstr(m->path, "/.queue/");   // an update that waits there is of no mod in this run
+    plat_mutex_unlock(&lock);
+    return any;
 }
 
 void wasm_make_stop(void) {

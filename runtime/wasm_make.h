@@ -7,4 +7,7 @@
 // ended (or NULL) is called on the maker's thread after each library that is made or can't be, once the list knows how it went; made 1 for one
 // made just now, 0 for one that was there or can't be made.
 void wasm_make_init(int makes, void (*ended)(int made));
+// 1 while a mod that is on has not run with what is made for it: that is being made, or came too late for this run. One that can't be made doesn't
+// count, and one that did come in later (made 1 above) still does. Any thread.
+int wasm_make_waits(void);
 void wasm_make_stop(void);   // the game ends: the tool at work is ended, a second at most. For any exit, a crash or a signal too: no lock

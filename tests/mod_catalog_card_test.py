@@ -362,6 +362,15 @@ class ModCatalogCardTest(unittest.TestCase):
         # they are there, and its library is still being made: that takes seconds
         r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:7')))['json-lua']
         self.assertEqual((r['making'], r['fyi'], r['health']), ('1', 'being made ready', '0:'))
+        # off: when it would come in, for the questions asked before it is turned on. Nothing waits yet
+        off = [[*r[:2], '0', *r[3:]] if r[0] == 'json-lua' else r for r in lib]
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in off) + '\n', encoding='utf-8', newline='\n')
+        self.write('json-lua/mod.json', json.dumps({'script': 'main.wasm', 'api': 2}))
+        for asked, applies in (('parts:0:next', '3'), ('parts:7', '0')):
+            r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', asked)))['json-lua']
+            self.assertEqual((r['on'], r['applies'], 'P' in r['flags']), ('0', applies, False), asked)
+        self.write('json-lua/mod.json', json.dumps(manifest))
+        (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
         # Try again asks for it once more, only where it could not be made
         out = self.run_check('en', 'again:json-lua', 'on', extra=('unmet:json-lua:x', f'unmet-is:{UNBUILT}')).splitlines()
         self.assertIn('again 0 0', out)

@@ -1593,6 +1593,35 @@ static void switches_cut(void) {
     }
     good_start();
 }
+// A mod that is on and did not run, as the game still makes files for it (wasm_make_waits): the start says nothing about it.
+static int waiting;
+static int waits(void) { return waiting; }
+static void waits_for_its_files(void) {
+    mod_safestart_waits(waits);
+    good_start();
+    put("romfs-enabled.txt", "one\ntwo\nnew\n");
+    waiting = 1;
+    CHECK(!start());
+    settle();
+    waiting = 0;
+    CHECK(!start());   // the first with the mod in it
+    crash_report("crash");
+    CHECK(start() && !without && only_off("New Mod") && same("romfs-enabled.txt", "one\ntwo\n"));
+    CHECK(mod_safestart_answer(1) == 1);
+    // it went well: the good setup from then on
+    put("romfs-enabled.txt", "one\ntwo\nnew\n");
+    waiting = 1;
+    CHECK(!start());
+    settle();
+    waiting = 0;
+    CHECK(!start());
+    settle();
+    CHECK(!start());
+    crash_report("crash");
+    CHECK(!start() && !without && same("romfs-enabled.txt", "one\ntwo\nnew\n"));
+    settle();
+    mod_safestart_waits(NULL);
+}
 static void settings_in_play(void) {
     SafeStartOffer o;
     static ModView page;
@@ -1826,6 +1855,7 @@ int main(int argc, char **argv) {
     without_mods();
     switches_in_play();
     switches_cut();
+    waits_for_its_files();
     settings_in_play();
     switches_with_an_undo();
     odd_settings_names();

@@ -1087,6 +1087,12 @@ static int state_change(const SafeStartPaths *p, int (*change)(SsState *st)) {
     return ok;
 }
 static int to_loading(SsState *st) { return st->starting && !st->loading ? st->loading = 1 : 0; }
+static int (*g_waits)(void);
+void mod_safestart_waits(int (*waits)(void)) { __atomic_store_n(&g_waits, waits, __ATOMIC_RELEASE); }
+static int mod_waits(void) {
+    int (*waits)(void) = __atomic_load_n(&g_waits, __ATOMIC_ACQUIRE);
+    return waits && waits();
+}
 static int to_settled(SsState *st) {
     if (!st->starting) return 0;
     st->starting = 0;
@@ -1102,6 +1108,11 @@ static int to_settled(SsState *st) {
     if (st->switched) {   // what came in may still wait for the next start, or has run for less than the rest
         st->crashes = 0;
         rt_log("safe start: this run went well after the mods were switched (%d s in the world); the good set stays the one it was", SAFESTART_SETTLED_S);
+        return 1;
+    }
+    if (mod_waits()) {   // the next start is the first with that mod in it
+        st->crashes = 0;
+        rt_log("safe start: this start went well (%d s in the world), but a mod that is on waits for the next one; the good set stays the one it was", SAFESTART_SETTLED_S);
         return 1;
     }
     char now[4400], good[4400];

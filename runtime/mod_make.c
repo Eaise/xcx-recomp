@@ -192,6 +192,20 @@ int mod_make_seen(int b) {
     return folder_of(b, dir) && plat_dir_exists(dir);
 }
 
+typedef struct { int b, any; const char *id; } Any;
+static int any_entry(const char *name, int kind, uint64_t size, void *ctx) {
+    Any *a = ctx;
+    (void)size;
+    a->any = kind == PLAT_FS_DIR && ours(a->b, a->id, name);
+    return !a->any;
+}
+int mod_make_any(int b) {
+    char id[17];
+    Any a = {.b = b, .id = id};
+    if (wasm_lib_dir()[0] && whose(id)) plat_fs_list(wasm_lib_dir(), any_entry, &a);
+    return a.any;
+}
+
 void mod_make_tidy(int b) {
     char id[17], dir[1300];
     Look l = {.b = b, .remove = 1, .id = id};

@@ -15,7 +15,8 @@
 //   lua:<id>:<status>:<diagnostic>   publish a Lua mod's view (status: the MOD_* number, with an a before it: a part of it is read at start) before the first look
 //   unmet:<id>:<why>                 romfs_mods_unmet says the mod is left out
 //   unmet-is:<n>                     with this answer (ROMFS_MOD_..., 1 when not said)
-//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done (7: they are there)
+//   parts:<n>                        the mod of unmet has files the game makes, n of 7 parts done (7: they are there); :next after it: turned on now,
+//                                    it comes in with the next start
 //   tag:<id>:<flags>:<text>          bdat_merge_mod_tag's verdict
 //   lap:<lo>:<hi>:<key>:<table hex>:<name>:<same>:<differ>:<fhi hex>:<flo hex>[:<column hex>]
 //                                    an overlap of the merges (bdat_merge_overlaps), its names the ids; again for the
@@ -326,9 +327,9 @@ int romfs_mods_unmet(const char *id, char *why, size_t cap) {
     snprintf(why, cap, "%s", unmet_why);
     return unmet_is;
 }
-static int parts = -1;
+static int parts = -1, next_start;
 int romfs_mods_making(const char *id, RomfsMaking *out) {
-    *out = (RomfsMaking){.made = parts == 7, .busy = parts != 7, .done = parts, .total = 7};
+    *out = (RomfsMaking){.made = parts == 7, .busy = parts != 7, .done = parts, .total = 7, .next_start = next_start};
     return parts >= 0 && !strcmp(id, unmet_id);
 }
 uint32_t romfs_mods_generation(void) { return 1; }
@@ -635,7 +636,7 @@ static int run_one(char *a) {
         return 0;
     }
     if (!strncmp(a, "parts:", 6)) {
-        parts = atoi(a + 6);
+        parts = atoi(a + 6), next_start = !!strstr(a, ":next");
         return 0;
     }
     if (!strncmp(a, "unmet-is:", 9)) {   // from now on, with a new set
