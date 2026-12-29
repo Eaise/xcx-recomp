@@ -153,6 +153,17 @@ static void turned_off_since(void) {
     restart();
     SAYS(noted(&c), "lib pose");
 
+    // a safe start turned one off and the player turned it back on: rows from in between don't count, later ones do
+    row("pose")->on = 0;
+    apply_deps();
+    cat_collection_notes_skip();
+    cat_collection_notes_watch();
+    SAYS(noted(&c), "lib pose");
+    row("pose")->on = 1;
+    apply_deps();
+    cat_collection_notes_watch();
+    SAYS(noted(&c), "lib pose");
+
     // one that is not installed stays, and goes once it is back, off
     row("pose")->flags |= CAT_F_AVAILABLE, row("pose")->on = 0;
     apply_deps();

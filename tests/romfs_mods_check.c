@@ -383,6 +383,16 @@ static void many_mods(void) {
     verify(!status_has("left out"), "and mod-status.txt no longer names it");
     verify(romfs_mods_set("m200", 1) == 1 && romfs_mods_priority(ids, 2 * MOST) == ALL && !strcmp(ids[199], "m200"),
            "turned on again: back in its place");
+    // a profile's order: the named mods share out the lines they have; comments and the others keep theirs
+    {
+        static const char want_order[][65] = {"m004", "not-listed", "m002", "m001", "m004"};
+        put("romfs-enabled.txt", "# top\nm001\nm002\n# between\nm003\nm002\nm004\n");
+        verify(romfs_mods_set_order(want_order, 5) == 1 && list_has("# top\nm004\nm002\n# between\nm003\nm002\nm001\n"),
+               "a profile's order: into the lines those mods had, of one listed twice the first");
+        verify(romfs_mods_set_order(want_order, 5) == -1, "in that order already: nothing written");
+        verify(romfs_mods_start_rank("not-listed") == -1, "a mod that wasn't on at the start has no place in that list");
+        verify(romfs_mods_set_order(want_order, 0) == -1, "no order: nothing written");
+    }
     // moved to a place, in one write: the others keep their order, comments their lines
     {
         static const char start[] = "# top\nm001\nm002\n# between\ngone\nm003\nm004\n";   // "gone": no folder in mods/

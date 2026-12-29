@@ -332,7 +332,7 @@ The log has the same lines (the first few of each merge), and the Load order tab
 left-out changes of this run. There each mod's row also carries what the merges said about it
 ("adds nothing", "2 left out", "13/22 tables alike", per file when it has lines in several); selecting that note shows
 the mod's own lines from the reports under its row. A row is moved by picking it up and carrying it (A, or a drag with
-the mouse) and turned off with X ([mod-catalog.md](mod-catalog.md#load-order)); the list is written when the mod is put
+the mouse) and turned off with X ([Load order](mod-catalog/setups.md#load-order)); the list is written when the mod is put
 down. A mod turned off and on again (here or on its page) while the game runs goes back where it was; any other mod
 turned on goes last, at the lowest priority, and is moved up from here if it should win. That is the rule for a mod
 turned on in the game, from the Load order tab or the mod's page, and the one for any mod manager writing

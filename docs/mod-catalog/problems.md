@@ -20,7 +20,7 @@ the reason.
 | It needs a mod that is off or not installed | turn that mod on, or install it: the line says where it can be had |
 | It needs another version of a mod | update that mod |
 | It conflicts with another mod | keep one of the two on |
-| Another mod sets the same thing differently and wins | if that's what you want, choose **I know: let … win** on its Settings tab; if not, move your mod up in [Load order](../mod-catalog.md#load-order) |
+| Another mod sets the same thing differently and wins | if that's what you want, choose **I know: let … win** on its Settings tab; if not, move your mod up in [Load order](setups.md#load-order) |
 | It was made for another game version | look for a newer version of the mod |
 | Stored values no longer fit | nothing: after an update, some settings you had chosen don't exist any more. Those are back at their defaults, and the others are kept |
 | Only so many mods can be on or run at once | turn off one you don't need. A mod that changes game files can also move up in Load order |

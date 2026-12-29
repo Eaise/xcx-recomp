@@ -59,6 +59,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_found.c`, `mod_catalog_found.c` | finds a mod's file in Downloads by size and SHA-256 |
 | `mod_name.c`, `mod_read.c` | a version in a file's name, and careful reading of files others can write |
 | `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
+| `mod_catalog_profiles.c` | profiles, and the short code of a setup |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_safestart.c`, `mod_start_keep.c` | safe start, and the setup it goes back to |
 | `mod_boot.c` | whether this start runs without mods, and the question after a start that hung (`gfx_window_ask.c` shows the window for it) |
@@ -74,6 +75,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_attention.cpp` | the notes there about mods that set the same thing |
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
+| `catalog_profiles_tab.cpp` | the Profiles tab |
 | `catalog_queue.cpp`, `catalog_updates.cpp` | the strip of a running install with its questions, and the Updates list |
 | `catalog_collections_tab.cpp`, `catalog_tabs.h` | the Collections tab, and what the window asks of it |
 | `catalog_ask.cpp` | `--mod-catalog` |
@@ -99,8 +101,10 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 - **A collection only adds.** Turning one on turns nothing off and changes no setting. Turning it off takes the mods it turned on,
   by its note, and never one the player had on. Without a note (every mod in it turned on by hand) the question lists them all
   and says so.
-- **Ids stay.** Saves and settings refer to mods and settings by id. The old category ids `progress` and `content` are still
-  read for that reason.
+- **Ids stay.** Profiles, saves and settings refer to mods and settings by id. The old category ids `progress` and `content`
+  are still read for that reason.
+- **A profile is the player's own whole setup.** One without a load order leaves the player's order alone.
+- **Refuse a list that is too long; never cut it.** A shortened list would turn off mods the player had on.
 - **Write player state with `plat_file_write_atomic`**, so a crash leaves the old file or the new one.
 - **Pictures come from strangers.** `mod_catalog_media.c` checks a file's kind, size and dimensions before the decoder
   (`third_party/stb`) sees it.
@@ -135,6 +139,8 @@ Beside `xcx.exe`:
 |---|---|
 | The mods the player knows and the version of each they saw last, for NEW and UPDATED | `mod-catalog-seen.txt` |
 | The changelog of each mod as the player last read it, for the dot on its tab | `mod-catalog-changelog-seen.txt` |
+| Settings of a mod | `mod-settings/<id>.ini` |
+| Profiles, and the setup before the last apply | `mod-profiles/<id>.json`, 64 of the player's own at most |
 | What each collection turned on | `mod-collections.json` |
 | Changes that wait for the next start | `mods/.queue/` |
 | The version before an update | `mods/.versions/<id>/`, 2 GB in all |
@@ -227,6 +233,7 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_archive_test.py`, `mod_layout_c_test.py`, `mod_file_list_test.py`, `mod_files_test.py`, `mod_found_test.py`, `mod_read_test.py` | archives and downloaded files. They hold damaged and hostile ones |
 | `mod_oldver_test.py`, `mod_language_test.py` | those lines on a mod's page |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
+| `mod_catalog_profiles_test.py`, `mod_catalog_was_test.py`, `mod_catalog_profiles_tab_test.py` | profiles, those with old names of settings, their tab |
 | `mod_catalog_collections_test.py`, `mod_catalog_collection_off_test.py`, `mod_catalog_collections_tab_test.py` | collections: their files, turning them on and off, the tab |
 | `mod_catalog_ask_test.py` | `--mod-catalog` |
 | `mod_catalog_seen_test.py` | NEW and UPDATED |
@@ -243,5 +250,6 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 No test looks at the picture itself, so do that, also at 1280 x 800 and with a controller only.
 [Testing a UI change](ui-testing.md) shows how to press buttons and take pictures with a script. `XCX_CATALOG_DUMP=1` writes
 every row and setting to the log, and `XCX_CATALOG_DOWNLOADS` stands in for the Downloads folder ([testing.md](testing.md)).
-`XCX_CATALOG_COLLECTIONS=<mods folder>` takes the collections from there, and `XCX_CATALOG_NOTES=<file>` keeps the notes of what
-they turned on there. `XCX_SAFE_START=1` turns safe start on, which test runs otherwise leave off.
+`XCX_CATALOG_COLLECTIONS=<mods folder>` takes the collections from there, `XCX_CATALOG_NOTES=<file>` keeps the notes of what
+they turned on there, and `XCX_CATALOG_PROFILES=<folder>` the profiles. `XCX_SAFE_START=1` turns safe start on, which test runs
+otherwise leave off.

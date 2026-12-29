@@ -869,6 +869,40 @@ typedef enum {
     // headings of the box that asks, and what is wrong with a mod in it
     UI_CAT_PLAN_DIFF_ON, UI_CAT_PLAN_DIFF_OFF, UI_CAT_PLAN_DIFF_NEXT_LOAD, UI_CAT_PLAN_DIFF_VERSION,
     UI_CAT_PLAN_HAS_VERSION, UI_CAT_PLAN_CONFLICTS, UI_CAT_SETUP_NOT_INSTALLED_ID,
+    // The Profiles tab (ui/catalog_profiles_tab.cpp, mod_catalog_profiles.c)
+    UI_CAT_TAB_PROFILES,
+    // ... the lists of changes
+    UI_CAT_PLAN_DIFF_BLOCKED, UI_CAT_PLAN_DIFF_SETTINGS,
+    UI_CAT_ORDER_DIFF_LATER,   // a script mod that has not started
+    UI_CAT_PLAN_DIFF_ORDER, UI_CAT_PLAN_NOT_INSTALLED,
+    UI_CAT_ORDER_DEFAULT,   // the value a mod's page gives
+    // ... the tab
+    UI_CAT_SETS_MODS,
+    UI_CAT_SETS_ON_IN,   // the profile, how many mods
+    UI_CAT_SETS_NONE_ON, UI_CAT_SETS_NO_PROFILES, UI_CAT_SETS_CHANGES, UI_CAT_SETS_SAME, UI_CAT_SETUP_NOTHING,
+    UI_CAT_SETUP_CANT_BLOCKED,   // the mod
+    UI_CAT_SETS_SET_CODE,   // a short code of the setup now
+    UI_CAT_SETS_SELECT, UI_CAT_SETS_APPLY, UI_CAT_SETS_SAVE_AS, UI_CAT_ORDER_RENAME, UI_CAT_SETS_DELETE, UI_CAT_SETS_ALL_OFF,
+    // ... its boxes
+    UI_CAT_SETS_APPLY_ASK, UI_CAT_SETS_APPLY_NOTE,
+    UI_CAT_SETUP_APPLY_KEPT,   // the name it is kept under
+    UI_CAT_SETS_ORDER_NEXT, UI_CAT_SETS_ALL_OFF_ASK, UI_CAT_SETS_ALL_OFF_NAME,
+    UI_CAT_SETS_NO_BEFORE,   // the setup now can't be saved, before another is applied
+    UI_CAT_SETS_NO_BEFORE_YES, UI_CAT_SETS_DELETE_ASK, UI_CAT_SETS_NAME_PROMPT,
+    UI_CAT_ORDER_REPLACE_ASK,   // saving under a name in use
+    UI_CAT_ORDER_REPLACE_NOTE, UI_CAT_ORDER_REPLACE, UI_CAT_ORDER_OTHER_NAME,
+    // ... what it did
+    UI_CAT_SETS_APPLIED, UI_CAT_SETS_APPLY_PARTLY, UI_CAT_SETS_APPLY_PARTLY_ONE, UI_CAT_SETS_APPLY_FAILED,
+    UI_CAT_SETS_NOT_KEPT,   // after an apply that went well otherwise
+    UI_CAT_SETS_ENDED,   // %d: installs of the setup before that hadn't come yet
+    UI_CAT_SETUP_LEFT_OUT,   // after "Applied ...", as the next three: the mods
+    UI_CAT_ORDER_LATER,
+    UI_CAT_ORDER_OFF_KEPT,   // mods that are off now
+    UI_CAT_ORDER_KEPT, UI_CAT_SETS_SAVED, UI_CAT_SETS_SAVE_FAILED, UI_CAT_SETS_FULL, UI_CAT_ORDER_RENAMED, UI_CAT_ORDER_RENAME_FAILED, UI_CAT_ORDER_NAME_USED,
+    // ... the setup kept before an apply
+    UI_CAT_SETUP_BEFORE, UI_CAT_SETUP_BEFORE_NOTE,
+    UI_CAT_ORDER_BACK,   // the setup kept when the kept one is applied
+    UI_CAT_ORDER_BACK_NOTE,
     // how it went: the first line, then the second with those that apply and what stands between them
     UI_CAT_COLL_TURNED, UI_CAT_COLL_NOTHING, UI_CAT_COLL_ALREADY, UI_CAT_COLL_MISSING, UI_CAT_COLL_OTHER,
     UI_CAT_COLL_CANNOT, UI_CAT_COLL_BETWEEN,

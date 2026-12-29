@@ -354,6 +354,24 @@ class ModCatalogAvailTest(unittest.TestCase):
                              'order:reverse', 'order', 'switch:potato:0', 'rows', 'order', 'switch:potato:1', 'rows', 'order')
         self.assertEqual([l[-1] for l in out.splitlines() if l.startswith('order waits=')], list('01000'))
 
+    def test_the_load_order_is_read_and_set(self):
+        loads = lambda out: [l.split()[1:] for l in out.splitlines() if l.startswith('load')]
+        out = self.run_check('en', 'switch:pack.a:1', 'switch:pack.b:1', 'order:start', 'load', 'place:pack.b,by-hand,no-such,pack.a',
+                             'load', 'order', 'place:pack.a,pack.b', 'load', 'order')
+        first, turned, back = loads(out)
+        # the parts of a folded row have places of their own; what is off or not there is passed over, the others stay put
+        self.assertLess(first.index('pack.a'), first.index('pack.b'))
+        self.assertEqual(turned, [{'pack.a': 'pack.b', 'pack.b': 'pack.a'}.get(i, i) for i in first])
+        self.assertEqual(back, first)
+        self.assertEqual(out.count('placed 1\n'), 2)
+        self.assertEqual([l[-1] for l in out.splitlines() if l.startswith('order waits=')], list('10'))   # as it was: nothing waits
+
+    def test_a_mods_settings_page_is_given(self):
+        (self.mods / 'potato/mod.json').write_text(json.dumps({'settings': self.PAGE}), encoding='utf-8')
+        out = self.run_check('en', 'rows', 'settings:potato', 'settings:by-hand')
+        self.assertIn('settings potato 1 2\n', out)
+        self.assertIn('settings by-hand 0 0\n', out)
+
     def test_an_update_taken_back_waits_for_nothing(self):
         (self.mods / 'potato' / 'library.ini').write_text('version=0.9\n', encoding='utf-8', newline='\n')
         out = self.run_check('en', 'rows', 'update:potato:1', 'rows', 'update:potato:0.9', 'rows')

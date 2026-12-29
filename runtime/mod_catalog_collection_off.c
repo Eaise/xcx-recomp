@@ -180,6 +180,7 @@ void cat_collection_notes_add(const CatCollection *c, const char (*ids)[CAT_ID],
     }
     if (added) notes_write();
 }
+void cat_collection_notes_skip(void) { g_coll_looked = 1, g_coll_seen = cat_generation(); }
 void cat_collection_notes_watch(void) {
     if (g_coll_looked && g_coll_seen == cat_generation()) return;
     g_coll_looked = 1, g_coll_seen = cat_generation();
