@@ -16,6 +16,16 @@ const char *collections_tab_hint_x(void);
 // Lets the tab start afresh: the catalog window was opened.
 void collections_tab_opened(void);
 
+// The same for the Profiles tab. A always does something there.
+void profiles_tab(float scale, bool pad, float foot);
+const char *profiles_tab_hint(void);
+void profiles_tab_opened(void);
+// The list of a profile's mods is longer than its pane: the right stick and PgUp / PgDn scroll it.
+bool profiles_tab_scrolls(void);
+// The text entry the tab asked for (menu_text_begin) has been answered: called before the frame draws, as the catalog's
+// search is (catalog_window_text_poll), because the window is not drawn while the entry is up.
+void profiles_tab_text_poll(void);
+
 namespace cattab {
 
 // The mod runs a script of someone else's.

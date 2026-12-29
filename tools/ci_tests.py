@@ -239,6 +239,8 @@ TESTS = [
     (['tests/mod_was_test.py', '-v'], BOTH, [], "a mod's renamed settings: \"was\" in mod.json, forward and back"),
     (['tests/mod_catalog_profiles_test.py', '-v'], BOTH, [], "the mod catalog's profiles: saving, comparing, applying and going back"),
     (['tests/mod_catalog_was_test.py', '-v'], BOTH, [], 'a profile from before a mod renamed its settings'),
+    (['tests/mod_catalog_profiles_tab_test.py', '-v'], BOTH, [],
+     'the Profiles tab: applying, saving, renaming and deleting one, by pad, without a game'),
     (['tests/qr_code_test.py', '-v'], BOTH, [], "runtime/qr_code.c: every size of code read back, the update window's addresses"),
     (['tests/dev_state_test.py', '-v'], BOTH, [], 'when XCX_DEV_STATE is applied to a load (needs clang)'),
     (['tests/frame_rate_timers_test.py', '-v'], BOTH, [],
