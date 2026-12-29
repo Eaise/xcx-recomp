@@ -646,7 +646,7 @@ static int put_file(const char *id,const ModStoredValue *values,int count) {
 int mod_settings_put(const char *id,const ModStoredValue *values,int count) {
     files_take();
     const int refused=count>0?put_file(id,values,count):0;
-    files_release();if(refused>=0)saved(id,NULL);
+    files_release();if(refused>=0&&refused<count)saved(id,NULL);   // else nothing was written
     return refused;
 }
 
@@ -666,12 +666,13 @@ int mod_settings_file_restore(const char *id,const char *text,size_t n) {
     files_take();
     const int there=settings_read(id,0,now,SETTINGS_BYTES,&have);
     int ok=text?there==1&&have==n&&!memcmp(now,text,n):!there;
-    if(!ok&&there>=0) {
+    const int write=!ok&&there>=0;
+    if(write) {
         if(text)plat_file_mkdir_p(directory),ok=plat_file_write_atomic(path,text,n);
         else plat_file_delete(path),ok=!plat_file_exists(path);
         if(ok)waiting_free(waiting_of(id));
     }
-    files_release();if(ok)saved(id,NULL);
+    files_release();if(ok&&write)saved(id,NULL);
     return ok;
 }
 void mod_settings_page_from(ModView *page,const char *bytes) {

@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
                 n++;
             }
             const int refused = !strcmp(cmd, "put") ? mod_settings_put("demo", list, n) : mod_settings_replace("demo", list, n);
-            heard_is(refused >= 0, NULL);
+            heard_is(refused >= 0 && (refused < n || !strcmp(cmd, "replace")), NULL);
             printf("%s %d\n", cmd, refused);
         } else if (!strcmp(cmd, "restore")) {   // no file, then the same bytes again
             char text[MOD_SETTINGS_BYTES + 1];
@@ -116,6 +116,8 @@ int main(int argc, char **argv) {
             heard_is(none, NULL);
             const int back = mod_settings_file_restore("demo", text, size);
             heard_is(back, NULL);
+            if (!mod_settings_file_restore("demo", text, size)) return 4;
+            heard_is(0, NULL);   // it is so already
             printf("restore %d %d %d\n", read, none, back);
         } else if (!strcmp(cmd, "other")) {
             mod_settings_texts(other_language);
