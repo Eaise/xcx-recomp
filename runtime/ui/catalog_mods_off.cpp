@@ -94,7 +94,7 @@ bool catalog_mods_off_bar(float scale, bool restart, bool cursor) {
     const char *line = menu_text(state == CAT_RESTART_STARTED ? UI_CAT_RESTART_STARTING
                                  : waits                      ? UI_CAT_RESTART_WAITING
                                  : failed                     ? UI_CAT_RESCUE_FAILED : UI_CAT_RESCUE_LINE);
-    const char *label = state == CAT_RESTART_STARTED ? NULL : menu_text(waits ? UI_CAT_RESTART_DONT : UI_CAT_RESCUE_WITH);
+    const char *label = state == CAT_RESTART_STARTED || mod_boot_shared() ? NULL : menu_text(waits ? UI_CAT_RESTART_DONT : UI_CAT_RESCUE_WITH);
     const float w = ImGui::GetContentRegionAvail().x, pad_x = px(18, scale), bh = ImGui::GetFrameHeight();
     const float bw = label ? kit::bar_button_width(label, scale) : 0;
     // the line wraps in the space left of the button, and the bar grows with it
@@ -147,6 +147,8 @@ static void same_draw(float scale) {
 }
 
 void catalog_mods_off_row(float scale) {
+    const bool shared = mod_boot_shared();   // grayed out: the first copy of the game has these
+    ImGui::BeginDisabled(shared);
     if (row(UI_CAT_RESCUE_BACK, "mods_off_back", scale)) {
         const int good = mod_safestart_good();
         if (good == SAFESTART_GOOD_OTHER) {
@@ -166,4 +168,5 @@ void catalog_mods_off_row(float scale) {
         }
         catalog_mods_off_ask_draw(scale);
     }
+    ImGui::EndDisabled();
 }

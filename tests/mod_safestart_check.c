@@ -148,11 +148,14 @@ static void put_later(const char *path, const char *text) {
         plat_sleep_ms(1);
     }
 }
+static int disk_full_now(int how) { const int was = disk_full; disk_full = how; return was; }
 // a crash report of kind written now (after every start below, which are made to have begun a minute ago)
 static void crash_report(const char *kind) {
     char t[200];
     snprintf(t, sizeof t, "version line\nXCX Recomp crash report, now\nKind: %s\nLog: xcx.log\n\nFATAL: test\n", kind);
+    const int was = disk_full_now(0);
     put_later(crash, t);
+    disk_full = was;
 }
 static int64_t now(void) { return (int64_t)(plat_unix_time_ns() / 1000000000ull); }
 static int without;   // the start runs without mods, as the last ones crashed
@@ -1227,6 +1230,13 @@ static void asks_after_a_hang(void) {
     CHECK(!boot(0, 1) && !asks);
     second_copy = 1;
     CHECK(!boot(0, 0) && !asks);
+    // and it asks nothing of the first copy's next start: neither its rows nor L and R
+    mod_boot_pad(PAD_L_R);
+    plat_sleep_ms(PAD_HOLD_MS + 50);
+    const int before = restarts;
+    mod_boot_pad(PAD_L_R);
+    CHECK(mod_boot_shared() && !mod_boot_wish(MOD_WISH_WITHOUT) && !mod_boot_restart(1) && !mod_boot_restart(0) && restarts == before);
+    CHECK(boot(1, 0) && !mod_boot_box_due());   // --no-mods from the first player's game: no box that could only fail
     second_copy = 0, safe_start_key = 0;
     CHECK(!boot(0, 0) && !asks);
     safe_start_key = 1;
@@ -1318,6 +1328,28 @@ static void cannot_write(int how) {
     disk_full = 0;
     CHECK(same("romfs-enabled.txt", "one\ntwo\n"));
     CHECK(start() && mod_safestart_answer(1) == 1);
+    settle();
+    // from after a start that went well on: the record says so for good, and no crash after it is in it
+    good_start(), settle();
+    disk_full = how;
+    CHECK(!start() && !without);
+    crash_report("freeze");
+    CHECK(!start() && !without);
+    for (int i = 0; i < 3; i++) {
+        if (!i) crash_report("crash");
+        else disk_full = 0, put_later(crash, ""), disk_full = how;   // a full disk can leave an empty report
+        CHECK(!start() && without);
+    }
+    disk_full = 0;
+    CHECK(!start());
+    settle();
+    // from a start without mods on
+    good_start();
+    CHECK(!start_asked(SAFESTART_WITHOUT));
+    disk_full = how;
+    crash_report("crash");
+    for (int i = 0; i < 3; i++) CHECK(!start() && without);
+    disk_full = 0;
     settle();
 }
 // Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.

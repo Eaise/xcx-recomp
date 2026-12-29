@@ -308,6 +308,16 @@ static int crashed_since(const char *crash, int64_t time, int64_t size, int hung
     return k && strcmp(kind, "freeze") != 0 && !(hung && !strcmp(kind, "ended without a report"));
 }
 
+// For when crashes can't be counted: any crash report that the record on the disk doesn't know, whatever run it came from. One that is
+// empty counts too: a full disk leaves no more of it.
+static int crashed_unknown(const SafeStartPaths *p, const SsState *st, int hung) {
+    int64_t t, n;
+    char kind[64];
+    report_now(p->crash_path, &t, &n);
+    if (t && !n && !hung && (t != st->report_time || n != st->report_size)) return 1;
+    return crashed_since(p->crash_path, st->report_time, st->report_size, hung, kind, sizeof kind);
+}
+
 // ---- the offer
 static volatile int32_t g_pending;
 static SafeStartOffer g_offer;
@@ -973,6 +983,7 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     read_marks(p->mods_dir, cur);   // a mod whose files can't be looked at has none, which never counts as a change
     char kind[64];
     const int crashed = st->have && st->starting && crashed_since(p->crash_path, st->report_time, st->report_size, hung_is(p, st), kind, sizeof kind);
+    const int unknown = st->have && crashed_unknown(p, st, hung_is(p, st));
     const int bare = crashed && st->without, bare_loading = bare && st->loading;   // the crash was in a start without mods
     if (crashed) rt_log("safe start: the run before crashed at start or after a change of the mods (%s)%s", kind, bare ? ", and it had no mods" : "");
     Keep now, was, good;
@@ -1040,8 +1051,9 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     if (g_unread_is != UNREAD_ALL) {
         if (!state_write(p->state_path, st)) {   // a full disk, or a folder nothing can be written to
             rt_log("safe start: %s could not be written", p->state_path);
-            if (crashed && !bare && !without && asked != SAFESTART_WITH) {
-                // crashes can't be counted, so with the mods the game might never start again
+            if (unknown && !without && asked != SAFESTART_WITH) {
+                // crashes can't be counted, so with the mods the game might never start again. The record can be an old one: of a start
+                // that went well, or of one without mods
                 rt_log("safe start: the crash can't be written down, so this start runs without mods");
                 without = 1, offered = 0;
             }

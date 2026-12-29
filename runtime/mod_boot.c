@@ -33,6 +33,7 @@ static int g_why;
 static volatile int32_t g_box;      // mod_boot_box_due's answer for this box
 static int g_safe_offered;          // the safe start had something to say in this start
 static volatile int32_t g_refused;
+static int g_shared;                // mod_boot_shared
 static int g_pad_done = 1;          // game's input thread; 0 only while the controller is looked at
 static uint64_t g_pad_first, g_pad_since;
 
@@ -97,7 +98,7 @@ static void open_box(void *arg) {
 }
 
 void mod_boot_begin(int no_mods, int driven) {
-    const int second = rt_second_copy() || coop_couch_guest();   // the second player's game shares the first one's mods
+    const int second = g_shared = rt_second_copy() || coop_couch_guest();   // the second player's game shares the first one's mods
     const char *path = second ? NULL : mod_safestart_state_path();
     const int wish = path ? mod_safestart_wish_take(path) : 0;
     g_why = mod_boot_decide(wish, no_mods, !wish && !no_mods && !driven && key_held());
@@ -122,14 +123,14 @@ void mod_boot_begin(int no_mods, int driven) {
         SafeStartOffer offer;
         g_safe_offered = mod_safestart_offer(&offer);
         if (!driven) rt_start_watch();   // not in a start without mods: the next one has nothing to ask about it
-        g_pad_done = driven || wish;   // after "Restart with mods" a hand still on L and R means nothing
+        g_pad_done = driven || wish || second;   // after "Restart with mods" a hand still on L and R means nothing
         return;
     }
     static const char *const word[] = {"", "asked for in the run before", "--no-mods", "left Shift was held", "the last starts crashed",
                                        "the answer, as the start before hung"};
     mod_boot_off_now = 1;
     rt_log("mods: this start runs without mods (%s); the lists, settings and saves stay as they are", word[g_why]);
-    if (driven) return;
+    if (driven || second) return;   // nothing to choose here: the first copy has the mods, and its own box
     if (g_why == MOD_BOOT_HUNG) {   // the player has just chosen it: no second box in one start
         mod_boot_box_answered();
         return;
@@ -138,7 +139,10 @@ void mod_boot_begin(int no_mods, int driven) {
     if (!plat_thread_spawn(open_box, NULL, "no mods box", PLAT_STACK_MIN)) rt_log("mods: the box's thread could not start");
 }
 
+int mod_boot_shared(void) { return g_shared; }
+
 int mod_boot_wish(int wish) {
+    if (g_shared) return !wish;   // the next start is the first copy's, which asked for nothing
     const char *path = mod_safestart_state_path();
     if (path && mod_safestart_wish_set(path, wish)) return 1;
     rt_log("mods: the wish for the next start (%d) could not be written", wish);

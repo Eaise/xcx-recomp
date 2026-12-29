@@ -693,7 +693,14 @@ static uint32_t save_commit(void) {
     return commit_run();
 }
 
-// A copy of the committed save, <profile>/<sub>/<UTC time>, the newest keep kept: the game's autosaves push a save out
+// Whether name is one save_copy_aside gives a copy: YYYYMMDD-HHMMSS.
+static int copy_name(const char *name) {
+    for (int i = 0; i < 15; i++)
+        if (i == 8 ? name[i] != '-' : name[i] < '0' || name[i] > '9') return 0;
+    return !name[15];
+}
+
+// A copy of the committed save, <profile>/<sub>/<UTC time>, the newest keep kept (a folder with another name is the player's and stays): the game's autosaves push a save out
 // of save-backup within minutes. Full copies, as a commit in place may write a linked file. It gets its name once it is
 // whole. Game thread, no lock held. 1 copied, 0 no save there yet, -1 the copy failed.
 static int save_copy_aside(const char *sub, int keep, const char *why) {
@@ -720,17 +727,18 @@ static int save_copy_aside(const char *sub, int keep, const char *why) {
     }
     if (!n) return remove_tree(part), 0;
     rt_log("fs: save copied %s: %d files, %.1f MB, %.0f ms", why, n, bytes / 1e6, (plat_now_ns() - t0) / 1e6);
-    for (;;) {   // the oldest goes while there are more than keep: the names sort by time
+    for (;;) {   // the oldest goes while there are more than keep: the names sort by time. Never the new one: the clock can have been set back
         Listing l;
         if (list_dir(root, &l)) break;
         int old = -1, dirs = 0;
         for (int i = 0; i < l.n; i++)
-            if (l.e[i].kind == PLAT_FS_DIR) {
+            if (l.e[i].kind == PLAT_FS_DIR && copy_name(l.e[i].name)) {
                 dirs++;
+                if (!strcmp(l.e[i].name, dst + strlen(root) + 1)) continue;
                 if (old < 0 || strcmp(l.e[i].name, l.e[old].name) < 0) old = i;
             }
         int gone = 0;
-        if (dirs > keep) {
+        if (dirs > keep && old >= 0) {
             char *p = join(root, l.e[old].name);
             gone = !remove_tree(p);
             free(p);
@@ -2057,6 +2065,42 @@ static void probe_storage(void) {
     CHECK(RES(S_DELETE_CACHE, 3) == 0, "DeleteCacheStorage");
     CALL(S_UNMOUNT, U("save"));
 
+    // the copies of the save from before a start without mods
+    static const char *const copy[] = {"20200101-000000", "20990101-000000", "20990102-000000", "2019 before the boss"};
+    char at[PLAT_PATH_MAX * 3 + 160];
+    for (int i = 0; i < 4; i++) snprintf(at, sizeof at, "%s/copies/%s", dir, copy[i]), make_dirs(at);
+    for (int left = 3; left > 1; left--) {   // the oldest goes, never the new one or a folder with a name of the player's
+        CHECK(save_copy_aside("copies", left, "for the probe") == 1, "a copy of the save");
+        int others = 0, news = 0;
+        Listing l;
+        snprintf(at, sizeof at, "%s/copies", dir);
+        if (!list_dir(at, &l)) {
+            for (int i = 0; i < l.n; i++) {
+                int known = 0;
+                for (int k = 0; k < 4; k++) known |= !strcmp(l.e[i].name, copy[k]);
+                others += known, news += !known;
+            }
+            listing_free(l.e, l.n);
+        }
+        snprintf(at, sizeof at, "%s/copies/%s", dir, copy[3]);
+        CHECK(exists(at) && news == 1 && others == left, "copies kept: %d new, %d others with room for %d", news, others, left);
+        snprintf(at, sizeof at, "%s/copies/%s", dir, copy[0]);
+        CHECK(!exists(at), "the oldest copy is still there");
+        plat_sleep_ms(1100);   // the next one gets a name of its own
+        if (left == 3) {       // the next round begins without the copy just made
+            snprintf(at, sizeof at, "%s/copies", dir);
+            if (!list_dir(at, &l)) {
+                for (int i = 0; i < l.n; i++)
+                    if (copy_name(l.e[i].name) && strncmp(l.e[i].name, "2099", 4)) {
+                        char *p = join(at, l.e[i].name);
+                        remove_tree(p), free(p);
+                    }
+                listing_free(l.e, l.n);
+            }
+        }
+    }
+    snprintf(at, sizeof at, "%s/not-a-folder", dir);
+    CHECK(plat_file_write_atomic(at, "x", 1) && save_copy_aside("not-a-folder", 3, "for the probe") == -1, "a copy that can't be made says so");
     int removed = !remove_tree(dir) && !exists(dir);
     CHECK(removed, "the temporary profile was not deleted");
     printf("storage: save create/write/commit/reopen, directories, rename/delete, temporary and cache storage in a "

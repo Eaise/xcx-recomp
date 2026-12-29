@@ -2345,7 +2345,6 @@ static void apply_pending(uint64_t gd) {
     if (ok) apply_sites(gd);
     else clear_state(load_gen);
     save_loaded();
-    mod_safestart_save_loads();
     stamp = now;
     stamp_world = stamp_world_now();
     differ_since = 0;
@@ -2458,6 +2457,7 @@ void mod_state_menu_load(void) {
     // The world loads again, as after the title: until its files load, a moved save time is not followed, and
     // simulated online (runtime/sim_online.c, sim_online_poll) leaves its squad, with mod state off too.
     romfs_mods_load_started();
+    mod_safestart_save_loads();
     if (!enabled()) return;
     plat_mutex_lock(&lock);
     // The save loaded is the slot the Load screen read last (it reads the chosen slot again after listing them all).
@@ -2469,7 +2469,6 @@ void mod_state_menu_load(void) {
     if (read_outcome == READ_NO_FILE) {   // a save without a state file: the state starts empty now
         clear_state(load_gen);
         save_loaded();
-        mod_safestart_save_loads();
         uint64_t gd = LD64(GAMEDATA_PTR);
         if (gd) stamp = LD32(gd + GD_SAVE_TIME);
         held = 1;
@@ -2560,6 +2559,9 @@ void mod_state_update(void) {
         if (outside) memcpy(sample_pos, pos, sizeof pos);
     }
     int title = romfs_mods_at_title();
+    // A save loads: the title goes with one in the game data. (The newest one is there at the title too, and its mod state can be applied
+    // there, but nobody has picked it yet. A New Game has no save time.)
+    if (gd && was_title && !title && LD32(gd + GD_SAVE_TIME)) mod_safestart_save_loads();
     if (gd && nlisted) take_listed(LD32(gd + GD_SAVE_TIME));
     if (gd && pending[0]) apply_pending(gd);
     if (!title && pending_title) pending[0] = 0;   // out of the title the list has the late ones: hold nothing else off

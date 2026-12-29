@@ -34,7 +34,7 @@ start goes back to the last setup that worked: which mods are on, updates, setti
 starts again when you turn a mod on or off while you play. A box lists what it changed:
 
 - **Keep it this way** leaves it so.
-- **Put my changes back** undoes that. Your changes take effect at the next start.
+- **Put my changes back** undoes that. Mods with a script can start right away, and the rest takes effect at the next start.
 
 If that start crashes as well, the next one leaves out every mod. **Restart with mods** brings them back when you're ready.
 
@@ -58,8 +58,8 @@ It doesn't matter how you end the frozen game: Task Manager, the **X** of its wi
 by itself. After **Start without mods**, open F1 > **Mods** to turn off the mod you suspect, or choose **Back to the last
 setup that worked** there.
 
-Give the game a minute before you end it, because it has to notice that it hangs. It doesn't notice when its window isn't in
-front, or when a loading screen never ends but still moves. Then it doesn't ask.
+Give the game a minute before you end it, because it has to notice that it hangs. It doesn't notice while its window is
+minimized, a freeze while you're in another window, or a loading screen that never ends but still moves. Then it doesn't ask.
 
 ## Starting without mods
 

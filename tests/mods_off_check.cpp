@@ -22,6 +22,7 @@ extern "C" {
 int mod_boot_box(int *why) { *why = 0; return 0; }
 void mod_boot_box_answered(void) {}
 int mod_boot_restart(int) { return 1; }
+int mod_boot_shared(void) { return 0; }
 int mod_safestart_good(void) { return SAFESTART_GOOD_OTHER; }
 int romfs_game_in_world(void) { return 1; }
 int cat_restart_state(void) { return 0; }

@@ -61,6 +61,9 @@ int mod_boot_restart(int without);
 // Only the wish: the next start, whenever it comes, is what wish says (MOD_WISH_*), or as usual (0). For a restart
 // that waits for a save (mod_catalog_restart.h). 0 when it could not be written.
 int mod_boot_wish(int wish);
+// 1 in a second copy of the game in this folder, the second player's too: the record is the first copy's, so nothing here asks anything of
+// the next start (mod_boot_wish fails). Any thread, after mod_boot_begin.
+int mod_boot_shared(void);
 
 // The box of a start without mods (ui/catalog_mods_off.cpp): 1 while it waits, with MOD_BOOT_* in *why. Menu thread.
 int mod_boot_box(int *why);
