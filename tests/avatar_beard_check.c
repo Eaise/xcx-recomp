@@ -43,6 +43,7 @@
 #include "avatar_beard_icons.h"
 #include "avatar_hair.h"
 #include "collect_sheets.h"
+#include "coop_facial.h"
 #include "creator_fit.h"
 #include "creator_ui.h"
 #include "flag_store.h"
@@ -172,6 +173,15 @@ int player_model_is_players(uint64_t c) {
         if (answers[i].ctl && (uint64_t)(uintptr_t)answers[i].ctl == c) return answers[i].answer;
     return PLAYER_MODEL_UNKNOWN;
 }
+// coop_facial.c's answers: one controller is a co-op partner's
+static struct { const void *ctl; uint32_t style[2]; int loops, questions; } partner;
+void coop_facial_loop(uint64_t c) { partner.loops += c == (uint64_t)(uintptr_t)partner.ctl; }
+int coop_facial_worn(uint64_t c, int can, uint32_t style[2]) {
+    partner.questions++;
+    if (!can || !partner.ctl || c != (uint64_t)(uintptr_t)partner.ctl) return 0;
+    style[0] = partner.style[0], style[1] = partner.style[1];
+    return 1;
+}
 // runtime/avatar_hair.c learns the player's models from the facial-hair loop (tests/avatar_hair_check.c covers it)
 static uint64_t hair_field_ctl;
 void avatar_hair_field_ctl(uint64_t ctl) { hair_field_ctl = ctl; }
@@ -201,7 +211,15 @@ PlayerModelCounts player_model_counts(void) {
     return c;
 }
 
-// runtime/memory.c: the test hooks' plan line reads a controller only while its page is mapped; here every one is
+// runtime/memory.c: here every address is mapped
+int mem_alias_or32_if(uint64_t a, uint32_t bits, uint64_t guard, uint32_t mask, uint32_t value) {
+    uint32_t v;
+    memcpy(&v, (const void *)(uintptr_t)guard, 4);
+    if ((v & mask) != value) return 0;
+    memcpy(&v, (const void *)(uintptr_t)a, 4), v |= bits, memcpy((void *)(uintptr_t)a, &v, 4);
+    return 1;
+}
+// The test hooks' plan line reads a controller only while its page is mapped.
 int mem_alias_read(uint64_t a, void *out, size_t n) {
     memcpy(out, (const void *)(uintptr_t)a, n);
     return 1;
@@ -1005,6 +1023,25 @@ static void check_field(void) {
     set_comp(players, C_UA, 1.0f);
     CHECK(questions == 4 && comp(C_U2) == 1.0f, "a new loop: %d questions", questions);
 
+    // a co-op partner's model draws what the partner told, the game's own off; the player's and the others do not
+    partner.ctl = copy, partner.style[0] = 1, partner.style[1] = 2, partner.loops = 0;
+    CHECK(set_comp(copy, C_UA, 1.0f) == 0.0f && comp(C_DA) == 0.0f && comp(C_U1) == 1.0f && comp(C_D2) == 1.0f &&
+          comp(C_U2) == 0.0f && comp(C_D8) == 0.0f && partner.loops == 1, "a partner: higeU1 %g, higeD2 %g, higeU2 %g, %d loops",
+          comp(C_U1), comp(C_D2), comp(C_U2), partner.loops);
+    set_comp(players, C_UA, 1.0f);
+    CHECK(comp(C_U2) == 1.0f && comp(C_D8) == 1.0f && comp(C_U1) == 0.0f, "the player's model beside a partner's");
+    CHECK(set_comp(party, C_UA, 0.75f) == 0.75f && comp(C_UA) == UNSET, "a party member beside a partner's");
+    numbered_off("a party member beside a partner");
+    // a head loaded without the mod has none of its components: the game's own stay as they are
+    for (int i = 0; i < C_N; i++) if (i != C_UA && i != C_DA) put64(comps + i * COMP_STRIDE, addr("eye_L"));
+    CHECK(set_comp(copy, C_UA, 1.0f) == 1.0f && comp(C_UA) == UNSET && comp(C_DA) == UNSET, "a partner's head without the mod's styles");
+    head_init();
+    // its loop runs again when it is asked for: a male avatar's only
+    CHECK(avatar_beard_redraw(addr(copy)) && get32(copy + 0x2c0) == 4u, "the partner's model was not marked");
+    CHECK(!avatar_beard_redraw(addr(elma)) && !get32(elma + 0x2c0) && !avatar_beard_redraw(0), "another model was marked");
+    partner.ctl = NULL;
+    questions = 4;
+
     // a record whose line wears nothing: no question
     gd_fill(70);
     ticks += 30;
@@ -1037,6 +1074,10 @@ static void check_field(void) {
     no_mod();
     set_comp(players, C_UA, 1.0f);
     CHECK(questions == 5 && comp(C_UA) == UNSET, "no mod: %d questions", questions);
+    partner.ctl = copy, partner.questions = 0;
+    CHECK(set_comp(copy, C_UA, 1.0f) == 1.0f && comp(C_UA) == UNSET, "a partner's model without the mod");
+    CHECK(partner.questions == 1, "the co-op game is not told that the partner's model draws none: %d", partner.questions);
+    partner.ctl = NULL;
 }
 
 // A new game: the picks are made on a record without a name, and the field finds them on the record the game keeps, which
@@ -1345,6 +1386,21 @@ static void check_plan(void) {
     CHECK(set_comp(party, C_UA, 0.75f) == 0.75f, "a party member took the styles");
     numbered_off("a party member");
 
+    // what a co-op game tells the others: the player's own styles, none of a woman's
+    uint32_t told[2];
+    uint64_t styles;
+    set_face_row(61);
+    CHECK(avatar_beard_picked(told, &styles) && told[0] == 2 && told[1] == 8 && styles == 0xcdf26da00f3223d9ull,
+          "told: Mustache %u, Beard %u", told[0], told[1]);
+    set_face_row(65);
+    CHECK(avatar_beard_picked(told, &styles) && !told[0] && !told[1], "a woman's: Mustache %u, Beard %u", told[0], told[1]);
+    set_face_row(61);
+    manifest("xcx-facial-hair-styles 1\nupper 1\nlower 8\nstyles cdf26da00f3223d9\n");
+    CHECK(avatar_beard_picked(told, &styles) && !told[0] && told[1] == 8, "past the count: Mustache %u", told[0]);
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\n");
+    CHECK(!avatar_beard_picked(told, &styles) && !told[0] && !told[1], "told the styles of a list without a hash");
+    manifest("xcx-facial-hair-styles 1\nupper 4\nlower 8\nstyles cdf26da00f3223d9\n");
+
     // none: the player's model wears no facial hair at all, its own included
     plan(facialhair_line, "0 0");
     set_comp(players, C_UA, 1.0f);
@@ -1365,6 +1421,7 @@ static void check_plan(void) {
     no_mod();
     plan(facialhair_line, "1 1");
     CHECK(strstr(logbuf, "NOT set"), "no mod: %s", logbuf);
+    CHECK(!avatar_beard_picked(told, &styles) && !told[0] && !told[1] && !styles, "told without the mod");
     set_comp(players, C_UA, 1.0f);
     CHECK(comp(C_UA) == UNSET, "no mod: the game's own were set");
     check_plan_hair();

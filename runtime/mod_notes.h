@@ -100,6 +100,7 @@ typedef enum {
     MOD_EFFECT_DEFAULT,    // the usual value is used
     MOD_EFFECT_VALUE,      // this value is not used
     MOD_EFFECT_ENTRY,      // this entry of the list is left out
+    MOD_EFFECT_SAVES,      // no save is marked as needing the mod
     MOD_EFFECT_PAGE,       // the mod has no settings page
     MOD_EFFECT_RULES,      // all of "logic" is left out
     MOD_EFFECT_STATE,      // the mod's features, flags, regions and its other names are left out

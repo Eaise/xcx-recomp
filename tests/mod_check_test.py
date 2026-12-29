@@ -25,7 +25,7 @@ from installer import mods   # noqa: E402
 
 SOURCES = ['mod_notes', 'mod_catalog_notes', 'mod_catalog_card', 'mod_catalog_paths', 'mod_catalog_version', 'mod_catalog_category', 'mod_page', 'ui_text', 'mod_state',
            'mod_ids', 'mod_strict', 'bdat_merge', 'gimk_merge', 'mod_settings', 'mod_package', 'mod_events', 'mod_feats', 'mod_feats_text', 'mod_was', 'folder_json', 'mod_check', 'sha256', 'platform/tool_run',
-           'wasm_check', 'wasm_build', 'wasm_key', 'wasm_kit', 'wasm_lib', 'wasm_make', 'mod_in_play', 'wasm_setup']
+           'wasm_check', 'wasm_build', 'wasm_key', 'wasm_kit', 'wasm_lib', 'wasm_make', 'mod_in_play', 'wasm_setup', 'mod_make']
 WASM = (b'\0asm\1\0\0\0' b'\1\4\1\x60\0\0' b'\3\2\1\0' b'\5\4\1\1\1\1'   # the least the game takes: a memory and an empty init
         b'\7\x11\2\6memory\2\0\4init\0\0' b'\x0a\4\1\2\0\x0b')
 DRAWS = (b'\0asm\1\0\0\0' b'\1\x09\2\x60\0\0\x60\1\x7f\1\x7f' b'\3\3\2\0\1' b'\5\4\1\1\1\1'   # and a draw(ms) that says 0
@@ -83,7 +83,9 @@ class CheckTest(Laid, unittest.TestCase):
         for name, folder, case in self.cases:
             with self.subTest(name):
                 if 'setup' in case:
-                    self.assertEqual({'kind': mods.kind_of(folder.parent, folder.name)}, case['setup'])
+                    need = mods.saves_need(folder)
+                    self.assertEqual({'kind': mods.kind_of(folder.parent, folder.name), 'saves': need and need[0]},
+                                     {'saves': None, **case['setup']})
 
 
 @unittest.skipUnless(clang(), 'needs clang (MSYS2 UCRT64, or XCX_CLANG)')

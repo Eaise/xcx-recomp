@@ -15,7 +15,10 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
-| Choose which mod wins when two clash | [Load order](#load-order) |
+| Turn on several mods that go well together | [Collections](mod-catalog/setups.md#collections) |
+| Choose which mod wins when two clash | [Load order](mod-catalog/setups.md#load-order) |
+| Keep my setup, and switch between several | [Profiles](mod-catalog/setups.md#profiles) |
+| Find out why a mod or the game doesn't work | [When something goes wrong with a mod](mod-catalog/problems.md) |
 
 ## The Mods page
 
@@ -26,6 +29,8 @@ F1 > **Mods** is where you start:
 - **On now**: the mods that are on. A opens a mod's page, X turns it off. With more than twelve, the last row opens the catalog
   with all of them.
 - **Mods folder**: where it is, and a button to look for mods you copied in.
+- **Back to the last setup that worked** and **Restart without mods**, for when a mod causes
+  [trouble](mod-catalog/problems.md).
 
 Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
 
@@ -39,6 +44,7 @@ Square and Y is Triangle.
 | Open a mod's page | A | Enter or click |
 | Turn a mod on or off, or install it, on its card or its page | X | Space, or click the switch on its page |
 | Search | Y | Ctrl+F or /, or click the search box |
+| In the grid: [Install from a file](mod-catalog/installing.md#install-from-a-file) | View or - | I |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
 | On a page: from section to section of a long text | up / down on the D-pad | Up / Down |
@@ -149,8 +155,9 @@ the others with a script switch at once ([Lua mods](lua-mods.md) says which), an
 have a page in the game's menu or have rules. The cards of those that wait say **Next start** until then, and putting the change back takes that off again.
 
 Some mods have a part that the game first makes ready for your PC, after an install and after some updates of the game. Their cards say
-**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. If it
-can't be done, the mod's page says why and what to do, such as opening XCX Setup once.
+**On, being made ready for this PC** meanwhile, with a gray dot. It takes a few seconds and there is nothing for you to do. For some,
+such as Facial Hair Styles, the game makes the mod's files: that takes about a minute, the mod's page says how far it is, and the mod is used from
+the next start ([mod-builds.md](mod-builds.md)). If it can't be done, the mod's page says why and what to do, such as opening XCX Setup once, and has **Try again**.
 
 When something waits for a restart, a bar at the top names it and offers **Restart now**. It counts settings that are
 read when the game starts, and mods that wait for a start after you turned them on or off or updated them. A script mod that
@@ -165,17 +172,12 @@ At most 64 script mods and 256 mods that change game files can be on at once. Th
 
 If the catalog says that some of the mods that come with XCX Recomp are missing, run XCX Setup to put them back.
 
-## Load order
+## Load order and profiles
 
-The **Load order** tab lists the mods that change game files. Where two of them change the same thing, the one higher up wins.
-Everything else they change is used from both.
+The **Load order** tab says which mod wins where two change the same thing: [Load order](mod-catalog/setups.md#load-order).
 
-Pick a mod up with A, carry it with Up and Down, and put it down with A; B puts it back. LT and RT (Home and End) take it to the
-top or the bottom. With a mouse, drag it. X turns a mod off. A mod you turn on goes last.
-
-Notes beside a mod say what became of its changes: how many weren't used, or that all of it is also in another mod. Right
-opens them. A new order applies after a restart, and **Revert to the start-up list** takes back every change since the game
-started. [How data tables merge](bdat-merge.md) has the rules.
+The **Profiles** tab keeps whole setups of yours, mods, settings and load order, and switches between them. It shows what would
+change before it does, and keeps the setup you had so you can go back: [Profiles](mod-catalog/setups.md#profiles).
 
 ## Languages
 

@@ -22,6 +22,7 @@
 #include "avatar_beard_icons.h"
 #include "avatar_hair.h"
 #include "avatar_record.h"
+#include "coop_facial.h"
 #include "creator_ui.h"
 #include "flag_store.h"
 #include "host.h"
@@ -669,13 +670,18 @@ static struct { unsigned components, creator, field, loops, keys; uint64_t ns; u
 // component stays off, as on any other model. A line whose picks were made from another list of styles than the
 // installed mod's (side_stale) wears nothing here either, as in the creator.
 
-static uint64_t field_at;     // frame_step_ticks() + 1 of the last read, 0 before any
-static uint32_t field_word;   // what it found: Mustache | Beard << 8, 0 when the record has no line or no style
+typedef struct {
+    uint64_t at;     // frame_step_ticks() + 1 of the last read, 0 before any
+    uint32_t word;   // what it found: Mustache | Beard << 8, 0 when the record has no line or no style
+} FieldRead;
+static FieldRead field_read;        // the facial-hair loops'
+static FieldRead field_told;        // avatar_beard_picked's, which the co-op controller asks at each update: a loop does not get
+                                    // its older word. It can wait for the picks file's write, as a loop can (side_lock)
 
-static uint32_t field_picks(void) {
-    uint64_t now = frame_step_ticks(), at = __atomic_load_n(&field_at, __ATOMIC_RELAXED);
-    if (at && now + 1 - at < FIELD_READ_GAP) return __atomic_load_n(&field_word, __ATOMIC_RELAXED);
-    __atomic_store_n(&field_at, now + 1, __ATOMIC_RELAXED);
+static uint32_t field_picks(FieldRead *r) {
+    uint64_t now = frame_step_ticks(), at = __atomic_load_n(&r->at, __ATOMIC_RELAXED);
+    if (at && now + 1 - at < FIELD_READ_GAP) return __atomic_load_n(&r->word, __ATOMIC_RELAXED);
+    __atomic_store_n(&r->at, now + 1, __ATOMIC_RELAXED);
     uint64_t gd = LD64(MAIN_BASE + GAME_DATA), key = gd ? record_key(gd + GD_PLAYER_RECORD) : 0;
     uint32_t w = 0;
     if (verbose()) calls.keys += gd != 0;
@@ -690,7 +696,7 @@ static uint32_t field_picks(void) {
         logged_key = key;
         rt_log("avatar beard: the player's record is %016llx: Mustache %u, Beard %u", (unsigned long long)key, w & 0xff, w >> 8);
     }
-    __atomic_store_n(&field_word, w, __ATOMIC_RELAXED);
+    __atomic_store_n(&r->word, w, __ATOMIC_RELAXED);
     return w;
 }
 
@@ -719,8 +725,8 @@ static uint32_t field_face(void) {
 }
 
 // Mustache | Beard << 8 of the player's avatar in the field: its line of the picks file, or what a test plan put in place.
-static uint32_t field_word_now(void) {
-    uint32_t w = field_picks();
+static uint32_t field_word_now(FieldRead *r) {
+    uint32_t w = field_picks(r);
     if (TEST_HOOKS_ON()) {
         uint32_t t = __atomic_load_n(&test_styles, __ATOMIC_RELAXED);
         if (t) w = t;
@@ -731,15 +737,29 @@ static uint32_t field_word_now(void) {
 int avatar_beard_worn(uint32_t *face, uint32_t style[2]) {
     if (!feature_on()) return 0;
     uint64_t ui = creator_ui();
-    uint32_t w = ui ? 0 : field_word_now();
+    uint32_t w = ui ? 0 : field_word_now(&field_read);
     *face = ui ? face_of(ui) : field_face();
     for (int i = 0; i < 2; i++) style[i] = ui ? eff(i) : w >> 8 * i & 0xff;
     return *face < MALE_FACES;
 }
 
+int avatar_beard_picked(uint32_t style[2], uint64_t *styles) {
+    uint32_t n[2], w;
+    style[0] = style[1] = 0;
+    *styles = 0;
+    if (!avatar_beard_installed(n, styles) || !*styles) return 0;
+    w = field_face() < MALE_FACES ? field_word_now(&field_told) : 0;
+    for (int i = 0; i < 2; i++) style[i] = (w >> 8 * i & 0xff) <= n[i] ? w >> 8 * i & 0xff : 0;
+    return 1;
+}
+
+int avatar_beard_redraw(uint64_t ctl) {
+    return ctl && mem_alias_or32_if(ctl + CTL_DIRTY, 4u, ctl + CTL_FLAGS, AVATAR_MASK, AVATAR_MALE);
+}
+
 // The styles the model of the running facial-hair loop draws as the player's own: 1 with them in want.
 static int field_styled(uint32_t want[2]) {
-    uint32_t w = field_word_now();
+    uint32_t w = field_word_now(&field_read);
     if (!w || (LD32(cur_ctl + CTL_FLAGS) & AVATAR_MASK) != AVATAR_MALE) return 0;
     if (asked_ctl != cur_ctl) {
         asked_ctl = cur_ctl;
@@ -799,6 +819,7 @@ void avatar_beard_ctl(Cpu *c) {
     asked_ctl = 0;
     if (verbose()) calls.loops++;
     if (TEST_HOOKS_ON()) test_note_ctl(cur_ctl);
+    if ((LD32(cur_ctl + CTL_FLAGS) & AVATAR_MASK) == AVATAR_MALE) coop_facial_loop(cur_ctl);
     avatar_hair_field_ctl(cur_ctl);   // the hair fit in the field learns the player's models from the same loop
 }
 
@@ -824,11 +845,23 @@ static void component(Cpu *c) {
     uint64_t name = LD64(arr + (uint64_t)index * COMP_STRIDE);
     if (!name || !hige_at(name)) return;
     uint64_t ui = cur_ctl && cur_ctl == styled_ctl ? creator_ui() : 0;
-    int creator = ui && feature_on();
+    const int on = feature_on(), creator = ui && on;
     uint32_t want[2] = {eff(0), eff(1)};
-    int field = !creator && cur_ctl && feature_on() && field_styled(want);
-    int styled = creator || field;
-    if (styled) avatar_beard_fit_dressed(cur_ctl, creator ? face_of(ui) : field_face(), want);
+    int field = !creator && cur_ctl && on && field_styled(want);
+    // A co-op partner's model draws what the partner's game told, without this player's own values of a style, which a
+    // model of the player's at this address may have had. A head that was loaded without the mod keeps the game's own.
+    int partner = !creator && !field && cur_ctl && coop_facial_worn(cur_ctl, on, want);
+    if (partner) {
+        avatar_beard_fit_undressed(cur_ctl);
+        int numbered = 0, beard;
+        for (uint32_t i = 0; i < count && i < COMP_MAX && !numbered; i++) {
+            uint64_t nm = LD64(arr + (uint64_t)i * COMP_STRIDE);
+            numbered = nm && hige_at(nm) && style_at(nm, &beard);
+        }
+        partner = numbered;
+    }
+    int styled = creator || field || partner;
+    if (creator || field) avatar_beard_fit_dressed(cur_ctl, creator ? face_of(ui) : field_face(), want);
     if (verbose()) {
         calls.components++;
         calls.creator += (unsigned)creator;

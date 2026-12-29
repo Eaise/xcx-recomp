@@ -27,6 +27,7 @@
 #include "mod_catalog_seen.h"
 #include "mod_catalog_withdrawn.h"
 #include "mod_data_pages.h"
+#include "mod_ids.h"
 #include "mod_in_play.h"
 #include "mod_json.h"
 #include "mod_library.h"
@@ -345,6 +346,8 @@ static void lib_origin(CatRow *r, const ModLibRow *lib, int available) {
     const char *page = !strncmp(lib->homepage, "https://", 8) ? lib->homepage : !strncmp(src, "https://", 8) ? src : "";
     snprintf(r->homepage, sizeof r->homepage, "%s", page);
     r->size = lib->size;
+    ModLibListed one;
+    if (!available && r->source == CAT_SRC_LIBRARY && page[0] && modlib_listed(lib->group[0] ? lib->group : lib->id, 0, &one, 1)) r->flags |= CAT_F_OWN_PAGE;
 }
 
 
@@ -395,6 +398,22 @@ static int needs_of_the_game(CatRow *r) {
 static void known_card(CatRow *r, unsigned traits) {
     if (traits & CAT_TRAIT_NO_COOP) r->coop = CAT_COOP_NEVER;
     if (traits & CAT_TRAIT_CHEATS) r->cats = (r->cats ? r->cats : 1u << r->category) | 1u << CAT_CATEGORY_CHEATS;
+}
+
+// A "saves_need" the runtime leaves out (its flag isn't declared, say) promises nothing here either: the page says why, for
+// the mod's author. Its reader looks at the mod's flags too, so it is asked, for the few mods that have the key.
+static void saves_checked(CatRow *r, int lua) {
+    ModManifest *m = calloc(1, sizeof *m);
+    if (!m) return;
+    const int got = mod_manifest_look(r->id, m);
+    const char *why = got < 0 ? "" : got && m->saves_which == MOD_SAVES_NONE ? m->saves_bad
+                      : lua && r->saves_which == MOD_SAVES_MARKED ? "\"marked\"" : NULL;   // mod_state.c read_lua_needs
+    if (why) {
+        r->saves_which = MOD_SAVES_NONE;
+        if (*why) snprintf(r->fyi, sizeof r->fyi, menu_text(UI_CAT_SN_BAD), why);   // else mod.json as a whole is refused, and says so
+    }
+    if (got == 1) mod_manifest_free(m);
+    free(m);
 }
 
 static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, const char *lang, char (*prio)[65],
@@ -453,6 +472,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         }
     }
     free(json);
+    if (r->saves_which && lib->installed) saves_checked(r, !strcmp(lib->kind, "lua"));
     if (strcmp(lang, "en") && strcmp(en_tagline, r->tagline)) snprintf(r->tagline_en, sizeof r->tagline_en, "%s", en_tagline);
     if (!r->author[0]) snprintf(r->author, sizeof r->author, "%s", lib->author);
 
@@ -480,6 +500,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         r->perf[0] = r->perf_deck[0] = 0;        // only we measure the frame cost: another mod's claim is ignored
     }
     const int ours = lib->builtin && builtin_mods_moved(lib->id);   // not somebody else's mod in a folder of that name
+    if (ours && builtin_mods_core(lib->id)) r->flags |= CAT_F_CORE;
     lib_origin(r, lib, 0);
     if (lib->in_library && lib->update && !lib->manual) {
         r->flags |= CAT_F_UPDATE;
@@ -514,9 +535,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
     // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
     // restart for; made too late for this run, the mod waits for the next start; one that can't be made waits for nothing.
-    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
+    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, late = r->applies == CAT_APPLIES_RESTART;
+    // kept out by a co-op room, it starts by itself once that is over; one that needs a restart starts with the next start all the same
+    const int room = unmet == ROMFS_MOD_ROOM && !late, ready = unmet == ROMFS_MOD_READY || (unmet == ROMFS_MOD_ROOM && late);
     if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
-    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !lib->over_limit) r->flags |= CAT_F_PENDING;
+    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !room && !lib->over_limit) r->flags |= CAT_F_PENDING;
     if (r->applies == CAT_APPLIES_RESTART) {
         if (r->flags & CAT_F_PENDING) r->waits |= CAT_WAITS_SWITCH;
         // off, or off at this start: nothing of the old copy runs once the switch has been applied
@@ -527,9 +550,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     if (lib->over_limit) note(r, CAT_HEALTH_NOTE, menu_text(UI_MODS_STATE_LUA_LIMIT));
     if (lua && r->on && lua->status == MOD_INCOMPATIBLE && !building && !unbuilt && !ready) note(r, CAT_HEALTH_BLOCKED, lua->diagnostic);
     if (lua && r->on && lua->status == MOD_FAULTED && !building && !unbuilt && !ready) note(r, CAT_HEALTH_NOTE, lua->diagnostic);
-    r->making = building;
+    r->making = building, r->again = unbuilt;
     // also with one script too many: the mod's rules and flags start with the next start all the same
-    if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
+    RomfsMaking make;
+    if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
+    else if (building || ready || room) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : ready ? UI_MODS_READY : UI_MODS_ROOM));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
         if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_UNBUILT), menu_text(UI_CAT_LIBRARY_NEWER));
@@ -684,6 +709,7 @@ static void installed_library_page(CatRow *r, const ModLibRow *lib, const char *
     library_card(r, lib, lang);
     if (r->tagline_en[0]) snprintf(en_tagline, CAT_LINE, "%s", r->tagline_en);
     else if (!strcmp(lang, "en")) snprintf(en_tagline, CAT_LINE, "%s", r->tagline);
+    r->saves_which = 0, r->saves_text[0] = 0;   // the game keeps that promise only from the mod's own mod.json
     if (r->coop == CAT_COOP_NEVER) r->coop = CAT_COOP_UNKNOWN;   // what counts is what the copy here says (known_card)
     library_pictures(r, lib);
 }
@@ -711,7 +737,7 @@ static void build_available(Set *s, const ModLibRow *lib, const char *lang) {
     add_includes(r, lib);
     library_pictures(r, lib);
     r->flags = CAT_F_AVAILABLE | (lib->manual ? CAT_F_MANUAL : 0) | (!strcmp(lib->kind, "lua") ? CAT_F_LUA : CAT_F_DATA) |
-               (lib->no_files ? CAT_F_NO_FILES : 0);
+               (lib->no_files ? CAT_F_NO_FILES : 0) | (lib->part_names[0] ? CAT_F_LISTS_PARTS : 0);
     r->maker = CAT_MAKER_COMMUNITY;
     r->applies = CAT_APPLIES_RESTART;
     r->on = 0;
@@ -804,10 +830,11 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
     g->applies = CAT_APPLIES_LIVE;
     for (int i = 0; i < n; i++) {
         const CatRow *p = &parts[i];
-        g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
+        g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE | CAT_F_OWN_PAGE);
         g->on |= p->on;
         g->waits |= p->waits;
         g->saves_safe &= p->saves_safe;
+        if (!g->saves_which && p->saves_which) g->saves_which = p->saves_which, memcpy(g->saves_text, p->saves_text, sizeof g->saves_text);
         if (!g->update_version[0]) memcpy(g->update_version, p->update_version, sizeof g->update_version);
         if (p->applies > g->applies) g->applies = p->applies;
         if (cat_row_in(p, CAT_CATEGORY_CHEATS)) {   // the entry too, so its page says what the part does to achievements
@@ -819,7 +846,8 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
         }
         if (p->coop == CAT_COOP_NEVER) g->coop = CAT_COOP_NEVER;
         if (p->load_rank && (!g->load_rank || p->load_rank < g->load_rank)) g->load_rank = p->load_rank;
-        if (p->making && !g->making) g->making = 1, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        if (p->making && !g->making) g->making = p->making, snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
+        g->again |= p->again;
         if (!g->fyi[0] && p->fyi[0]) snprintf(g->fyi, sizeof g->fyi, "%s", p->fyi);
         if (p->unsure > g->unsure) g->unsure = p->unsure;
         const CatWithdrawn *w = cat_withdrawn(group, part_key(plib[i]));
@@ -1062,6 +1090,8 @@ static void changed(void) {
     plat_mutex_unlock(&lock);
 }
 
+void cat_lists_changed(void) { changed(); }
+
 int cat_folded_row(const char *mod_id) {
     int row = -1;
     if (!started || !mod_id) return -1;
@@ -1119,6 +1149,14 @@ static int set_on(const CatRow *row, int on) {
         const ModLibRow *p[CAT_MODS_MAX];
         const int n = parts_of(row->id, p, CAT_MODS_MAX);
         if (!n) return -1;
+        if (on && row->on && row->again) {   // cat_again: only the parts whose library or files could not be made; the others stay as they are
+            int asked = 0;
+            char why[ROMFS_MOD_WHY];
+            for (int k = 0; k < n; k++)
+                if (p[k]->enabled && romfs_mods_unmet(p[k]->id, why, sizeof why) == ROMFS_MOD_UNBUILT) asked |= modlib_set_enabled(p[k]->id, 1);
+            changed();
+            return asked ? 0 : -1;
+        }
         int refused = 0, i = 0, any = !on;
         for (int k = 0; k < n && !any; k++) any = goes_on(row, p, n, k);
         if (!any) return -1;   // only parts we no longer offer: none goes on (their rows say why)
@@ -1187,6 +1225,13 @@ static int order(char (*ids)[CAT_ID], int cap) {
     return n;
 }
 
+static int set_order(const char (*ids)[CAT_ID], int n) {
+    _Static_assert(CAT_ID == 65, "ids as romfs_mods.h has them");
+    const int ok = romfs_mods_set_order(ids, n);
+    if (ok > 0) changed();
+    return ok;
+}
+
 // Whether the ones that were on at the start stand in another order now. The game reads it only then.
 static int order_waits(void) {
     static char ids[ROMFS_MODS_MAX][CAT_ID];
@@ -1201,7 +1246,18 @@ static int order_waits(void) {
     return 0;
 }
 
-static const CatSource source = {take, set_on, set_part, file, row_seen, part_setting, order_waits};
+// mod.json's page (any mod) or the one its script registered, as build_row takes them.
+static int page_of(const CatRow *row, ModView *out) {
+    if (mod_data_page(row->id, out) == 1) return 1;
+    static ModSnapshot snap;   // the menu thread's own
+    mod_ui_snapshot_since(&snap);
+    const ModView *lua = lua_view(&snap, row->id);
+    if (!lua || !lua->field_count) return 0;
+    *out = *lua;
+    return 1;
+}
+
+static const CatSource source = {take, set_on, set_part, file, row_seen, part_setting, order_waits, order, set_order, page_of};
 
 void cat_source_install(void) {
     if (started) return;
