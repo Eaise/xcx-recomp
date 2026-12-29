@@ -930,6 +930,7 @@ enum { UNREAD_NONE, UNREAD_SETUP, UNREAD_ALL };
 static int g_unread_is;
 static Keep g_began;   // the setup this run began with, as it was kept then
 static int g_written;   // the record in mod-start.txt is this run's; else its write failed, and the one there says nothing about this run
+static int g_without;   // this run has no mods, also when its record couldn't say so
 
 // The run that hung is the start on record: a test run between them, which keeps no record, was another.
 static int hung_is(const SafeStartPaths *p, const SsState *st) { return p->hung && p->hung == st->start; }
@@ -1066,6 +1067,7 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     if (!without && !offered && g_unread_is != UNREAD_ALL) offered = still_open();
     keep_free(&g_began);
     g_began = now;   // empty when it isn't known
+    g_without = without;
     keep_free(&was);
     free(st), free(cur);
     if (offered) __atomic_store_n(&g_pending, 1, __ATOMIC_SEQ_CST);
@@ -1122,7 +1124,7 @@ int mod_safestart_loading(const SafeStartPaths *p) { return state_change(p, to_l
 // report of this run counts whenever it was written. Under g_state_lock.
 static int record_read(const SafeStartPaths *p, SsState *st) {
     char kind[64];
-    return st && !g_unread_is && state_read(p->state_path, st) && st->have && !st->without &&
+    return st && !g_without && !g_unread_is && state_read(p->state_path, st) && st->have && !st->without &&
            !crashed_since(p->crash_path, st->report_time, st->report_size, 0, kind, sizeof kind);
 }
 // now.txt first: a run that ends between the two leaves a record without its files, which never reads as a change.

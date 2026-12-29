@@ -1371,6 +1371,13 @@ static void cannot_write(int how) {
         CHECK(mod_safestart_answer(1) == 1);
         settle();
     }
+    // a run without mods whose record wasn't written: a mod switched in it never runs, so it isn't written down as if it did
+    good_start(), settle();
+    disk_full = how;
+    start_asked(SAFESTART_WITHOUT);
+    disk_full = 0;
+    put("romfs-enabled.txt", "one\ntwo\nnew\n");
+    CHECK(!switched());
 }
 // Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.
 static void damaged_files(void) {
