@@ -40,6 +40,14 @@ static int lists(const CatCollection *c, const char *id) {
     return 0;
 }
 
+// An id is compared, logged and shown as it is: one with characters that a text can't have is refused.
+static int clean_id(const char *id) {
+    char t[CAT_ID];
+    cat_text_copy(t, sizeof t, id);
+    text_clean(t, 0);
+    return !strcmp(t, id);
+}
+
 int cat_collection_parse(const char *json, size_t len, const char *lang, CatCollection *out, char *err, size_t cap) {
     memset(out, 0, sizeof *out);
     CatJson *root = cat_json_parse(json, len, err, cap);
@@ -50,8 +58,10 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
     cat_json_string(root, "name", out->name, sizeof out->name);
     cat_json_string(root, "author", out->author, sizeof out->author);
     cat_json_string(root, "pitch", out->pitch, sizeof out->pitch);
+    text_clean(out->name, 0), text_clean(out->author, 0), text_clean(out->pitch, 0);   // one line each, as a card's texts
     if (!format || format->type != CATJ_NUMBER || format->num != CATC_FORMAT) why = "not \"format\": 1";
     else if (!out->id[0]) why = "no \"id\"";
+    else if (!clean_id(out->id)) why = "an \"id\" that is no id";
     else if (!out->name[0]) why = "no \"name\"";
     else if (!mods || mods->type != CATJ_ARRAY || !mods->child) why = "no \"mods\" list";
     for (const CatJson *e = why ? NULL : mods->child; e && !why; e = e->next) {
@@ -68,6 +78,7 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
             if (v && (v->type != CATJ_STRING || strcmp(v->str, clean))) snprintf(m.range, sizeof m.range, "?");
         }
         if (!m.id[0]) why = "a mod with no \"id\"";
+        else if (!clean_id(m.id)) why = "a mod with an \"id\" that is no id";
         else if (lists(out, m.id)) continue;   // named twice: the first entry counts
         else if (out->mod_count >= CATC_MODS) why = "too many mods";
         else out->mods[out->mod_count++] = m;
@@ -75,9 +86,8 @@ int cat_collection_parse(const char *json, size_t len, const char *lang, CatColl
     if (!why) {
         char t[CAT_LINE];
         const CatJson *tr = cat_json_get(cat_json_get(root, "text"), lang);
-        if (cat_json_string(tr, "name", t, sizeof t)) cat_text_copy(out->name, sizeof out->name, t);
-        if (cat_json_string(tr, "pitch", t, sizeof t)) cat_text_copy(out->pitch, sizeof out->pitch, t);
-        text_clean(out->name, 0), text_clean(out->author, 0), text_clean(out->pitch, 0);   // one line each, as a card's texts
+        if (cat_json_string(tr, "name", t, sizeof t) && (text_clean(t, 0), t[0])) cat_text_copy(out->name, sizeof out->name, t);
+        if (cat_json_string(tr, "pitch", t, sizeof t)) text_clean(t, 0), cat_text_copy(out->pitch, sizeof out->pitch, t);
         char cover[CAT_PATH];
         if (cat_json_string(root, "cover", cover, sizeof cover) && picture_ok(cover))
             cat_text_copy(out->cover, sizeof out->cover, cover);
@@ -222,6 +232,8 @@ static int scan_one(const char *name, int kind, uint64_t size, void *ctx) {
     if (kind != PLAT_FS_DIR || name[0] == '.') return 1;   // the installers' own folders (.install-*, .old-*), as mod_library.c
     char folder[1024], path[1100], id[CAT_ID];
     if (snprintf(folder, sizeof folder, "%s/%s", s->dir, name) >= (int)sizeof folder) return 1;
+    snprintf(path, sizeof path, "%s/collections", folder);
+    if (!plat_dir_exists(path)) return 1;   // most mods have none: their mod.json isn't read
     cat_text_copy(id, sizeof id, name);
     snprintf(path, sizeof path, "%s/mod.json", folder);
     uint64_t n = 0;
@@ -323,6 +335,16 @@ static int listed(const CatIdList *l, const char *id) {
 void cat_id_list_add(CatIdList *l, const char *id) {
     if (l->count < (int)(sizeof l->id / sizeof *l->id) && !listed(l, id)) cat_text_copy(l->id[l->count++], CAT_ID, id);
 }
+// Does row need one that was refused, and is it still off?
+static int lacks(int row, const unsigned char *refused) {
+    const CatRow *r = cat_row(row);
+    for (int i = 0; i < r->need_count; i++) {
+        const CatDep *n = &r->needs[i];
+        const int j = cat_dep_row(n);
+        if (j >= 0 && refused[j] && (!cat_row(j)->on || (n->entry[0] && n->part_state != CAT_PART_ON))) return 1;
+    }
+    return 0;
+}
 int cat_collection_apply(const CatCollection *c, CatCollectionDone *d) {
     memset(d, 0, sizeof *d);
     CatCollectionPlan *plan = malloc(sizeof *plan);
@@ -335,19 +357,24 @@ int cat_collection_apply(const CatCollection *c, CatCollectionDone *d) {
         else if (row < 0) cat_id_list_add(cat_collection_other_version(c, i) ? &d->other : &d->missing, c->mods[i].id);
     }
     for (int i = 0; i < plan->skipped_count; i++) cat_id_list_add(&d->cannot, cat_row(plan->skipped[i])->id);
-    for (int i = 0; i < plan->turn_on_count; i++) {
+    unsigned char refused[CAT_MODS_MAX] = {0};
+    for (int i = 0; i < plan->turn_on_count; i++) {   // what is needed comes first
         const int row = plan->turn_on[i];
         const CatRow *r = cat_row(row);
+        if (lacks(row, refused)) {
+            cat_id_list_add(&d->cannot, r->id), refused[row] = 1;
+            continue;
+        }
         if (plan->turn_on_part[i]) {   // an entry that was on by another part isn't the collection's to turn off again
             const int was = r->on;
-            if (cat_set_on_part(plan->turn_on_part[i] - 1, 1)) cat_id_list_add(&d->cannot, r->id);
+            if (cat_set_on_part(plan->turn_on_part[i] - 1, 1)) cat_id_list_add(&d->cannot, r->id), refused[row] = 1;
             else if (!was) cat_id_list_add(&d->turned, r->id);
             continue;
         }
         if (r->on) continue;
         // its answer 0 also means "queued", so the row says whether it changed
         if (cat_set_on(row, 1) == 0 && r->on) cat_id_list_add(&d->turned, r->id);
-        else cat_id_list_add(&d->cannot, r->id);
+        else cat_id_list_add(&d->cannot, r->id), refused[row] = 1;
     }
     free(plan);
     cat_collection_notes_add(c, (const char (*)[CAT_ID])d->turned.id, d->turned.count);

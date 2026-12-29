@@ -189,7 +189,7 @@ parts. `builtin` and `default` belong to the mods that come with the game: see [
 | `format` | `1` | left out |
 | `id` | an id | left out |
 | `name` | text, 96 bytes | left out |
-| `mods` | up to 64 mods, written as in `depends` | left out |
+| `mods` | up to 64 whole mods (not one part of a mod in parts), written as in `depends` | left out |
 | `author` | 64 bytes | none |
 | `pitch` | 160 bytes | none |
 | `cover`, `hue` | as on a card | a drawn pattern |

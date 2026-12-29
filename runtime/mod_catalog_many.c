@@ -41,7 +41,8 @@ static void goes(int row) {
         if (g_goes[i] == row) return;
     if (row >= 0 && g_goes_n < CAT_MODS_MAX) g_goes[g_goes_n++] = row;
 }
-// What g_one turns on, against all that goes on already: cat_get_plan only knows the mods that are on now.
+// What g_one turns on, against all that goes on already: cat_get_plan only knows the mods that are on now. By the versions that
+// are here: with an update in g_one that ends the clash the mod is still left out, and can be installed from its own page.
 static int rival(void) {
     for (int i = 0; i < g_one.n; i++) {
         const int row = cat_find(g_one.item[i].id);

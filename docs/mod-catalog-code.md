@@ -88,7 +88,8 @@ so a new file that `mod_catalog.c` or the source uses also goes into those lists
 - **The source's thread has a small stack**, so large arrays there are `static` or allocated.
 - **A bad card never costs a mod its row.** Drop the value, write one line to the log, go on.
 - **A collection only adds.** Turning one on turns nothing off and changes no setting. Turning it off takes the mods it turned on,
-  by its note, and never one the player had on.
+  by its note, and never one the player had on. Without a note (every mod in it turned on by hand) the question lists them all
+  and says so.
 - **Ids stay.** Saves and settings refer to mods and settings by id. The old category ids `progress` and `content` are still
   read for that reason.
 - **Write player state with `plat_file_write_atomic`**, so a crash leaves the old file or the new one.

@@ -108,10 +108,13 @@ int64_t plat_disk_free(const char *path) { (void)path; return room; }
 // ---- collections (mod_catalog_collections.c): one, and what was noted for it
 static CatCollection shelf = {.id = "cams"};
 static char noted[400];
-static int watched;
+static int watched, watched_off;   // the second: with "other" here and off
 int cat_collection_count(void) { return 1; }
 const CatCollection *cat_collection(int i) { return i ? NULL : &shelf; }
-void cat_collection_notes_watch(void) { watched++; }
+void cat_collection_notes_watch(void) {
+    const int other = cat_find("other");
+    watched++, watched_off += other >= 0 && !(cat_row(other)->flags & CAT_F_AVAILABLE) && !cat_row(other)->on;
+}
 void cat_id_list_add(CatIdList *l, const char *id) { snprintf(l->id[l->count++], CAT_ID, "%s", id); }
 void cat_collection_notes_add(const CatCollection *c, const char (*ids)[CAT_ID], int n) {
     for (int i = 0; i < n; i++)
@@ -692,6 +695,11 @@ static void collection_of_queued(void) {
         SAYS(noted, by_hand ? "" : "cams:core cams:other ");
         cat_queue_collection_on(of_it, &on);
     }
+    // installed again from its own page after a collection had it on: the notes see it here and off before it goes on
+    three(), watched_off = 0;
+    CHECK(ask("other", 1), "by hand alone");
+    finish();
+    CHECK(row("other")->on && watched_off, "an older note lets go of it");
     g_source = NULL;
 }
 

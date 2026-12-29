@@ -210,6 +210,10 @@ static void test_collections(const char *tmp) {
         CHECK(!strpbrk(o.name, "\n\t") && !strstr(o.author, "\xe2\x80\xae") && !strpbrk(o.pitch, "\n\t"), "nothing that breaks or turns a line");
         static const char odd[] = "{\"format\":1.9,\"id\":\"two\",\"name\":\"A\",\"mods\":[\"a\"]}";
         CHECK(!cat_collection_parse(odd, sizeof odd - 1, "en", &o, err, sizeof err) && strstr(err, "format"), "format 1.9 isn't 1");
+        static const char *const no_good[] = {"{\"format\":1,\"id\":\"a\\nb\",\"name\":\"N\",\"mods\":[\"m\"]}",
+            "{\"format\":1,\"id\":\"a\",\"name\":\"N\",\"mods\":[\"m\\nx\"]}", "{\"format\":1,\"id\":\"a\",\"name\":\"\\u0001\",\"mods\":[\"m\"]}"};
+        for (int i = 0; i < 3; i++)
+            CHECK(!cat_collection_parse(no_good[i], strlen(no_good[i]), "en", &o, err, sizeof err) && strstr(err, i < 2 ? "no id" : "name"), err);
     }
     {   // what a file can't take: the ids of the catalog's own, or one another file of its mod has; and the places of its own ones
         char many[600];
