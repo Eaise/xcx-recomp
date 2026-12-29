@@ -141,7 +141,7 @@ typedef struct {
     int parts;                    // parts the mod groups (library.ini group), 0 = none
     int health;                   // CAT_HEALTH_*
     char health_why[CAT_WHY];     // the reason for a note or a block, "" when fine
-    int making;                   // on, and left out only until the game has made its library or files; fyi says so
+    int making;                   // on, and left out only until the game has made its library (1) or its files (2, fyi has how far); fyi says so
     int again;                    // on, and its library or files could not be made; health_why says why, cat_again tries once more
     char fyi[CAT_LINE];           // what is so and no fault: it is being made, ready from the next start, or makes the same
                                   // changes as another mod (mod_catalog_attention.h); "" when none

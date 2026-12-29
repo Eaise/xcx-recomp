@@ -151,8 +151,8 @@ library's own hash and what made it.
 To try a mod, put `mod.json` and `main.wasm` in `mods/<id>/` in the game's folder, and turn the mod on in the mod catalog.
 
 **When.** The game looks at a mod's `.wasm` when it decides whether the mod is let in: at the start and when it is turned on. One without a library that
-fits is made ready on a thread of low priority, one mod after another, in a few seconds. Until then the whole mod is left out, its data too, and its page
-in the Mod Catalog says that the game is making it ready, and then the mod starts,
+fits is made ready on a thread of low priority, one mod after another, in a few seconds. Until then the whole mod is left out, its data too, and its card and
+its page in the [Mod Catalog](mod-catalog.md) say that the game is making it ready, and then the mod starts,
 without a restart. A mod with a part that only a start of the game reads, such as data tables, is used from the next start instead, and its row says that: coming
 in halfway it could have some of its tables and not the others ([lua-mods.md](https://github.com/jmars125/xcx-recomp/blob/master/docs/lua-mods.md) has the list of those parts). After a game
 update that changes how libraries are made, all of this happens again.
@@ -193,3 +193,5 @@ function call, one more for every 32 lines of C in it; a call to the game is 32 
 deep, on a trap, when the PC has no memory for it, or when the game refuses what it asks, the call ends with a code and the module does not run again until it is started anew, with its
 memory as in the file. It needs no exceptions, guard pages or `longjmp`: each access is checked, and the way out is a few instructions of our own
 (`tools/wasm_mod/guard_win.inc`, `guard_linux.inc`).
+
+If the game itself crashes in a module's library all the same, `crash.txt` names the mod ([crash-reports.md](crash-reports.md)).

@@ -278,21 +278,28 @@ int main(void) {
     CHECK(ask(remote) == PLAYER_MODEL_UNKNOWN, "a far holder found by another look more than a second ago: answered");
 
     // The tag word's top two bytes vary in the game (0x3f7f, 0x3f80, 0x0404 were read in holders of "cockpit_myAvatar"
-    // and of the creator's preview models): such a holder is found and still holds when those bytes change. A word whose
-    // low six bytes differ is no holder.
+    // and of the creator's preview models): such a holder is found and still holds when those bytes change.
+    // The lowest byte varies too: 8 with most gear, 2 when the avatar wears survival goggles. A word that differs in between is no holder.
     now_ns += 10000 * MS;
     uint64_t marked = BASE + 24 * MIB + 0x10, marked_page = BASE + 26 * MIB + 0x7000, other_tag = BASE + 28 * MIB + 0x10;
     holder(marked_page, marked, request("cockpit_myAvatar", VTBL));
     put64(marked_page + 0xb30, 0x3f7f010100000008ull);
     holder(BASE + 29 * MIB, other_tag, request("myAvatar", VTBL));
-    put64(BASE + 29 * MIB + 0xb30, 0x3f7f010100000002ull);
+    put64(BASE + 29 * MIB + 0xb30, 0x3f7f010100000102ull);
     CHECK(ask(marked) == PLAYER_MODEL_YES, "a holder with 0x3f7f in its tag word's top bytes: not the player's");
     put64(marked_page + 0xb30, 0x0404010100000008ull);
     player_model_counts();
     CHECK(ask(marked) == PLAYER_MODEL_YES, "the top bytes changed within its second: not the player's");
     c = player_model_counts();
     CHECK(c.looks == 0, "the top bytes changed within its second: %u looks", c.looks);
-    CHECK(ask(other_tag) == PLAYER_MODEL_UNKNOWN, "a word ending in 0x0101_00000002 was taken for a holder");
+    CHECK(ask(other_tag) == PLAYER_MODEL_UNKNOWN, "a word ending in 0x0101_00000102 was taken for a holder");
+    uint64_t goggles = BASE + 32 * MIB + 0x10, goggles_page = BASE + 33 * MIB;
+    holder(goggles_page, goggles, request("myAvatar", VTBL));
+    put64(goggles_page + 0xb30, 0x0000010100000002ull);
+    CHECK(ask(goggles) == PLAYER_MODEL_YES, "the player's model with goggles on: not the player's");
+    put64(goggles_page + 0xb30, 0x3f80010100000008ull);
+    player_model_counts();
+    CHECK(ask(goggles) == PLAYER_MODEL_YES && player_model_counts().looks == 0, "its lowest byte changed within its second: asked again");
 
     // The window: from 64 MiB below a controller's page up to (not including) 128 MiB above it, where the holders were
     // measured. Each question comes 2 s after the last, so it looks again instead of answering from an older look.

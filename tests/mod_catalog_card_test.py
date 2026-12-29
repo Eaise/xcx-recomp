@@ -304,7 +304,7 @@ class ModCatalogCardTest(unittest.TestCase):
                 self.assertEqual((r['health'], r['again']), ('2:On, not loaded. ' + WHY, '1'))
         # files the game makes: how many parts are done
         r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:3')))['json-lua']
-        self.assertEqual((r['making'], r['fyi'], r['health']), ('1', 'made: 3 of 7', '0:'))
+        self.assertEqual((r['making'], r['fyi'], r['health']), ('2', 'made: 3 of 7', '0:'))
         # Try again asks for it once more, only where it could not be made
         out = self.run_check('en', 'again:json-lua', 'on', extra=('unmet:json-lua:x', f'unmet-is:{UNBUILT}')).splitlines()
         self.assertIn('again 0 0', out)
@@ -577,8 +577,31 @@ class ModCatalogCardTest(unittest.TestCase):
                 self.assertEqual(self.rows(self.run_check('en', 'rows', extra=extra))['json-lua']['applies'], want, (extra, more))
         self.write('json-lua/mod.json', json.dumps({'script': 'main.lua', 'api': 2, 'card': {'author': 'Ann'}}))
         self.assertEqual(self.rows(self.run_check('en', 'rows', extra=('lua:json-lua:1:',)))['json-lua']['applies'], '0')   # it runs
+        for status in 'a1', 'a2':   # a part only the running script knows of (a menu entry it registered), whatever its files say
+            self.assertEqual(self.rows(self.run_check('en', 'rows', extra=(f'lua:json-lua:{status}:',)))['json-lua']['applies'], '3', status)
         self.write('json-lua/romfs/a.bin', 'x')
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
+
+    def test_when_a_mod_without_a_script_switches(self):
+        """One that only draws, has a page or has rules comes and goes at once; with a part that only a start reads it waits."""
+        (self.mods / 'pose-kit/romfs').rmdir()
+        for more, want in (({'draw': 'main.wasm', 'requires': ['wasm-draw']}, '0'), ({'menu': {'screen': 'main.wasm'}, 'requires': ['mod-screens']}, '0'),
+                           ({'logic': {}}, '0'), ({'draw': 'main.wasm', 'regions': []}, '3')):
+            with self.subTest(more=more):
+                self.write('pose-kit/mod.json', json.dumps(more))
+                out = self.run_check('en', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
+                off, on = (self.rows('row weather-core|' + r)['pose-kit'] for r in out.split('row weather-core|')[1:])
+                self.assertEqual((off['applies'], on['on'], on['applies'], 'P' in on['flags'], on['waits']), (want, '1', want, want == '3', '1' if want == '3' else '0'))
+        # a setting read at the start waits for one only while the mod is on
+        self.write('pose-kit/mod.json', json.dumps({'logic': {}, 'settings': {'version': 2, 'id': 'options', 'title': 'T', 'fields': [
+            {'id': 'size', 'type': 'integer', 'default': 1, 'min': 0, 'max': 9, 'label': 'Size', 'applies': 'next-start'}]}}))
+        out = self.run_check('en', 'rows', 'pageset:pose-kit:size:2', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
+        off, changed, on = (self.rows('row weather-core|' + r)['pose-kit']['waits'] for r in out.split('row weather-core|')[1:])
+        self.assertEqual((off, changed), ('0', '0'))
+        self.assertNotEqual(on, '0')
+        self.write('pose-kit/mod.json', json.dumps({'draw': 'main.wasm'}))
+        self.write('pose-kit/romfs/a.bin', 'x')
+        self.assertEqual(self.rows(self.run_check('en', 'rows'))['pose-kit']['applies'], '3')
 
     def test_settings_in_english(self):
         sets = self.settings_of(self.run_check('en', 'rows'))

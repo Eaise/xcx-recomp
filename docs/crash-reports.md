@@ -12,7 +12,7 @@ holds paths as the log does; the bug report masks the user's own folders in it, 
 
 | Kind | Written when | What it holds |
 |---|---|---|
-| `crash` | an access violation, stack overflow, illegal instruction, device loss, an exception in another module, `abort` or a fatal runtime error | the exception, the guest thread's registers and place, the host stack, the log tail; the process then ends |
+| `crash` | an access violation, stack overflow, illegal instruction, device loss, an exception in another module, `abort` or a fatal runtime error | the exception, the mod whose code it was in when that is a [WebAssembly mod](wasm-mods.md)'s, the guest thread's registers and place, the host stack, the log tail; the process then ends |
 | `freeze` | no frame was presented for `freeze_report` seconds (default 15) while the window was visible and in focus | every guest thread (its wait object, pc, lr, entry), every host thread the runtime started with its stack, the log tail; the game keeps running |
 | `ended without a report` | at start-up, when the run before this one ended without a report and without a normal exit, and Windows recorded that end or the run had frozen | what Windows recorded about that process, and the last lines of that run's log (`xcx.1.log`) |
 
