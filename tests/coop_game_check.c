@@ -3358,6 +3358,32 @@ static void enemies(void) {
     // the owner removed an object: its copy's entry goes, and it is not built
     memset((void *)(uintptr_t)(o1 - 0x20), 0, FOE_OBJECT_BYTES), steps(2);
     CHECK(foe.built == 4, "a removed enemy was built");
+    // a copy that went while the owner's object stands: its entry waits for the object, however often it is looked at.
+    // The enemy is not built again, not noted a second time when its object is read again, and each look gives the
+    // object back
+    uint64_t standing = foe_object_at(5);
+    foe.objects = 6;
+    foe_arrived(foe_object(5, 0x1000000000005ull, 1, 0, 4032, 43)), foe_read(standing, 0x3b00d8), steps(1);
+    CHECK(foe.built == 5, "the enemy whose object stays: %u", foe.built);
+    actor_gone(get32(foe_list() + 0xe40 + 8ull * get8(foe_list() + 0xe46)));
+    uint64_t held = get64(standing - 0x10);
+    steps(3 * COOP_ENEMIES_COPIES), foe_read(standing, 0x3b00d8), steps(3 * COOP_ENEMIES_COPIES);
+    CHECK(foe.built == 5, "built again while its object stands: %u", foe.built);
+    CHECK(get64(standing - 0x10) == held, "looks that kept the object: %d", (int)(get64(standing - 0x10) - held));
+    memset((void *)(uintptr_t)(standing - 0x20), 0, FOE_OBJECT_BYTES), steps(2 * COOP_ENEMIES_COPIES);
+    // a long stay in one world: far more enemies than a joined game has places for come, die here and are removed by
+    // the owner; each one that went gives its place back (one place is looked at an update), so the last is shown like the first
+    uint64_t passing = foe_object_at(5);
+    foe.objects = 6;
+    unsigned shown = foe.built;
+    for (unsigned i = 0; i < 2 * COOP_ENEMIES_COPIES; i++) {
+        foe_arrived(foe_object(5, 0x1000000001000ull + i, 1, 0, 4032, 43)), foe_read(passing, 0x3b00d8), steps(1);
+        uint32_t h = get32(foe_list() + 0xe40 + 8ull * get8(foe_list() + 0xe46));
+        actor_gone(h), put32(foe_list() + 0x108c, 10);      // the game's list has its node back
+        memset((void *)(uintptr_t)(passing - 0x20), 0, FOE_OBJECT_BYTES), steps(8);
+    }
+    CHECK(foe.built == shown + 2 * COOP_ENEMIES_COPIES && !log_has("of the owner's enemies at once"),
+          "enemies that went kept their places: %u of %u shown", foe.built - shown, 2 * COOP_ENEMIES_COPIES);
     // the end: the copies are retired
     coop_game_room(0, 0);
     steps(30);
