@@ -283,11 +283,12 @@ class ModCatalogCardTest(unittest.TestCase):
 
     def test_a_mod_whose_library_is_made(self):
         # as after a game update: on, and left out until the game has made the library of its .wasm
-        BUILDING, UNBUILT, READY = 8, 9, 10
+        BUILDING, UNBUILT, READY, ROOM = 8, 9, 10, 11
         WHY = 'its script can\'t be used: ' + 'a long reason with all of its words, ' * 7 + 'to the end'
         lib = [[*r[:2], '1', *r[3:]] if r[0] == 'json-lua' else r for r in LIB]
         lib = [[*r[:4], '0', *r[5:]] if r[0] == 'lua-camera' else r for r in lib]
         (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in lib) + '\n', encoding='utf-8', newline='\n')
+        in_play = 0
         for manifest in ({'script': 'main.wasm', 'api': 2}, {'script': 'main.wasm', 'api': 2, 'rows': {}}):
             self.write('json-lua/mod.json', json.dumps(manifest))
             for view in ((), ('lua:json-lua:5:',), ('lua:json-lua:3:its library is missing',), ('lua:json-lua:a2:starts with the game',)):
@@ -299,6 +300,15 @@ class ModCatalogCardTest(unittest.TestCase):
                 r = got(READY)
                 self.assertEqual((r['health'], r['making'], r['applies'], 'P' in r['flags']), ('0:', '0', '3', True), (manifest, view))
                 self.assertEqual(r['fyi'], 'from the next start')
+                # it isn't for co-op and a room is on: nothing to restart for, unless it starts with the game
+                r = got(ROOM)
+                if r['applies'] == '3':
+                    self.assertEqual((r['health'], 'P' in r['flags'], r['fyi']), ('0:', True, 'from the next start'), (manifest, view))
+                    continue
+                in_play += 1
+                fault = '2:its library is missing' if ':3:' in ''.join(view) else '0:'   # a script that failed still says so
+                self.assertEqual((r['health'], r['making'], 'P' in r['flags']), (fault, '0', False), (manifest, view))
+                self.assertEqual(r['fyi'], 'after the co-op room')
                 r = got(UNBUILT)
                 self.assertEqual((r['making'], 'P' in r['flags']), ('0', False), (manifest, view))
                 self.assertEqual((r['health'], r['again']), ('2:On, not loaded. ' + WHY, '1'))
@@ -313,6 +323,7 @@ class ModCatalogCardTest(unittest.TestCase):
         self.assertIn('again 0 0', out)
         self.assertIn('json-lua', [x for x in out if x.startswith('on')][0].split())
         self.assertIn('again -1 0', self.run_check('en', 'again:json-lua', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}')).splitlines())
+        self.assertGreater(in_play, 0)
         # one script too many: the row says that, and that the rest of the mod waits for the next start
         over = [[*r[:4], '1', *r[5:]] if r[0] == 'json-lua' else r for r in lib]
         (self.mods / 'lib.tsv').write_text('\n'.join('\t'.join(r) for r in over) + '\n', encoding='utf-8', newline='\n')

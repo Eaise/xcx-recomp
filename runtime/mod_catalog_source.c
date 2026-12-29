@@ -514,9 +514,11 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     const int unmet = ((r->flags & CAT_F_DATA) || ((r->flags & CAT_F_LUA) && !alone)) && r->on ? romfs_mods_unmet(r->id, why, sizeof why) : 0;
     // A mod with a .wasm needs its library first (runtime/wasm_make.c). Being made is a matter of seconds and nothing to wait or
     // restart for; made too late for this run, the mod waits for the next start; one that can't be made waits for nothing.
-    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, ready = unmet == ROMFS_MOD_READY;
+    const int building = unmet == ROMFS_MOD_BUILDING, unbuilt = unmet == ROMFS_MOD_UNBUILT, late = r->applies == CAT_APPLIES_RESTART;
+    // kept out by a co-op room, it starts by itself once that is over; one that needs a restart starts with the next start all the same
+    const int room = unmet == ROMFS_MOD_ROOM && !late, ready = unmet == ROMFS_MOD_READY || (unmet == ROMFS_MOD_ROOM && late);
     if (ready) r->applies = CAT_APPLIES_RESTART, r->flags |= CAT_F_PENDING;
-    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !lib->over_limit) r->flags |= CAT_F_PENDING;
+    else if (r->applies != CAT_APPLIES_LIVE && running != r->on && !refused && !building && !unbuilt && !room && !lib->over_limit) r->flags |= CAT_F_PENDING;
     if (r->applies == CAT_APPLIES_RESTART) {
         if (r->flags & CAT_F_PENDING) r->waits |= CAT_WAITS_SWITCH;
         // off, or off at this start: nothing of the old copy runs once the switch has been applied
@@ -531,7 +533,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
     // also with one script too many: the mod's rules and flags start with the next start all the same
     RomfsMaking make;
     if (building && romfs_mods_making(r->id, &make) && !make.made) r->making = 2, snprintf(r->fyi, sizeof r->fyi, menu_text(UI_MODS_MAKING), make.done, make.total);
-    else if (building || ready) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : UI_MODS_READY));
+    else if (building || ready || room) snprintf(r->fyi, sizeof r->fyi, "%s", menu_text(building ? UI_MODS_BUILDING : ready ? UI_MODS_READY : UI_MODS_ROOM));
     else if (unmet) {   // a sentence, as the Mods tab has it (ui/mods_page.cpp, needs_of); a file that didn't fit is one already
         char line[ROMFS_MOD_WHY + 200];
         if (unmet == 1 && needs_newer(why)) snprintf(line, sizeof line, menu_text(UI_MODS_UNBUILT), menu_text(UI_CAT_LIBRARY_NEWER));

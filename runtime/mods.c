@@ -89,7 +89,8 @@ static void wake_worker(void) {plat_mutex_lock(&lock);plat_cond_broadcast(&condi
 // From the game's threads (mod_game.c): a wake that never waits. When the lock is busy the worker is awake or about to
 // look again within its idle wait.
 static void wake_worker_try(void) {if(plat_mutex_trylock(&lock)){plat_cond_broadcast(&condition);plat_mutex_unlock(&lock);}}
-// From the mod library's thread, once a change is in the lists, and from the maker's when a mod's library is made or can't be. A game
+// From the mod library's thread, once a change is in the lists, from the maker's when a mod's library is made or can't be, and from whichever
+// thread looks at the list of mods (romfs_mods.c, rebuild) when a co-op room keeps one out. A game
 // started with no script on has no worker yet; rt_mods_start makes it, or is done first.
 void rt_mods_look_again(void) {
     plat_mutex_lock(&lock);

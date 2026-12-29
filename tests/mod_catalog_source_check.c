@@ -369,6 +369,7 @@ const char *menu_text(UiTextId id) {
     case UI_MODS_BUILDING: return "being made ready";
     case UI_MODS_MAKING: return "made: %d of %d";
     case UI_MODS_READY: return "from the next start";
+    case UI_MODS_ROOM: return "after the co-op room";
     case UI_MODS_UNBUILT: return "On, not loaded. %s";
     case UI_MODS_STATE_LUA_LIMIT: return "On, but not running: only 64 script mods run at once";
     case UI_CAT_LEFT_OUT: return "Some of its changes are left out (%s).";
