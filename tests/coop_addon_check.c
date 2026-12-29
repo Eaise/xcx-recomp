@@ -1453,6 +1453,14 @@ static void test_split(void) {
     char passcode[ONLINE_ADDON_PASSCODE_MAX + 1];
     CHECK(addon_create(passcode, sizeof passcode) == 2 && until(addon_active) && couch_port == port,
           "the card's room keeps the port: %u", couch_port);
+    // it ends, and before the next try the player takes a card and then leaves: no try is left, and no mod is kept out any more
+    coop_addon_title();
+    CHECK(g.again && coop_addon_in_room(), "between two tries");
+    CHECK(addon_create(passcode, sizeof passcode) == 2 && until(addon_active), "a card's room in between");
+    addon_leave();
+    CHECK(until(addon_off), "left");
+    for (int k = 0; k < 3; k++) coop_addon_poll();
+    CHECK(!coop_addon_in_room(), "in no room, for good");
     plat_setenv("XCX_COUCH_SPLIT", NULL);
 }
 

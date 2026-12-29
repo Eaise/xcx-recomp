@@ -226,6 +226,13 @@ make or join a room is answered with the reason. Simulated Online is not touched
 It counts what runs: a game-file mod turned off during play counts until the game closes, one that switches in play counts while it is on, and one that waits for the next start doesn't count yet. **Add a player on this PC**
 restarts the game, so it counts those too.
 
+- A `mod.ini` package says `coop=never`. A mod whose files can't be changed says `coop = never` in its `library.ini`; an install from the library writes that line
+  when the library's entry has `"coop": "never"` in its `about`.
+- The game keeps a short list of mods that aren't for co-op and whose own files don't say so (`runtime/mod_catalog_known.c`). It knows them by the library's id, by the page they came
+  from, and by their files, so a copy placed by hand counts too.
+- A merged mod counts as `never`: its files don't say which mods are in it.
+- A version of XCX Recomp from before this word doesn't start a script mod that has it, and plays a game-file mod in co-op as one with an unknown `coop`.
+
 In a room, or while one is made or joined, such a mod doesn't start either:
 
 - Its switch is refused, in the catalog, on its page and in F1 > Mods, also when something else would turn it on: the switch stays off, with "It isn't for co-op. Turn it on after you leave the co-op room."
@@ -235,13 +242,6 @@ In a room, or while one is made or joined, such a mod doesn't start either:
 
 All of them ask `runtime/mod_room.h`. The switch is `modlib_set_enabled` (`runtime/mod_library.c`), and its answer `MODLIB_WHY_COOP_ROOM`: code that turns mods on goes
 through it, and `mod_room_keeps_out(id)` says beforehand what it would answer.
-
-- A `mod.ini` package says `coop=never`. A mod whose files can't be changed says `coop = never` in its `library.ini`; an install from the library writes that line
-  when the library's entry has `"coop": "never"` in its `about`.
-- The game keeps a short list of mods that aren't for co-op and whose own files don't say so (`runtime/mod_catalog_known.c`). It knows them by the library's id, by the page they came
-  from, and by their files, so a copy placed by hand counts too.
-- A merged mod counts as `never`: its files don't say which mods are in it.
-- A version of XCX Recomp from before this word doesn't start a script mod that has it, and plays a game-file mod in co-op as one with an unknown `coop`.
 
 ## Needing and clashing with other mods
 

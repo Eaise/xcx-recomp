@@ -839,6 +839,13 @@ int main(void) {
     game_reads();
     verify(!romfs_mods_unmet("alone", why, sizeof why) && romfs_mod_file("rom:/f/alone_only.bin", out, sizeof out), "in before the room: it stays in");
     in_room = 0;
+    put("romfs-enabled.txt", "a\nalone\nb\n");
+    room_opens = 3;   // after alone was judged
+    game_reads();
+    verify(in_room, "the room opened during the look");
+    game_reads();
+    verify(!romfs_mods_unmet("alone", why, sizeof why), "in before the room that opened during a look: it stays in");
+    in_room = 0;
     // the room opens after the mod was let in and before the map says so: looked at again, and out
     put("romfs-enabled.txt", "a\n");
     game_reads();
@@ -848,6 +855,10 @@ int main(void) {
     verify(in_room, "the room opened during the look");
     game_reads();
     verify(romfs_mods_unmet("alone", why, sizeof why) == ROMFS_MOD_ROOM, "the next look has it out");
+    looks = 0;
+    put("romfs-enabled.txt", "a\n");
+    game_reads();
+    verify(looks == 1, "taken off the list while it waits: the script host is told");
     in_room = 0;
     put("romfs-enabled.txt", "numbered\na\n");
     logged[0] = 0;

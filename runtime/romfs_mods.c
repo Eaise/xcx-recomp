@@ -500,7 +500,7 @@ static void rebuild(const char *list) {
             }
             char why[ROMFS_MOD_WHY];
             int later = 0, unmet = valid ? judge_now(line, why, sizeof why, &later, 1) : 0;
-            const int was_in = unmet == ROMFS_MOD_ROOM && in_before_room(line);
+            const int was_in = (!unmet || unmet == ROMFS_MOD_ROOM) && in_before_room(line);   // also when the room opens later in this look
             if (was_in) unmet = 0;
             again |= later;
             room |= unmet == ROMFS_MOD_ROOM;
@@ -597,6 +597,8 @@ static void rebuild(const char *list) {
         gimk_patches++;
     }
     files_gen++;
+    int held = room;   // now, or until this look
+    for (int i = 0; i < njudged; i++) held |= judged[i].unmet == ROMFS_MOD_ROOM;
     memcpy(judged, judging, (size_t)njudging * sizeof *judged);
     njudged = njudging;
     __atomic_store_n(&judge_again, again, __ATOMIC_RELEASE);
@@ -617,16 +619,19 @@ static void rebuild(const char *list) {
     free(gone);
     for (size_t i = 0; i < nold; i++) free_file(&old[i]);
     free(old);
+    // the script host reads the lists only when told to: from here on it knows of the script that waits, and starts it when the room is over,
+    // or that it is off the list again
+    if (held) rt_mods_look_again();
     // a room that opened after a mod was let in and before the map said so didn't see it (mod_room.h): judged again
-    // the script host reads the lists only when told to: from here on it knows of the script that waits, and starts it when the room is over
-    if (room) rt_mods_look_again();
     const int room_now = mod_room_on();
     if (!room_was && room_now) ask_rebuild();
     // and one that opens from here on sees the map as it is now: what is in and isn't for co-op keeps it out
     for (int i = 0; !room_now && i < njudging; i++) {
-        if (judging[i].unmet || !mod_room_never(judging[i].id)) continue;
+        if (judging[i].unmet) continue;
+        const int never = mod_room_never(judging[i].id);
+        if (never == judging[i].was_in) continue;
         plat_mutex_lock(&lock);
-        judged[i].was_in = 1;
+        judged[i].was_in = never;
         plat_mutex_unlock(&lock);
     }
     write_status(judging, njudging, over, nover);

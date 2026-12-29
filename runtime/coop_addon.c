@@ -505,6 +505,7 @@ static int open_room(int create, const Room *room, unsigned wait) {
     }
     if (g.again) atomic_store(&g.start_read, 1);   // a room is up, whoever asked for it
     atomic_store(&g.live, 1);
+    atomic_store(&g.retry, 0);  // also for a card's room between two tries: this one is it, and leaving it leaves no try to come
     return 1;
 }
 
