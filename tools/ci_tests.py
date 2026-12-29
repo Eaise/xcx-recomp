@@ -200,6 +200,7 @@ TESTS = [
      "the trail bent grass keeps, on paths made in the test, and that the grass shaders read it where it is written"),
     (['tests/mod_place_test.py', '-v'], BOTH, [r'on Windows only'], "a mod is whole after a close of the game at any step of its install"),
     (['tests/mod_journal_test.py', '-v'], BOTH, [], "an update that waits for the next start, and the version before, are whole after a close of the game at any step"),
+    (['tests/mod_room_test.py', '-v'], BOTH, [], "a mod that isn't for co-op doesn't start in a co-op room: its switch, an update of it and the way back"),
     (['tests/mod_update_values_test.py', '-v'], BOTH, [], "a mod's stored settings and saved state are untouched by its update and the way back, also after a close of the game at any step"),
     (['tests/water_test.py', '-v'], BOTH, [r'needs spirv-val'],
      "runtime/water.c: water shaders of the three forms, made in the test, rewritten to mirror the screen"),
@@ -233,6 +234,13 @@ TESTS = [
      'the in-game update check: release list, version order, skip, launcher refusal, state file'),
     (['tests/mod_archive_test.py', '-v'], BOTH, [], "the archive reader in its own process: zip, RAR and 7z, hostile and "
      'damaged archives, a crash, a hang, a caller that is gone'),
+    (['tests/mod_read_test.py', '-v'], BOTH, [], "the reader for files others can write: limits, hostile files, ids in paths, texts for the screen"),
+    (['tests/mod_file_list_test.py', '-v'], BOTH, [], 'the archives Install from a file offers, and the reading of the picked one'),
+    (['tests/mod_found_test.py', '-v'], BOTH, [], "a mod's files found in Downloads or the mods folder, by their content"),
+    (['tests/mod_files_test.py', '-v'], BOTH, [], "installing the player's own mod files: which of the library's they are, questions, "
+     'Cancel, all or none, the end of the process anywhere'),
+    (['tests/mod_oldver_test.py', '-v'], BOTH, [], "what a mod's data tables lack of the game's"),
+    (['tests/rom_archive_has_test.py', '-v'], BOTH, [], "whether the game has a file: the archive's index and the loose files, against Setup's answers"),
     (['tests/mod_layout_c_test.py', '-v'], BOTH, [], "where an archive's files go: the game's rules against Setup's, on "
      "the archives of mods_archive_test.py and made-up ones"),
     (['tests/file_name_case_test.py', '-v'], BOTH, [], 'names in includes, mod.json and links match the files in upper and '
@@ -258,11 +266,18 @@ TESTS = [
     (['tests/mod_catalog_docs_test.py', '-v'], BOTH, [], "a mod's README and CHANGELOG as safe Markdown"),
     (['tests/mod_catalog_news_test.py', '-v'], BOTH, [], "what's new in a mod's update, read from the library before it is installed"),
     (['tests/mod_catalog_queue_test.py', '-v'], BOTH, [], 'a mod installed with everything it needs, one install after the other'),
+    (['tests/mod_catalog_collections_test.py', '-v'], BOTH, [], "the mod catalog's collections: reading them, and what turning one on does"),
+    (['tests/mod_catalog_collection_off_test.py', '-v'], BOTH, [], 'which mods a collection turned on, which go off with it, and what the catalog says after'),
+    (['tests/mod_catalog_collections_tab_test.py', '-v'], BOTH, [], 'the Collections tab: turning one on and off, its box and its hints, without a game'),
+    (['tests/mod_catalog_ask_test.py', '-v'], BOTH, [], '--mod-catalog: when it opens the catalog'),
     (['tests/mod_catalog_features_test.py', '-v'], BOTH, [], "our own mods in the list of mods: the folder's row, and whether the code can run"),
     (['tests/mod_catalog_avail_test.py', '-v'], BOTH, [], "the library in the list of mods: mods not installed, entries in parts "
      "as one row, where each mod came from"),
     (['tests/mod_catalog_job_test.py', '-v'], BOTH, [], "the mod catalog's installs, updates and removals: a row's job and its texts"),
     (['tests/mod_catalog_restart_test.py', '-v'], BOTH, [], "the mod catalog's restart bar: when it shows, and its texts"),
+    (['tests/mod_safestart_test.py', '-v'], BOTH, [], 'the safe start after a crash, a start without mods, and the question after a hang'),
+    (['tests/save_copies_test.py', '-v'], BOTH, [], 'which copies of the save go: the oldest, never a folder of the player'),
+    (['tests/mods_off_test.py', '-v'], BOTH, [], 'F1 > Mods: Restart without mods and Back to the last setup that worked ask once'),
     (['tests/catalog_restart_bar_test.py', '-v'], BOTH, [], 'the restart bar: its answer is in view, and Restart now from the load order'),
     (['tests/mods_folder_test.py', '-v'], BOTH, [], 'the mods folder on F1 > Mods: its path, opening it, reading it again when asked'),
     (['tests/mods_replace_test.py', '-v'], BOTH, [], 'the box before an install replaces a mod folder: only Replace itself says yes'),

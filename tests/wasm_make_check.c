@@ -25,7 +25,8 @@ void rt_log(const char *fmt, ...) {
 }
 void romfs_mods_reload(void) { __atomic_add_fetch(&reloads, 1, __ATOMIC_SEQ_CST); }
 void romfs_mods_check_files(void) { __atomic_add_fetch(&checks, 1, __ATOMIC_SEQ_CST); }
-static void at_end(void) { if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
+static int fresh;   // of those that ended, made in this run
+static void at_end(int made) { if (made) __atomic_add_fetch(&fresh, 1, __ATOMIC_SEQ_CST); if (checks == __atomic_add_fetch(&ended, 1, __ATOMIC_SEQ_CST)) return; puts("ended before the list knew"); }
 void romfs_mods_builder(const RomfsModsBuilder *b) { asked = b; }
 void rt_mods_shutdown(void) {}
 static char romfs[1200];
@@ -132,6 +133,6 @@ int main(int argc, char **argv) {
     }
     for (const uint64_t end = plat_now_ms() + 60000; !stopping() && at_work(); plat_sleep_ms(5))
         if (plat_now_ms() > end) return puts("the worker does not end"), 3;
-    printf("reloads %d checks %d ended %d slowest %.1f ms\n", reloads, checks, ended, slowest);
+    printf("reloads %d checks %d ended %d slowest %.1f ms new %d\n", reloads, checks, ended, slowest, fresh);
     return 0;
 }

@@ -5,8 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mod_catalog_collection_off.h"
+#include "mod_catalog_found.h"
 #include "mod_catalog_job.h"
 #include "mod_catalog_source.h"
+#include "mod_catalog_withdrawn.h"
 #include "mod_library.h"
 #include "ui_text.h"
 
@@ -17,12 +20,16 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 typedef struct {
     CatGetPlan plan;   // as the player said yes to it; while CHANGED, as it is now
     int turn_on;
+    char collection[CAT_ID];   // the one it turns on for, "" none
     int state;         // CAT_QUEUE_*
     int started;       // WORKING: the library has it
     int serial;        // the library's number for it (modlib_install_set), kept after a failure
     int canceled;      // the player's Cancel, until the library has stopped
     int why;           // MODLIB_WHY_* of a failure
     uint64_t placed;   // PLACED: since when
+    ModFile *files;    // the player's own files, one for each item of plan; NULL for the library's downloads
+    char entry[CAT_ID], entry_name[CAT_NAME];   // ... the mod they are of
+    ModFileError file_why;   // ... FAILED on one of them
     char message[400];
 } Install;
 
@@ -33,9 +40,9 @@ static char said[512];
 static int said_plain;
 
 static const CatGetItem *the_mod(const Install *q) { return &q->plan.item[q->plan.n - 1]; }
-static int is_update(const Install *q) { return the_mod(q)->act == CAT_GET_UPDATE; }
-static const char *mod_id(const Install *q) { return the_mod(q)->id; }
-static const char *mod_name(const Install *q) { return the_mod(q)->name; }
+static int is_update(const Install *q) { return !q->files && the_mod(q)->act == CAT_GET_UPDATE; }
+static const char *mod_id(const Install *q) { return q->files ? q->entry : the_mod(q)->id; }
+static const char *mod_name(const Install *q) { return q->files ? q->entry_name : the_mod(q)->name; }
 
 static void tell(int plain, const char *text) {
     snprintf(said, sizeof said, "%s", text);
@@ -43,17 +50,22 @@ static void tell(int plain, const char *text) {
 }
 
 static void drop_first(void) {
+    if (queue[0].files) free(queue[0].files), mod_files_tidy();
     memmove(queue, queue + 1, (size_t)--count * sizeof *queue);
     if (!count) behind = 0;
 }
 
-int cat_queue_add(const CatGetPlan *plan, int turn_on) {
+int cat_queue_add(const CatGetPlan *plan, int turn_on) { return cat_queue_add_for(plan, turn_on, ""); }
+
+int cat_queue_add_for(const CatGetPlan *plan, int turn_on, const char *collection) {
     if (plan->cant_id[0]) return 0;
     if (!plan->n || (!plan->fetch && !turn_on)) return 1;   // what it asks for came with another install
     const char *id = plan->item[plan->n - 1].id;
     for (int i = 0; i < count; i++)
         if (!queue[i].canceled && !strcmp(mod_id(&queue[i]), id)) {
-            queue[i].turn_on |= turn_on;
+            Install *q = &queue[i];
+            if (collection[0] && !q->collection[0] && !q->turn_on) snprintf(q->collection, sizeof q->collection, "%s", collection);
+            q->turn_on |= turn_on;
             return 1;
         }
     if (count == CAT_QUEUE_MAX) {
@@ -63,7 +75,47 @@ int cat_queue_add(const CatGetPlan *plan, int turn_on) {
     Install *q = &queue[count++];
     memset(q, 0, sizeof *q);
     q->plan = *plan, q->turn_on = turn_on, q->state = CAT_QUEUE_WORKING;
+    snprintf(q->collection, sizeof q->collection, "%s", collection);
     rt_log("mod queue: %s %d to download%s", id, plan->fetch, turn_on ? ", to turn on" : "");
+    return 1;
+}
+
+// Whether files are the ones q installs. Not by their ids: the same unknown file gets another one each time it is picked. Two versions
+// picked out of one archive are two mods.
+static int same_files(const Install *q, const ModFile *files, int n) {
+    for (int i = 0; q->files && i < n; i++) {
+        int k = 0;
+        while (k < q->plan.n && (strcmp(q->files[k].path, files[i].path) || q->files[k].size != files[i].size ||
+                                 q->files[k].mtime != files[i].mtime || strcmp(q->files[k].layout.top, files[i].layout.top))) k++;
+        if (k == q->plan.n) return 0;
+    }
+    return q->files != NULL;
+}
+
+int cat_queue_add_files(const CatGetPlan *plan, int turn_on, const char *entry, const char *name, ModFile *files) {
+    if (!files) {
+        char t[sizeof said];
+        snprintf(t, sizeof t, "%s: %s", name, menu_text(UI_CAT_FILE_GONE));
+        tell(0, t);
+        return 0;
+    }
+    for (int i = 0; i < count; i++)
+        if (!queue[i].canceled && same_files(&queue[i], files, plan->n)) {   // another part, or another mod, waits its turn
+            char t[sizeof said];
+            queue[i].turn_on |= turn_on;
+            snprintf(t, sizeof t, menu_text(UI_CAT_QUEUE_SAME_FILE), name);
+            tell(1, t);
+            return free(files), 1;
+        }
+    if (count == CAT_QUEUE_MAX) {
+        tell(0, menu_text(UI_CAT_QUEUE_FULL));
+        return free(files), 0;
+    }
+    Install *q = &queue[count++];
+    memset(q, 0, sizeof *q);
+    q->plan = *plan, q->turn_on = turn_on, q->state = CAT_QUEUE_WORKING, q->files = files;
+    snprintf(q->entry, sizeof q->entry, "%s", entry), snprintf(q->entry_name, sizeof q->entry_name, "%s", name);
+    rt_log("mod queue: %s, %d of the player's files%s", entry, plan->n, turn_on ? ", to turn on" : "");
     return 1;
 }
 
@@ -101,6 +153,7 @@ static void refused(Install *q) {
     modlib_status(&lib);
     if (lib.state != MODLIB_IDLE) return;
     q->state = CAT_QUEUE_FAILED, q->why = MODLIB_WHY_OTHER, q->serial = 0, q->message[0] = 0;
+    memset(&q->file_why, 0, sizeof q->file_why);
     rt_log("mod queue: the library refused %s", the_mod(q)->id);
 }
 
@@ -111,6 +164,12 @@ static void begin(Install *q, uint64_t now) {
     ModLibAsk ask;
     modlib_status(&lib);
     if (lib.state != MODLIB_IDLE || modlib_ask(&ask)) return;   // another job, or a question another job would drop
+    if (q->files) {
+        const int own = mod_files_install(q->files, q->plan.n);
+        if (own) q->started = 1, q->serial = own;
+        else refused(q);
+        return;
+    }
     static CatGetPlan plan;
     const int row = cat_find(the_mod(q)->id);
     if (row < 0 || !(is_update(q) ? cat_get_update(row, &plan) : cat_get_plan(row, &plan))) {
@@ -164,13 +223,16 @@ static void follow(Install *q, uint64_t now) {
     } else if (s.why == MODLIB_WHY_KEPT_YOURS || s.why == MODLIB_WHY_SAME_ID) {   // the player's own answer
         char why[400], t[sizeof said], name[CAT_NAME];
         cat_why_text(s.why, CAT_JOB_INSTALLING, s.message, why, sizeof why);
-        if (!cat_mod_name(s.id, name, sizeof name)) snprintf(name, sizeof name, "%s", s.id);
+        if (q->files) snprintf(name, sizeof name, "%s", mod_name(q));
+        else if (!cat_mod_name(s.id, name, sizeof name)) snprintf(name, sizeof name, "%s", s.id);
         snprintf(t, sizeof t, "%s: %s", name, why);
         tell(1, t);
         drop_first();
     } else {
         q->state = CAT_QUEUE_FAILED, q->why = s.why;
         snprintf(q->message, sizeof q->message, "%s", s.message);
+        char file[96];
+        if (!q->files || !mod_files_failed(&q->file_why, file)) memset(&q->file_why, 0, sizeof q->file_why);
         rt_log("mod queue: %s stands still at %s, reason %d: %s", mod_id(q), s.id, s.why, s.message);
     }
 }
@@ -185,19 +247,43 @@ static int left_off(const Install *q, const char *why) {
     return 0;
 }
 
+// Notes what turned on for a collection, so that turning it off takes these along and no others.
+static CatIdList on_for;            // for cat_queue_collection_on
+static char on_for_id[CAT_ID];
+int cat_queue_collection_on(char id[CAT_ID], CatIdList *out) {
+    if (!on_for.count) return 0;
+    memcpy(id, on_for_id, CAT_ID);
+    *out = on_for;
+    on_for.count = 0;
+    return 1;
+}
+static void note_for(const Install *q, const CatIdList *turned) {
+    if (q->collection[0]) {
+        if (strcmp(on_for_id, q->collection)) on_for.count = 0, snprintf(on_for_id, sizeof on_for_id, "%s", q->collection);
+        for (int i = 0; i < turned->count; i++) cat_id_list_add(&on_for, turned->id[i]);
+    }
+    for (int i = 0; q->collection[0] && turned->count && i < cat_collection_count(); i++)
+        if (!strcmp(cat_collection(i)->id, q->collection))
+            return cat_collection_notes_add(cat_collection(i), (const char (*)[CAT_ID])turned->id, turned->count);
+}
+
 // Turns row on with what it needs: only what the question listed changes. 0 when it stays off, and is told.
 static int turn_on(const Install *q, int row) {
     static CatPlan p;
+    cat_collection_notes_watch();   // one that came back off is out of the collections' notes: on again, it is the player's own
     cat_plan_on(&row, 1, &p);
     if (p.blocked[0]) return left_off(q, p.blocked);
     int listed = 1;
     for (int i = 0; i < p.turn_on_count; i++) listed &= has_on(&q->plan, &p, i);
     for (int i = 0; i < p.turn_off_count; i++) listed &= goes_off(&q->plan, cat_row(p.turn_off[i])->id);
     if (!listed) return left_off(q, menu_text(UI_CAT_QUEUE_WHY_MORE));
+    static CatIdList turned;   // whole mods that were off
+    turned.count = 0;
     for (int i = 0; i <= p.turn_on_count + p.turn_off_count; i++) {
         const int off = i < p.turn_off_count, k = i - p.turn_off_count;
         const int it = off ? p.turn_off[i] : k < p.turn_on_count ? p.turn_on[k] : row;
         (void)modlib_refusal();   // one left by another switch is not this one's
+        if (!off && !cat_row(it)->on) cat_id_list_add(&turned, cat_row(it)->id);
         if (!(!off && k < p.turn_on_count ? cat_plan_switch(&p, k, 1) : cat_set_on(it, !off))) continue;
         char why[300], t[400];
         const int reason = modlib_refusal();
@@ -210,8 +296,35 @@ static int turn_on(const Install *q, int row) {
         }
         return left_off(q, t);   // one it needs is still off: neither goes on
     }
+    note_for(q, &turned);
     rt_log("mod queue: %s is on, %d more on, %d off", cat_row(row)->id, p.turn_on_count, p.turn_off_count);
     return 1;
+}
+
+// The same for parts the player downloaded: the new ones, but one that another part holds stays off beside it.
+static void turn_on_parts(const Install *q) {
+    for (int i = 0; i < q->plan.n; i++) {
+        const int at = q->plan.item[i].act == CAT_GET_INSTALL ? cat_part_setting(q->plan.item[i].id) : -1;
+        const CatSetting *part = cat_setting(at);
+        if (at < 0 || !part) continue;
+        int held = part->held_by[0] != 0;
+        for (int k = 0; k < q->plan.n && !held; k++) {
+            const size_t n = strlen(part->key);
+            for (const char *p = q->files[k].row.includes; k != i && *p && !held; p += strcspn(p, ","), p += *p == ',')
+                held = strcspn(p, ",") == n && !strncmp(p, part->key, n) && !cat_withdrawn(q->entry, q->files[k].row.part);
+        }
+        if (held || cat_withdrawn(q->entry, part->key)) continue;
+        (void)modlib_refusal();
+        if (!cat_set_on_part(at, 1)) continue;
+        char why[300], t[CAT_LABEL + 304];
+        const int reason = modlib_refusal();
+        if (reason) cat_why_text(reason, CAT_JOB_NONE, "", why, sizeof why);
+        else snprintf(why, sizeof why, "%s", menu_text(UI_CAT_REFUSED_WHY));
+        snprintf(t, sizeof t, "%s: %s", part->label, why);
+        left_off(q, t);
+        return;
+    }
+    rt_log("mod queue: the new parts of %s are on", q->entry);
 }
 
 // Waits until the rows show what was placed, then turns it on.
@@ -220,22 +333,27 @@ static void settle(Install *q, uint64_t now) {
     for (int i = 0; i < q->plan.n; i++) {
         const CatGetItem *it = &q->plan.item[i];
         const CatRow *r = cat_row(cat_find(it->id));
-        if (cat_part_setting(it->id) >= 0) continue;   // one part of an entry that is here: it has no row
-        if (r && !(r->flags & CAT_F_AVAILABLE) && (it->act != CAT_GET_UPDATE || !(r->flags & CAT_F_UPDATE))) continue;
+        const CatSetting *part = cat_setting(cat_part_setting(it->id));   // one part of an entry that is here: it has no row
+        if (part && (!q->files || it->act != CAT_GET_UPDATE || !strcmp(cat_part_version_next(part), it->version))) continue;
+        if (!part && r && !(r->flags & CAT_F_AVAILABLE) && (it->act != CAT_GET_UPDATE || !(r->flags & (q->files ? CAT_F_UPDATE_PAGE : CAT_F_UPDATE)))) continue;
         if (now - q->placed < ROWS_MS) return;
         if (q->turn_on) left_off(q, menu_text(UI_CAT_REFUSED_WHY));
         return drop_first();
     }
-    for (int i = 0; i < q->plan.n; i++)   // what the player installed is no news to them; what they updated says so until they look
-        if (q->plan.item[i].act == CAT_GET_INSTALL) cat_row_seen(cat_find(q->plan.item[i].id));
+    for (int i = 0; i < q->plan.n; i++) {   // what the player installed is no news to them; what they updated says so until they look
+        if (q->plan.item[i].act != CAT_GET_INSTALL) continue;
+        const int part = cat_part_setting(q->plan.item[i].id);
+        cat_row_seen(part >= 0 ? cat_setting(part)->row : cat_find(q->plan.item[i].id));
+    }
     const int row = cat_find(mod_id(q));
     if (q->turn_on && row >= 0) {
         // The new version of a mod that runs comes at the next start, and the row still says what the old one needs: what the new one
         // does goes on here, by the plan.
         int ok = 1;
-        for (int i = 0; ok && i < q->plan.n - 1 && (cat_row(row)->waits & CAT_WAITS_QUEUED); i++)
+        for (int i = 0; ok && !q->files && i < q->plan.n - 1 && (cat_row(row)->waits & CAT_WAITS_QUEUED); i++)
             if (cat_part_setting(q->plan.item[i].id) < 0) ok = turn_on(q, cat_find(q->plan.item[i].id));
-        if (ok) turn_on(q, row);
+        if (q->files && (cat_row(row)->flags & CAT_F_PARTS)) turn_on_parts(q);
+        else if (ok && (!q->files || the_mod(q)->act == CAT_GET_INSTALL)) turn_on(q, row);
     }
     drop_first();
 }
@@ -272,8 +390,9 @@ int cat_queue_status(CatQueueStatus *s) {
     snprintf(s->id, sizeof s->id, "%s", it->id);
     snprintf(s->name, sizeof s->name, "%s", it->name);
     if (q->state == CAT_QUEUE_FAILED) {
-        cat_why_text(q->why ? q->why : MODLIB_WHY_OTHER, CAT_JOB_INSTALLING, q->message, s->why, sizeof s->why);
-        s->fetched = q->why == MODLIB_WHY_OFFLINE || q->why == MODLIB_WHY_CHECKSUM || q->why == MODLIB_WHY_SPACE || q->why == MODLIB_WHY_BAD_FILE;
+        if (q->file_why.archive || q->file_why.layout || q->file_why.other) cat_file_why(&q->file_why, s->why, sizeof s->why);
+        else cat_why_text(q->why ? q->why : MODLIB_WHY_OTHER, CAT_JOB_INSTALLING, q->message, s->why, sizeof s->why);
+        s->fetched = !q->files && (q->why == MODLIB_WHY_OFFLINE || q->why == MODLIB_WHY_CHECKSUM || q->why == MODLIB_WHY_SPACE || q->why == MODLIB_WHY_BAD_FILE);
     }
     return s->state;
 }
@@ -289,6 +408,7 @@ void cat_queue_answer(int what) {
         drop_first();
         return;
     }
+    memset(&q->file_why, 0, sizeof q->file_why);
     if (q->state == CAT_QUEUE_CHANGED && !is_update(q)) q->turn_on = what == CAT_QUEUE_YES_ON;
     q->state = CAT_QUEUE_WORKING;
 }
@@ -297,7 +417,7 @@ void cat_queue_cancel(void) {
     if (!count) return;
     Install *q = &queue[0];
     rt_log("mod queue: canceled at %s, %d more waited", mod_id(q), count - 1);
-    count = 1;
+    while (count > 1) free(queue[--count].files);
     if (q->state == CAT_QUEUE_PLACED) return;   // it is here: it turns on as asked
     modlib_stop(q->serial);
     if (q->started) q->turn_on = 0, q->canceled = 1;   // the library's last word follows: stopped, or placed just before
@@ -308,9 +428,10 @@ int cat_queue_waits(const char *id) {
     CatQueueStatus s;
     if (!count) return 0;
     cat_queue_status(&s);
+    if (queue[0].files && !strcmp(queue[0].entry, id) && (queue[0].started || queue[0].state == CAT_QUEUE_PLACED)) return 0;
     if (queue[0].state == CAT_QUEUE_PLACED ? has_item(&queue[0].plan, id, 1) : queue[0].started && !strcmp(s.id, id)) return 0;
     for (int i = 0; i < count; i++)
-        if (!queue[i].canceled && has_item(&queue[i].plan, id, 1)) return 1;
+        if (!queue[i].canceled && (has_item(&queue[i].plan, id, 1) || (queue[i].files && !strcmp(queue[i].entry, id)))) return 1;
     return 0;
 }
 

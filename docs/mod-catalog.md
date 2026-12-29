@@ -15,7 +15,9 @@ controller) to open the F1 menu. The catalog works with a controller, or with a 
 | --- | --- |
 | Install my first mod, step by step | [Installing a mod](installing-a-mod.md) |
 | Download, update or remove a mod | [Installing mods](mod-catalog/installing.md) |
+| Turn on several mods that go well together | [Collections](mod-catalog/setups.md) |
 | Choose which mod wins when two clash | [Load order](#load-order) |
+| Find out why a mod or the game doesn't work | [When something goes wrong with a mod](mod-catalog/problems.md) |
 
 ## The Mods page
 
@@ -26,6 +28,8 @@ F1 > **Mods** is where you start:
 - **On now**: the mods that are on. A opens a mod's page, X turns it off. With more than twelve, the last row opens the catalog
   with all of them.
 - **Mods folder**: where it is, and a button to look for mods you copied in.
+- **Back to the last setup that worked** and **Restart without mods**, for when a mod causes
+  [trouble](mod-catalog/problems.md).
 
 Target Lines once had its setting on F1 > **Game**. A line in that place now says so, and opens the mod's page.
 
@@ -39,6 +43,7 @@ Square and Y is Triangle.
 | Open a mod's page | A | Enter or click |
 | Turn a mod on or off, or install it, on its card or its page | X | Space, or click the switch on its page |
 | Search | Y | Ctrl+F or /, or click the search box |
+| In the grid: [Install from a file](mod-catalog/installing.md#install-from-a-file) | View or - | I |
 | On a page: the mod before or after it | LB / RB | Q / E |
 | On a page: change the tab | LT / RT | Z / C |
 | On a page: from section to section of a long text | up / down on the D-pad | Up / Down |

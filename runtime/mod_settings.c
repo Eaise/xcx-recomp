@@ -70,6 +70,11 @@ int mod_ui_running(char (*ids)[65],int cap) {
     }
     release();return n;
 }
+int mod_ui_started(const char *id) {
+    int in=0;take();
+    for(int i=0;i<snapshot.count&&!in;++i)if(!strcmp(snapshot.mods[i].id,id))in=snapshot.mods[i].status==MOD_LOADED||snapshot.mods[i].status==MOD_FAULTED;
+    release();return in;
+}
 void mod_ui_interaction(int enabled) {
     take(); if (active!=enabled) {active=enabled;++snapshot.session;if (!active) queued=intent_count=0;} release();
 }
@@ -384,10 +389,13 @@ static int save_page(ModView *view) {
     set_note(view,!ok?MOD_NOTE_FAILED:copy?MOD_NOTE_SAVED_COPY:MOD_NOTE_SAVED,0,name);
     return ok;
 }
+static void (*on_save)(const char *id,const ModView *page);
+void mod_settings_on_save(void (*fn)(const char *id,const ModView *page)) {on_save=fn;}
+static void saved(const char *id,const ModView *page) {if(on_save)on_save(id,page);}
 int mod_settings_save(ModView *view) {
     files_take();
     const int ok=save_page(view);
-    files_release();
+    files_release();if(ok)saved(view->id,view);
     return ok;
 }
 

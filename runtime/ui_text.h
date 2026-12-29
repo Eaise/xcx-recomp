@@ -288,9 +288,8 @@ typedef enum {
     UI_MODS_LOADING, UI_MODS_INSTALL,
     UI_MODS_UPDATE, UI_MODS_REMOVE, UI_MODS_STATE_LUA_LIMIT,
     UI_MODS_NEEDS, UI_MODS_NEEDS_BAD, UI_MODS_NUMBERED,
-    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_MAKING, UI_MODS_AGAIN, UI_MODS_READY, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
+    UI_MODS_NOT_APPLIED, UI_MODS_WRONG_VERSION, UI_MODS_VERSIONS_BAD, UI_MODS_VARIANTS_BAD, UI_MODS_OVER, UI_MODS_BUILDING, UI_MODS_MAKING, UI_MODS_AGAIN, UI_MODS_READY, UI_MODS_ROOM, UI_MODS_UNBUILT, UI_MODS_NOTICE_ONE, UI_MODS_NOTICE_MANY,
     UI_MODS_NOTICE_MOVED,
-    UI_MODS_KIND_ROMFS,
     UI_MODS_STATE_PARTS,
     // Before an install replaces a mod folder that may be somebody's only copy (mod_library.h, modlib_ask;
     // ui/mods_page.cpp). %s: the names, in the order of the English text
@@ -309,6 +308,50 @@ typedef enum {
     UI_CAT_RESTART_AFTER_SAVE, UI_CAT_RESTART_WITHOUT,   // its choices (and Cancel)
     UI_CAT_RESTART_WAITING, UI_CAT_RESTART_DONT,   // the bar while it waits for a save, and its button
     UI_CAT_RESTART_STARTING,    // the bar once it started
+    UI_CAT_SAFE_TITLE,   // the box's heading
+    UI_CAT_SAFE_MORE,      // "%s and %d more": the names shown, then how many more
+    UI_CAT_SAFE_OK,
+    UI_CAT_RESCUE_TITLE,
+    UI_CAT_RESCUE_NONE,      // asked for in the menu, on the command line or on the controller
+    UI_CAT_RESCUE_BY_KEY,    // left Shift was held
+    UI_CAT_RESCUE_KEPT,
+    UI_CAT_RESCUE_PLAY,      // the two answers
+    UI_CAT_RESCUE_WITH,
+    UI_CAT_RESCUE_FAILED,    // the game could not start again
+    UI_CAT_RESCUE_LINE,      // over the catalog's tabs and F1 > Mods while such a start lasts
+    UI_CAT_RESCUE_ON_NEXT,   // the head over the mods that are on, in place of "On now"
+    UI_CAT_RESCUE_WITHOUT,   // the last row of F1 > Mods in a start with mods
+    UI_CAT_RESCUE_WAITING,   // the restart bar while that restart waits for a save
+    UI_CAT_RESCUE_UNSAVED,   // a notice in the corner: a save was refused, as the saves could not be copied first
+    UI_CAT_RESCUE_SAFE_CHANGED,   // the safe start's box: what happened
+    UI_CAT_RESCUE_SAFE_GOOD,   // and what it did; then a row for each kind of change, its mods at the right
+    UI_CAT_RESCUE_SAFE_OFF,
+    UI_CAT_RESCUE_SAFE_UPDATED,   // mods whose files changed since: the old ones are gone
+    UI_CAT_RESCUE_SAFE_ON,
+    UI_CAT_RESCUE_SAFE_SETTINGS,
+    UI_CAT_RESCUE_SAFE_ORDER,
+    UI_CAT_RESCUE_SAFE_CHEATS,
+    UI_CAT_RESCUE_SAFE_AS_WAS,   // at the right of the load order
+    UI_CAT_RESCUE_SAFE_AS_WERE,   // and of the cheats
+    UI_CAT_RESCUE_SAFE_KEEP,   // the two answers
+    UI_CAT_RESCUE_SAFE_UNDO,
+    UI_CAT_RESCUE_SAFE_UNDONE,   // after the second
+    UI_CAT_RESCUE_SAFE_UNDONE_PARTLY,   // the same, when a file had changed meanwhile and was left as it is
+    UI_CAT_RESCUE_SAFE_BARE,   // a start without mods crashed as well
+    UI_CAT_RESCUE_SAFE_BARE_LOADING,   // the same, while a save was loading
+    UI_CAT_RESCUE_SAFE_BARE_REPORT,   // the line under both
+    UI_CAT_RESCUE_SAFE_BY_CRASHES,   // in place of RESCUE_NONE: the start is without mods by itself
+    UI_CAT_RESCUE_BACK,        // the row over "Restart without mods" in F1 > Mods, and the heading of what it says
+    UI_CAT_RESCUE_BACK_SAME,   // pressed: nothing differs
+    UI_CAT_RESCUE_BACK_NONE,   // pressed: no good setup is known
+    UI_CAT_RESCUE_SAFE_ASKED,  // the safe start's box in the start after it, in place of SAFE_CHANGED and SAFE_GOOD
+    UI_CAT_RESCUE_SAFE_ASKED_WHAT,
+    UI_CAT_QUEUE_SAFE_BACK,       // the safe start's box: the mods that went back
+    UI_CAT_HUNG_TITLE,   // the question after a start that hung, before any mod starts
+    UI_CAT_HUNG_WHAT,
+    UI_CAT_HUNG_WHY,
+    UI_CAT_HUNG_USUAL,   // the two answers
+    UI_CAT_HUNG_WITHOUT,
     // Why a mod of the library can't be installed here: beside a grayed Install
     UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
     UI_CAT_LIBRARY_NEWER,
@@ -547,7 +590,7 @@ typedef enum {
     UI_CAT_BLOCKED,           // %s: the mod; the reason follows
     UI_CAT_NEXT_LOAD, UI_CAT_NEXT_START,
     UI_CAT_YES, UI_CAT_NO, UI_CAT_OK,
-    UI_CAT_REFUSED,           // %s: the mod, %s: one of the four below
+    UI_CAT_REFUSED,           // %s: the mod, %s: one of the five below
     UI_CAT_LEFT_OFF,          // %s: a mod a refused change turned off and could not turn on again; UI_CAT_REFUSED follows
     UI_CAT_GRID_UPDATE, UI_CAT_GRID_UPDATE_TO,   // the tag on a card with an update; with its version (%s)
     UI_CAT_GRID_UPDATING, UI_CAT_GRID_REMOVING,   // a card's tag while the library works on it, no size known
@@ -601,7 +644,7 @@ typedef enum {
     UI_CAT_PAD_NONE_ON,
     UI_CAT_PAD_ALL_ON,
     UI_CAT_PAGE_ALWAYS_ON,
-    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_JOB_WHY_CANT_WRITE,
+    UI_CAT_REFUSED_WHY, UI_CAT_ORDER_WHY_LUA_LIMIT, UI_CAT_QUEUE_WHY_FILES, UI_CAT_WHY_COOP_ROOM, UI_CAT_JOB_WHY_CANT_WRITE,
     UI_CAT_FNOTE_ARCHIVE,         // %s: a file's name
     UI_CAT_FNOTE_HEAD,            // the box's head
     UI_CAT_FNOTE_LEFT_OUT,        // %d: the most mods the catalog lists, %d: those it doesn't
@@ -816,6 +859,29 @@ typedef enum {
     UI_CAT_QUEUE_WITH,            // another mod of the same group was left out
     UI_CAT_QUEUE_LOST,            // the file that says what waits was damaged
     UI_CAT_SETS_RUNS_SCRIPT,      // at a mod in a list of what is installed or turned on
+    // the Collections tab (ui/catalog_collections_tab.cpp), from here
+    UI_CAT_TAB_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON, UI_CAT_SETS_ON_OF, UI_CAT_SETS_BY, UI_CAT_SETS_SHIPPED, UI_CAT_SETS_NO_COLLECTIONS,
+    UI_CAT_SETS_TURN_ON_ASK, UI_CAT_SETS_NOTHING, UI_CAT_SETS_NEXT_START, UI_CAT_SETS_CANT, UI_CAT_SETS_ALL_OFF_NOTE,
+    // the catalog's own two
+    UI_CAT_SHELF_CORE_NAME, UI_CAT_SHELF_CORE_PITCH, UI_CAT_SHELF_CLASSIC_NAME, UI_CAT_SHELF_CLASSIC_PITCH,
+    UI_CAT_SHELF_CLASSIC_BY,
+    // headings of the box that asks, and what is wrong with a mod in it
+    UI_CAT_PLAN_DIFF_ON, UI_CAT_PLAN_DIFF_OFF, UI_CAT_PLAN_DIFF_NEXT_LOAD, UI_CAT_PLAN_DIFF_VERSION,
+    UI_CAT_PLAN_HAS_VERSION, UI_CAT_PLAN_CONFLICTS, UI_CAT_SETUP_NOT_INSTALLED_ID,
+    // how it went: the first line, then the second with those that apply and what stands between them
+    UI_CAT_COLL_TURNED, UI_CAT_COLL_NOTHING, UI_CAT_COLL_ALREADY, UI_CAT_COLL_MISSING, UI_CAT_COLL_OTHER,
+    UI_CAT_COLL_CANNOT, UI_CAT_COLL_BETWEEN,
+    // turning one off; WHY_*: why a mod stays on; NO_NOTE: every mod of it is on, but not through it; PARTS: %s a folded card, whose parts are not kept
+    UI_CAT_COLL_OFF_ASK, UI_CAT_COLL_OFF_NONE, UI_CAT_COLL_STAYS, UI_CAT_COLL_WHY_BEFORE, UI_CAT_COLL_WHY_ALSO,
+    UI_CAT_COLL_WHY_NEEDED, UI_CAT_COLL_NO_NOTE, UI_CAT_COLL_PARTS,
+    // the two lines after it
+    UI_CAT_COLL_TURNED_OFF, UI_CAT_COLL_NOTHING_OFF, UI_CAT_COLL_STILL_ON, UI_CAT_COLL_CANNOT_OFF,
+    // heading for what comes from the library, and the answer that leaves those out
+    UI_CAT_QUEUE_COLL_GETS, UI_CAT_QUEUE_COLL_HERE,
+    // after a mod's name: why it can't be installed with the others; VERSION: the library's, the range in words
+    UI_CAT_QUEUE_NO_NOWHERE, UI_CAT_QUEUE_NO_OFFLINE, UI_CAT_QUEUE_NO_TOO_NEW, UI_CAT_QUEUE_NO_READING,
+    UI_CAT_QUEUE_NO_VERSION, UI_CAT_QUEUE_NO_SITE, UI_CAT_QUEUE_NO_UNMET, UI_CAT_QUEUE_NO_OFF,
     UI_CAT_CLASH_ACK, UI_CAT_CLASH_ACKED, UI_CAT_CLASH_UNDO, UI_CAT_CLASH_TABLE, UI_CAT_TABLE_SQUAD_MISSIONS,
     UI_CAT_TABLE_SQUAD_TIME, UI_CAT_TABLE_SQUAD_LEVELS, UI_CAT_TABLE_SQUAD_REWARDS, UI_CAT_TABLE_SQUAD_CREDITS,
     UI_CAT_TABLE_SQUAD_EXP, UI_CAT_TABLE_SQUAD_ITEMS, UI_CAT_TABLE_SQUAD_TASKS, UI_CAT_TABLE_SQUAD_PROGRESS,
@@ -973,6 +1039,93 @@ typedef enum {
     UI_CAT_BACK_HEAD,   // a mod's page, Versions: over the versions that are on this PC
     UI_CAT_BACK_LINE,   // under it
     UI_CAT_FILE_INSTALLED,   // beside the mod's name
+    UI_CAT_QUEUE_SAME_FILE,       // %s: installed from a file while the same file is in the queue
+    UI_CAT_FILE_PARTS_HERE,   // beside it: how many are here, of how many
+    UI_CAT_FILE_FOUND,   // a part, and the page's bar
+    UI_CAT_FILE_FOUND_MODS,   // ... in the mods folder
+    UI_CAT_FILE_NOT,   // a part
+    UI_CAT_FILE_HELD,   // a part another one that is here holds; %s: that part
+    UI_CAT_FILE_OLD,   // a part, installed
+    UI_CAT_FILE_NEWER,   // a part, installed: its newer file was found
+    UI_CAT_FILE_INSTALL_N,   // the button; %d: 2 or more
+    UI_CAT_FILE_REST_ONE,   // one part is still on the page
+    UI_CAT_FILE_REST,   // %d of them
+    UI_CAT_FILE_OTHER,   // a file with the right name and other content; %s: its name
+    UI_CAT_FILE_OTHER_MODS,   // ... in the mods folder
+    UI_CAT_FILE_OTHER_WHY,   // the line under it
+    UI_CAT_FILE_GONE,   // Install, and the file isn't there any more
+    UI_CAT_FILE_WHY_DAMAGED,   // why a file can't be installed, from here
+    UI_CAT_FILE_WHY_OPEN,
+    UI_CAT_FILE_WHY_KIND,
+    UI_CAT_FILE_WHY_TWICE,
+    UI_CAT_FILE_WHY_LOCKED,
+    UI_CAT_FILE_WHY_VOLUME,
+    UI_CAT_FILE_WHY_METHOD,
+    UI_CAT_FILE_WHY_MEMORY,   // a 7z or RAR packed with a very large dictionary
+    UI_CAT_FILE_WHY_BIG_FILE,   // a zip with a compressed file of about 1 GB or more
+    UI_CAT_FILE_WHY_UNSAFE,
+    UI_CAT_FILE_WHY_LARGE,
+    UI_CAT_FILE_WHY_CHANGED,
+    UI_CAT_FILE_WHY_READER,
+    UI_CAT_FILE_WHY_INNER,
+    UI_CAT_FILE_WHY_SEVERAL,
+    UI_CAT_FILE_WHY_OTHER_GAME,
+    UI_CAT_FILE_WHY_NO_FILES,
+    UI_CAT_FILE_WHY_NO_GAME,
+    UI_CAT_FILE_WHY_SCRIPT,
+    UI_CAT_FILE_FROM_FILE,   // the button in the catalog's footer line, and its box
+    UI_CAT_FILE_LIST_HINT,   // under the list
+    UI_CAT_FILE_LOOKING,   // before the first look is done
+    UI_CAT_FILE_NONE,   // an empty list
+    UI_CAT_FILE_NONE_THEN,   // under it
+    UI_CAT_FILE_IN_DOWNLOADS,   // where a file is
+    UI_CAT_FILE_IN_MODS,
+    UI_CAT_FILE_TODAY,   // a file's date
+    UI_CAT_FILE_ROW_STRANGER,   // what a file of the list is, from here
+    UI_CAT_FILE_ROW_LISTED,
+    UI_CAT_FILE_ROW_HERE,
+    UI_CAT_FILE_ROW_NO_ARCHIVE,
+    UI_CAT_FILE_ROW_BAD,   // its reading failed
+    UI_CAT_FILE_ROW_READING,
+    UI_CAT_FILE_CHOOSE,   // button hint
+    UI_CAT_FILE_LOOK,   // button hint
+    UI_CAT_FILE_UNCHECKED,   // the one warning about a file the library doesn't know
+    UI_CAT_FILE_FILES,   // what goes in, from here
+    UI_CAT_FILE_COUNT,   // beside it; %s: their size
+    UI_CAT_FILE_CHEATS,
+    UI_CAT_FILE_OWN,   // its page, pictures, settings
+    UI_CAT_FILE_LEFT,   // what isn't installed
+    UI_CAT_FILE_NOTHING,
+    UI_CAT_FILE_MATCHES_NOTHING,   // one of them
+    UI_CAT_FILE_REPLACES,   // the mod is here already
+    UI_CAT_FILE_BESIDE,   // %s: an installed mod of the same name that is another one
+    UI_CAT_FILE_STAYS,
+    UI_CAT_FILE_VERSIONS,   // above the folders of an archive
+    UI_CAT_FILE_SHOW,   // button
+    UI_CAT_FILE_CANT,   // %s: the file
+    UI_CAT_FILE_UPDATE_ASK,   // %s: an installed mod the file may be another version of
+    UI_CAT_FILE_UPDATE_WHICH,   // the same with several; %s: the file
+    UI_CAT_FILE_UPDATE_CHOOSE,   // above their names
+    UI_CAT_FILE_THIS,   // beside the file's
+    UI_CAT_FILE_OLDER,
+    UI_CAT_FILE_SEPARATE,   // button
+    UI_CAT_OLDVER_KEPT,   // a mod's data tables; %d: rows, 20 or more
+    UI_CAT_OLDVER_OLD,   // the same, and some can't be kept (UI_CAT_OLDVER_LOST follows)
+    UI_CAT_OLDVER_FEW,   // %d: rows, 2 or more: too few to say why
+    UI_CAT_OLDVER_ONE,   // one row
+    UI_CAT_OLDVER_PARTS,   // whole tables or columns
+    UI_CAT_OLDVER_LOST,
+    UI_CAT_OLDVER_LOOKING,   // in their place while the tables are looked at
+    UI_CAT_OLDVER_LIBRARY,   // %s: a mod's name and version
+    UI_CAT_OLDVER_DOWNLOADS,   // %s: a file's name
+    UI_CAT_PARTS_INTRO,   // %s: the site
+    UI_CAT_PARTS_GET,   // heading
+    UI_CAT_PARTS_FILE,   // a file's name, its size
+    UI_CAT_PARTS_FILE_SIZE,   // a file without a name
+    UI_CAT_PARTS_KB,   // a file below 1 MB
+    UI_CAT_PARTS_OPENS,
+    UI_CAT_PARTS_OPENS_AT,   // a page on another site than the mod's: its host
+    UI_CAT_PARTS_WHERE,
     UI_CAT_STRIP_PLACE,         // over a mod's page, beside its name: its place in the list ("4 of 23")
     UI_CAT_HINT_OPEN,
     // Game tab's Stats window (runtime/playtime.c). HM takes hours (%llu) and minutes (%02u).

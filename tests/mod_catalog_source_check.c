@@ -8,7 +8,7 @@
 // <mods folder>/lib.tsv holds the library's rows, one per line, tab separated:
 //   id kind enabled builtin over_limit group name author version description description_zh_hans
 //   [group_name source part includes homepage library part_names]   (library: letters, L in the library's index, U an
-//   update there, M listed but not installed from here (manual), W a newer version on its own page, S<bytes> its download's
+//   update there, M listed but not installed from here (manual), W a newer version on its own page, O its files are on its own page, S<bytes> its download's
 //   size, Q version 9 takes its place at the next start, B version 8, the one before, does, K version 8 is kept,
 //   H<version> the installed copy's version, last)
 // Commands, in order:
@@ -32,7 +32,7 @@
 //   offline                          before the first look: the library's list can't be read, only what is installed is there
 //   list                             it arrives: wait for the set
 //   late:<ms>                        with offline: it arrives this long after the first look, the library loading until then
-//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe>" a row
+//   facts                            "facts <id>|<perf>|<perf_deck>|<T tutorial, S save safe, C core>" a row
 //   nomem:<n>                        the n-th large allocation from here on fails (1 the first)
 //   install                          cat_source_install alone, then "rows <count>": once there are some (30 s at most), or
 //                                    after asking for 500 ms when it said there is no memory
@@ -59,7 +59,7 @@
 //   has:<text>:<query>               "has <0|1>" (cat_text_has)
 //   @<file>                          the commands in a UTF-8 file, one per line (Windows' argv is not UTF-8)
 // The environment's NO_FILES=<id> is a mod without game files. OURS=<ids, spaces between> are the marked mods (builtin_mods_moved), OURS_MISSING how many
-// have no folder.
+// have no folder, CORE=<id> the one marked core (builtin_mods_core).
 #include "../runtime/bdat_merge.h"
 #include "../runtime/mod_catalog_attention.h"
 #include "../runtime/mod_catalog_source.h"
@@ -219,6 +219,12 @@ const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchP
     (void)url, (void)path, (void)max, (void)progress, (void)ctx;
     return "offline";
 }
+int modlib_listed(const char *id, uint64_t size, ModLibListed *out, int cap) {   // <id>.listed: it has files on its own page
+    char path[1200];
+    snprintf(path, sizeof path, "%s/%s.listed", mods, id);
+    (void)size, (void)out;
+    return cap > 0 && plat_fs_kind(path) == PLAT_FS_FILE;
+}
 int modlib_requires(const char *id, char out[MODLIB_REQUIRES_CAP]) {   // <id>.requires in the mods folder
     char path[1200];
     snprintf(path, sizeof path, "%s/%s.requires", mods, id);
@@ -350,6 +356,7 @@ int builtin_mods_moved(const char *id) {
     snprintf(one, sizeof one, " %s ", id);
     return strstr(all, one) != NULL;
 }
+int builtin_mods_core(const char *id) { return getenv("CORE") && !strcmp(id, getenv("CORE")); }
 int builtin_mods_missing(void) { return getenv("OURS_MISSING") ? atoi(getenv("OURS_MISSING")) : 0; }
 int rt_target_lines_available(void) { return !no_hooks; }
 #ifndef XCX_NO_TEST_HOOKS
@@ -369,6 +376,7 @@ const char *menu_text(UiTextId id) {
     case UI_MODS_BUILDING: return "being made ready";
     case UI_MODS_MAKING: return "made: %d of %d";
     case UI_MODS_READY: return "from the next start";
+    case UI_MODS_ROOM: return "after the co-op room";
     case UI_MODS_UNBUILT: return "On, not loaded. %s";
     case UI_MODS_STATE_LUA_LIMIT: return "On, but not running: only 64 script mods run at once";
     case UI_CAT_LEFT_OUT: return "Some of its changes are left out (%s).";
@@ -456,6 +464,7 @@ static void print_rows(void) {
         for (int b = 0; b < 14; b++)
             if (r->flags & 1u << b) snprintf(flags + strlen(flags), sizeof flags - strlen(flags), "%c", letters[b]);
         if (r->flags & CAT_F_UPDATE_PAGE) strcat(flags, "W");
+        if (r->flags & CAT_F_OWN_PAGE) strcat(flags, "O");
         if (r->flags & CAT_F_UPDATED) strcat(flags, "Y");
         char cats[200] = "";   // every category the row lists, primary first
         CatCategory cl[CAT_CATEGORY_COUNT];
@@ -829,7 +838,8 @@ static int run_one(char *a) {
     } else if (!strcmp(a, "facts")) {
         for (int i = 0; i < cat_count(); i++) {
             const CatRow *r = cat_row(i);
-            printf("facts %s|%s|%s|%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "");
+            printf("facts %s|%s|%s|%s%s%s\n", r->id, r->perf, r->perf_deck, r->flags & CAT_F_TUTORIAL ? "T" : "", r->saves_safe ? "S" : "",
+                   r->flags & CAT_F_CORE ? "C" : "");
         }
     } else if (!strncmp(a, "has:", 4)) {
         char *c = strchr(a + 4, ':');

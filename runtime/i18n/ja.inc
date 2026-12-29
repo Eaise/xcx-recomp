@@ -41,7 +41,6 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MODS_NOTICE_ONE] = "Mod「%s」はこのゲームに対応していないため適用されませんでした。F1 メニューの Mod を確認してください。",
     [UI_MODS_NOTICE_MANY] = "%d 件の Mod がこのゲームに対応していないため適用されませんでした。F1 メニューの Mod を確認してください。",
     [UI_MODS_STATE_PARTS] = "%d の %d 部分",
-    [UI_MODS_KIND_ROMFS] = "ゲームファイル。 スイッチングは、ゲームが次のロード(新しいエリア、メニュー、ビューに来るモデル)に適用されます。 データをテーブルを変更するMODは、再起動後に適用されます。 mod で作られた保存は、mod が削除されたときに追加されたミッションやアイテムを失うことができます。",
     [UI_MENU_TAB_CHEATS] = "チート",
     [UI_MENU_CHEATS] = "チート",
     [UI_MENU_CHEATS_DESC] = "チートが1つずつ切り替わるCheatsタブを表示します。 オフは、すべての不正行為を防止します。選択したものは、次の時間のために保持されます。F3で開けます。",

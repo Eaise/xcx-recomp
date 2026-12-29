@@ -287,7 +287,9 @@ picks at once clash, and the reason names them.
 ### A Lua mod with a mod.json page
 
 A Lua package whose folder also has a `mod.json` page uses that page: `host.settings.register` is then refused ("this
-mod's settings come from its mod.json"), and `host.settings.get` reads the page's values. In this version such a mod
+mod's settings come from its mod.json"), and `host.settings.get` reads the page's values. While the mod is on,
+the player can change the page's rows even when the script is stopped or waits for a restart. The line the script sets with
+`host.ui.status`, and the game's notes about the script (events it missed, a newer build it needs), show under them. In this version such a mod
 gets no `settings.changed` event; it reads the value when it needs it. A [WebAssembly mod](https://github.com/jmars125/xcx-recomp/blob/master/docs/wasm-mods.md) hears `on_settings_changed`.
 
 The `settings-pages` capability can't keep a Lua mod off an older build: Lua packages don't read `mod.json`'s

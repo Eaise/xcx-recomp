@@ -8,6 +8,7 @@
 #include "mod_catalog_source.h"
 #include "mod_in_play.h"
 #include "mod_limits.h"
+#include "mod_room.h"
 #include "mod_settings.h"
 #include "platform/platform.h"
 #include "romfs_mods.h"
@@ -17,7 +18,7 @@
 #include <string.h>
 
 // What a mod says of itself, a bit each (CAT_TRAIT_*): its mod.json and mod.ini, then what is known of it otherwise
-// (mod_catalog_known.h). *live as cat_card_traits gives it. A built-in mod's card is the one this build ships. A file that can't be
+// (mod_catalog_known.h). id: its folder. *live as cat_card_traits gives it. A built-in mod's card is the one this build ships. A file that can't be
 // read says nothing: one unreadable mod never closes co-op.
 enum { TRAITS = 2 };
 static unsigned mod_says(const char *id, int *live) {
@@ -37,6 +38,11 @@ static unsigned mod_says(const char *id, int *live) {
     if (file && cat_ini_no_coop(file, (size_t)size)) says |= CAT_TRAIT_NO_COOP;
     free(file);
     return says | cat_known_traits(id);
+}
+
+int mod_room_never(const char *folder) {
+    int live;
+    return (mod_says(folder, &live) & CAT_TRAIT_NO_COOP) != 0;
 }
 
 // ---- script mods: they start and stop while the game runs too (runtime/mods.c). The cards are read when the mods changed or another
@@ -59,7 +65,10 @@ static void scripts_running(int mods_changed, const char *found[TRAITS]) {
     }
     for (int t = 0; t < TRAITS; t++) found[t] = NULL;
     for (int i = 0; i < count; i++) {
-        if (!says[i] || romfs_mods_unmet(ids[i], NULL, 0)) continue;
+        if (!says[i]) continue;
+        // one that a co-op room keeps out waits and doesn't count, but a script that was in before runs on: the room is what has to wait
+        const int unmet = romfs_mods_unmet(ids[i], NULL, 0);
+        if (unmet && !(unmet == ROMFS_MOD_ROOM && mod_ui_started(ids[i]))) continue;
         for (int t = 0; t < TRAITS; t++)
             if (says[i] >> t & 1 && !found[t]) found[t] = ids[i];
     }
@@ -134,7 +143,8 @@ static unsigned scripts_next(uint32_t mods) {
             int live;
             if (len && len < sizeof id && *p != '#') {
                 snprintf(id, sizeof id, "%.*s", (int)len, p);
-                if (!romfs_mods_unmet(id, NULL, 0)) says |= mod_says(id, &live);
+                const int unmet = romfs_mods_unmet(id, NULL, 0);
+                if (!unmet || unmet == ROMFS_MOD_ROOM) says |= mod_says(id, &live);   // the next start has no room yet
             }
             p += line, p += strspn(p, "\r\n");
         }

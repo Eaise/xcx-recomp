@@ -6,7 +6,7 @@
 // link, a path of more than 128 parts or a folder above romfs named with another game's title id refuses the whole
 // zip, as do two files whose paths differ only in (ASCII) case. A zip without a romfs folder is a mod too when it holds
 // one mod.json and nothing but that folder's MOD_ROOT entries, and texts and pictures beside or above them: a mod of
-// settings or rules (from_data). Its caller sees that the mod.json names no script.
+// settings, rules or collections (from_data). Its caller sees that the mod.json names no script.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -26,6 +26,7 @@ static const char *const MOD_ROOT[] = {"mod.json",    // its names for data tabl
                                        "collectopedia/",   // collectible pictures, region banners (collect_sheets.c)
                                        "variants/",    // file sets its settings page picks (romfs_mods.c, mod_state.c)
                                        "card/",       // its card's pictures (mod_catalog_card.c)
+                                       "collections/",   // its collections of mods (mod_catalog_collections.c)
                                        // its page, also per language (mod_catalog_docs.h), and the page's pictures
                                        "README.md", "README.*.md", "CHANGELOG.md", "CHANGELOG.*.md", "pictures/",
                                        // docs/tutorials.md, docs/mod-folders.md: a mod's or a feature's texts (folder_text.c), tutorial pictures

@@ -30,6 +30,8 @@ extern "C" {
 }
 #include "ui/menu_look.h"
 #include "ui/option_rows.h"
+#include "ui/catalog_ask.h"
+#include "ui/catalog_file.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_replace.h"
 #include "ui/mods_page.h"
@@ -42,6 +44,10 @@ extern "C" {
 #include "ui/mod_box.h"
 #include "ui/screen_page.h"
 
+#include "ui/catalog_hung.h"
+#include "ui/catalog_mods_off.h"
+#include "ui/catalog_safestart.h"
+
 extern "C" {
 #include "builtin_mods.h"
 #include "cfg.h"
@@ -53,6 +59,9 @@ extern "C" {
 #include "cheats.h"
 #include "credits.h"
 #include "mod_catalog_queue.h"
+#include "mod_file_list.h"
+#include "mod_found.h"
+#include "mod_boot.h"
 #include "mod_library.h"
 #include "ov.h"
 #include "mods.h"
@@ -252,7 +261,10 @@ static void drain_events(ImGuiIO &io) {
         case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
         case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false; break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
-        case EV_FOCUS: io.AddFocusEvent(e.a != 0); break;
+        case EV_FOCUS:
+            io.AddFocusEvent(e.a != 0);
+            if (e.a) mod_found_again(), mod_file_list_again();   // back from the browser: a mod may have been downloaded
+            break;
         case EV_CHAR: io.AddInputCharacterUTF16((ImWchar16)e.a); break;
         }
     }
@@ -5475,8 +5487,11 @@ static uint64_t g_notice_until;
 static bool g_notice_asked;
 
 static bool notice_active(bool open) {
+    if (!open && mod_boot_take_save_refused()) {   // a start without mods: over anything else the line says (mod_boot.h)
+        snprintf(g_notice, sizeof g_notice, "%s", menu_text(UI_CAT_RESCUE_UNSAVED));
+        g_notice_until = plat_now_ns() + NOTICE_SECONDS * 1000000000ull;
     // a load moved the party off land that isn't there now (runtime/mod_state.c): said once F1 is closed
-    if (!open && mod_state_take_moved()) {
+    } else if (!open && mod_state_take_moved()) {
         snprintf(g_notice, sizeof g_notice, "%s", menu_text(UI_MODS_NOTICE_MOVED));
         g_notice_until = plat_now_ns() + NOTICE_SECONDS * 1000000000ull;
     } else if (!g_notice_asked) {
@@ -5591,8 +5606,16 @@ static void try_setting_tick(uint64_t frame, bool open) {
     else g_try.next = frame + 3;
 }
 
+extern "C" void menu_fonts_again(void) { g_font_scale = 0; }
+
 extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot) {
     *shot = NULL;
+    // the question before the mods start (mod_boot.h): no game yet, so nothing of it, of the mods or of the catalog may be
+    // looked at
+    const bool early = mod_boot_asks();
+    static uint64_t early_frames;   // the game counts no frames yet, and a test plan goes by them
+    if (early) early_frames++;
+    frame += early_frames;
     if (!g_test.parsed) test_parse();
     if (g_test.next_set < g_test.n_sets && frame >= g_test.sets[g_test.next_set].frame) test_apply_sets(frame);
     if (g_test.report_at && frame >= g_test.report_at) {   // XCX_BUG_REPORT_TEST: the button's action, no folder opened
@@ -5606,15 +5629,18 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     perf_tick(plat_now_ns(), t);
     bool open = g_open.load(std::memory_order_relaxed);
     if (TEST_HOOKS_ON()) plan_frame(frame);
+    if (!early) {
     catalog_window_text_poll();   // the catalog's search entry answered: it ends here, before the frame looks
     cat_queue_tick(plat_now_ms());   // the catalog's installs go on while it is closed
-    if (!open) catalog_queue_menu_closed();
+    if (!open) catalog_queue_menu_closed(), catalog_file_menu_closed();
     catalog_covers_frame();       // the catalog's covers: finished loads become textures, unused ones go
     if (g_catalog_close.exchange(0)) catalog_window_hide();
+    }
     bool text = g_text.load(std::memory_order_acquire);
     int prep_pct = -1;
-    if (!prep_active(&prep_pct)) prep_pct = -1;
-    bool notice = notice_active(open);
+    if (early || !prep_active(&prep_pct)) prep_pct = -1;
+    bool notice = !early && notice_active(open);
+    if (!early) {
     registered_route(open,text);
     mod_screen_watch();
     upd_ui_tick(open);   // the title screen starts the day's update check; the title card's clock
@@ -5622,8 +5648,11 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         set_open(1);                                                   // opens F1 for itself at the title screen
         open = true;
     }
+    // --mod-catalog, once at the title screen: the catalog opens over F1 > Mods, where its B goes
+    if (catalog_ask_open(open, text || g_failed_flag())) set_open(1), open = true, g_tab_request = TAB_MODS;
     try_setting_tick(frame, open);
     hotkey_tick(frame, open, text);
+    }
 
     if(!open || text || g_failed_flag()){mod_ui_interaction(0);mod_data_pages_flush();}
 #ifndef _WIN32
@@ -5745,12 +5774,18 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         plat_mutex_unlock(&text_lock);
     } else if (open) {
         if (g_style_game) ImGui::GetStyle() = g_game_scaled;   // the Menu style is the menu's own
+        bool kit_close = false;   // a box over F1 was answered, and the menu closes with it
         static bool boxed;   // the last frame drew the box about a mod folder in F1's place
         const bool was_boxed = boxed;
         boxed = false;
         if (g_quit.load()) layout_quit(t->width, t->height);
         else if (g_pads.load()) layout_pads(t->width, t->height);
-        else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
+        else if (early) catalog_hung_draw(scale);   // the question after a start that hung (ui/catalog_hung.h)
+        // the box of a start without mods (ui/catalog_mods_off.h), and the safe start's (ui/catalog_safestart.h)
+        else if (catalog_mods_off_draw(scale, &kit_close) || catalog_safestart_draw(scale, &kit_close)) {
+            boxed = true;
+            if (kit_close) set_open(0);
+        } else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
             boxed = true;
         }
         // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
@@ -5772,6 +5807,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         }
         ImGui::GetStyle() = g_base_scaled;
     }
+    if (!early) {
     spoils_panel_draw((int)t->width, (int)t->height, open);
     mod_boxes_draw(t);
     feats_notice_draw(t);
@@ -5785,6 +5821,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     prep_draw(scale, prep_pct);
     notice_draw(scale, (float)t->width, prep_pct >= 0);
     deck_tip_draw(scale, (float)t->width, (float)t->height, open);
+    }
     ImGui::Render();
 #ifndef _WIN32
     {   // typing into the menu's own text field (the mod catalog's search) and its text entry: SDL sends text only while

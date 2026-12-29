@@ -95,6 +95,8 @@ static int in_conflict(const CatRow *a, const CatRow *b) {
     return a != b && (lists_conflict(a, b) || lists_conflict(b, a));
 }
 
+int cat_rows_clash(int a, int b) { return in_conflict(cat_row(a), cat_row(b)); }
+
 // CAT_WHY holds the longest of these whole: a name, a range in words and a version.
 static void say(char out[CAT_WHY], UiTextId id, const char *a, const char *b) {
     snprintf(out, CAT_WHY, menu_text(id), a, b);

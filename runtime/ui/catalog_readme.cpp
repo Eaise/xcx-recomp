@@ -14,6 +14,7 @@
 #include "ui/catalog_covers.h"
 #include "ui/catalog_page.h"
 #include "ui/catalog_page_parts.h"
+#include "ui/catalog_mods_off.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -623,7 +624,7 @@ static const CatRow *works_partner(const CatMdDoc *d, const CatMdBlock &b, char 
     snprintf(id, sizeof id, "%.*s", (int)b.sign_len, d->text + b.sign_at);
     const CatRow *o = cat_row(cat_find(id));
     snprintf(name, cap, "%s", o && o->name[0] ? o->name : id);
-    *state = !o ? UI_CAT_P_WORKS_MISSING : o->on ? UI_MENU_ON : UI_MENU_OFF;
+    *state = !o ? UI_CAT_P_WORKS_MISSING : o->on ? catalog_mods_off_on() : UI_MENU_OFF;
     return o;
 }
 

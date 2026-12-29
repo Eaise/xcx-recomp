@@ -62,6 +62,8 @@ void mod_ui_snapshot_since(ModSnapshot *out);
 int mod_ui_loaded(const char *id,const char *page);
 // The ids of the Lua mods whose script this start runs (loaded, starting or stopped by a fault), up to cap: how many.
 int mod_ui_running(char (*ids)[65],int cap);
+// 1 when the script of mod id was started this run and is still in: loaded, or stopped by a fault. 0 for one that waits to start.
+int mod_ui_started(const char *id);
 uint64_t mod_ui_changes(void);   // another number whenever a view may have changed: a script started, stopped or gave another page
 void mod_ui_interaction(int active);
 int mod_ui_submit(const ModAction *action);
@@ -78,6 +80,9 @@ void mod_settings_load_line(const ModView *view,char *out,size_t cap);
 // to <id>.ini.bak, or the next free name up to <id>.ini.bak9. 0 and persistence_dirty when it could not be written (or
 // copied): the file is then as it was.
 int mod_settings_save(ModView *view);
+// fn hears of each settings file that was written, on the thread that wrote it (the safe start keeps its record, mod_safestart.h).
+// page: the page that was saved, NULL for a file written without one.
+void mod_settings_on_save(void (*fn)(const char *id,const ModView *page));
 // Old names of settings, read from the mod's own files (runtime/mod_was.h, mod_was_install gives them): open for a page,
 // NULL when it has none (quiet: no log lines), value, named and close as mod_was_value, mod_was_named and mod_was_free.
 typedef struct ModWas ModWas;

@@ -4,6 +4,7 @@
 #pragma once
 
 // The list of mods asks here from now on (romfs_mods_builder). makes 0: only says which libraries are there (--check-mods).
-// ended (or NULL) is called on the maker's thread after each library that is made or can't be, once the list knows how it went.
-void wasm_make_init(int makes, void (*ended)(void));
+// ended (or NULL) is called on the maker's thread after each library that is made or can't be, once the list knows how it went; made 1 for one
+// made just now, 0 for one that was there or can't be made.
+void wasm_make_init(int makes, void (*ended)(int made));
 void wasm_make_stop(void);   // the game ends: the tool at work is ended, a second at most. For any exit, a crash or a signal too: no lock
