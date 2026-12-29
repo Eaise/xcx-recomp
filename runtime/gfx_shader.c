@@ -43,6 +43,7 @@
 #include "host.h"
 #include "platform/platform.h"
 #include "prof.h"
+#include "shader_outputs.h"
 #include "water.h"
 
 #define CONTROL_SIZE 0x880
@@ -130,6 +131,7 @@ static struct {                                            // translations in fl
 
 #define PATH_CAP 1024                                  // bytes of a UTF-8 path
 static char cache_dir[PATH_CAP];
+static ShaderOutputs outputs;
 static char xlate_exe[PATH_CAP];
 static uint8_t xlate_id[32];                               // translator identity (see the keys at the top)
 static int xlate_kind;                                     // where it came from: XLATE_* below
@@ -274,7 +276,13 @@ static void init_paths(void *param) {
     xlate_identity();
     // once: the inline translation writes into it without a check per shader. Without a translator nothing is written.
     if (cache_dir[0] && xlate_kind != XLATE_NONE) mkdir_p(cache_dir);
-    if (cache_dir[0]) mask_load();
+    if (cache_dir[0]) {
+        mask_load();
+        char path[PATH_CAP + 32];
+        snprintf(path, sizeof path, "%s/" SHADER_OUTPUT_FILE, cache_dir);
+        outputs_open(&outputs, path);
+        if (outputs.count) rt_log("gfx_shader: %u packed shader pairs", outputs.count);
+    }
 }
 
 static void paths(void) { plat_once(&paths_once, init_paths, NULL); }
@@ -645,8 +653,16 @@ static GfxShader *disk_load(const uint8_t key[32], const uint8_t *iid) {
     char hex[65], p[PATH_CAP + 80];
     key_hex(key, hex);
     uint64_t spv_size = 0, res_size = 0;
-    snprintf(p, PATH_CAP + 80, "%s/%s.res.json", cache_dir, hex);
     uint8_t *res, *spv = NULL;
+    if (outputs_read(&outputs, key, &spv, &spv_size, &res, &res_size)) {
+        GfxShader *packed = shader_make(key, iid, spv, spv_size, res, res_size, hex);
+        if (packed) {
+            shader_finish(packed);
+            return packed;
+        }
+        spv = NULL;   // shader_make freed both buffers. Try the loose pair.
+    }
+    snprintf(p, PATH_CAP + 80, "%s/%s.res.json", cache_dir, hex);
 #ifdef _WIN32
     // A first draw needs both cache files. Overlap their open and read latency on the
     // replay path only. Preparation already distributes whole shaders across workers.
@@ -3118,7 +3134,8 @@ static int clear_listed(const char *name, void *ctx) {
     ClearWalk *w = ctx;
     size_t sl = strlen(SWEEP_LIST);
     int pack = w->in ? !strcmp(name, &IN_PACK_DATA[3]) || !strcmp(name, &IN_PACK_IDX[3])   // past "in/"
-                     : !strcmp(name, MASK_PACK) || !strcmp(name, SWEEP_STAMP) || !strcmp(name, SWEEP_LIST) ||
+                     : !strcmp(name, MASK_PACK) || !strcmp(name, SHADER_OUTPUT_FILE) ||
+                           !strcmp(name, SWEEP_STAMP) || !strcmp(name, SWEEP_LIST) ||
                            (!strncmp(name, SWEEP_LIST, sl) && tmp_tail(name + sl));
     if (!pack && (strlen(name) < 64 || !own_name(name, w->in))) return 1;
     char p[PATH_CAP * 2 + 8];

@@ -41,6 +41,7 @@ from the folder of `xcx.exe`), else `shader-cache` beside `xcx.exe`.
 | File | What it holds |
 |---|---|
 | `<key>.spv`, `<key>.res.json` | one translated variant: its SPIR-V and the translator's description of it |
+| `shader-outputs.pack` | optional snapshot of translated pairs for a single read on first use |
 | `shader-masks.bin` | which texture slots, vertex inputs and outputs each shader uses (48-byte records) |
 | `in/shader-inputs.bin`, `in/shader-inputs.idx` | what each variant was translated from, so it can be prepared again without the game's files; the index points into the data |
 | `shader-cache.id` | a hash of the translator identity and cache key version the folder's shaders were made under |
@@ -64,6 +65,23 @@ prepared list, writes the new identity, and deletes the listed files on a thread
 finishes it. Those files could never be read again, as every cache key includes the identity. The stored inputs stay,
 so the seed is prepared again from them. A start without a translator, or whose identity is the hash of the
 translator's exe (a build without `xcx_xlate.id`), deletes nothing.
+
+## Packing translated shaders
+
+On a drive where opening many small files takes time, the first look at an area can stall while the game reads
+translated shaders. After playing or preparing shaders, close the game and run this from the source folder:
+
+    python tools/pack_shader_cache.py <path-to-shader-cache>
+
+This takes extra disk space about equal to the size of the paired files. The tool keeps the originals and replaces
+the snapshot only after writing all pairs. The next launch reads a sorted index (80 bytes per pair) and reads the
+two parts of each shader together on demand. A missing entry, failed checksum or invalid shader falls back to the
+loose files. New translations still go there. Run the command again to include them.
+
+As in TotK Recomp (`runtime/gfx_shader.c`, `disk_load`), the pack is checked first. XCX stores just the translated
+pairs here because it already packs inputs and masks separately. The key includes the translator identity, so old
+entries stop matching after a translator change. Delete `shader-outputs.pack` with the game closed to go back to
+loose reads. Clearing the shader cache removes both.
 
 ## In the background while the game runs
 
