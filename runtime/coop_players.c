@@ -1511,6 +1511,22 @@ int coop_players_end(Cpu *c, uint64_t actor, int attached, int late) {
     return 1;
 }
 
+// step notes the game's request for other looks in the update after it was made, frames before another character is there,
+// and has a character built itself only in an entry it found empty.
+unsigned coop_players_station_in(unsigned entry, int *leaving) {
+    uint32_t handle = entry ? entry_handle(entry) : 0;
+    *leaving = 0;
+    for (unsigned s = 1; handle && s <= STATIONS; s++) {
+        const Body *p = player_of(s);
+        if (p->entry != entry) continue;
+        if (p->state == CLEARING || p->state == LEAVING) *leaving = 1;
+        if (p->state != BUILDING && p->state != SHOWN) continue;
+        *leaving = handle == p->leaving[0];
+        return *leaving ? 0 : s;
+    }
+    return 0;
+}
+
 unsigned coop_players_shown(void) {
     unsigned shown = 0;
     for (unsigned s = 1; s <= STATIONS; s++)

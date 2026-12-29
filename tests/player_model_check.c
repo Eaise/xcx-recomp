@@ -301,6 +301,44 @@ int main(void) {
     player_model_counts();
     CHECK(ask(goggles) == PLAYER_MODEL_YES && player_model_counts().looks == 0, "its lowest byte changed within its second: asked again");
 
+    // whose model in a play session: another player's name ends in the party entry; no other name is one
+    static const struct { const char *name; int entry, players; } names[] = {
+        {"netpc000001", 1, PLAYER_MODEL_NO}, {"netpc000003", 3, PLAYER_MODEL_NO}, {"cockpit_netpc000002", 2, PLAYER_MODEL_NO},
+        {"netpc000000", 0, PLAYER_MODEL_NO}, {"netpc000004", 0, PLAYER_MODEL_NO}, {"netpc000013", 0, PLAYER_MODEL_NO},
+        {"netpc0000011", 0, PLAYER_MODEL_NO}, {"netpc00001", 0, PLAYER_MODEL_NO}, {"neterrpc000001", 0, PLAYER_MODEL_NO},
+        {"rentpc000001", 0, PLAYER_MODEL_NO}, {"pc000001", 0, PLAYER_MODEL_NO}, {"dummypc000001", 0, PLAYER_MODEL_NO},
+        {"myAvatar", 0, PLAYER_MODEL_YES}, {"cockpit_myAvatar", 0, PLAYER_MODEL_YES},
+    };
+    now_ns += 10000 * MS;
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        uint64_t named = BASE + 30 * MIB + i * 0x1000 + 0x10;
+        holder(BASE + 31 * MIB + i * 0x1000, named, request(names[i].name, VTBL));
+        int cockpit = 7, entry = player_model_party_entry(named, &cockpit);
+        CHECK(entry == names[i].entry && cockpit == (entry && names[i].name[0] == 'c'), "%s: entry %d, cockpit %d", names[i].name, entry, cockpit);
+        CHECK(ask(named) == names[i].players, "%s: %d", names[i].name, ask(named));
+        unhold(BASE + 31 * MIB + i * 0x1000);
+    }
+    int cab;
+    CHECK(player_model_party_entry(none, &cab) == -1, "a model with no holder has a party entry");
+    // Two records for one controller, neither the player's, that differ in whose it is: not the player's all the same,
+    // and the party entry is not known. In one look, and with one of them in the list.
+    static const char *const pairs[][2] = {{"rentpc000001", "netpc000003"}, {"netpc000002", "netpc000003"}, {"netpc000002", "cockpit_netpc000002"}};
+    for (int late = 0; late < 2; late++)
+        for (size_t i = 0; i < 3; i++) {
+            uint64_t named = BASE + 30 * MIB + i * 0x1000 + 0x410, first = BASE + 31 * MIB + 0x20000, second = first + 0x5000;
+            now_ns += 10000 * MS;
+            holder(first, named, request(pairs[i][0], VTBL));
+            if (late) player_model_party_entry(named, &cab), now_ns += 2000 * MS;
+            holder(second, named, request(pairs[i][1], VTBL));
+            CHECK(ask(named) == PLAYER_MODEL_NO && player_model_party_entry(named, &cab) == -1, "%s and %s: %d, entry %d",
+                  pairs[i][0], pairs[i][1], ask(named), player_model_party_entry(named, &cab));
+            unhold(first), now_ns += 2000 * MS;
+            CHECK(player_model_party_entry(named, &cab) == (i == 2 ? 2 : 3), "%s alone: entry %d", pairs[i][1], player_model_party_entry(named, &cab));
+            unhold(second);
+        }
+    now_ns += 10000 * MS;
+    player_model_counts();
+
     // The window: from 64 MiB below a controller's page up to (not including) 128 MiB above it, where the holders were
     // measured. Each question comes 2 s after the last, so it looks again instead of answering from an older look.
     struct { uint64_t ctl, holder_page; int answer; const char *what; } edge[] = {
