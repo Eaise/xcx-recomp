@@ -35,6 +35,7 @@ static bool special;            // Mod-5 runs a script, Mod-6 too, and it needs 
 static bool shelf;              // Mod-6 is only in the library, which can not bring it, and needs Mod-7
 static bool parts;              // Mod-8 is an entry of three parts
 static int part_on[3];
+static bool parts_need_9;       // it needs Mod-9
 static bool parts_lack;         // it needs a mod nobody has
 static ModView lua;             // Mod-5's page as its script has it, when that runs
 static std::string folder;       // argv[1]
@@ -63,6 +64,7 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
         r->on = on_now[i], r->applies = CAT_APPLIES_LIVE;
         if (parts && i == 8) {
             r->flags |= CAT_F_PARTS, r->on = part_on[0] || part_on[1] || part_on[2];
+            if (parts_need_9) snprintf(r->needs[0].id, CAT_ID, "%s-%s-%d", how[0], what[9], (9 * 7919) % 97), r->need_count = 1;
             if (parts_lack) snprintf(r->needs[0].id, CAT_ID, "nobody-has-it"), r->need_count = 1;
             for (int k = 0; k < 3; k++) {
                 CatSetting *c = &sets[(*ns)++];
@@ -441,6 +443,15 @@ static void a_part_is_refused() {
     open_box("one-part"), press(A), frames(2);
     check(seen("1 change could not be made"), "what it needs is missing");
     parts_lack = false;
+    // what it needs is refused: no part of it goes on either
+    parts_need_9 = true, on_now[8] = on_now[9] = 0, part_on[0] = part_on[1] = part_on[2] = 0, rebuild = true, frames(3);
+    cat_profile_from_rows(&p, "Needs nine"), cat_profile_add_mod(&p, rows_id(8).c_str(), "", 1), cat_profile_add_setting(&p, "a", "b:1");
+    cat_profile_add_mod(&p, rows_id(9).c_str(), "", 1), cat_profile_save(&p), cat_profile_free(&p);
+    keeps_out = 9, open_box("needs-nine"), press(A), frames(2);
+    check(!on_now[9] && !part_on[0] && seen("2 changes could not be made") && seen("Mod-9 stayed as it was: "), "both stay off, for the one's reason");
+    keeps_out = -1, open_box("needs-nine"), press(A), frames(2);
+    check(on_now[9] && part_on[0] && !part_on[1] && !seen("could not be made"), "and both go on once it is let in");
+    parts_need_9 = false;
     parts = false, rebuild = true;
 }
 // With as many as there is room for, a new name says so and saves nothing. A long name is cut between two characters.

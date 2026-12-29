@@ -1105,6 +1105,46 @@ static int parts_follow(const CatApplyResult *r, int row) {
         if (r->s[i].row == row && !strcmp(r->s[i].value, "b:1")) return 1;
     return 0;
 }
+// Does row need one that was refused (left), and is it still off? A part that is written with the settings is no refusal.
+static int lacks(int row, const unsigned char *left) {
+    const CatRow *r = cat_row(row);
+    for (int n = 0; n < r->need_count; n++) {
+        const int j = cat_find_installed(cat_dep_row_id(&r->needs[n]));
+        if (j >= 0 && left[j] && !cat_row(j)->on) return 1;
+    }
+    return 0;
+}
+// row isn't turned on, for want of what it needs: it counts, and none of its parts is written on.
+static void leave_off(CatApplyResult *r, int row) {
+    int n = 0;
+    for (int i = 0; i < r->count; i++)
+        if (r->s[i].row != row || !(cat_row(row)->flags & CAT_F_PARTS) || strcmp(r->s[i].value, "b:1")) r->s[n++] = r->s[i];
+    r->count = n;
+    if (!r->failed) cat_text_copy(r->failed_id, sizeof r->failed_id, cat_row(row)->id);
+    r->failed++;
+}
+// What the rounds of apply_set left off: tried as it is (cat_set_on decides), first what has all it needs, then what is in a circle or
+// needs a part that comes with the settings. One that needs a refused one is left off, at any depth.
+static void turn_on_rest(const CatDiff *d, const char (*coming)[CAT_ID], int coming_n, CatApplyResult *r) {
+    unsigned char left[CAT_MODS_MAX] = {0}, tried[CAT_MODS_MAX] = {0};
+    for (;;) {
+        int next = -1, best = 0;
+        for (int i = 0; i < d->count && best < 3; i++) {
+            const int row = d->e[i].row;
+            if (d->e[i].kind != CATD_TURN_ON || tried[row] || cat_row(row)->on || one_of(coming, coming_n, d->e[i].id)) continue;
+            const int rank = lacks(row, left) ? 3 : needs_on(row) ? 2 : 1;
+            if (rank > best) best = rank, next = row;
+        }
+        if (next < 0) return;
+        tried[next] = 1;
+        if (best == 3) {
+            leave_off(r, next), left[next] = 1;
+        } else if (!parts_follow(r, next)) {
+            toggle(r, next, 1);
+            left[next] = !cat_row(next)->on;
+        }
+    }
+}
 static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int coming_n, CatApplyResult *r) {
     CatDiff d;
     if (!diff_set(p, &d)) return 0;
@@ -1150,7 +1190,7 @@ static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int comi
     for (int i = 0; i < d.count; i++)
         if (d.e[i].kind == CATD_TURN_OFF) toggle(r, d.e[i].row, 0);
     if (!write_later(p, &d, refused)) goto fail;
-    // What a mod needs goes on before it; what is left after that is tried as it is (cat_set_on decides). Each round but
+    // What a mod needs goes on before it; what is left after that: turn_on_rest. Each round but
     // the last has turned at least one row on for good (turn), so there are at most as many as entries.
     for (int moved = 1; moved;) {
         moved = 0;
@@ -1159,9 +1199,7 @@ static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int comi
                 turn(r, d.e[i].row, 1))
                 moved = 1;
     }
-    for (int i = 0; i < d.count; i++)
-        if (d.e[i].kind == CATD_TURN_ON && !one_of(coming, coming_n, d.e[i].id) && !cat_row(d.e[i].row)->on && !parts_follow(r, d.e[i].row))
-            toggle(r, d.e[i].row, 1);
+    turn_on_rest(&d, coming, coming_n, r);
     count_later(p, &d, refused, r);
     if (!settings_ahead(p, r)) goto fail;
     kept_settings(p, r);

@@ -349,6 +349,36 @@ static void test_refused(void) {
     fresh();
 }
 
+// The library refuses one mod: what needs it stays off too, at any depth and whatever the order of the list; the rest goes on.
+static int keep_out_pose_kit(const CatRow *r, int on) {
+    if (!on || strcmp(r->id, "pose-kit")) return 0;
+    g_refusal = MODLIB_WHY_FILES_LIMIT;
+    return -1;
+}
+static const CatSource kKeepsOut = {.take = no_take, .set_on = keep_out_pose_kit};
+static void test_need_refused(void) {
+    fresh();
+    static const char *const ids[] = {"far-grass", "photo-plus", "pose-kit", "classic.enemy-index"};
+    CatProfile p = {0};
+    for (int i = 0; i < 4; i++) {
+        CatRow *r = &g_rows[cat_find(ids[i])];
+        r->on = 0, r->need_count = 0, r->health = CAT_HEALTH_OK;
+        if (i < 2) memset(r->needs, 0, sizeof r->needs), cat_text_copy(r->needs[0].id, CAT_ID, ids[i + 1]), r->need_count = 1;
+        cat_profile_add_mod(&p, ids[i], "", 1);
+    }
+    cat_deps_apply(g_rows, g_count);
+    cat_source_use(&kKeepsOut);
+    CatApplyResult r;
+    CHECK(cat_profile_apply(&p, &r) && !is_on("pose-kit"), "it is refused");
+    CHECK(!is_on("photo-plus") && !is_on("far-grass"), "none goes on without what it needs, at any depth");
+    CHECK(is_on("classic.enemy-index") && r.turned_on == 1 && r.failed == 3, "the rest does, and each that stays off counts");
+    CHECK(r.why == MODLIB_WHY_FILES_LIMIT && !strcmp(r.why_name, cat_row(cat_find("pose-kit"))->name), "the reason is told of the one refused");
+    cat_apply_result_free(&r);
+    cat_profile_free(&p);
+    cat_source_use(NULL);
+    fresh();
+}
+
 // A profile with mods the library has and this PC does not: the rest is applied, no download starts.
 static void test_not_installed(void) {
     fresh();
@@ -1377,6 +1407,7 @@ int main(int argc, char **argv) {
     test_golden();
     test_not_installed();
     test_refused();
+    test_need_refused();
     test_set_code();
     test_order();
     if (!failed) printf("ok\n");
