@@ -28,9 +28,10 @@
 # Cutscene movies when the game resolution is not 16:9: keep (default) shrinks the picture inside black bars, stretch
 # fills the whole picture. Takes effect from the next movie.
 # movie_aspect = keep
-# Keep the interface in proportion above 16:9. Set to 0 for a stretched interface. This does not change
-# the field of view. Use picture_fit = keep to preserve the frame when the window has a different shape.
-# ui_fit = 1
+# Keep the interface in proportion up to the chosen width on wider frames: 16:9 (the default) or 21:9. full
+# stretches it. This does not change the field of view. Use picture_fit = keep to preserve the frame when the window
+# has a different shape. The 1 and 0 spellings still work.
+# ui_fit = 16:9
 # Frame rate limit: 30, 40, 45, 60, 72, 80, 90, 120, 144, any whole rate from 30 to 360, or display (the refresh rate
 # of the window's monitor; 60 when unknown or below 30, capped at 360). Changes while the game runs take effect at once.
 # fps_limit = 60
@@ -55,6 +56,10 @@
 # Picture shape when the window's differs from the game resolution's (a 16:9 game on a 16:10 screen): keep (its
 # proportions, with black bars) or stretch (over the whole window). Changes take effect at once.
 # picture_fit = keep
+# SDR picture adjustments in percent. Contrast ranges from 70 to 150 and saturation from 50 to 200.
+# At 100 for both, the game skips the adjustment pass. HDR output disables both.
+# color_contrast = 100
+# color_saturation = 100
 
 # HDR output: hdr = 1 sends the picture as HDR10 (needs HDR on in Windows, "Use HDR", or a Wayland compositor with
 # colour management; without it the picture stays SDR). The game's tonemap keeps highlights up to hdr_peak_nits (your
@@ -267,6 +272,10 @@
 # labels them; cross A on a PlayStation pad) or auto (nintendo for a pad with Nintendo labels, xbox for the others). The
 # bind_ lines below apply on top. Changes while the game runs take effect at once.
 # pad_layout = auto
+# Gamepad input while the window has no focus (Linux only; on Windows the window is not SDL's, so SDL never drops
+# gamepad events for focus): auto keeps it except when Steam started the game, 1 requests input, 0 pauses it.
+# If Steam started the game, Steam may still withhold gamepad input even with 1.
+# pad_background = auto
 # Controls tab, Key layout. The default keys and mouse buttons: xcx (made for this game), classic (the keys of 0.2 and
 # earlier) or auto (xcx, or classic when a bind_ line below names a key other than
 # key:default or leaves its keys out; bind_SCREENSHOT does not count).
