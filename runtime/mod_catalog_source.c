@@ -480,6 +480,7 @@ static void build_row(Set *s, const ModLibRow *lib, const ModSnapshot *snap, con
         r->perf[0] = r->perf_deck[0] = 0;        // only we measure the frame cost: another mod's claim is ignored
     }
     const int ours = lib->builtin && builtin_mods_moved(lib->id);   // not somebody else's mod in a folder of that name
+    if (ours && builtin_mods_core(lib->id)) r->flags |= CAT_F_CORE;
     lib_origin(r, lib, 0);
     if (lib->in_library && lib->update && !lib->manual) {
         r->flags |= CAT_F_UPDATE;
