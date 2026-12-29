@@ -48,9 +48,10 @@ static int read_again(ModRuntime *runtime,ModPlan **now,int wait,int first) {
     if(!waiting)mod_packages_free(*now),*now=NULL;
     return waiting;
 }
-// A script whose library is still being made at the start (runtime/wasm_make.c), or can't be made until an update brings another file, is
-// taken out of this plan, so that it comes in as one turned on in play does, once the library is there: also
-// one that another mod needs, which can't run before the next start either way.
+// A script whose library is still being made at the start (runtime/wasm_make.c), or could not be made, which the player's turning the mod
+// off and on tries again, is taken out of this plan, so that it comes in as one turned on in play does, once the library is there: also
+// one that another mod needs, which can't run before the next start either way. An update of it waits for the next start all the same, as
+// that of any mod that was on at this one (mod_journal_ran).
 // One that can't start in play stays, and says why it doesn't run.
 static int hold_back(ModPlan *p) {
     int held=0;

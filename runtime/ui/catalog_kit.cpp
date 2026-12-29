@@ -21,7 +21,7 @@ int menu_pad_last(void);   // ui/menu.h, which needs Vulkan's headers
 namespace kit {
 
 ImU32 health_dot(const CatRow &r) {
-    return r.health == CAT_HEALTH_BLOCKED ? kHealthBlocked : r.health == CAT_HEALTH_NOTE ? kHealthNote : r.unsure ? kDim : kHealthOk;
+    return r.health == CAT_HEALTH_BLOCKED ? kHealthBlocked : r.health == CAT_HEALTH_NOTE ? kHealthNote : r.unsure || r.making ? kDim : kHealthOk;
 }
 
 static float px(float v, float scale) { return roundf(v * scale); }
@@ -700,7 +700,7 @@ void card_draw(ImDrawList *dl, const CatRow *r, ImVec2 a, float w, float scale, 
     const float tw = w - pad * 2;
     fit_text(dl, f, F, ImVec2(a.x + pad, y), look::kText, r->name, tw);
     y += F + px(4, scale);
-    fit_text2(dl, f, F * 0.82f, ImVec2(a.x + pad, y), F * 0.82f + px(2, scale), st.line[0] ? st.line_col : kDim, st.line[0] ? st.line : r->tagline, tw);
+    fit_text2(dl, f, F * 0.82f, ImVec2(a.x + pad, y), F * 0.82f + px(2, scale), st.line[0] ? st.line_col : kDim, st.line[0] ? st.line : r->making ? menu_text(UI_CAT_P_MAKING) : r->tagline, tw);
     y += F * 0.82f * 2 + px(2, scale) + px(10, scale);
     // badges, while they fit beside the health dot: what players filter and sort by (up to two categories, then the author),
     // then what the card needs of the player now

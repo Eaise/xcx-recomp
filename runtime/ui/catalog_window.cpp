@@ -1092,7 +1092,7 @@ static void health_cell(const char *id) {
     if (!r) return;   // a mod the catalog doesn't list (a folder it can't read): no dot
     const ImU32 c = kit::health_dot(*r);
     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x + d * 0.5f, a.y + d * 0.5f), d * 0.2f, c, 16);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", r->health_why[0] ? r->health_why : menu_text(r->unsure ? UI_CAT_QUEUE_CHECKING : UI_CAT_HEALTH_OK));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", r->health_why[0] ? r->health_why : r->making ? r->fyi : menu_text(r->unsure ? UI_CAT_QUEUE_CHECKING : UI_CAT_HEALTH_OK));
 }
 
 static void load_order_tab(float scale, float foot) {

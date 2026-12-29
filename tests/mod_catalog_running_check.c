@@ -5,6 +5,7 @@
 #include "../runtime/mod_catalog_known.h"
 #include "../runtime/mod_catalog_running.h"
 #include "../runtime/mod_catalog_source.h"
+#include "../runtime/mod_in_play.h"
 #include "../runtime/mod_settings.h"
 #include "../runtime/platform/platform.h"
 #include "../runtime/romfs_mods.h"
@@ -49,6 +50,8 @@ uint32_t romfs_mods_generation(void) { return gen; }
 int romfs_mods_list_changed(void) { return list_changed; }
 int romfs_mod_changed(const char *id) { return mods[at(id)].changed; }
 const char *romfs_mods_dir(void) { return "M"; }
+static const char *emptied;   // its game files were deleted by hand since
+int mod_in_play(const char *dir) { return strstr(dir, "rules") || (emptied && strstr(dir, emptied)); }   // the two with rules alone
 // mod_catalog_paths.c asks these for a picture; no test here does
 int cat_source_file(int row, const char *rel, char *out, size_t cap) { return (void)row, (void)rel, (void)out, (void)cap, 0; }
 int cat_remote_path(const char *id, const char *rel, char *out, size_t cap) { return (void)id, (void)rel, (void)out, (void)cap, 0; }
@@ -259,6 +262,20 @@ int main(int argc, char **argv) {
         CHECK(reads == r);                     // asked every frame: no file read again
         list_changed = 1, set("never", 0);     // turned off during play: it still runs
         CHECK(cat_coop_kept_out());
+        list_changed = 0, set("never", 1);     // on again, as at the start, but its folder has no game files now
+        emptied = "never", gen++;
+        CHECK(cat_coop_kept_out());
+        list_changed = 1, set("never", 0);
+        CHECK(cat_coop_kept_out());            // the game still has what it read
+    } else if (!strcmp(what, "coop-in-play")) {   // on at the start, and all of it switches in play
+        set("rules", 1), set("never-rules", 1);
+        CHECK(cat_coop_kept_out() && cat_cheats_running());
+        list_changed = 1, set("plain", 1);     // another mod's switch changes nothing of it
+        CHECK(cat_coop_kept_out() && cat_cheats_running());
+        set("never-rules", 0);
+        CHECK(!cat_coop_kept_out() && !cat_coop_kept_out_next() && cat_cheats_running());
+        set("rules", 0);
+        CHECK(!cat_cheats_running());
     } else if (!strcmp(what, "coop-waits")) {
         CHECK(!cat_coop_kept_out());
         mods[at("never")].changed = 2;

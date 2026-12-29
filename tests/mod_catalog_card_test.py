@@ -564,13 +564,24 @@ class ModCatalogCardTest(unittest.TestCase):
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['json-lua']['applies'], '3')
 
     def test_when_a_mod_without_a_script_switches(self):
-        """Rules and a drawing are read again at once; not beside a part that only a start reads, or game files."""
-        row = ['box', 'romfs', '0', '0', '0', '', 'Box', *[''] * 9, 'N']
-        with open(self.mods / 'lib.tsv', 'a', encoding='utf-8', newline='\n') as f:
-            f.write('\t'.join(row) + '\n')
-        for more, want in (({'draw': 'main.wasm'}, '0'), ({'logic': []}, '0'), ({'draw': 'main.wasm', 'regions': []}, '3')):
-            self.write('box/mod.json', json.dumps({'name': 'Box', **more}))
-            self.assertEqual(self.rows(self.run_check('en', 'rows'))['box']['applies'], want, more)
+        """One that only draws, has a page or has rules comes and goes at once; with a part that only a start reads it waits."""
+        (self.mods / 'pose-kit/romfs').rmdir()
+        for more, want in (({'draw': 'main.wasm', 'requires': ['wasm-draw']}, '0'), ({'menu': {'screen': 'main.wasm'}, 'requires': ['mod-screens']}, '0'),
+                           ({'logic': {}}, '0'), ({'draw': 'main.wasm', 'regions': []}, '3')):
+            with self.subTest(more=more):
+                self.write('pose-kit/mod.json', json.dumps(more))
+                out = self.run_check('en', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
+                off, on = (self.rows('row weather-core|' + r)['pose-kit'] for r in out.split('row weather-core|')[1:])
+                self.assertEqual((off['applies'], on['on'], on['applies'], 'P' in on['flags'], on['waits']), (want, '1', want, want == '3', '1' if want == '3' else '0'))
+        # a setting read at the start waits for one only while the mod is on
+        self.write('pose-kit/mod.json', json.dumps({'logic': {}, 'settings': {'version': 2, 'id': 'options', 'title': 'T', 'fields': [
+            {'id': 'size', 'type': 'integer', 'default': 1, 'min': 0, 'max': 9, 'label': 'Size', 'applies': 'next-start'}]}}))
+        out = self.run_check('en', 'rows', 'pageset:pose-kit:size:2', 'rows', 'switch:pose-kit:1', 'rows', env={**os.environ, 'NO_FILES': 'pose-kit'})
+        off, changed, on = (self.rows('row weather-core|' + r)['pose-kit']['waits'] for r in out.split('row weather-core|')[1:])
+        self.assertEqual((off, changed), ('0', '0'))
+        self.assertNotEqual(on, '0')
+        self.write('pose-kit/mod.json', json.dumps({'draw': 'main.wasm'}))
+        self.write('pose-kit/romfs/a.bin', 'x')
         self.assertEqual(self.rows(self.run_check('en', 'rows'))['pose-kit']['applies'], '3')
 
     def test_settings_in_english(self):
