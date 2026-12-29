@@ -1488,7 +1488,7 @@ static int lua_listed(const char *id) {
 // A Lua mod's script runs in this start; one stopped by a fault counts, as its mod is on until the next start. Until the
 // Lua host has listed its mods, one that is on counts as running, so no save is said to miss it in the first seconds.
 static int lua_runs(const char *id) {
-    if (!mod_ui_started()) return lua_listed(id);
+    if (!mod_ui_host_started()) return lua_listed(id);
     int s = mod_ui_status(id);
     return s == MOD_LOADED || s == MOD_STARTING || s == MOD_FAULTED;
 }
@@ -1497,7 +1497,7 @@ static int lua_runs(const char *id) {
 static int mod_runs(const Mod *m) {
     int in = m->in_play;
     for (int i = 0; i < nstart_ids && !in; i++) in = !strcmp(start_ids[i], m->id);
-    return in && (!m->script || !mod_ui_started() || lua_runs(m->folder));
+    return in && (!m->script || !mod_ui_host_started() || lua_runs(m->folder));
 }
 // A Lua package that is on by itself: with a mod.ini. (One described by its mod.json is on together with its data, so it
 // is one of mods, or it is left out.) Reads the mods folder.

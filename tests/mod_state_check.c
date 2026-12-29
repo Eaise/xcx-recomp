@@ -720,7 +720,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(cmd, "reply") && sscanf(line, "%*s %lu", &u1) == 1) {
             saves_need_answer((int)u1);
         } else if (!strcmp(cmd, "lua") && sscanf(line, "%*s %64s %lu", a, &u1) == 2) {
-            if (!mod_ui_started()) mod_ui_reset("");
+            if (!mod_ui_host_started()) mod_ui_reset("");
             static ModView v;
             snprintf(v.id, sizeof v.id, "%s", a);
             v.status = (int)u1;

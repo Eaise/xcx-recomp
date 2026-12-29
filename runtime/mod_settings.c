@@ -68,7 +68,7 @@ int mod_ui_loaded(const char *id,const char *page) {
     for(int i=0;i<snapshot.count&&!ok;++i)ok=!strcmp(id,snapshot.mods[i].id)&&snapshot.mods[i].status==MOD_LOADED&&(!page||!strcmp(page,snapshot.mods[i].page_id));
     release();return ok;
 }
-int mod_ui_started(void) { take();int yes=started;release();return yes; }
+int mod_ui_host_started(void) { take();int yes=started;release();return yes; }
 int mod_ui_own_page(const char *id) {
     take();int yes=0;
     for(int i=0;i<snapshot.count&&!yes;++i)yes=!strcmp(id,snapshot.mods[i].id)&&snapshot.mods[i].status==MOD_LOADED&&snapshot.mods[i].field_count;
