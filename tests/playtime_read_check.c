@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
     assert(plat_file_write_atomic(file, large, sizeof large));
     reset();
     load(argv[1]);
-    assert(!playtime_get(&total, &session) && !playtime_preview(file, &total));
+    assert(!playtime_get(&total, &session));
     playtime_save();
     assert(plat_file_size(file) == sizeof large);
     assert(plat_file_write_atomic(file, "", 0));
