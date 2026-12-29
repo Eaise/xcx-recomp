@@ -128,7 +128,8 @@ what is in `mods/`:
   authors and mod names from the lists too (`runtime/mod_library.c`, `modlib_authors`). An entry or part with a field of
   the wrong type, or an id another entry already has, is left out.
 - Mods hosted in the library come file by file, each checked against the size and SHA-256 in the index: Lua mods, with
-  the `mod.json`, texts and pictures of their page, and mods that are a `mod.json` without a script (settings or rules).
+  the `mod.json`, texts, pictures and collections of their page, and mods that are a `mod.json` without a script (settings, rules or
+  collections).
   Only those file names are accepted (`package_name` in `installer/mods.py`). Lua mods are on when listed in
   `mods/enabled.txt` and apply when the game starts; the others switch like game-file mods.
 - A mod that needs a capability the game doesn't have ([mod-state.md](mod-state.md)) shows what it needs, and Install is
@@ -155,7 +156,8 @@ what is in `mods/`:
   cheat that changes code is built in at the next Setup run, like any cheat file put in `mods/`), its `minimap/`
   tiles for the field minimap and `mapscreen/` tiles for the map screen ([regions.md](regions.md), "The minimap's
   picture"), its `collectopedia/` pictures for its collectibles
-  ([collectopedia-pictures.md](collectopedia-pictures.md)), its page's `README.md`, `CHANGELOG.md` (each also per
+  ([collectopedia-pictures.md](collectopedia-pictures.md)), the `card/` pictures and `collections/` the mod catalog shows
+  of it ([mod-catalog-cards.md](mod-catalog-cards.md)), its page's `README.md`, `CHANGELOG.md` (each also per
   language: `README.fr.md`) and `pictures/` ([mod-page.md](mod-page.md)), and the `text/` and `tutorial/` of its
   [tutorial](tutorials.md#from-any-mod), with `art/` also those of a feature whose code is part of XCX Recomp ([mod-folders.md](mod-folders.md)). The names match in any case and are installed as the game
   spells them. An archive with two `romfs/` folders has no one folder of the mod, so nothing is taken from beside them.
@@ -209,7 +211,7 @@ what is in `mods/`:
   since it is the one value the script trusts; the reviewer compares it with libarchive's. `tools/xz_units.py` does the
   same for the liblzma files in `deps/xz/`, and `tools/libarchive_units.py` lists what the game's own archive reader is
   built from (both libraries).
-- An archive with one `mod.json` and no game files (a mod of settings or rules) goes to `mods/<id>/` as it is. Texts and
+- An archive with one `mod.json` and no game files (a mod of settings, rules or collections) goes to `mods/<id>/` as it is. Texts and
   pictures beside it are left out. A `mod.json` that names a script, a module that draws or a page stops the install. With anything else beside it the
   game refuses the zip, and Setup reads it as below, which ends in a guess the player confirms.
 - Any other archive without a `romfs/` folder is read by `installer/mod_layout.py`: with the install's game files at hand

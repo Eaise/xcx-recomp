@@ -58,7 +58,7 @@ typedef struct {
     // Comes with this build (builtin_mods_ours, runtime/builtin_mods.c): it can't be downloaded again, so it can
     // be turned off but not removed.
     int builtin;
-    int no_files;   // changes no game files (settings or rules alone, no romfs folder), though its kind is "romfs"
+    int no_files;   // changes no game files (settings, rules or collections alone, no romfs folder), though its kind is "romfs"
     // A Lua mod turned on past the MOD_LIMIT the game runs (mod_library.c, mark_over_limit_locked): it stays off.
     int over_limit;
     // The mod's own description from its library.ini, in Simplified Chinese (description.zh-Hans);
