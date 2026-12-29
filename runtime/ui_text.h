@@ -901,7 +901,7 @@ typedef enum {
     UI_CAT_P_AT_LOAD,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_AT_START,   // mod page layout: the action bar: when a change takes effect
     UI_CAT_P_BUILTIN_LINE,   // mod page layout: the action bar of a built-in mod or our feature
-    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes the library of its .wasm
+    UI_CAT_P_MAKING,   // on its card and in the action bar: on, and the game still makes its library or files
     UI_CAT_P_MAKING_LINE,   // mod page layout: the action bar: the line under it
     UI_CAT_P_ON_NEXT_START,   // mod page layout: the action bar: turned on, waits for the next start
     UI_CAT_P_OFF_NEXT_START,   // mod page layout: the action bar: turned off, waits for the next start

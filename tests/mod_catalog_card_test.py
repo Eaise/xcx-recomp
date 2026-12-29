@@ -305,6 +305,9 @@ class ModCatalogCardTest(unittest.TestCase):
         # files the game makes: how many parts are done
         r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:3')))['json-lua']
         self.assertEqual((r['making'], r['fyi'], r['health']), ('2', 'made: 3 of 7', '0:'))
+        # they are there, and its library is still being made: that takes seconds
+        r = self.rows(self.run_check('en', 'rows', extra=('unmet:json-lua:x', f'unmet-is:{BUILDING}', 'parts:7')))['json-lua']
+        self.assertEqual((r['making'], r['fyi'], r['health']), ('1', 'being made ready', '0:'))
         # Try again asks for it once more, only where it could not be made
         out = self.run_check('en', 'again:json-lua', 'on', extra=('unmet:json-lua:x', f'unmet-is:{UNBUILT}')).splitlines()
         self.assertIn('again 0 0', out)
