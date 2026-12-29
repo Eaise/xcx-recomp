@@ -430,6 +430,9 @@ typedef enum {
     UI_WN_NAME,               // "What's new": the button that opens it, and where F1's B leads after its Try it or Credits
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
+    UI_WN_ALSO,               // "Also new": over the smaller highlights
+    UI_WN_EVERY,              // "Every change": over the list of all changes by area
+    UI_WN_MOD,                // "Mod:": before the title of a highlight that is a mod
     UI_WN_ROW, UI_WN_ROW_DESC,
     // What mods need of each other (runtime/mod_catalog_deps.c, mod_catalog_version.c): menu text
     UI_CAT_NEED_MISSING,      // %s: the needed mod, with its version range

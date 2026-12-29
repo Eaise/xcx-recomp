@@ -920,6 +920,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_WN_NAME] = "What's new",
     [UI_WN_TRY] = "Try it",
     [UI_WN_THANKS] = "Thanks to the people who made %s",
+    [UI_WN_ALSO] = "Also new",
+    [UI_WN_EVERY] = "Every change",
+    [UI_WN_MOD] = "Mod:",
     [UI_WN_ROW] = "What's new after an update",
     [UI_WN_ROW_DESC] = "On: the first time the game starts after an update, the title screen opens a window with the new version's highlights, the people who made it and every change. A highlight that adds a setting has Try it, which takes you to that setting. It shows once per version and needs no connection.\n\nOff: never.",
     // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
@@ -2389,6 +2392,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_WN_TITLE] = "%s 的新内容",
     [UI_WN_TRY] = "试试看",
     [UI_WN_THANKS] = "感谢制作 %s 的各位",
+    [UI_WN_ALSO] = "其他新内容",
+    [UI_WN_EVERY] = "所有更改",
+    [UI_WN_MOD] = "模组：",
     [UI_WN_ROW] = "更新后显示新内容",
     [UI_WN_ROW_DESC] = "开：更新后首次启动游戏时，标题画面会打开一个窗口，介绍新版本的亮点、参与制作的人员以及所有更改。带有设置的亮点有“试试看”，可直接跳到该设置。每个版本只显示一次，无需联网。\n\n关：从不显示。",
     // ---- what mods need of each other (mod_catalog_deps.c, mod_catalog_version.c)
