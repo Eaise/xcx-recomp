@@ -20,6 +20,8 @@
 #include "../runtime/dev_warp.h"
 #include "../runtime/coop_provider.c"
 #include "../runtime/dispatch.h"
+#include "../runtime/avatar_beard.h"
+#include "../runtime/player_model.h"
 
 static int failures, checks;
 #define CHECK(cond, ...)                                                                                              \
@@ -195,6 +197,40 @@ static unsigned sent_world(unsigned station) {    // how many of the owner's clo
         n += sent[i].station == station && sent[i].kind == COOP_WIRE_STATE && sent[i].bytes[0] == DOMAIN_WORLD &&
              sent[i].bytes[1] == TYPE_WORLD && (sent[i].size == HEADER + 5 || sent[i].size == HEADER + 21);
     return n;
+}
+
+// ---- the head mod's styles (avatar_beard.c) and the models of the characters (player_model.c), which coop_facial.c asks about
+static struct {
+    int mod;                    // the head mod is on, with have[] styles of the list `styles`
+    uint32_t style[2], have[2]; // style: what this game's player wears
+    uint64_t styles;
+    struct { uint64_t ctl; int entry, cockpit, dirty; } model[120];  // entry: the answer; dirty: its loop is to run again
+    unsigned models, asked, redraws, idle, lose;  // lose: this many redraws are lost
+} face;
+int avatar_beard_installed(uint32_t n[2], uint64_t *styles) {
+    n[0] = face.mod ? face.have[0] : 0, n[1] = face.mod ? face.have[1] : 0, *styles = face.mod ? face.styles : 0;
+    return face.mod;
+}
+int avatar_beard_picked(uint32_t style[2], uint64_t *styles) {
+    style[0] = face.mod ? face.style[0] : 0, style[1] = face.mod ? face.style[1] : 0, *styles = face.mod ? face.styles : 0;
+    return face.mod && face.styles;
+}
+int avatar_beard_redraw(uint64_t ctl) {
+    for (unsigned i = 0; i < face.models; i++)
+        if (face.model[i].ctl == ctl) {
+            face.redraws++;
+            if (face.lose) face.lose--;
+            else face.model[i].dirty = 1;
+            return 1;
+        }
+    return 0;                   // freed
+}
+int player_model_party_entry(uint64_t ctl, int *cockpit) {
+    face.asked++;
+    *cockpit = 0;
+    for (unsigned i = 0; i < face.models; i++)
+        if (face.model[i].ctl == ctl) return *cockpit = face.model[i].cockpit, face.model[i].entry;
+    return -1;
 }
 
 // ---- the held party entries
@@ -3855,6 +3891,397 @@ static void bosses(void) {
     foe.on = 0;
 }
 
+// A partner's mustache and beard: every game tells every other its player's, and the styles go on the model of that
+// member's character only.
+static unsigned stands_in(unsigned entry) { int leaving; return coop_players_station_in(entry, &leaving); }
+static uint32_t face_drawn[120];     // by model: what its last loop drew, Mustache | Beard << 8
+static void face_loop(unsigned i) {
+    uint32_t w[2] = {0, 0};
+    coop_facial_loop(face.model[i].ctl);
+    face_drawn[i] = coop_facial_worn(face.model[i].ctl, face.mod, w) ? w[0] | w[1] << 8 : 0;
+    face.model[i].dirty = 0;
+}
+static unsigned face_built(uint64_t ctl, int entry) {       // the game builds a model and runs its loop
+    unsigned i = 0;
+    while (i < face.models && face.model[i].ctl != ctl) i++;
+    if (i == face.models) face.models++;
+    face.model[i].ctl = ctl, face.model[i].entry = entry;
+    face_loop(i);
+    return i;
+}
+static void face_steps(unsigned n) {
+    while (n--) {
+        step(100);
+        for (unsigned i = 0; i < face.models; i++)
+            if (face.model[i].dirty && face.idle) {
+                coop_facial_loop(face.model[i].ctl), coop_facial_loop(face.model[i].ctl), face.model[i].dirty = 0;
+            } else if (face.model[i].dirty) {       // the game begins the loop twice for one dirty bit, and one of them sets the pieces: here
+                static unsigned second;     // the first and the second by turns
+                if (second ^= 1) coop_facial_loop(face.model[i].ctl), face_loop(i);
+                else face_loop(i), coop_facial_loop(face.model[i].ctl);
+            }
+    }
+}
+static void face_message(unsigned domain, unsigned station, uint32_t sequence, const uint8_t *f, size_t size) {
+    uint8_t m[HEADER + 24] = {(uint8_t)domain, TYPE_FACIAL};
+    memcpy(m + 4, &sequence, 4), memcpy(m + HEADER, f, size);
+    coop_game_message(&members[station], COOP_WIRE_STATE, m, HEADER + size);
+}
+#define STYLES 0x6f9959d2fc1c5c69ull
+static void face_says(unsigned station, uint32_t sequence, unsigned mustache, unsigned beard, uint64_t styles) {
+    uint8_t f[COOP_FACIAL_BYTES] = {(uint8_t)mustache, (uint8_t)beard};
+    memcpy(f + 4, &styles, 8);
+    face_message(DOMAIN_LOOKS, station, sequence, f, sizeof f);
+}
+static unsigned faces_told(unsigned station) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < sent_count; i++) n += sent[i].station == station && sent[i].bytes[0] == DOMAIN_LOOKS;
+    return n;
+}
+static int face_told(unsigned station, unsigned mustache, unsigned beard, uint64_t styles) {   // the last one
+    for (unsigned i = sent_count; i-- > 0;)
+        if (sent[i].station == station && sent[i].bytes[0] == DOMAIN_LOOKS)
+            return sent[i].kind == COOP_WIRE_STATE && sent[i].size == HEADER + 12 && sent[i].bytes[1] == TYPE_FACIAL &&
+                   sent[i].bytes[HEADER] == mustache && sent[i].bytes[HEADER + 1] == beard &&
+                   !sent[i].bytes[HEADER + 2] && !sent[i].bytes[HEADER + 3] && !memcmp(sent[i].bytes + HEADER + 4, &styles, 8);
+    return 0;
+}
+static void all_arrive(unsigned last) {
+    for (unsigned s = 2; s <= last; s++) arrives(s), read_player(s);
+    face_steps(6);
+    for (int i = 0; i < 12; i++) {
+        for (unsigned s = 2; s <= last; s++) read_player(s);
+        face_steps(3);
+    }
+}
+#define DRAWN(i, m, b) (face_drawn[i] == ((m) | (b) << 8))
+// More avatars than the list has room for, before anybody told a style: the member's model, built first, is not dropped.
+static void facial_crowd(void) {
+    memset(&face, 0, sizeof face), memset(face_drawn, 0, sizeof face_drawn);
+    face.mod = 1, face.have[0] = 4, face.have[1] = 8, face.styles = STYLES;
+    party_reset(0);
+    players_room(1), all_arrive(2);
+    unsigned entry = 0;
+    for (unsigned e = 1; e < 4; e++) if (stands_in(e) == 2) entry = e;
+    CHECK(entry, "nobody stands there");
+    unsigned first = face_built(0xa000, (int)entry);
+    for (unsigned i = 0; i < 80; i++) {
+        face_built(0x10000 + 0x100 * i, 0);
+        if (i % 2) face_steps(1);       // two of them an update, twice what is asked
+    }
+    face_says(2, 1, 2, 3, STYLES), face_steps(200);
+    CHECK(DRAWN(first, 2, 3), "the member's model, listed before a crowd: %#x", face_drawn[first]);
+    CHECK(!log_has("avatars listed"), "%s", logged);
+    // a crowd that comes all at once drops it, and the log says so
+    for (unsigned i = 0; i < 70; i++) coop_facial_loop(0x20000 + 0x100 * i);
+    face_steps(1);
+    CHECK(log_has("more than 64 avatars listed"), "a full list is not logged");
+    coop_game_room(0, 0);
+    steps(15);
+    party_reset(0);
+}
+
+// A partner's first pick comes together with other looks: its old model was never asked about, and its record stayed.
+static void facial_first_pick(void) {
+    memset(&face, 0, sizeof face), memset(face_drawn, 0, sizeof face_drawn);
+    face.mod = 1, face.have[0] = 4, face.have[1] = 8, face.styles = STYLES;
+    party_reset(0);
+    players_room(1), all_arrive(2);
+    unsigned entry = 0;
+    for (unsigned e = 1; e < 4; e++) if (stands_in(e) == 2) entry = e;
+    unsigned before = face_built(0xa000, (int)entry);
+    uint64_t o = holder(entry);
+    uint32_t old = in_entry(entry);
+    face_steps(5);
+    CHECK(!face.asked, "asked before anyone told a style");
+    put8(o + 0x1a5d, (uint8_t)(get8(o + 0x1a5d) + 1)), face_steps(1);
+    CHECK(!stands_in(entry), "the character is taken out");
+    put64(coop_actor(old) + 0x1c8, 0), put64(coop_actor(old) + 0x1d0, 0), face_steps(2);
+    coop_facial_loop(face.model[before].ctl);   // and once more right before it goes
+    go(old), face_steps(4);
+    come(entry, o), face_steps(4);
+    CHECK(stands_in(entry) == 2, "the new character stands there");
+    face_says(2, 1, 2, 3, STYLES), face_steps(30);
+    CHECK(face.asked && !face.redraws, "%u writes to the model from before the new looks", face.redraws);
+    unsigned after = face_built(0xb000, (int)entry);
+    face_steps(8);
+    CHECK(DRAWN(after, 2, 3) && DRAWN(before, 0, 0), "the new looks' model: %#x %#x", face_drawn[after], face_drawn[before]);
+
+    // the same when a member that told no style leaves and another takes the entry
+    face_says(2, 2, 0, 0, STYLES), face_steps(20);
+    member(2, 0), face_steps(20), member(2, 1), status(2, BOTH), all_arrive(2);
+    unsigned quiet = face_built(0xc000, (int)entry);
+    face.asked = 0, face_steps(5);
+    CHECK(!face.asked, "asked while nobody has a style");
+    member(2, 0), face_steps(1);
+    CHECK(!stands_in(entry) && in_entry(entry), "one that leaves still has its character for a while");
+    coop_facial_loop(face.model[quiet].ctl);    // a redraw from before runs its loop now
+    face_steps(20), member(2, 1), status(2, BOTH), all_arrive(2);
+    CHECK(stands_in(entry) == 2, "the next member stands in another entry");
+    face.redraws = 0, face_says(2, 1, 1, 4, STYLES), face_steps(30);
+    CHECK(face.asked && !face.redraws, "%u writes to the model of one that left", face.redraws);
+    unsigned next = face_built(0xd000, (int)entry);
+    face_steps(8);
+    CHECK(DRAWN(next, 1, 4) && DRAWN(quiet, 0, 0), "the next member's model: %#x %#x", face_drawn[next], face_drawn[quiet]);
+    coop_game_room(0, 0);
+    steps(15);
+    party_reset(0);
+}
+
+static void facial(void) {
+    // what this game tells
+    memset(&face, 0, sizeof face), memset(face_drawn, 0, sizeof face_drawn);
+    party_reset(0);
+    players_room(2);
+    face_steps(30);
+    CHECK(!faces_told(2) && !faces_told(3), "told a face without the head mod");
+    face.mod = 1, face.have[0] = 4, face.have[1] = 8, face.styles = STYLES, face.style[0] = 2, face.style[1] = 7;
+    face_steps(1);
+    CHECK(faces_told(2) == 1 && faces_told(3) == 1 && face_told(2, 2, 7, STYLES) && face_told(3, 2, 7, STYLES), "what it told");
+    face_steps(5);
+    CHECK(faces_told(2) == 1, "told again within a second");
+    face_steps(6);
+    CHECK(faces_told(2) == 2, "not repeated after a second: %u", faces_told(2));
+    face.style[1] = 3, face_steps(1);
+    CHECK(faces_told(2) == 3 && face_told(2, 2, 3, STYLES), "a pick that changed was not told at once");
+    // one that comes later is told at once
+    member(4, 1), status(4, BOTH), face_steps(2);
+    CHECK(face_told(4, 2, 3, STYLES), "a member that came later was not told");
+    // the mod turned off: told as none, so the others take the styles off
+    face.mod = 0, face_steps(2);
+    CHECK(face_told(2, 0, 0, 0), "the mod turned off was not told");
+    face.mod = 1;
+
+    // whose model: the members at 2, 3 and 4 stand in entries 3, 2 and 1
+    all_arrive(4);
+    CHECK(holder(3) == object_at(2) && holder(2) == object_at(3) && holder(1) == object_at(4), "who stands where");
+    unsigned a = face_built(0xa000, -1), b = face_built(0xb000, 2), cockpit = face_built(0xa800, 3);
+    face.model[cockpit].cockpit = 1;
+    unsigned hired = face_built(0xc000, 0), unknown = face_built(0xd000, -1);
+    face.asked = 0, face_steps(20);
+    CHECK(!face.asked && !face.redraws, "%u questions while no member told a face", face.asked);
+    face_says(2, 1, 4, 5, STYLES);
+    unsigned questions = face.asked;
+    face_steps(1);
+    CHECK(face.asked <= questions + 1, "%u questions in one update", face.asked - questions);
+    face_steps(7);
+    CHECK(DRAWN(cockpit, 4, 5) && DRAWN(b, 0, 0) && DRAWN(a, 0, 0), "one member told: %#x %#x %#x", face_drawn[cockpit],
+          face_drawn[b], face_drawn[a]);
+    face.model[a].entry = 3, face_steps(8);       // the record that names the model is there now
+    CHECK(DRAWN(a, 4, 5), "a model named later: %#x", face_drawn[a]);
+    face_says(3, 1, 0, 8, STYLES), face_steps(8);
+    CHECK(DRAWN(b, 0, 8) && DRAWN(a, 4, 5), "the second member: %#x %#x", face_drawn[b], face_drawn[a]);
+    face_steps(200);
+    CHECK(DRAWN(hired, 0, 0) && DRAWN(unknown, 0, 0), "a hired avatar or an unknown one: %#x %#x", face_drawn[hired],
+          face_drawn[unknown]);
+    face.asked = 0, face.redraws = 0, face_steps(100);
+    CHECK(!face.asked && !face.redraws, "nothing changed: %u questions, %u redraws", face.asked, face.redraws);
+    // a pick that changed, and an older message after it
+    face_says(2, 5, 1, 2, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 1, 2) && DRAWN(cockpit, 1, 2) && DRAWN(b, 0, 8), "a pick that changed");
+    face_says(2, 4, 3, 3, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 1, 2), "an older message was taken");
+
+    // no styles any more: taken off, with one redraw a model
+    face.redraws = 0, face_says(2, 6, 0, 0, STYLES), face_steps(30);
+    CHECK(DRAWN(a, 0, 0) && DRAWN(cockpit, 0, 0) && face.redraws == 2, "no styles any more: %#x %#x, %u redraws", face_drawn[a],
+          face_drawn[cockpit], face.redraws);
+    // a request that sets no pieces at all: given up after eight tries, and the next change is drawn
+    face.redraws = 0, face.idle = 1, face_says(2, 7, 3, 3, STYLES), face_steps(60);
+    CHECK(DRAWN(a, 0, 0) && face.redraws == 16, "loops that set nothing: %#x, %u redraws", face_drawn[a], face.redraws);
+    face.idle = 0, face_says(2, 8, 2, 3, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 2, 3) && DRAWN(cockpit, 2, 3), "the change after them: %#x %#x", face_drawn[a], face_drawn[cockpit]);
+    // a redraw the game loses is asked for again, and one that never works is given up
+    face.lose = 2, face_says(2, 9, 4, 4, STYLES), face_steps(20);
+    CHECK(DRAWN(a, 4, 4) && DRAWN(cockpit, 4, 4), "a lost redraw: %#x %#x", face_drawn[a], face_drawn[cockpit]);
+    face.lose = 1000, face.redraws = 0, face_says(2, 10, 1, 2, STYLES), face_steps(200);
+    CHECK(face.redraws == 16, "%u redraws that never came", face.redraws);
+    face.lose = 0, face_says(2, 11, 2, 2, STYLES), face_steps(8), face_says(2, 12, 1, 2, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 1, 2), "a change after them: %#x", face_drawn[a]);
+    // a peer that changes its styles with every message: a model redraws four times a second at most
+    face.redraws = 0;
+    for (unsigned i = 0; i < 20; i++) face_says(2, 13 + i, 1 + i % 2, 2, STYLES), face_steps(1);
+    CHECK(face.redraws <= 16, "%u redraws in two seconds", face.redraws);
+    face_says(2, 33, 1, 2, STYLES), face_steps(8);
+    // new gear: a new model of the same kind takes the old one's place, which the game freed and is not written to again
+    face_built(0xe000, 3);
+    unsigned dressed = face.models - 1;
+    face_steps(8), face.model[a].dirty = 0, face_says(2, 34, 3, 2, STYLES);
+    for (unsigned i = 0; i < 8; i++) {
+        face_steps(1);
+        CHECK(DRAWN(a, 1, 2), "the model before the gear changed was asked to redraw");
+    }
+    CHECK(DRAWN(dressed, 3, 2) && DRAWN(cockpit, 3, 2), "the new gear's model: %#x %#x", face_drawn[dressed], face_drawn[cockpit]);
+    face_built(0xa000, 3), face_says(2, 35, 1, 2, STYLES), face_steps(16);
+    CHECK(DRAWN(a, 1, 2), "a model at the first address again: %#x", face_drawn[a]);
+
+    // what is no such message changes nothing
+    static const struct { const char *what; uint8_t f[COOP_FACIAL_BYTES + 1]; size_t size; unsigned domain; } bad[] = {
+        {"no fields", {0}, 0, DOMAIN_LOOKS},
+        {"a short one", {3, 3, 0, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99}, COOP_FACIAL_BYTES - 1, DOMAIN_LOOKS},
+        {"a mustache no mod has", {AVATAR_BEARD_MAX_MUSTACHES + 1, 3, 0, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f}, 12, DOMAIN_LOOKS},
+        {"a beard no mod has", {3, AVATAR_BEARD_MAX_BEARDS + 1, 0, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f}, 12, DOMAIN_LOOKS},
+        {"byte 2", {3, 3, 1, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f}, 12, DOMAIN_LOOKS},
+        {"byte 3", {3, 3, 0, 1, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f}, 12, DOMAIN_LOOKS},
+        {"a domain this build does not know", {3, 3, 0, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f}, 12, 9},
+    };
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++) {
+        face_message(bad[i].domain, 2, 100 + i, bad[i].f, bad[i].size), face_steps(8);
+        CHECK(DRAWN(a, 1, 2), "%s was taken: %#x", bad[i].what, face_drawn[a]);
+    }
+    face_says(2, 46, 2, 1, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 2, 1), "a message after refused ones, whose sequence does not count");
+    uint8_t longer[COOP_FACIAL_BYTES + 4] = {3, 4, 0, 0, 0x69, 0x5c, 0x1c, 0xfc, 0xd2, 0x59, 0x99, 0x6f, 9, 9, 9, 9};
+    face_message(DOMAIN_LOOKS, 2, 47, longer, sizeof longer), face_steps(8);
+    CHECK(DRAWN(a, 3, 4), "a newer build's longer message");
+    // A game's own answer to a domain it does not know, which is an older build's to this one: nothing at all.
+    unsigned before = sent_count;
+    uint8_t topic[HEADER + 3] = {9, TYPE_TOPIC, 0, 0, 0xff, 0xff, 0, 0, 1};
+    coop_game_message(&members[2], COOP_WIRE_STATE, topic, sizeof topic), step(1);
+    for (unsigned i = before; i < sent_count; i++)
+        CHECK(sent[i].bytes[0] != DOMAIN_SESSION || sent[i].bytes[1] != TYPE_TOPIC_HAVE, "an unknown domain was answered");
+    // styles this game does not have
+    face_says(2, 48, 3, 4, STYLES + 1), face_steps(8);
+    CHECK(DRAWN(a, 0, 0) && DRAWN(b, 0, 8), "styles of another list: %#x", face_drawn[a]);
+    face_says(2, 49, 3, 4, 0), face_steps(8);
+    CHECK(DRAWN(a, 0, 0), "styles of no list");
+    face.styles = 0, face_steps(8);
+    CHECK(DRAWN(a, 0, 0), "a list without a hash on both sides");
+    face.styles = STYLES;
+    face_says(2, 50, 3, 4, STYLES), face.have[0] = 2, face_steps(8);
+    CHECK(DRAWN(a, 0, 0), "a mustache past this game's count: %#x", face_drawn[a]);
+    face.have[0] = 4, face.have[1] = 3, face_steps(8);
+    CHECK(DRAWN(a, 0, 0), "a beard past this game's count: %#x", face_drawn[a]);
+    face.have[1] = 8;
+    face_says(2, 51, 3, 4, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 3, 4), "styles this game has again");
+    // the viewer's mod off and on between two updates, with the pieces set meanwhile
+    uint32_t none[2];
+    CHECK(!coop_facial_worn(0xa000, 0, none), "drawn with the mod off");
+    face.redraws = 0, face_steps(8);
+    CHECK(face.redraws == 1 && DRAWN(a, 3, 4), "%u redraws after the mod was off for a moment", face.redraws);
+    // and for longer
+    face.mod = 0, face_steps(8);
+    CHECK(DRAWN(a, 0, 0) && DRAWN(b, 0, 0), "without the mod");
+    face.mod = 1, face_steps(8);
+    CHECK(DRAWN(a, 3, 4) && DRAWN(b, 0, 8), "the mod on again");
+
+    // another model built at a member's address right after its redraw: the next update finds out
+    face_says(2, 52, 3, 5, STYLES), face_steps(1);
+    face_built(0xa000, 0), face_steps(1);
+    CHECK(DRAWN(a, 0, 0), "another model within the redraw's time kept the styles: %#x", face_drawn[a]);
+    face_built(0xa000, 3), face_says(2, 53, 3, 4, STYLES), face_steps(6);
+    CHECK(DRAWN(a, 3, 4), "the member's model again: %#x", face_drawn[a]);
+    // a map jump: the models are built again, and at the addresses of others
+    face_built(0xa000, 2), face_built(0xb000, 0), face_built(0xc000, 3);
+    CHECK(DRAWN(a, 0, 0) && DRAWN(b, 0, 0), "a model built at another's address began with its styles");
+    face_steps(8);
+    CHECK(DRAWN(a, 0, 8) && DRAWN(b, 0, 0) && DRAWN(hired, 3, 4), "built again: %#x %#x %#x", face_drawn[a], face_drawn[b],
+          face_drawn[hired]);
+    // freed and its record gone, with no loop since: asked again before the redraw, it is not written to
+    face.model[a].entry = -1, face.redraws = 0, face_says(3, 60, 0, 7, STYLES), face_steps(20);
+    CHECK(!face.redraws && DRAWN(a, 0, 8), "%u writes to a freed model", face.redraws);
+    face_built(0xa000, 2), face_says(3, 61, 0, 8, STYLES), face_steps(8);
+    CHECK(DRAWN(a, 0, 8), "the member's model after it: %#x", face_drawn[a]);
+    // the freed model's record answered for the new one at first
+    face_built(0xb000, 3), face_steps(8);
+    CHECK(DRAWN(b, 3, 4), "what the old record says");
+    face.model[b].entry = 0, face_steps(20);
+    CHECK(DRAWN(b, 0, 0), "a citizen kept a member's styles: %#x", face_drawn[b]);
+    // and the other way: a record of another says no member's at first
+    face_built(0xb000, 0), face_steps(4), face.model[b].entry = 3, face_steps(30);
+    CHECK(DRAWN(b, 3, 4), "a member's model behind an old record: %#x", face_drawn[b]);
+    // Models a member had while nobody told a style, whose records stayed: the newest is dressed, no other is written to.
+    face_says(2, 54, 0, 0, STYLES), face_says(3, 62, 0, 0, STYLES), face_steps(30);
+    unsigned was[3];
+    for (unsigned i = 0; i < 3; i++) was[i] = face_built(0x20000 + 0x1000 * i, 3), face_steps(4);
+    face_says(2, 55, 2, 3, STYLES);
+    for (unsigned i = 0; i < 40; i++) {
+        face_steps(1);
+        CHECK(DRAWN(was[0], 0, 0) && DRAWN(was[1], 0, 0), "a freed model was asked to redraw");
+    }
+    CHECK(DRAWN(was[2], 2, 3), "the newest model: %#x", face_drawn[was[2]]);
+    // the newest one's address is a citizen's now: the older ones do not come back
+    face_built(0x22000, 0), face_says(2, 56, 3, 3, STYLES), face_steps(40);
+    CHECK(DRAWN(was[0], 0, 0) && DRAWN(was[1], 0, 0) && DRAWN(was[2], 0, 0), "a freed model came back");
+    // nor does one that was known for long when the newer one came
+    face_built(0x21000, 3), face_steps(30), face_built(0x22000, 3), face_steps(30), face_built(0x22000, 0);
+    face_says(2, 57, 4, 3, STYLES), face_steps(40);
+    CHECK(DRAWN(was[1], 3, 3), "the model from before the gear changed came back: %#x", face_drawn[was[1]]);
+    // a hired avatar where the member's model before was, whose record answers at first: the member's own stays listed
+    face_built(0x21000, 3), face_steps(30), face_built(0x20000, 3), face_steps(4);
+    face.model[was[0]].entry = 0, face_steps(40), face_says(2, 58, 4, 4, STYLES), face_steps(8);
+    CHECK(DRAWN(was[1], 4, 4) && DRAWN(was[0], 0, 0), "after another's wrong answer: %#x %#x", face_drawn[was[1]], face_drawn[was[0]]);
+    // the styles go off although whose model it is was not known at that moment, and nobody has any
+    face.model[was[1]].entry = -1, face_says(2, 59, 0, 0, STYLES), face_steps(2);
+    face.model[was[1]].entry = 3, face_steps(40);
+    CHECK(DRAWN(was[1], 0, 0), "styles that were taken off stayed: %#x", face_drawn[was[1]]);
+
+    face_says(2, 60, 3, 4, STYLES), face_says(3, 63, 0, 8, STYLES), face_steps(8);
+    face_built(0xc000, 3), face_steps(16);
+    // many others around: the members' models stay listed
+    for (unsigned i = 0; i < 80; i++) face_built(0x10000 + 0x100 * i, 0), face_steps(1);
+    face_says(2, 61, 1, 1, STYLES), face_steps(8);
+    CHECK(DRAWN(hired, 1, 1) && DRAWN(a, 0, 8), "a member's model in a crowd: %#x %#x", face_drawn[hired], face_drawn[a]);
+
+    // A member's looks change: the game takes its character out and builds it again. Its freed model's record still names the
+    // member, and is not written to; the new model is dressed.
+    uint64_t o = holder(2);
+    uint32_t old = in_entry(2);
+    CHECK(stands_in(2) == 3, "who stands in entry 2");
+    put8(o + 0x1a5d, (uint8_t)(get8(o + 0x1a5d) + 1)), face_steps(1);
+    coop_facial_loop(face.model[a].ctl);        // a redraw from before runs its loop now, and lists the old model again
+    CHECK(!stands_in(2), "a character that is taken out still stands there");
+    face.redraws = 0, face_says(3, 64, 2, 2, STYLES), face_steps(10);
+    put64(coop_actor(old) + 0x1c8, 0), put64(coop_actor(old) + 0x1d0, 0), face_steps(2), go(old), face_steps(4);
+    CHECK(!face.redraws && DRAWN(a, 0, 8), "%u writes to the model of the old looks", face.redraws);
+    come(2, o), face_steps(4);
+    CHECK(stands_in(2) == 3, "the character with the new looks does not stand there");
+    unsigned anew = face_built(0xf800, 2);
+    face_steps(8);
+    CHECK(DRAWN(anew, 2, 2) && DRAWN(a, 0, 8), "the new looks' model: %#x, the old one's %#x", face_drawn[anew], face_drawn[a]);
+
+    // one leaves: its styles go off, and the next at its station has none until it tells its own, from its first message on
+    face.redraws = 0;
+    member(2, 0), face_steps(20);
+    CHECK(!face.redraws && DRAWN(a, 0, 8), "%u writes to the models of one that left", face.redraws);
+    member(2, 1), status(2, BOTH);
+    face_built(0xf000, 3);                      // built before its player is known to stand there
+    unsigned early = 0;
+    while (face.model[early].ctl != 0xf000) early++;
+    face_says(3, 65, 0, 6, STYLES), face_steps(20);
+    all_arrive(2);
+    unsigned entry = 0;
+    for (unsigned e = 1; e < 4; e++) if (stands_in(e) == 2) entry = e;
+    CHECK(entry == 3, "the member that came back stands in entry %u", entry);
+    face_says(2, 1, 1, 1, STYLES), face_steps(40);
+    CHECK(DRAWN(early, 1, 1), "a model built before its player stood there: %#x", face_drawn[early]);
+    member(2, 0), face_steps(20), member(2, 1), status(2, BOTH), all_arrive(2);
+    face.redraws = 0, face_says(2, 1, 3, 3, STYLES), face_steps(80);
+    CHECK(!face.redraws, "%u writes to models from before the member came back", face.redraws);
+    member(2, 0), face_steps(20), member(2, 1), status(2, BOTH), all_arrive(2);
+    face_built(0xc000, 3), face_steps(5);
+    CHECK(DRAWN(hired, 0, 0), "the styles of the one before it: %#x", face_drawn[hired]);
+    face_says(2, 1, 2, 2, STYLES), face_steps(8);
+    CHECK(DRAWN(hired, 2, 2), "the first message of the one that came back: %#x", face_drawn[hired]);
+
+    // the end: nothing told, nothing drawn, and nothing left for the next session
+    uint32_t w[2];
+    CHECK(coop_facial_worn(0xf800, 1, w), "a member's model before the end");
+    coop_game_room(0, 0);
+    face_steps(30);
+    unsigned n = faces_told(3);
+    face_says(3, 50, 3, 3, STYLES), face_steps(20);
+    CHECK(faces_told(3) == n && !coop_facial_worn(0xf800, 1, w), "after the end");
+    CHECK(!locked, "a lock is held");
+    party_reset(0);
+    players_room(1), all_arrive(2);
+    face_built(0xc000, 3), face_steps(5);
+    CHECK(DRAWN(hired, 0, 0), "the last session's styles: %#x", face_drawn[hired]);
+    coop_game_room(0, 0), steps(30);
+    memset(&face, 0, sizeof face);
+}
+
 int main(void) {
 #ifdef _WIN32
     void *at = VirtualAlloc((void *)(uintptr_t)MOD_MAIN_BASE, GUEST_BYTES, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -3898,6 +4325,9 @@ int main(void) {
     fights_of_the_owner();
     fights_on_a_joined_game();
     bosses();
+    facial();
+    facial_crowd();
+    facial_first_pick();
     printf("coop_game_check: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }
