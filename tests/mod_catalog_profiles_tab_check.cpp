@@ -36,6 +36,7 @@ static bool shelf;              // Mod-6 is only in the library, which can not b
 static bool parts;              // Mod-8 is an entry of three parts
 static int part_on[3];
 static bool parts_need_9;       // it needs Mod-9
+static bool nine_needs_parts;   // the other way round
 static bool parts_lack;         // it needs a mod nobody has
 static ModView lua;             // Mod-5's page as its script has it, when that runs
 static std::string folder;       // argv[1]
@@ -73,6 +74,7 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
                 snprintf(c->stored, sizeof c->stored, "b:%d", part_on[k]), snprintf(c->def, sizeof c->def, "b:0");
             }
         }
+        if (nine_needs_parts && i == 9) snprintf(r->needs[0].id, CAT_ID, "%s", rows[8].id), r->need_count = 1;
         if (shelf && i == 6) r->flags |= CAT_F_AVAILABLE, snprintf(r->needs[0].id, CAT_ID, "%s-%s-%d", how[0], what[7], (7 * 7919) % 97), r->need_count = 1;
         if (special && i == 5) r->flags |= CAT_F_LUA;
         if (special && i == 6) r->flags |= CAT_F_LUA;
@@ -451,7 +453,13 @@ static void a_part_is_refused() {
     check(!on_now[9] && !part_on[0] && seen("2 changes could not be made") && seen("Mod-9 stayed as it was: "), "both stay off, for the one's reason");
     keeps_out = -1, open_box("needs-nine"), press(A), frames(2);
     check(on_now[9] && part_on[0] && !part_on[1] && !seen("could not be made"), "and both go on once it is let in");
-    parts_need_9 = false;
+    // Mod-9 needs the entry, which is refused, and its part too when the settings are written: Mod-9 goes off again
+    parts_need_9 = false, nine_needs_parts = true, on_now[8] = on_now[9] = 0, part_on[0] = part_on[1] = part_on[2] = 0, rebuild = true, frames(3);
+    cat_profile_from_rows(&p, "Only b"), cat_profile_add_mod(&p, rows_id(8).c_str(), "", 1), cat_profile_add_setting(&p, "b", "b:1");
+    cat_profile_add_mod(&p, rows_id(9).c_str(), "", 1), cat_profile_save(&p), cat_profile_free(&p);
+    keeps_out = 8, open_box("only-b"), press(A), frames(2), keeps_out = -1;
+    check(!on_now[9] && !part_on[1] && seen("2 changes could not be made") && seen("Mod-8: b stayed as it was: "), "it doesn't stay on without the entry");
+    nine_needs_parts = false;
     parts = false, rebuild = true;
 }
 // With as many as there is room for, a new name says so and saves nothing. A long name is cut between two characters.

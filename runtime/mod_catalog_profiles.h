@@ -162,6 +162,7 @@ typedef struct {
     char kept_name[CATP_MISSING_NAMED][CAT_NAME];
     int off;                      // script mods that are off now, with settings written into their files for when they are on again
     char off_name[CATP_MISSING_NAMED][CAT_NAME];
+    unsigned char want[CAT_MODS_MAX];   // rows that were off and that the profile has on
 } CatApplyResult;
 // Call it after a switch of the mod called name that failed: takes the library's reason, if it gave one.
 void cat_apply_refused(CatApplyResult *r, const char *name);
@@ -177,6 +178,9 @@ int cat_profile_apply(const CatProfile *p, CatApplyResult *r);
 // own whenever it comes, in this start or a later one.
 int cat_profile_apply_but(const CatProfile *p, const char (*coming)[CAT_ID], int n, CatApplyResult *r);
 void cat_apply_result_free(CatApplyResult *r);
+// Call it once the settings are written, as they turn an entry's parts on: a mod that went on and needs one that was refused goes off
+// again. How many did; they are counted in r too.
+int cat_profile_off_again(CatApplyResult *r);
 // What to tell the player, in the menu language: that name was applied, how many changes could not be made (failed: the
 // result's own and the caller's), which mods were left out because they are not installed, whose settings wait for a
 // restart or for the mod to be on again, and which kept the settings they had. CAT_APPLY_SAID holds it with the longest names (Cyrillic is two bytes a letter).

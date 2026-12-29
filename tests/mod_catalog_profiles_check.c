@@ -349,7 +349,7 @@ static void test_refused(void) {
     fresh();
 }
 
-// The library refuses one mod: what needs it stays off too, at any depth and whatever the order of the list; the rest goes on.
+// The library refuses one mod: what needs it stays off too, at any depth; the rest goes on.
 static int keep_out_pose_kit(const CatRow *r, int on) {
     if (!on || strcmp(r->id, "pose-kit")) return 0;
     g_refusal = MODLIB_WHY_FILES_LIMIT;
@@ -373,6 +373,32 @@ static void test_need_refused(void) {
     CHECK(!is_on("photo-plus") && !is_on("far-grass"), "none goes on without what it needs, at any depth");
     CHECK(is_on("classic.enemy-index") && r.turned_on == 1 && r.failed == 3, "the rest does, and each that stays off counts");
     CHECK(r.why == MODLIB_WHY_FILES_LIMIT && !strcmp(r.why_name, cat_row(cat_find("pose-kit"))->name), "the reason is told of the one refused");
+    cat_apply_result_free(&r);
+    // two that need each other, one of them refused, whichever of them comes first in the list
+    for (int other = 0; other < 2; other++) {
+        const char *const with = other ? "photo-plus" : "far-grass";
+        for (int i = 0; i < 4; i++) g_rows[cat_find(ids[i])].on = 0, g_rows[cat_find(ids[i])].need_count = 0;
+        CatRow *a = &g_rows[cat_find(with)], *b = &g_rows[cat_find("pose-kit")];
+        memset(a->needs, 0, sizeof a->needs), memset(b->needs, 0, sizeof b->needs);
+        cat_text_copy(a->needs[0].id, CAT_ID, b->id), cat_text_copy(b->needs[0].id, CAT_ID, a->id), a->need_count = b->need_count = 1;
+        cat_deps_apply(g_rows, g_count);
+        CHECK(cat_profile_apply(&p, &r) && !is_on("pose-kit") && !is_on(with), "neither of a circle");
+        CHECK(is_on(other ? "far-grass" : "photo-plus") && r.turned_on == 2 && r.failed == 2, "the others are on, and the two count");
+        cat_apply_result_free(&r);
+    }
+    // tried before what it needs, as that lacks a mod the profile has off
+    for (int i = 0; i < 4; i++) g_rows[cat_find(ids[i])].on = 0, g_rows[cat_find(ids[i])].need_count = 0;
+    CatRow *kit = &g_rows[cat_find("pose-kit")];
+    g_rows[cat_find("tailwind")].on = 0;
+    memset(kit->needs, 0, sizeof kit->needs), cat_text_copy(kit->needs[0].id, CAT_ID, "tailwind"), kit->need_count = 1;
+    for (int i = 0; i < 2; i++) {
+        CatRow *y = &g_rows[cat_find(ids[i])];
+        memset(y->needs, 0, sizeof y->needs), cat_text_copy(y->needs[0].id, CAT_ID, "pose-kit"), y->need_count = 1;
+    }
+    cat_profile_add_mod(&p, "tailwind", "", 0);
+    cat_deps_apply(g_rows, g_count);
+    CHECK(cat_profile_apply(&p, &r) && !is_on("photo-plus") && !is_on("far-grass") && !is_on("pose-kit"), "off again");
+    CHECK(is_on("classic.enemy-index") && r.turned_on == 1 && r.failed == 3, "each once");
     cat_apply_result_free(&r);
     cat_profile_free(&p);
     cat_source_use(NULL);

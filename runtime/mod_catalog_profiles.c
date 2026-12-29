@@ -1114,7 +1114,8 @@ static int lacks(int row, const unsigned char *left) {
     }
     return 0;
 }
-// row isn't turned on, for want of what it needs: it counts, and none of its parts is written on.
+// row isn't turned on, for want of what it needs: it counts, and none of its parts is written on. An entry's needs are those of all its
+// parts, so one part's need keeps the others off too, as when it isn't installed.
 static void leave_off(CatApplyResult *r, int row) {
     int n = 0;
     for (int i = 0; i < r->count; i++)
@@ -1124,7 +1125,7 @@ static void leave_off(CatApplyResult *r, int row) {
     r->failed++;
 }
 // What the rounds of apply_set left off: tried as it is (cat_set_on decides), first what has all it needs, then what is in a circle or
-// needs a part that comes with the settings. One that needs a refused one is left off, at any depth.
+// needs a part that comes with the settings. One that needs a refused one is left off.
 static void turn_on_rest(const CatDiff *d, const char (*coming)[CAT_ID], int coming_n, CatApplyResult *r) {
     unsigned char left[CAT_MODS_MAX] = {0}, tried[CAT_MODS_MAX] = {0};
     for (;;) {
@@ -1145,6 +1146,34 @@ static void turn_on_rest(const CatDiff *d, const char (*coming)[CAT_ID], int com
         }
     }
 }
+// Did the profile want what need asks for on, and is it off all the same? settled 0: what the settings may still turn on isn't.
+static int wanted_and_off(const CatApplyResult *r, const CatDep *need, int settled) {
+    const int j = cat_find_installed(cat_dep_row_id(need));
+    if (j < 0) return 0;
+    if (!cat_row(j)->on) return r->want[j] && (settled || !parts_follow(r, j));
+    if (!settled || !need->entry[0] || need->part_state != CAT_PART_OFF) return 0;
+    for (int i = 0; i < r->count; i++)   // on by another part than the one that is needed
+        if (r->s[i].row == j && !strcmp(r->s[i].key, need->part) && !strcmp(r->s[i].value, "b:1")) return 1;
+    return 0;
+}
+static int off_again(CatApplyResult *r, int settled) {
+    int n = 0;
+    for (int moved = 1; moved;) {   // each round but the last turns one off for good
+        moved = 0;
+        for (int i = 0; i < cat_count(); i++) {
+            const CatRow *row = cat_row(i);
+            int lacking = 0;
+            for (int k = 0; r->want[i] && row->on && k < row->need_count; k++) lacking |= wanted_and_off(r, &row->needs[k], settled);
+            if (!lacking || cat_set_on(i, 0) || row->on) continue;
+            rt_log("[catalog] %s goes off again: what it needs was refused\n", row->id);
+            if (r->turned_on && !parts_follow(r, i)) r->turned_on--;
+            if (!r->failed) cat_text_copy(r->failed_id, sizeof r->failed_id, row->id);
+            r->failed++, n++, moved = 1;
+        }
+    }
+    return n;
+}
+int cat_profile_off_again(CatApplyResult *r) { return off_again(r, 1); }
 static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int coming_n, CatApplyResult *r) {
     CatDiff d;
     if (!diff_set(p, &d)) return 0;
@@ -1190,6 +1219,8 @@ static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int comi
     for (int i = 0; i < d.count; i++)
         if (d.e[i].kind == CATD_TURN_OFF) toggle(r, d.e[i].row, 0);
     if (!write_later(p, &d, refused)) goto fail;
+    for (int i = 0; i < d.count; i++)
+        if (d.e[i].kind == CATD_TURN_ON && !one_of(coming, coming_n, d.e[i].id)) r->want[d.e[i].row] = 1;
     // What a mod needs goes on before it; what is left after that: turn_on_rest. Each round but
     // the last has turned at least one row on for good (turn), so there are at most as many as entries.
     for (int moved = 1; moved;) {
@@ -1200,6 +1231,7 @@ static int apply_set(const CatProfile *p, const char (*coming)[CAT_ID], int comi
                 moved = 1;
     }
     turn_on_rest(&d, coming, coming_n, r);
+    off_again(r, 0);   // one of a circle, or tried before what it needs was refused
     count_later(p, &d, refused, r);
     if (!settings_ahead(p, r)) goto fail;
     kept_settings(p, r);
