@@ -268,7 +268,7 @@ bool slant_button(const char *label, ImVec2 size, float scale, bool caution) {
     if (foc) look::slant_rim(dl, a, b, s, off ? IM_COL32(45, 247, 251, 120) : look::kRim, 2.0f * scale);
     dl->AddText(ImVec2(roundf(a.x + (size.x - ts.x) * 0.5f), roundf(a.y + (size.y - ts.y) * 0.5f)),
                 off ? look::kDisabled : caution ? kCaution : look::kText, label, end);
-    return pressed;
+    return pressed && !off;   // Dear ImGui lets the pad press a disabled button its cursor is on
 }
 
 // ---- the pick list
