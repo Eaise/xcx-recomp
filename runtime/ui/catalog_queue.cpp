@@ -8,6 +8,7 @@
 #include "imgui.h"
 
 #include "ui/catalog_kit.h"
+#include "ui/catalog_tabs.h"
 #include "ui/menu_look.h"
 
 extern "C" {
@@ -25,12 +26,6 @@ extern "C" void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)
 static float px(float v, float scale) { return roundf(v * scale); }
 
 using kit::megabytes;
-
-// A mod that runs a script of someone else's.
-static bool runs_script(int row) {
-    const CatRow *r = cat_row(row);
-    return r && (r->flags & CAT_F_LUA) && !(r->flags & CAT_F_BUILTIN);
-}
 
 // ---- the question
 
@@ -111,7 +106,7 @@ static void item_row(const CatGetItem &it, bool main, float scale) {
         snprintf(right, sizeof right, menu_text(size[0] ? update ? UI_CAT_QUEUE_UPDATED : UI_CAT_QUEUE_NEEDED
                                                         : update ? UI_CAT_QUEUE_UPDATED_PLAIN : UI_CAT_QUEUE_NEEDED_PLAIN), size);
     }
-    if (it.act != CAT_GET_ON && runs_script(cat_find(it.id))) {
+    if (it.act != CAT_GET_ON && cattab::runs_script(cat_find(it.id))) {
         char rest[sizeof right];
         snprintf(rest, sizeof rest, "%s", right);
         snprintf(right, sizeof right, "%s%s%s", menu_text(UI_CAT_SETS_RUNS_SCRIPT), rest[0] ? "   " : "", rest);

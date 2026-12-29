@@ -4,6 +4,7 @@
 //
 // The strip at the top of the catalog and the boxes are ui/catalog_queue.cpp; this is their model. Menu thread.
 #pragma once
+#include "mod_catalog_collections.h"
 #include "mod_catalog_need.h"
 
 #ifdef __cplusplus
@@ -15,6 +16,9 @@ extern "C" {
 // Adds an install the player said yes to; turn_on: the mod and what it needs go on once they are here. 1 when it was added or is
 // in the queue already; 0 when the plan has nothing to download or can't be had, or the queue is full.
 int cat_queue_add(const CatGetPlan *plan, int turn_on);
+// The same, turned on for a collection (its id, "" none): what really goes on is noted as the collection's.
+// One that is in the queue already is noted too, unless it goes on because the player asked for the mod itself.
+int cat_queue_add_for(const CatGetPlan *plan, int turn_on, const char *collection);
 // Each frame of the menu's overlay, the catalog open or not; cheap while there is nothing to install. now: milliseconds.
 void cat_queue_tick(uint64_t now);
 
@@ -55,6 +59,9 @@ int cat_queue_waits(const char *id);
 // Something to tell about an install that ended other than asked: installed but still off, or the player's own copy was kept.
 // Once each. plain: it is no fault. 0 when there is nothing.
 int cat_queue_note(char *out, size_t cap, int *plain);
+
+// The mods the queue has turned on for collection id since the last call, once each; 0 when none.
+int cat_queue_collection_on(char id[CAT_ID], CatIdList *out);
 
 #ifdef __cplusplus
 }
