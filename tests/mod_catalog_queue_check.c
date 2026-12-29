@@ -790,6 +790,13 @@ static void for_a_setup(void) {
     SAYS(rows_of(many.row, many.n), "pack");
     SAYS(kinds_of(CATD_NOT_INSTALLED), "foe: turns off here; late: turns off cam");
 
+    // one that is here and needs such a one: the same reason
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), mine("half", "1", 0), needs("half", "foe", "");
+    diff.count = 0, differs(CATD_TURN_ON, "here"), differs(CATD_BLOCKED, "half"), snprintf(diff.e[1].to, CAT_NAME, "foe");
+    cat_profile_get(&clash, &diff, &many);
+    SAYS(kinds_of(CATD_BLOCKED), "half: turns off here");
+    CHECK(!many.n, "nothing is offered");
+
     // rows built again between the question and the answer: the ids count
     three(), diff.count = 0, differs(CATD_NOT_INSTALLED, "other"), cat_profile_get(&p, &diff, &many);
     const CatRow last = *row("other");

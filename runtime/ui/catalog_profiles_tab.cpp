@@ -875,9 +875,17 @@ static void make_diff(const CatProfile *p, CatDiff *d, CatGetMany *get, char *fu
     if (!cat_profile_diff(p, d)) return;
     if (full) cat_profile_over(d, NULL, full, cap);
     cat_profile_get(p, d, get);
-    if (get->n) return;   // else nothing will come, so nothing goes on for it either
-    cat_diff_free(d);
-    if (cat_profile_diff_but(p, NULL, 0, d)) cat_profile_get(p, d, get);
+    // So far all that the library has counts as coming. Of one that doesn't come, nothing goes on for its sake: made again with those
+    // that do, as they are applied, until they stay the same.
+    static char ids[CAT_MANY_MAX][CAT_ID];
+    for (int had = -1, tries = 0; get->n != had && cat_diff_count(d, CATD_NOT_INSTALLED) && tries < 8; tries++) {
+        had = get->n;
+        memcpy(ids, get->id, sizeof ids);
+        cat_diff_free(d);
+        get->n = 0;
+        if (!cat_profile_diff_but(p, ids, had, d)) return;
+        cat_profile_get(p, d, get);
+    }
 }
 
 // The same for the profile under the mouse: made once, until the mouse goes to another one or the rows change.

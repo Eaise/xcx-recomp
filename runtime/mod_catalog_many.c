@@ -164,7 +164,10 @@ void cat_profile_get(const CatProfile *p, CatDiff *d, CatGetMany *out) {
             if (!fits || !helps(out, row, d)) why_not(e->id, range, fits, d, e->why, sizeof e->why);
         } else if (e->kind == CATD_BLOCKED && !asked_for(out, e->id) && !helps(out, e->row, d)) {
             // to names the need; the plan may have stopped further down
+            const char *off = g_rival >= 0 ? cat_row(g_rival)->name : goes_off_too(d) ? cat_row(cat_find(goes_off_too(d)))->name : NULL;
             if (g_one.cant_id[0]) snprintf(e->why, sizeof e->why, strcmp(g_one.cant_name, e->to) ? "%s: %s" : "%.0s%s", g_one.cant_name, g_one.cant_why);
+            else if (g_one.fetch && off) snprintf(e->why, sizeof e->why, menu_text(UI_CAT_QUEUE_NO_OFF), off);
+            else if (g_one.fetch) snprintf(e->why, sizeof e->why, "%s", g_one.on_why[0] ? g_one.on_why : menu_text(UI_CAT_QUEUE_FULL));
         }
     }
     // one that is here and whose needs are, but further down something comes first

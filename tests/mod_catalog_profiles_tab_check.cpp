@@ -32,6 +32,7 @@ static const int kMods = 60;
 static int on_now[kMods];
 static bool rebuild = true;
 static bool special;            // Mod-5 runs a script, Mod-6 too, and it needs Mod-7
+static bool shelf;              // Mod-6 is only in the library, which can not bring it, and needs Mod-7
 static bool parts;              // Mod-8 is an entry of three parts
 static int part_on[3];
 static bool parts_lack;         // it needs a mod nobody has
@@ -67,6 +68,7 @@ static int take(CatRow *rows, int *n, CatSetting *sets, int *ns) {
                 snprintf(c->stored, sizeof c->stored, "b:%d", part_on[k]), snprintf(c->def, sizeof c->def, "b:0");
             }
         }
+        if (shelf && i == 6) r->flags |= CAT_F_AVAILABLE, snprintf(r->needs[0].id, CAT_ID, "%s-%s-%d", how[0], what[7], (7 * 7919) % 97), r->need_count = 1;
         if (special && i == 5) r->flags |= CAT_F_LUA;
         if (special && i == 6) r->flags |= CAT_F_LUA;
         if (special && i == 7) snprintf(rows[6].needs[0].id, CAT_ID, "%s", r->id), rows[6].need_count = 1;
@@ -364,6 +366,30 @@ static void a_setup_that_lacks_mods() {
     check(seen("left out: never-0, never-1, never-2 and 4 more") && !seen("left out: soon-a"), "nothing about those on their way");
 }
 
+// One of the library's comes and one doesn't: what only that one needs is not listed as going on, as it won't.
+static void a_need_of_one_that_stays_out() {
+    shelf = true, start(8);
+    for (int i = 0; i < 8; i++) on_now[i] = i < 1;
+    rebuild = true, frames(3);
+    CatProfile p = {};
+    snprintf(p.name, sizeof p.name, "Half");
+    cat_profile_add_mod(&p, rows_id(0).c_str(), "", 1), cat_profile_add_mod(&p, rows_id(1).c_str(), "", 1);
+    cat_profile_add_mod(&p, rows_id(6).c_str(), "", 1), cat_profile_add_mod(&p, "soon-a", "", 1);
+    cat_profile_save(&p), cat_profile_free(&p);
+    const CatProfile *half = NULL;
+    for (int i = 0; i < cat_profile_count(); i++)
+        if (!strcmp(cat_profile(i)->name, "Half")) half = cat_profile(i);
+    static CatGetMany get;
+    CatDiff d = {};
+    make_diff(half, &d, &get, NULL, 0);
+    std::string on;
+    for (int i = 0; i < d.count; i++)
+        if (d.e[i].kind == CATD_TURN_ON) on += std::string(d.e[i].id) + " ";
+    check(get.n == 1 && on == rows_id(1) + " ", "only what goes on is listed");
+    cat_diff_free(&d);
+    shelf = false;
+}
+
 static void open_box(const char *id) {   // the cursor on the profile, then its Apply
     profiles_tab_opened(), frames(3);
     snprintf(g_sel, sizeof g_sel, "%s", id), g_place_cursor = true, frames(4);
@@ -649,6 +675,7 @@ int main(int argc, char **argv) {
     the_mods_of_a_profile();
     from_the_keys_to_a_pad();
     a_setup_that_lacks_mods();
+    a_need_of_one_that_stays_out();
     the_library_refuses_one();
     a_part_is_refused();
     as_many_as_there_is_room_for();
