@@ -1243,6 +1243,7 @@ int mod_safestart_answer(int keep) {
         rt_log("safe start: kept as it is");
         return 1;
     }
+    mod_data_pages_flush();   // a change not saved yet is the player's own: its file counts as changed since and stays
     Keep undo;
     if (!keep_read(path, &undo)) {
         rt_log("safe start: %s can't be read, so nothing was put back", path);

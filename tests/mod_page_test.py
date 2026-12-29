@@ -303,6 +303,10 @@ class ModPageTest(unittest.TestCase):
         self.assertEqual(out[4], 'get 1 al=1 scene=1 speed=5 extra=0')
         self.assertEqual(out[-1], 'ini version=1|al=e:absent|scene=b:1|speed=i:5|extra=b:1|')
 
+    def test_values_put_back_when_the_mod_is_gone(self):
+        self.mod('ending', PAGE)
+        self.assertEqual(self.pages('get:ending', 'gone:ending', 'reread', 'get:ending')[-1], 'get 0')
+
     def test_mod_json_read_again(self):
         self.mod('ending', PAGE)
         edited = self.variant(lambda p: p['sections'][1]['fields'][0].update(max=9, default=8))
