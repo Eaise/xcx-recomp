@@ -820,6 +820,11 @@ static void versions_before(void) {
     CHECK(start_swaps());   // no answer yet: the same offer at the next start
     CHECK(mod_safestart_offer(&o) && o.back.count == 2);
 
+    disk_full = 1;
+    CHECK(mod_safestart_answer(0) == -1);   // nothing is back, and it says so
+    disk_full = 0;
+    CHECK(start_swaps() && mod_safestart_offer(&o) && o.back.count == 2);
+
     // "Put my changes back": they run, so at the next start
     CHECK(mod_safestart_answer(0) == 1);
     CHECK(same("one/main.lua", "one 1.0"));
@@ -1351,6 +1356,21 @@ static void cannot_write(int how) {
     for (int i = 0; i < 3; i++) CHECK(!start() && without);
     disk_full = 0;
     settle();
+    // room again while a start goes on whose record wasn't written: the crashed setup on record doesn't become the good one
+    for (int asked = 0; asked < 2; asked++) {
+        good_start(), settle();
+        put("romfs-enabled.txt", "one\ntwo\nnew\n");
+        CHECK(!start());
+        crash_report("crash");
+        disk_full = how;
+        start_asked(asked ? SAFESTART_WITH : SAFESTART_USUAL);
+        CHECK(asked ? !without : without);
+        disk_full = 0;
+        settle();
+        CHECK(start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));
+        CHECK(mod_safestart_answer(1) == 1);
+        settle();
+    }
 }
 // Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.
 static void damaged_files(void) {
@@ -1779,7 +1799,7 @@ int main(int argc, char **argv) {
     asks_after_a_hang();
     held_files();
     cannot_write(1);   // a full disk
-    cannot_write(2);   // a read-only folder
+    cannot_write(2);   // a read-only folder, with logs that can be written
     damaged_files();
     menu_and_watch();
     records();

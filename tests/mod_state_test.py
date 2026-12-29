@@ -561,6 +561,8 @@ class ModState(unittest.TestCase):
         # one without a state file, as after a start without mods, and one picked in the game's own menu
         out = self.run_script('title', 'time 500', 'present 10', 'begun', 'world', 'present 10', 'begun', 'menuload', 'begun')
         self.assertEqual(self.answers(out, 'begun'), [['0'], ['1'], ['2']])
+        out = self.run_script('title', 'time 500', 'present 10', 'begun', 'world', 'present 10', 'begun', env={'XCX_MOD_STATE': '0'})
+        self.assertEqual(self.answers(out, 'begun'), [['0'], ['1']])
 
     def test_a_new_game_starts_empty_and_keeps_what_it_set(self):
         # a New Game starts from the title screen: the game data takes its save time there, then the world loads

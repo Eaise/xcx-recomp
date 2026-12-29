@@ -35,7 +35,9 @@
 // A start that hung until it was ended is no crash here, also when run_marker_check wrote a report of that end: it can't be told for sure from
 // a slow start that was given up. It moves neither the count nor the undo; the next start asks (mod_boot.h).
 // When mod-start.txt can't be written any more (a full disk), a start runs without mods while there is a crash report it doesn't know, as
-// crashes can't be counted. Where it could never be written there is nothing to compare with, and the mods always run.
+// crashes can't be counted. Where it could never be written there is nothing to compare with, and the mods always run;
+// so they do where the logs folder can't be written to either, as no report shows the crash. A run whose record wasn't written never
+// becomes the good setup.
 // A load order or a cheat changed in play isn't told to the safe start: a crash right after it counts from the next start on.
 // Three starts in a row that ended while the setup was being put back: it isn't tried again, and the start runs without mods.
 // A crash of a start without mods, after one with them: the mods run again, and the offer says what that means. Not that they
@@ -79,7 +81,7 @@ enum { SAFESTART_GOOD_NONE, SAFESTART_GOOD_SAME, SAFESTART_GOOD_OTHER };
 int mod_safestart_good(void);
 // Whether the folder parent/id is the version of the mod that ran in the last start that went well (mod_journal_good). Any thread.
 int mod_safestart_ran_good(const char *parent, const char *id);
-// A save begins to load (mod_state.c, once it is known which). Any thread; only the first call in a run does anything.
+// A save begins to load (mod_state.c: the title goes with one in the game data, or the game's own menu loads one). Any thread; only the first call in a run does anything.
 void mod_safestart_save_loads(void);
 // The lists of mods, or the files of a mod, are others now: the library calls it once they are written and before anything takes the
 // change in. Any thread. Writes two small files when the setup isn't the one on record, else nothing.
