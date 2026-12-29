@@ -560,6 +560,24 @@ class WindowTest(unittest.TestCase):
         self.settle()
         self.assertEqual(log.yview()[1], 1)
 
+    def test_the_mods_page_points_to_the_catalog_in_the_game(self):
+        from unittest import mock
+        from installer import state
+        folder = self.folder('a')
+        page = self.mods_page(folder, [self.mod('one')])
+        words = {id: w.text for id, w in page.notice_words.items()}
+        self.assertTrue(page.notice.winfo_ismapped())
+        self.assertIn('new home', words['title'])
+        self.assertIn('here in XCX Setup will be removed', words['text'])   # this tab, not the game's page
+        self.assertIn('Once XCX Setup has built', words['way'])   # no finished build of this release in the folder
+        self.assertIs(self.app.desk.at, page.shown['one'])   # the cursor still starts on the mods
+        self.assertTrue(page.buttons['toggle'].enabled)      # and the page works as before
+        with mock.patch.object(state, 'load', return_value={'complete': self.app.layout.release}), \
+                mock.patch.object(self.gui.ModsPage, 'listed', lambda _s, _i: []):
+            self.app.open_mods()   # the build was finished since
+            self.settle(lambda: not page.busy, 5)
+        self.assertIn('While you play', page.notice_words['way'].text)
+
     def test_the_cursor_waits_for_the_first_mods(self):
         import threading
         from unittest import mock

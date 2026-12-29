@@ -115,6 +115,9 @@ damaged or gone does Setup need the game again, as a folder or a `.nup`.
 ![Setup's Mods page listing library mods and installed mods.](images/installer-mods.webp)
 *Setup's Mods page*
 
+Players look after their mods in the game's [Mod Catalog](mod-catalog.md) since 0.3.0. Setup's tab still works and will be
+removed in a future release; a notice at its top says so.
+
 The **Mods** tab opens the mod manager for the install folder in the form
 (`installer/gui_mods.py` over `installer/mods.py`; `python -m installer.mods --dest DIR ...` is the same from a
 console). It lists the mod library, [jmars125/xcx-recomp-mods](https://github.com/jmars125/xcx-recomp-mods), next to
