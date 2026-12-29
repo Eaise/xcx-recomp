@@ -2658,6 +2658,17 @@ void mod_state_owner(const char *id) {
     plat_mutex_lock(&lock);
     if (!runtime_owner(id) && nruntime_owners < MAX_OWNERS)
         snprintf(runtime_owners[nruntime_owners++], sizeof runtime_owners[0], "%s", id);
+    // Registered after a save was loaded: its section, kept as text until now, back to values, or the next save would
+    // write the section without them.
+    for (int i = 0; owner_on(id) && i < nraws; i++) {
+        if (strcmp(raws[i].owner, id)) continue;
+        J j = {raws[i].raw, raws[i].raw + strlen(raws[i].raw), 0, 0};
+        read_section(&j, id);
+        free(raws[i].raw);
+        memmove(&raws[i], &raws[i + 1], (size_t)(nraws - i - 1) * sizeof *raws);
+        nraws--, i--;
+        loads++;   // values came: who keeps them asks again
+    }
     plat_mutex_unlock(&lock);
 }
 

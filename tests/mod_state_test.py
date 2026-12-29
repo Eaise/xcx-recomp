@@ -2124,6 +2124,13 @@ class RuntimeValues(ModState):
         self.assertEqual(self.answers(out, 'vget'), [['1', '9500'], ['1', '3'], ['0', '0']])
         self.assertEqual(self.answers(out, 'loads'), [['1', '1']])
 
+    def test_an_owner_registered_after_the_load_keeps_its_values(self):
+        self.run_script('owner core-feature', 'vset core-feature round 7', *self.save())
+        out = self.run_script(*self.load(), 'present 10', 'owner core-feature', 'vget core-feature round', *self.save(time=2000))
+        self.assertEqual(self.answers(out, 'vget'), [['1', '7']])
+        out = self.run_script('owner core-feature', *self.load(time=2000), 'present 10', 'vget core-feature round')
+        self.assertEqual(self.answers(out, 'vget'), [['1', '7']])
+
     def test_forget_drops_an_owners_data_in_the_held_save(self):
         # the mod catalog's "Forget this save's data": nothing is held before a load; after it, one owner's values and
         # flags go, and the next save writes the file without them, the other owners' kept
