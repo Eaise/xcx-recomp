@@ -161,6 +161,7 @@ void cat_card_ini(CatRow *, const char *, size_t, CatWarn, void *) {}
 int cat_card_json(CatRow *, const char *, size_t, const char *, CatWarn, void *) { return 0; }
 void cat_range_words(const char *range, char *out, size_t cap) { snprintf(out, cap, "%s", range); }
 int cat_version_matches(const char *v, const char *range) { return range[0] ? !strncmp(v, range, strlen(v)) : 1; }   // "" or the version itself
+int cat_load_order_set(const char (*)[CAT_ID], int) { return 1; }
 int cat_version_parse(const char *, unsigned v[3]) { return v[0] = v[1] = v[2] = 0; }
 int64_t plat_disk_free(const char *) { return -1; }
 int cat_plan_on(const int *row, int, CatPlan *p) {   // everything it needs that is off
@@ -271,6 +272,14 @@ void collections_tab(float, bool, float) {}
 void collections_tab_opened(void) {}
 const char *collections_tab_hint(void) { return a_on; }
 const char *collections_tab_hint_x(void) { return x_off; }
+// ---- and the Profiles tab (ui/catalog_profiles_tab.cpp, tests/mod_catalog_profiles_tab_check.cpp)
+static bool long_list;
+static int polled;
+void profiles_tab(float, bool, float) { ImGui::TextUnformatted("[profiles]"); }
+void profiles_tab_opened(void) {}
+void profiles_tab_text_poll(void) { polled++; }
+const char *profiles_tab_hint(void) { return "Select"; }
+bool profiles_tab_scrolls(void) { return long_list; }
 static ModsOrderState order_state;   // Load order's rows are ui/mods_page.cpp's (tests/mods_priority_check.cpp)
 static int let_go;
 bool mods_load_order(float, void (*)(const char *), bool (*)(const char *)) { return ImGui::TextUnformatted("[load order]"), true; }
@@ -1477,6 +1486,20 @@ static void collections_say_what_x_does() {
     press(ImGuiKey_GamepadL1);
 }
 
+static void profiles_are_the_last_tab() {
+    start();
+    for (int i = 0; i < 3; i++) press(ImGuiKey_GamepadR1);
+    check(seen("[profiles]") && seen("Select") && seen("Back") && !seen("Scroll"), "Profiles: its word beside A");
+    long_list = true;
+    frame();
+    check(seen("Scroll"), "a list longer than its pane scrolls");
+    long_list = false;
+    const int before = polled;
+    catalog_window_text_poll();
+    check(polled == before + 1, "it hears what was typed");
+    for (int i = 0; i < 3; i++) press(ImGuiKey_GamepadL1);
+}
+
 int main(void) {
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
@@ -1515,6 +1538,7 @@ int main(void) {
     a_check_mark_says_on();
     collections_hear_of_switches();
     collections_say_what_x_does();
+    profiles_are_the_last_tab();
     a_question_keeps_its_mods();
     filters_at_the_opening();
     a_pads_search();
