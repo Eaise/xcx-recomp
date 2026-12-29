@@ -2506,7 +2506,18 @@ void mod_state_menu_load(void) {
 static int load_screen;   // the in-game menu's Load screen is up (set on the game thread)
 void mod_state_load_screen(int up) { __atomic_store_n(&load_screen, up, __ATOMIC_RELEASE); }
 
+// A save loads: the title goes with one in the game data. (The newest one is there at the title too, and its mod state can be applied
+// there, but nobody has picked it yet. A New Game has no save time.) With the mod state off too.
+static void save_from_title(void) {
+    static int at_title;
+    const int title = romfs_mods_at_title();
+    const uint64_t gd = at_title && !title ? LD64(GAMEDATA_PTR) : 0;
+    if (gd && LD32(gd + GD_SAVE_TIME)) mod_safestart_save_loads();
+    at_title = title;
+}
+
 void mod_state_update(void) {
+    save_from_title();
     if (!enabled()) return;
     uint64_t now_ms = plat_now_ms();
     int sample = now_ms >= next_sample;
@@ -2559,9 +2570,6 @@ void mod_state_update(void) {
         if (outside) memcpy(sample_pos, pos, sizeof pos);
     }
     int title = romfs_mods_at_title();
-    // A save loads: the title goes with one in the game data. (The newest one is there at the title too, and its mod state can be applied
-    // there, but nobody has picked it yet. A New Game has no save time.)
-    if (gd && was_title && !title && LD32(gd + GD_SAVE_TIME)) mod_safestart_save_loads();
     if (gd && nlisted) take_listed(LD32(gd + GD_SAVE_TIME));
     if (gd && pending[0]) apply_pending(gd);
     if (!title && pending_title) pending[0] = 0;   // out of the title the list has the late ones: hold nothing else off

@@ -295,6 +295,14 @@ class ModPageTest(unittest.TestCase):
         self.assertEqual(out, ['value 1 1 1 -', 'set 1', 'value 1 1 1 -', 'get 1 al=0 scene=0 speed=3 extra=0'])
         self.assertEqual(self.pages('value:ending:scene'), ['value 1 1 0 -'])   # the next start
 
+    def test_values_put_back_by_the_safe_start(self):
+        self.mod('ending', PAGE)
+        # the file is another one now: the page follows, a next-start field keeps what the run began with, and a save keeps both
+        out = self.pages('set:ending:al:1', 'set:ending:speed:5', 'keep:ending', 'set:ending:al:0', 'set:ending:speed:3', 'back:ending',
+                         'reread', 'get:ending', 'value:ending:speed', 'set:ending:extra:1', 'ini:ending')
+        self.assertEqual(out[4], 'get 1 al=1 scene=1 speed=5 extra=0')
+        self.assertEqual(out[-1], 'ini version=1|al=e:absent|scene=b:1|speed=i:5|extra=b:1|')
+
     def test_mod_json_read_again(self):
         self.mod('ending', PAGE)
         edited = self.variant(lambda p: p['sections'][1]['fields'][0].update(max=9, default=8))

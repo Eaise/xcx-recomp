@@ -87,7 +87,8 @@ char *romfs_mods_list_text(const char *path, uint64_t *size, int *bad) {
     *bad = is_held(path);
     return *bad ? NULL : (char *)plat_file_read(path, size);
 }
-static int reloads, rereads;
+static int reloads, rereads, page_rereads;
+void mod_data_pages_reread(void) { page_rereads++; }
 void romfs_mods_reload(void) { reloads++; }
 void modlib_reread_enabled(void) { rereads++; }
 static int placed, changed_copy;
@@ -484,7 +485,8 @@ static void settings_and_order(void) {
     CHECK(start() && mod_safestart_offer(&o) && o.settings.count == 1 && !strcmp(o.settings.name[0], "Mod One"));
     CHECK(!o.off.count && !o.on.count && !o.updated.count && !o.order && !o.cheats);
     CHECK(set_is("one", "speed=1\n") && same("romfs-enabled.txt", "one\ntwo\n"));
-    CHECK(mod_safestart_answer(0) == 1 && set_is("one", "speed=900\n"));
+    page_rereads = 0;
+    CHECK(mod_safestart_answer(0) == 1 && set_is("one", "speed=900\n") && page_rereads == 1);   // or the open page would save the old values over them
     // a settings file that wasn't there: gone again, and back with the undo
     good_start();
     set_put("two", "level=3\n");
@@ -819,6 +821,11 @@ static void versions_before(void) {
     CHECK(same(".versions/one/main.lua", "one 1.1") && same(".versions/two/main.lua", "two 1.1 with more"));
     CHECK(start_swaps());   // no answer yet: the same offer at the next start
     CHECK(mod_safestart_offer(&o) && o.back.count == 2);
+
+    disk_full = 1;
+    CHECK(mod_safestart_answer(0) == -1);   // nothing is back, and it says so
+    disk_full = 0;
+    CHECK(start_swaps() && mod_safestart_offer(&o) && o.back.count == 2);
 
     // "Put my changes back": they run, so at the next start
     CHECK(mod_safestart_answer(0) == 1);
@@ -1351,6 +1358,28 @@ static void cannot_write(int how) {
     for (int i = 0; i < 3; i++) CHECK(!start() && without);
     disk_full = 0;
     settle();
+    // room again while a start goes on whose record wasn't written: the crashed setup on record doesn't become the good one
+    for (int asked = 0; asked < 2; asked++) {
+        good_start(), settle();
+        put("romfs-enabled.txt", "one\ntwo\nnew\n");
+        CHECK(!start());
+        crash_report("crash");
+        disk_full = how;
+        start_asked(asked ? SAFESTART_WITH : SAFESTART_USUAL);
+        CHECK(asked ? !without : without);
+        disk_full = 0;
+        settle();
+        CHECK(start() && !without && same("romfs-enabled.txt", "one\ntwo\n"));
+        CHECK(mod_safestart_answer(1) == 1);
+        settle();
+    }
+    // a run without mods whose record wasn't written: a mod switched in it never runs, so it isn't written down as if it did
+    good_start(), settle();
+    disk_full = how;
+    start_asked(SAFESTART_WITHOUT);
+    disk_full = 0;
+    put("romfs-enabled.txt", "one\ntwo\nnew\n");
+    CHECK(!switched());
 }
 // Files of ours that hold something else (a disk error, an edit): the game starts, with the player's own lists.
 static void damaged_files(void) {
@@ -1704,7 +1733,7 @@ int main(int argc, char **argv) {
     CHECK(!mod_safestart_offer(&o));
     CHECK(same("enabled.txt", "# Lua mods\ngood\nbadlua\n"));
     CHECK(same("romfs-enabled.txt", "tweaks\r\nbaddata\nbadlua\n"));
-    CHECK(reloads == 1 && rereads == 1);
+    CHECK(reloads == 1 && rereads == 1 && !page_rereads);
 
     // the next start begins with them (their Lua side waited for it) and crashes again: offered again; kept off
     CHECK(!start());
@@ -1779,7 +1808,7 @@ int main(int argc, char **argv) {
     asks_after_a_hang();
     held_files();
     cannot_write(1);   // a full disk
-    cannot_write(2);   // a read-only folder
+    cannot_write(2);   // a read-only folder, with logs that can be written
     damaged_files();
     menu_and_watch();
     records();

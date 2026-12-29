@@ -5,6 +5,7 @@
 #include "folder_json.h"
 #include "host.h"
 #include "mod_boot.h"
+#include "mod_data_pages.h"
 #include "mod_journal.h"
 #include "mod_id_rule.h"
 #include "mod_library.h"
@@ -929,6 +930,8 @@ static int read_kept(const char *what, uint64_t stamp, Keep *k) {
 enum { UNREAD_NONE, UNREAD_SETUP, UNREAD_ALL };
 static int g_unread_is;
 static Keep g_began;   // the setup this run began with, as it was kept then
+static int g_written;   // the record in mod-start.txt is this run's; else its write failed, and the one there says nothing about this run
+static int g_without;   // this run has no mods, also when its record couldn't say so
 
 // The run that hung is the start on record: a test run between them, which keeps no record, was another.
 static int hung_is(const SafeStartPaths *p, const SsState *st) { return p->hung && p->hung == st->start; }
@@ -1048,8 +1051,10 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
         st->now_setup = now.n && keep_write(path, &now) ? now.stamp : 0;
         if (!st->now_setup) rt_log("safe start: %s could not be written", path);
     }
+    g_written = 0;
     if (g_unread_is != UNREAD_ALL) {
-        if (!state_write(p->state_path, st)) {   // a full disk, or a folder nothing can be written to
+        g_written = state_write(p->state_path, st);
+        if (!g_written) {   // a full disk, or a folder nothing can be written to
             rt_log("safe start: %s could not be written", p->state_path);
             if (unknown && !without && asked != SAFESTART_WITH) {
                 // crashes can't be counted, so with the mods the game might never start again. The record can be an old one: of a start
@@ -1063,6 +1068,7 @@ int mod_safestart_run(const SafeStartPaths *p, int asked) {
     if (!without && !offered && g_unread_is != UNREAD_ALL) offered = still_open();
     keep_free(&g_began);
     g_began = now;   // empty when it isn't known
+    g_without = without;
     keep_free(&was);
     free(st), free(cur);
     if (offered) __atomic_store_n(&g_pending, 1, __ATOMIC_SEQ_CST);
@@ -1075,7 +1081,7 @@ static int state_change(const SafeStartPaths *p, int (*change)(SsState *st)) {
     if (!st) return 0;
     plat_mutex_lock(&g_state_lock);
     state_read(p->state_path, st);
-    const int ok = g_unread_is != UNREAD_ALL && st->have && change(st) && state_write(p->state_path, st);
+    const int ok = g_written && st->have && change(st) && state_write(p->state_path, st);
     plat_mutex_unlock(&g_state_lock);
     free(st);
     return ok;
@@ -1119,7 +1125,7 @@ int mod_safestart_loading(const SafeStartPaths *p) { return state_change(p, to_l
 // report of this run counts whenever it was written. Under g_state_lock.
 static int record_read(const SafeStartPaths *p, SsState *st) {
     char kind[64];
-    return st && !g_unread_is && state_read(p->state_path, st) && st->have && !st->without &&
+    return st && !g_without && !g_unread_is && state_read(p->state_path, st) && st->have && !st->without &&
            !crashed_since(p->crash_path, st->report_time, st->report_size, 0, kind, sizeof kind);
 }
 // now.txt first: a run that ends between the two leaves a record without its files, which never reads as a change.
@@ -1130,8 +1136,9 @@ static int record_write(const SafeStartPaths *p, SsState *st, Keep *now) {
     plat_file_mkdir_p(g_kept);
     if (!keep_write(path, now)) return rt_log("safe start: %s could not be written", path), 0;
     st->now_setup = now->stamp;
+    if (!g_written) st->start = p->now_s;   // the record was an older run's
     if (!state_write(p->state_path, st)) return rt_log("safe start: %s could not be written", p->state_path), 0;
-    return 1;
+    return g_written = 1;
 }
 static int record_switch(const SafeStartPaths *p) {
     SsState *st = (SsState *)calloc(1, sizeof *st);
@@ -1156,7 +1163,7 @@ static int record_switch(const SafeStartPaths *p) {
 static int record_came(const SafeStartPaths *p) {
     SsState *st = (SsState *)calloc(1, sizeof *st);
     int is = 0;
-    if (record_read(p, st)) {
+    if (g_written && record_read(p, st)) {
         st->starting = 1, st->switched = 1;
         is = state_write(p->state_path, st);
         rt_log("safe start: a mod comes in now that its library is made: watched again%s", is ? "" : " (not written down)");
@@ -1202,7 +1209,7 @@ static int record_setting(const SafeStartPaths *p, const char *id, const ModView
     char name[SS_ENTRY + 24];
     int bad = 0, is = 0;
     snprintf(name, sizeof name, F_SETTINGS "%s.ini", id);
-    if (record_read(p, st) && st->starting && set_mod(&st->now, id, 0) >= 0 && read_kept("now", st->now_setup, &now)) {
+    if (g_written && record_read(p, st) && st->starting && set_mod(&st->now, id, 0) >= 0 && read_kept("now", st->now_setup, &now)) {
         const KeepFile *f = keep_get(&now, name);
         char *text = f ? setup_text(name, &bad) : NULL;
         if (f && !bad && !same_file(name, f->text, text) && live_setting(page, f->text, text))
@@ -1241,7 +1248,7 @@ int mod_safestart_answer(int keep) {
         rt_log("safe start: %s can't be read, so nothing was put back", path);
         return -1;
     }
-    int ok = 1, failed = 0, back = 0, romfs = 0, bad = 0;
+    int ok = 1, failed = 0, back = 0, romfs = 0, pages = 0, bad = 0;
     g_unread[0] = 0;
     for (int i = 0; i < undo.n && !bad; i++)
         if (!strncmp(undo.f[i].name, "put/", 4)) free(setup_text(undo.f[i].name + 4, &bad));
@@ -1266,17 +1273,18 @@ int mod_safestart_answer(int keep) {
         } else {
             back = 1;
             romfs |= !strcmp(f->name + 4, "romfs-enabled.txt");
+            pages |= !strncmp(f->name + 4, F_SETTINGS, sizeof F_SETTINGS - 1);
         }
         free(now);
     }
     if (keep_get(&undo, "versions")) {   // they run now, so they change at the next start
-        back = 1;
         const char *t = keep_get(&undo, "versions")->text;
         int n, all = 0;
         for (; (t = strchr(t, '\n')); t++) all++;
         BackMod *m = back_mods(&undo, 1, &n);
         if (n < all) rt_log("safe start: %d of the %d mods that went back to the version before changed since; left as they are", all - n, all), ok = 0;
-        if (n && !back_put(m, n, 0)) rt_log("safe start: the newer versions can't be put back now"), ok = 0, failed = 1;
+        if (n && back_put(m, n, 0)) back = 1;
+        else if (n) rt_log("safe start: the newer versions can't be put back now"), ok = 0, failed = 1;
         free(m);
     }
     keep_free(&undo);
@@ -1287,6 +1295,7 @@ int mod_safestart_answer(int keep) {
     if (!failed) plat_file_delete(path);   // else it is offered again at the next start
     rt_log("safe start: the changes are back%s", ok ? "" : " (not every one)");
     mod_safestart_switched();   // what crashed before may come in now
+    if (pages) mod_data_pages_reread();
     if (romfs) romfs_mods_reload();
     modlib_reread_enabled();   // the F1 menu's Mods tab and the catalog follow the lists
     return ok;
