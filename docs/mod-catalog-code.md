@@ -44,7 +44,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_deps.c`, `mod_catalog_version.c` | what needs what, version ranges, the plan behind the box that asks |
 | `mod_catalog_features.c` | whether the code of our own mods works on this version of the game |
 | `mod_catalog_media.c`, `_paths.c`, `_remote.c` | picture limits and reading, paths, and the library's pictures by address |
-| `mod_language.c` | the line for a mod whose text is of one language only |
+| `mod_language.c`, `mod_oldver.c` | lines on a mod's page: text in one language only, data tables from an older version of the game |
 | `mod_catalog_text.c` | text, names and JSON for the catalog's files |
 | `mod_catalog_notes.c` | how the notes on a mod's own files read |
 | `mod_catalog_need.c`, `_queue.c`, `_many.c` | what comes along with a mod, the line of installs, several at once |
@@ -53,6 +53,9 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `mod_catalog_job.c` | installs, updates and removals: what the library does with a row, its texts, and the reasons it gives |
 | `mod_catalog_known.c` | mods that aren't for co-op and whose own files don't say so, by id, page and files |
 | `mod_catalog_running.c` | what runs in this start: a cheat for achievements, a mod that isn't for co-op |
+| `mod_file_list.c`, `mod_files.c` | Install from a file: the list, what a file is, installing it |
+| `mod_found.c`, `mod_catalog_found.c` | finds a mod's file in Downloads by size and SHA-256 |
+| `mod_name.c`, `mod_read.c` | a version in a file's name, and careful reading of files others can write |
 | `mod_library.c`, `mod_fetch.c` | the library's index, placing and removing mods, the `mods` folder |
 | `mod_catalog_restart.c` | what waits for a restart (switches, updates, the load order, settings read at the start), and the restart itself |
 | `mod_catalog_dump.c` | the list in the log, for tests |
@@ -68,6 +71,7 @@ The catalog is a window of our own and not a screen of the game's, because the g
 | `catalog_tutorial.cpp` | a mod's tutorial, opened by Show me how |
 | `catalog_covers.cpp` | loads covers and pictures on a thread, turns them into textures |
 | `catalog_queue.cpp`, `catalog_updates.cpp` | the strip of a running install with its questions, and the Updates list |
+| `catalog_file.cpp` | Install from a file: its button, its list and its questions |
 | `catalog_replace.cpp` | the question before a folder that may be the only copy is replaced |
 | `mods_page.cpp`, `catalog_folder.cpp` | F1 > Mods with its mods folder, the notes about that folder (there and in a box of the catalog), and the Load order tab |
 | `catalog_restart.cpp` | the restart bar and the question it asks with a save loaded |
@@ -199,6 +203,8 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 | `mod_catalog_queue_test.py`, `mod_catalog_news_test.py`, `mod_journal_test.py` | the line of installs, what is new in an update, going back. The last one ends the process at every step of a change |
 | `mod_catalog_running_test.py` | what counts as running: cheats, mods that aren't for co-op |
 | `mods_folder_test.py`, `mods_replace_test.py`, `mods_priority_test.py` | the mods folder, the question before a folder is replaced, the Load order tab |
+| `mod_archive_test.py`, `mod_layout_c_test.py`, `mod_file_list_test.py`, `mod_files_test.py`, `mod_found_test.py`, `mod_read_test.py` | archives and downloaded files. They hold damaged and hostile ones |
+| `mod_oldver_test.py`, `mod_language_test.py` | those lines on a mod's page |
 | `mod_catalog_deps_test.py` | dependencies, versions and what a switch brings along |
 | `mod_catalog_seen_test.py` | NEW and UPDATED |
 | `mod_catalog_media_test.py` | pictures |
@@ -212,4 +218,4 @@ Set `XCX_CLANG` to your `clang.exe` when it isn't on the path. **Without clang m
 
 No test looks at the picture itself, so do that, also at 1280 x 800 and with a controller only.
 [Testing a UI change](ui-testing.md) shows how to press buttons and take pictures with a script. `XCX_CATALOG_DUMP=1` writes
-every row and setting to the log ([testing.md](testing.md)).
+every row and setting to the log, and `XCX_CATALOG_DOWNLOADS` stands in for the Downloads folder ([testing.md](testing.md)).

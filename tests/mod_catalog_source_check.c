@@ -8,7 +8,7 @@
 // <mods folder>/lib.tsv holds the library's rows, one per line, tab separated:
 //   id kind enabled builtin over_limit group name author version description description_zh_hans
 //   [group_name source part includes homepage library part_names]   (library: letters, L in the library's index, U an
-//   update there, M listed but not installed from here (manual), W a newer version on its own page, S<bytes> its download's
+//   update there, M listed but not installed from here (manual), W a newer version on its own page, O its files are on its own page, S<bytes> its download's
 //   size, Q version 9 takes its place at the next start, B version 8, the one before, does, K version 8 is kept,
 //   H<version> the installed copy's version, last)
 // Commands, in order:
@@ -215,6 +215,12 @@ void modlib_snapshot(ModLibView *v) {
 const char *mod_fetch_ex(const char *url, const char *path, uint64_t max, FetchProgress progress, void *ctx, FetchJob *job) {
     (void)url, (void)path, (void)max, (void)progress, (void)ctx;
     return "offline";
+}
+int modlib_listed(const char *id, uint64_t size, ModLibListed *out, int cap) {   // <id>.listed: it has files on its own page
+    char path[1200];
+    snprintf(path, sizeof path, "%s/%s.listed", mods, id);
+    (void)size, (void)out;
+    return cap > 0 && plat_fs_kind(path) == PLAT_FS_FILE;
 }
 int modlib_requires(const char *id, char out[MODLIB_REQUIRES_CAP]) {   // <id>.requires in the mods folder
     char path[1200];
@@ -447,6 +453,7 @@ static void print_rows(void) {
         for (int b = 0; b < 14; b++)
             if (r->flags & 1u << b) snprintf(flags + strlen(flags), sizeof flags - strlen(flags), "%c", letters[b]);
         if (r->flags & CAT_F_UPDATE_PAGE) strcat(flags, "W");
+        if (r->flags & CAT_F_OWN_PAGE) strcat(flags, "O");
         if (r->flags & CAT_F_UPDATED) strcat(flags, "Y");
         char cats[200] = "";   // every category the row lists, primary first
         CatCategory cl[CAT_CATEGORY_COUNT];

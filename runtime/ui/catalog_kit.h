@@ -172,7 +172,8 @@ struct Hint {
     int spare = 0;           // without room for all: the hint with the highest goes first
 };
 // Hints that don't fit are left out: by spare, and the later one of two alike. The last, the way back, always shows.
-void footer(const Hint *hints, int n, float scale, bool pad);
+// right: room at its end that something else takes.
+void footer(const Hint *hints, int n, float scale, bool pad, float right = 0);
 
 // The device used last, for the caps: true once a pad button was pressed, false after a key or a mouse click. The menu's own
 // (menu_pad_last), which it keeps whatever is drawn: a window's caps are right in its first frame.

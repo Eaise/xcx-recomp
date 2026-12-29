@@ -99,6 +99,7 @@ enum {
     CAT_F_MANUAL = 1u << 13,      // Available, but downloaded from its homepage (the library can't fetch it)
     CAT_F_NO_FILES = 1u << 17,    // CAT_F_DATA by the list it is switched in, but it changes no game files
     CAT_F_UPDATE_PAGE = 1u << 18, // installed, with a newer version on its homepage only (the library can't fetch it)
+    CAT_F_OWN_PAGE = 1u << 19,    // installed, and the library only lists it: its files are on its homepage
     CAT_F_LISTED = 1u << 22,      // installed, and the library lists it (or its entry): once removed, its card stays as Available
     CAT_F_UPDATED = 1u << 23,     // installed, at a newer version than the player saw last (cat_row_seen); never with CAT_F_NEW
 };

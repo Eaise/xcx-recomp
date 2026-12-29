@@ -345,6 +345,8 @@ static void lib_origin(CatRow *r, const ModLibRow *lib, int available) {
     const char *page = !strncmp(lib->homepage, "https://", 8) ? lib->homepage : !strncmp(src, "https://", 8) ? src : "";
     snprintf(r->homepage, sizeof r->homepage, "%s", page);
     r->size = lib->size;
+    ModLibListed one;
+    if (!available && r->source == CAT_SRC_LIBRARY && page[0] && modlib_listed(lib->group[0] ? lib->group : lib->id, 0, &one, 1)) r->flags |= CAT_F_OWN_PAGE;
 }
 
 
@@ -805,7 +807,7 @@ static void build_group(Set *s, const ModLibView *lib, int first, const ModSnaps
     g->applies = CAT_APPLIES_LIVE;
     for (int i = 0; i < n; i++) {
         const CatRow *p = &parts[i];
-        g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE);
+        g->flags |= p->flags & (CAT_F_DATA | CAT_F_LUA | CAT_F_PENDING | CAT_F_UPDATE | CAT_F_UPDATE_PAGE | CAT_F_OWN_PAGE);
         g->on |= p->on;
         g->waits |= p->waits;
         g->saves_safe &= p->saves_safe;

@@ -148,6 +148,13 @@ static void host_of(const char *url, char *out, size_t cap) {
     snprintf(out, cap, "%.*s", (int)((port ? port : end) - host), host);
 }
 
+void cat_part_site(const CatRow *r, const char *page, char *out, size_t cap) {
+    char home[CAT_LINK];
+    host_of(page, out, cap);
+    host_of(r->homepage, home, sizeof home);
+    if (!strcasecmp(out, home) && cap) out[0] = 0;
+}
+
 void cat_row_site(const CatRow *r, char *out, size_t cap) {
     if (cap) out[0] = 0;
     if (r->source == CAT_SRC_NEXUS || r->source == CAT_SRC_GAMEBANANA) {

@@ -15,6 +15,14 @@ extern "C" {
 // Adds an install the player said yes to; turn_on: the mod and what it needs go on once they are here. 1 when it was added or is
 // in the queue already; 0 when the plan has nothing to download or can't be had, or the queue is full.
 int cat_queue_add(const CatGetPlan *plan, int turn_on);
+
+// The same for files the player downloaded (mod_files.h), one for each item of plan, as cat_own_plan and cat_own_files give them:
+// malloc'ed, and taken in any case. NULL: one of them is gone, which the note says. The files of an install that is in the queue are
+// not added twice, which the note says too; others of the same mod are. entry, name: the mod they are of. An update stays on or off
+// as it is.
+struct ModFile;
+int cat_queue_add_files(const CatGetPlan *plan, int turn_on, const char *entry, const char *name, struct ModFile *files);
+
 // Each frame of the menu's overlay, the catalog open or not; cheap while there is nothing to install. now: milliseconds.
 void cat_queue_tick(uint64_t now);
 
