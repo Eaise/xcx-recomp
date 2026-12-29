@@ -18,6 +18,7 @@ from pathlib import Path
 from tkinter import filedialog
 
 from . import mod_layout, mods, theme
+from . import play as plays
 from . import widgets as ui
 
 POLL_MS = 100
@@ -51,7 +52,8 @@ class ModsPage:
         self.opened = set()      # entries with parts the player opened
         p = self.look.px
         f = self.page = ui.Box(app.body, self.desk)
-        left, right = app.columns(f)
+        self.build_notice()
+        left, right = app.columns(f, row=1)
         self.head = app.group(left, 'ui.mods')
         if index:   # --mods-index: entries no one has checked, so say so above the list the whole time
             w = ui.Words(left, self.desk, tone=theme.CAUTION, font='small')
@@ -87,6 +89,23 @@ class ModsPage:
         if load:
             self.load()
         self.root.after(POLL_MS, self.poll)
+
+    def build_notice(self):
+        """Over the list the whole time: mods are looked after in the game now, and this tab goes away one day."""
+        p, on = self.look.px, theme.NOTICE_PLATE
+        self.notice = ui.Notice(self.page, self.desk)
+        self.notice.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, p(12)))
+        self.notice_words = {}
+        for id, tone, font in (('title', theme.NOTICE, 'text'), ('text', theme.TEXT, 'button'), ('way', theme.TEXT, 'button')):
+            w = self.notice_words[id] = ui.Words(self.notice.inner, self.desk, tone=tone, font=font, fill=on)
+            w.pack(fill='x', pady=(0 if id == 'title' else p(4), 0))
+        self.refresh_notice()
+
+    def refresh_notice(self):
+        """Only a finished build of this release is known to have the catalog."""
+        ready = plays.playable(self.dest, self.app.layout.release)
+        for id, w in self.notice_words.items():
+            w.set(text=self.cat('mods.catalog_' + ('way_build' if id == 'way' and not ready else id)))
 
     def first(self):
         """Where the cursor starts on the page. While the first list loads nothing here can take it: land() moves it."""
@@ -212,6 +231,7 @@ class ModsPage:
 
     def reopen(self):
         """The page is opened again: mods may have been put in the folder, or an update changed what fits."""
+        self.refresh_notice()
         if self.fetched:
             self.run(self.cat('mods.loading'), self.reload_now)
         else:
@@ -224,7 +244,7 @@ class ModsPage:
 
     def entry_state(self, e):
         """The state of an entry's own row: for one with parts installed, how many of them are on, of those installed, as
-        the game's Mods tab counts them (it knows only the installed ones)."""
+        the game counts them (it knows only the installed ones)."""
         have = [p for p in e.get('parts') or () if p['installed']]
         if not have:
             return self.state_text(e)
