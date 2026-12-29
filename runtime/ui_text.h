@@ -307,6 +307,50 @@ typedef enum {
     UI_CAT_RESTART_AFTER_SAVE, UI_CAT_RESTART_WITHOUT,   // its choices (and Cancel)
     UI_CAT_RESTART_WAITING, UI_CAT_RESTART_DONT,   // the bar while it waits for a save, and its button
     UI_CAT_RESTART_STARTING,    // the bar once it started
+    UI_CAT_SAFE_TITLE,   // the box's heading
+    UI_CAT_SAFE_MORE,      // "%s and %d more": the names shown, then how many more
+    UI_CAT_SAFE_OK,
+    UI_CAT_RESCUE_TITLE,
+    UI_CAT_RESCUE_NONE,      // asked for in the menu, on the command line or on the controller
+    UI_CAT_RESCUE_BY_KEY,    // left Shift was held
+    UI_CAT_RESCUE_KEPT,
+    UI_CAT_RESCUE_PLAY,      // the two answers
+    UI_CAT_RESCUE_WITH,
+    UI_CAT_RESCUE_FAILED,    // the game could not start again
+    UI_CAT_RESCUE_LINE,      // over the catalog's tabs and F1 > Mods while such a start lasts
+    UI_CAT_RESCUE_ON_NEXT,   // the head over the mods that are on, in place of "On now"
+    UI_CAT_RESCUE_WITHOUT,   // the last row of F1 > Mods in a start with mods
+    UI_CAT_RESCUE_WAITING,   // the restart bar while that restart waits for a save
+    UI_CAT_RESCUE_UNSAVED,   // a notice in the corner: a save was refused, as the saves could not be copied first
+    UI_CAT_RESCUE_SAFE_CHANGED,   // the safe start's box: what happened
+    UI_CAT_RESCUE_SAFE_GOOD,   // and what it did; then a row for each kind of change, its mods at the right
+    UI_CAT_RESCUE_SAFE_OFF,
+    UI_CAT_RESCUE_SAFE_UPDATED,   // mods whose files changed since: the old ones are gone
+    UI_CAT_RESCUE_SAFE_ON,
+    UI_CAT_RESCUE_SAFE_SETTINGS,
+    UI_CAT_RESCUE_SAFE_ORDER,
+    UI_CAT_RESCUE_SAFE_CHEATS,
+    UI_CAT_RESCUE_SAFE_AS_WAS,   // at the right of the load order
+    UI_CAT_RESCUE_SAFE_AS_WERE,   // and of the cheats
+    UI_CAT_RESCUE_SAFE_KEEP,   // the two answers
+    UI_CAT_RESCUE_SAFE_UNDO,
+    UI_CAT_RESCUE_SAFE_UNDONE,   // after the second
+    UI_CAT_RESCUE_SAFE_UNDONE_PARTLY,   // the same, when a file had changed meanwhile and was left as it is
+    UI_CAT_RESCUE_SAFE_BARE,   // a start without mods crashed as well
+    UI_CAT_RESCUE_SAFE_BARE_LOADING,   // the same, while a save was loading
+    UI_CAT_RESCUE_SAFE_BARE_REPORT,   // the line under both
+    UI_CAT_RESCUE_SAFE_BY_CRASHES,   // in place of RESCUE_NONE: the start is without mods by itself
+    UI_CAT_RESCUE_BACK,        // the row over "Restart without mods" in F1 > Mods, and the heading of what it says
+    UI_CAT_RESCUE_BACK_SAME,   // pressed: nothing differs
+    UI_CAT_RESCUE_BACK_NONE,   // pressed: no good setup is known
+    UI_CAT_RESCUE_SAFE_ASKED,  // the safe start's box in the start after it, in place of SAFE_CHANGED and SAFE_GOOD
+    UI_CAT_RESCUE_SAFE_ASKED_WHAT,
+    UI_CAT_QUEUE_SAFE_BACK,       // the safe start's box: the mods that went back
+    UI_CAT_HUNG_TITLE,   // the question after a start that hung, before any mod starts
+    UI_CAT_HUNG_WHAT,
+    UI_CAT_HUNG_WHY,
+    UI_CAT_HUNG_USUAL,   // the two answers
+    UI_CAT_HUNG_WITHOUT,
     // Why a mod of the library can't be installed here: beside a grayed Install
     UI_CAT_LIBRARY_UNMET,       // %s: the capability this game lacks or has off (docs/mod-state.md)
     UI_CAT_LIBRARY_NEWER,

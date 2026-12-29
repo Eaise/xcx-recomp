@@ -49,6 +49,7 @@
 //   or under a runtime owner that is always read (mod_state_owner).
 //
 // XCX_MOD_STATE=0 turns it all off (mod ids then reach the game's storage, as without this file).
+#include "mod_boot.h"
 #include "mod_state.h"
 #include "mod_variants.h"
 #include "mod_ids.h"
@@ -2658,6 +2659,7 @@ static int caps_published;   // mod_capabilities_publish has run: a later switch
 // read_capabilities), which can't know what a build has. Written whole through a temp file and a rename.
 static PlatMutex caps_file_lock = PLAT_MUTEX_INIT;
 static void caps_write(void) {
+    if (mod_boot_without_mods()) return;   // the mods folder stays as it is
     const char *dir = romfs_mods_dir();
     char path[1300];
     if (!dir || snprintf(path, sizeof path, "%s/capabilities.txt", dir) >= (int)sizeof path) return;

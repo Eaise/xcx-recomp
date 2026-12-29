@@ -28,6 +28,7 @@
 #include "ui/catalog_covers.h"
 #include "ui/catalog_folder.h"
 #include "ui/catalog_kit.h"
+#include "ui/catalog_mods_off.h"
 #include "ui/catalog_page.h"
 #include "ui/catalog_queue.h"
 #include "ui/catalog_restart.h"
@@ -1261,7 +1262,9 @@ bool catalog_window_draw(float scale) {
                 rt_log("catalog: tab %d", g_tab);
             }
         }
-        if (!catalog_queue_strip(scale)) catalog_restart_bar(scale, page);
+        // an install's strip takes the restart bar's place, but not that of the line of a start without mods, which stays above it
+        const bool off = mod_boot_without_mods() && catalog_restart_bar(scale, page);
+        if (!catalog_queue_strip(scale) && !off) catalog_restart_bar(scale, page);
         const float foot = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y + px(16, scale);
         if (page) page_tab(scale, pad, foot);
         else if (g_tab == TAB_CATALOG) catalog_tab(scale, pad, foot);
@@ -1490,7 +1493,7 @@ bool catalog_launch_pad(float scale, bool focus_first) {
     {   // the mods that are on (on_now_short), with a last row for all of them: A or a click opens a mod's page in the
         // catalog (B from there comes back to this row), X or a right click turns it off (through the confirm when
         // others need it); the row under the cursor shows its X cap and "Turn off"
-        ImGui::Dummy(ImVec2(w, look::group_head(dl, ImGui::GetCursorScreenPos(), w, menu_text(UI_CAT_PAD_ON), scale)));
+        ImGui::Dummy(ImVec2(w, look::group_head(dl, ImGui::GetCursorScreenPos(), w, menu_text(catalog_mods_off_on_head()), scale)));
         if (!n_on) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kit::kDim), "%s", menu_text(UI_CAT_PAD_NONE_ON));
         const float cols = w >= px(900, scale) ? 2 : 1, gap = px(10, scale), rw = floorf((w - gap * (cols - 1)) / cols);
         const float rh = ImGui::GetFrameHeight();

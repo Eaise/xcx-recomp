@@ -28,7 +28,7 @@ static Module *modules;      // under lock; never freed: a few files
 static int running, ending;  // a worker runs (written under lock); the game ends
 static int makes;            // 0: nothing is made in this run
 
-static void (*on_end)(void);   // wasm_make_init's; set before the first library
+static void (*on_end)(int made);   // wasm_make_init's; set before the first library
 static int stopping(void) { return __atomic_load_n(&ending, __ATOMIC_ACQUIRE); }
 
 // ---- mods-built/ after a run that ended in the middle, or another version of the game: work folders of processes that are gone, notes this
@@ -241,13 +241,13 @@ static void worker(void *none) {
         m->look = 0;
         plat_mutex_unlock(&lock);
 
-        int ok = 1;
+        int ok = 1, now = 0;   // now: made in this run
         why[0] = 0;
         if (!cut) ok = again || say(why, "The PC is out of memory.");
         else if (again ? other_compiler(w, sha) : !wasm_lib_there(sha)) {
             const uint64_t t0 = plat_now_ms();
             ok = make(w, path, sha, why);
-            made |= ok;
+            made |= ok, now = ok;
             if (ok) rt_log("wasm mods: %s: made ready in %.1f s", brief(path), (double)(plat_now_ms() - t0) / 1000);
             else if (!stopping()) rt_log("wasm mods: %s: %s%s", brief(path), again ? "not made again with the new compiler: " : "", why);
         }
@@ -258,7 +258,7 @@ static void worker(void *none) {
         plat_mutex_unlock(&lock);
         if (same) {
             romfs_mods_reload(), romfs_mods_check_files();   // the mods are judged again, now
-            if (on_end) on_end();                            // then their scripts
+            if (on_end) on_end(now);                         // then their scripts
         }
         plat_mutex_lock(&lock);
     }
@@ -365,7 +365,7 @@ static void again(const char *dir) {
     plat_mutex_unlock(&lock);
 }
 
-void wasm_make_init(int on, void (*ended)(void)) {
+void wasm_make_init(int on, void (*ended)(int made)) {
     on_end = ended;
     static const RomfsModsBuilder b = {state, again};
     makes = on;
