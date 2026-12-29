@@ -12,6 +12,8 @@
 
 static CatGetPlan g_one;   // the plan of the mod being looked at
 static int g_unknown;      // a size isn't known
+static int g_goes[CAT_MODS_MAX], g_goes_n;   // the rows that go on with a collection or a setup, as far as it is planned
+static int g_rival;        // the one of them that the mod being looked at clashes with, or -1
 
 static int comes(const CatGetMany *m, int row) {
     for (int i = 0; i < m->comes_n; i++)
@@ -48,11 +50,29 @@ static const char *goes_off_too(const CatDiff *d) {
     return NULL;
 }
 
-// Row can be had and turned on, with something to download and nothing that goes off besides.
+static void goes(int row) {
+    for (int i = 0; i < g_goes_n; i++)
+        if (g_goes[i] == row) return;
+    if (row >= 0 && g_goes_n < CAT_MODS_MAX) g_goes[g_goes_n++] = row;
+}
+// What g_one turns on, against all that goes on already: cat_get_plan only knows the mods that are on now.
+static int rival(void) {
+    for (int i = 0; i < g_one.n; i++) {
+        const int row = cat_find(g_one.item[i].id);
+        for (int k = 0; row >= 0 && k < g_goes_n; k++)
+            if (cat_rows_clash(row, g_goes[k])) return g_goes[k];
+    }
+    return -1;
+}
+// Row can be had and turned on, with something to download and nothing that goes off besides. d: the setup it is for, or NULL.
 static int helps(CatGetMany *m, int row, const CatDiff *d) {
+    g_rival = -1;
+    if (row < 0 || !cat_get_plan(row, &g_one) || !g_one.fetch || goes_off_too(d)) return 0;
     // what stops it from going on is counted from the mods that are on now: a setup that turns some off may make the room
-    return row >= 0 && cat_get_plan(row, &g_one) && g_one.fetch && !goes_off_too(d) && (!g_one.on_why[0] || has(d, CATD_TURN_OFF, NULL)) &&
-           put(m, row);
+    if (g_one.on_why[0] && !has(d, CATD_TURN_OFF, NULL)) return 0;
+    if ((g_rival = rival()) >= 0 || !put(m, row)) return 0;
+    for (int i = 0; i < g_one.n; i++) goes(cat_find(g_one.item[i].id));
+    return 1;
 }
 
 // Why helps said no to the mod id, asked for at range; fits: its row in the library is at such a version, and g_one is its plan.
@@ -76,6 +96,8 @@ static void why_not(const char *id, const char *range, int fits, const CatDiff *
     } else if (g_one.cant_id[0]) {
         snprintf(needs, sizeof needs, menu_text(UI_CAT_P_NEEDS_FIRST), g_one.cant_name);
         snprintf(out, cap, "%s: %s", needs, g_one.cant_why);
+    } else if (g_rival >= 0) {
+        snprintf(out, cap, menu_text(UI_CAT_QUEUE_NO_OFF), cat_row(g_rival)->name);
     } else if (goes_off_too(d)) {
         snprintf(out, cap, menu_text(UI_CAT_QUEUE_NO_OFF), cat_row(cat_find(goes_off_too(d)))->name);
     } else {
@@ -85,7 +107,8 @@ static void why_not(const char *id, const char *range, int fits, const CatDiff *
 
 void cat_collection_get(const CatCollection *c, CatCollectionPlan *plan, CatGetMany *out) {
     memset(out, 0, sizeof *out);
-    g_unknown = 0;
+    g_unknown = g_goes_n = 0;
+    for (int i = 0; i < plan->turn_on_count; i++) goes(plan->turn_on[i]);
     int kept = 0;
     for (int i = 0; i < plan->missing_count; i++) {
         const CatCollectionMod *mod = &c->mods[plan->missing[i]];
@@ -126,8 +149,10 @@ static int asked_for(const CatGetMany *m, const char *id) {
 
 void cat_profile_get(const CatProfile *p, CatDiff *d, CatGetMany *out) {
     memset(out, 0, sizeof *out);
-    g_unknown = 0;
+    g_unknown = g_goes_n = 0;
     if (!has(d, CATD_NOT_INSTALLED, NULL) && !has(d, CATD_BLOCKED, NULL)) return;
+    for (int i = 0; i < d->count; i++)
+        if (d->e[i].kind == CATD_TURN_ON) goes(d->e[i].row);
     for (int i = 0; i < d->count; i++) {
         CatDiffEntry *e = &d->e[i];
         char range[CAT_VERSION];

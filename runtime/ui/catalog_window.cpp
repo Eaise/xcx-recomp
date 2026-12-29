@@ -1118,6 +1118,7 @@ static void window_closed(void) {
 void catalog_window_show(bool attention, CatalogFrom from) {
     g_shown = true;
     g_tab = TAB_CATALOG;
+    cat_source_install();   // --mod-catalog comes here without a look at F1 > Mods or F1 > Game
     cat_showing();
     g_from = from;
     g_focus = -1;

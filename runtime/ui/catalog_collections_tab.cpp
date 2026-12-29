@@ -68,7 +68,8 @@ bool entered(int *last_frame) {
 // ---- the shelves
 
 static int g_last_frame = -10;
-static uint64_t g_scanned = ~0ull;    // the rows' generation the shelves were read at
+static uint64_t g_scanned = ~0ull;    // the rows' generation the shelves were last looked at
+static uint32_t g_read_for;           // the installed mods and the language their files were read for; 0: read them again
 static int g_cursor;                  // the card under the cursor
 static bool g_place_cursor;           // put the keyboard / pad cursor on it this frame
 static char g_ask[CAT_ID];            // the collection the confirm is about, by id: a new scan can move its place
@@ -88,7 +89,7 @@ static char g_done_of[CAT_ID];      // the collection it speaks of
 // What A and X do on the card under the cursor, worked out again when the cursor, the rows or the notes change.
 static struct { bool known, a_off, x_off; int card; } g_does;
 
-void collections_tab_opened(void) { g_last_frame = -10, g_scanned = ~0ull, g_done_until = 0, g_does.known = false; }
+void collections_tab_opened(void) { g_last_frame = -10, g_scanned = ~0ull, g_read_for = 0, g_done_until = 0, g_does.known = false; }
 
 const char *collections_tab_hint(void) { return !cat_collection_count() ? NULL : menu_text(g_does.known && g_does.a_off ? UI_MODS_TURN_OFF : UI_CAT_SETS_TURN_ON); }
 const char *collections_tab_hint_x(void) { return g_does.known && g_does.x_off ? menu_text(UI_MODS_TURN_OFF) : NULL; }
@@ -126,11 +127,33 @@ static void look_at_card(void) {
     g_does.a_off = on && !more, g_does.x_off = on && more;
 }
 
+// Which mods are here, at which version, and the menu's language: what the collection files depend on. Never 0.
+static uint32_t installed_now(void) {
+    uint32_t h = 2166136261u;
+    const auto add = [&h](const char *s) {
+        do h = (h ^ (unsigned char)*s) * 16777619u; while (*s++);
+    };
+    add(menu_lang());
+    for (int i = 0; i < cat_count(); i++) {
+        const CatRow *r = cat_row(i);
+        if (!(r->flags & CAT_F_AVAILABLE)) add(r->id), add(r->version);
+    }
+    return h ? h : 1;
+}
+
+// The rows are built again every few seconds while the menu is open (mod_catalog_source.c). The files are read when the tab is
+// entered and when a mod came, went or changed its version; else only the catalog's own collections follow the rows.
 static void scan(void) {
     if (g_scanned == cat_generation()) return;
     g_scanned = cat_generation();
     g_does.known = false;
     cat_collection_notes_watch();
+    const uint32_t now = installed_now();
+    if (g_read_for == now) {
+        cat_collections_finish();
+        return;
+    }
+    g_read_for = now;
     const char *dir = romfs_mods_dir();
     // the test key XCX_CATALOG_COLLECTIONS=<mods folder> reads the shelves from there, so pictures can show shipped
     // collections without a mod that carries one in the player's folder
@@ -154,7 +177,6 @@ static const char *cover_path(const CatCollection *c, char *out, size_t cap) {
     out[0] = 0;
     if (c->cover[0] && c->folder[0]) {
         snprintf(out, cap, "%s/%s", c->folder, c->cover);
-        if (plat_file_size(out) <= 0) out[0] = 0;
     }
     return out;
 }
@@ -315,6 +337,14 @@ static void drop_coming(CatIdList *ids) {
     ids->count = kept;
 }
 
+enum { REASONS = 5 };   // mods named with a reason of their own: the box has no scroll bar
+static void more_of(int left, ImU32 col) {
+    if (left <= 0) return;
+    char line[64];
+    snprintf(line, sizeof line, menu_text(UI_CAT_SETUP_MORE), "...", left);
+    kit::centered(line, col);
+}
+
 static void confirm(float scale) {
     if (g_want_box) ImGui::OpenPopup("##cat_coll"), g_want_box = false;
     if (!kit::box_begin("##cat_coll", 860, scale)) return;
@@ -369,7 +399,6 @@ static void confirm(float scale) {
         int left = 0, shown = 0;   // not installed: a line each, with why the library can't help
         for (int i = 0; i < g_plan.missing_count; i++) left += !cat_collection_other_version(c, g_plan.missing[i]);
         if (left) kit::centered(menu_text(UI_CAT_P_NOT_INSTALLED), look::kLabel);
-        enum { REASONS = 5 };
         for (int i = 0; i < g_plan.missing_count && shown < REASONS; i++) {
             if (cat_collection_other_version(c, g_plan.missing[i])) continue;
             const char *id = c->mods[g_plan.missing[i]].id, *why = g_plan.missing_why[i];
@@ -379,11 +408,7 @@ static void confirm(float scale) {
             kit::centered(line, look::kDisabled);
             shown++;
         }
-        if (left > shown) {
-            char line[64];
-            snprintf(line, sizeof line, menu_text(UI_CAT_SETUP_MORE), "...", left - shown);
-            kit::centered(line, look::kDisabled);
-        }
+        more_of(left - shown, look::kDisabled);
         if (left) ImGui::Spacing();
         {   // installed at a version it doesn't take
             char line[768] = "";
@@ -402,11 +427,12 @@ static void confirm(float scale) {
         }
         if (g_plan.skipped_count) {
             kit::centered(menu_text(UI_CAT_SETS_CANT), look::kLabel);
-            for (int i = 0; i < g_plan.skipped_count; i++) {
+            for (int i = 0; i < g_plan.skipped_count && i < REASONS; i++) {
                 char line[CAT_NAME + CAT_WHY + 4];
                 snprintf(line, sizeof line, "%s: %s", cat_row(g_plan.skipped[i])->name, g_plan.skipped_why[i]);
                 kit::centered(line, kit::kHealthBlocked);
             }
+            more_of(g_plan.skipped_count - REASONS, kit::kHealthBlocked);
             ImGui::Spacing();
         }
     }
@@ -495,7 +521,7 @@ static void draw_done(void) {
 void collections_tab(float scale, bool pad, float foot) {
     (void)pad;
     const bool fresh = cattab::entered(&g_last_frame);
-    if (fresh) g_scanned = ~0ull, g_place_cursor = true, g_done_until = 0;
+    if (fresh) g_scanned = ~0ull, g_read_for = 0, g_place_cursor = true, g_done_until = 0;
     scan();
     const int n = cat_collection_count();
     installed_too(fresh);
@@ -519,7 +545,10 @@ void collections_tab(float scale, bool pad, float foot) {
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
         ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
-        if (g_place_cursor && i == g_cursor) ImGui::SetKeyboardFocusHere();
+        if (g_place_cursor && i == g_cursor) {   // shown too: opened by --mod-catalog, nothing was pressed that would show it
+            ImGui::SetKeyboardFocusHere();
+            ImGui::SetNavCursorVisible(true);
+        }
         // labeled with its name, so scripted tests press it by that name
         char label[192];
         snprintf(label, sizeof label, "%s###shelf", c->name);

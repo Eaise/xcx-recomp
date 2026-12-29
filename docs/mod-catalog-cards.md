@@ -299,7 +299,7 @@ Write `id` as you would a mod's id. The entries of `mods` are written as in `dep
 Turning a collection on turns on the listed mods that are off, with what they need, after one question. It never turns
 anything off and never changes a setting. Listed mods that aren't installed can be downloaded in the same step when the library
 has them, or the player turns on only what is there. When two collections share an id, the one from the first mod by id wins,
-and the log names the other.
+and the log names the other. The ids `technooerba-core` and `classic-xenoblade-x` are the catalog's own.
 
 A mod can be nothing but collections: a `mod.json` with its `id`, `name` and card, and the `collections/` folder beside it.
 

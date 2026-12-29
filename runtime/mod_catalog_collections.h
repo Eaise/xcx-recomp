@@ -14,6 +14,7 @@ extern "C" {
 
 #define CATC_FORMAT 1
 #define CATC_MAX 128            // collections the catalog lists, its own ones included
+#define CATC_OWN 2              // of them, the places kept for its own ones
 #define CATC_MODS 64            // mods one collection lists
 #define CATC_PER_MOD 4          // collections/<id>.json files read per mod
 #define CATC_CLASSIC_ID "classic-xenoblade-x"   // the catalog's own collection of every Classic mod
@@ -36,7 +37,7 @@ typedef struct {
 // for a mods folder whose subfolders are the mods.
 void cat_collections_reset(void);
 void cat_collections_add_folder(const char *mod_id, const char *folder);
-void cat_collections_finish(void);
+void cat_collections_finish(void);   // again by itself when only the rows changed: no file is read
 void cat_collections_scan(const char *mods_dir);
 int cat_collection_count(void);
 const CatCollection *cat_collection(int i);      // shipped ones by name, then the catalog's own; good until the next scan

@@ -657,6 +657,18 @@ static void for_a_collection(void) {
     CHECK(!cat_queue_collection_on(of_it, &went_on), "told once");
     CHECK(watched == 3, "older notes are looked at before each");
 
+    // what goes on with the same yes counts as on: one that is here, and one from the library
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    shelf.mod_count = 0, memset(&on_plan, 0, sizeof on_plan);
+    shelf_of("here", ""), shelf_of("foe", ""), shelf_of("pack", ""), shelf_of("late", "");
+    on_plan.turn_on[on_plan.turn_on_count++] = cat_find("here");
+    for (int i = 1; i < 4; i++) on_plan.missing[on_plan.missing_count++] = i;
+    cat_collection_get(&shelf, &on_plan, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    CHECK(on_plan.missing_count == 2 && on_plan.missing[0] == 1 && on_plan.missing[1] == 3, "the two that clash stay out");
+    SAYS(on_plan.missing_why[0], "turns off here");
+    SAYS(on_plan.missing_why[1], "turns off cam");
+
     three(), mine("lens", "1", 1), needs("pack", "lens", "");   // a need that was on, and one that is refused
     static const CatSource source = {.take = source_take, .set_on = source_set_on};
     g_source = &source, noted[0] = 0;
@@ -767,6 +779,16 @@ static void for_a_setup(void) {
     CHECK(orders == 2 && !order_n, "once for each that the order names, and none is kept after");
     SAYS(ordered, "other pack was");
     SAYS(note_of(), "");
+
+    // two that clash with what goes on with the setup, here or from the library, stay out
+    three(), mine("here", "1", 0), avail("foe", "1"), clashes_with("foe", "here"), avail("late", "1"), clashes_with("cam", "late");
+    diff.count = 0, differs(CATD_TURN_ON, "here");
+    static const char *const three_of[] = {"foe", "pack", "late"};
+    for (int i = 0; i < 3; i++) differs(CATD_NOT_INSTALLED, three_of[i]);
+    CatProfile clash = {0};
+    cat_profile_get(&clash, &diff, &many);
+    SAYS(rows_of(many.row, many.n), "pack");
+    SAYS(kinds_of(CATD_NOT_INSTALLED), "foe: turns off here; late: turns off cam");
 
     // rows built again between the question and the answer: the ids count
     three(), diff.count = 0, differs(CATD_NOT_INSTALLED, "other"), cat_profile_get(&p, &diff, &many);
