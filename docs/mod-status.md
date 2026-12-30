@@ -18,10 +18,10 @@ The lines come from runtime code: a feature that belongs to a mod (a built-in mo
 ```c
 #include "mod_status.h"
 
-// a text the feature adds to ui_text.h, in every menu language: "Level %d, %d points to the next"
-const int32_t args[2] = {level, points};
-mod_status_set("classic-blade", UI_MODS_STATUS_BLADE_LEVEL, args, 2);
-mod_status_clear("classic-blade");   // nothing to say any more
+// a text of ui_text.h, in every menu language: "%d of %d parts on". Name one of your own UI_MODS_STATUS_...
+const int32_t args[2] = {on, parts};
+mod_status_set("my-mod", UI_MODS_STATE_PARTS, args, 2);
+mod_status_clear("my-mod");   // nothing to say any more
 ```
 
 - **`mod_status_set(mod_id, text, args, nargs)`** sets the mod's line. `mod_id` is the name of the mod's folder

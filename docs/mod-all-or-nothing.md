@@ -8,7 +8,7 @@ mod and no idea why.
 A mod opts out of that with two keys in its `mod.json` ([mod-state.md](mod-state.md)):
 
 ```json
-{ "id": "classic.ending", "version": "1", "all_or_nothing": true, "game_versions": ["2.0.0"] }
+{ "id": "my-mod", "version": "1", "all_or_nothing": true, "game_versions": ["2.0.0"] }
 ```
 
 - **`all_or_nothing`**: `true` or `false` (the default). With `true`, every file of the mod is checked against the
@@ -72,7 +72,7 @@ mod's `requires` and its numbers (`mod_strict.c`):
   game, so none of it is used." followed by the first file and why (and how many more). **The mod's page** gives that
   file and why, under **Compatibility**. For another game version both say
   "On, not applied: made for game version 1.0.1; this game is 2.0.0".
-- **A start notice**: a line in the top left corner once the title screen or the world is up ("Mod Classic: Ending was
+- **A start notice**: a line in the top left corner once the title screen or the world is up ("Mod Traveling Cook was
   not applied. Its row in Mods in the F1 menu says why."), for 20 seconds or until the F1 menu opens. It
   shows once per build and set of such mods (`mods/mod-notice.txt`, reset when every mod fits again), so the player
   sees it after the update that caused it, not at every start.
