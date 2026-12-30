@@ -623,6 +623,13 @@ class NotesTest(unittest.TestCase):
             self.assertFalse(ships({'GITHUB_REF_NAME': 'release-0.2', 'GITHUB_REF_TYPE': 'branch'}, None))
             self.assertFalse(ships(clean, ['test-0.2.1-rc1']))
             self.assertFalse(ships(clean, []))
+            (root / 'VERSION').write_text('0.3.0-rc1\n')           # a release candidate: its tag is test-<VERSION>
+            self.assertTrue(ships({'GITHUB_REF_NAME': 'test-0.3.0-rc1', 'GITHUB_REF_TYPE': 'tag'}, None))
+            self.assertTrue(ships(clean, ['test-0.3.0-rc1']))
+            self.assertFalse(ships({'GITHUB_REF_NAME': 'test-0.3.0-rc2', 'GITHUB_REF_TYPE': 'tag'}, None))
+            self.assertFalse(ships({'GITHUB_REF_NAME': 'test-fixes', 'GITHUB_REF_TYPE': 'tag'}, None))
+            self.assertFalse(ships({'GITHUB_REF_NAME': 'v0.3.0', 'GITHUB_REF_TYPE': 'tag'}, None))
+            (root / 'VERSION').write_text('0.2.1\n')
             (root / 'release-notes.json').unlink()
             self.assertFalse(ships({'GITHUB_REF_NAME': 'v0.2.1', 'GITHUB_REF_TYPE': 'tag'}, None))
 

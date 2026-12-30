@@ -686,8 +686,8 @@ For a release (which branch, and what goes into a patch: [releasing.md](releasin
    gathered files ([changelog/README.md](../changelog/README.md)). Commit `release-notes.json` with the rest: the
    packages built from the tag carry it, and Setup's cleanup step writes `whats-new.json` into the game folder from it
    (`installer/whats_new.py`). A release without the file, or with an older release's file, still builds and installs
-   as before: Setup writes no `whats-new.json` for a version the notes do not match. Test builds (`test-*` tags) carry
-   no notes.
+   as before: Setup writes no `whats-new.json` for a version the notes do not match. A release candidate's own
+   tag (`test-X.Y.Z-rcN`) carries its notes the same way; other test builds (`test-*` tags) carry none.
 2. Tag that commit `v<VERSION>` and push the tag. A tag that differs from `VERSION` stops the run. A passing run
    creates a draft release with the three packages and generated notes; put the printed notes above them, with an empty
    line between the two, and edit.
