@@ -1,6 +1,7 @@
 # XCX Recomp
 
 <a href="https://recomplauncher.com/game/xcx-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+<a href="https://discord.gg/AHdrBzVWJs"><img alt="Join our Discord" src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" height="48"></a>
 
 **XCX Recomp** is a static recompilation of *Xenoblade Chronicles X: Definitive Edition* (Nintendo Switch, 2025) into a native x86-64 application for Windows and Linux ([docs/architecture.md](docs/architecture.md)). It is a fork of [TotK Recomp](https://github.com/valentderah/totk-pc-recomp) by Valiantsin Dzerakh.
 
@@ -16,6 +17,9 @@ default (30 to 360 in the settings; above 60 is experimental).
 
 Report problems as issues, following [CONTRIBUTING.md](CONTRIBUTING.md). Ideas and feature requests go to
 [Discussions > Ideas](https://github.com/jmars125/xcx-recomp/discussions/categories/ideas).
+
+Want to try new versions early? Test builds are announced in #testing on [our Discord](https://discord.gg/AHdrBzVWJs); pick
+*New test builds* under *Channels & Roles* to get a ping for each one. #help is there for questions about setup and mods.
 
 ## Features
 
