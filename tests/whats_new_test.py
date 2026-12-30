@@ -50,9 +50,10 @@ Mods load from subfolders.
 also: 30 save slots
 setting: XCX_MENU_LANG
 Ten to a page
-also: Target Lines
+mod: Library Mod
 opens: mod:target-lines
-Lines show who aims at whom
+by: Someone
+From the mod library
 also: Faster loads
 About a second shorter
 '''
@@ -69,12 +70,22 @@ class Release:
         for name, text in files.items():
             (self.dir / name).write_text(text, encoding='utf-8')
         self.notes = self.base / 'release-notes.json'
+        self.mods = self.base / 'mods'
+        self.mods.mkdir()
+
+    def mod(self, id, name='A Mod', card=None, **more):
+        """A mod that ships with the release, as tools/data/builtin-mods has them."""
+        d = self.mods / id
+        d.mkdir(exist_ok=True)
+        card = {'tagline': 'Does a thing.', 'author': 'Someone', 'cover': 'pictures/cover.jpg'} if card is None else card
+        (d / 'mod.json').write_text(json.dumps({'id': id, 'card': {**card, **more}}), encoding='utf-8')
+        (d / 'library.ini').write_text(f'name = {name}\nversion = 1.0.0\n', encoding='utf-8')
 
     def release(self, version='0.2.1', out=None):
         err = out if out is not None else io.StringIO()
         with redirect_stdout(io.StringIO()), redirect_stderr(err):
             return gc.main(['--release', version, '--dir', str(self.dir), '--changelog', str(self.base / 'CHANGELOG.md'),
-                            '--notes', str(self.notes)])
+                            '--notes', str(self.notes), '--mods', str(self.mods)])
 
     def install(self, release='0.2.1+973c626', dev=False, carry=True):
         """Setup on a folder: the release folder holds the notes when carry, the game folder is returned."""
@@ -119,8 +130,9 @@ class NotesTest(unittest.TestCase):
             {'title': 'Mod folders', 'text': 'Mods load from subfolders.', 'setting': '', 'opens': 'catalog'}])
         self.assertEqual(got['also'], [
             {'title': '30 save slots', 'text': 'Ten to a page', 'setting': 'XCX_MENU_LANG', 'opens': ''},
-            {'title': 'Target Lines', 'text': 'Lines show who aims at whom', 'setting': '', 'opens': 'mod:target-lines'},
             {'title': 'Faster loads', 'text': 'About a second shorter', 'setting': '', 'opens': ''}])
+        self.assertEqual(got['mods'], [{'id': 'target-lines', 'name': 'Library Mod', 'tagline': 'From the mod library',
+                                        'author': 'Someone', 'cover': '', 'text': {}}])
 
     def test_a_candidate_leaves_the_files_for_its_release(self):
         with Release(dict(FRAGMENTS, **{'highlights.md': HIGHLIGHTS})) as r:
@@ -145,7 +157,7 @@ class NotesTest(unittest.TestCase):
     def test_notes_from_before_the_notice_and_the_small_items(self):
         old = {'version': '0.2.1', 'highlights': [{'title': 'T', 'text': 't', 'setting': 'XCX_A', 'picture': 'x.png'}],
                'sections': [], 'contributors': ['B', 'A']}
-        self.assertEqual(whats_new.clean(old), {'version': '0.2.1', 'also': [], 'sections': [], 'contributors': ['B', 'A'],
+        self.assertEqual(whats_new.clean(old), {'version': '0.2.1', 'also': [], 'mods': [], 'sections': [], 'contributors': ['B', 'A'],
                                                 'highlights': [{'title': 'T', 'text': 't', 'setting': 'XCX_A', 'opens': ''}]})
         for notice in (7, [], {}, {'title': ' '}, {'text': 'no title'}):
             self.assertNotIn('notice', whats_new.clean(dict(old, notice=notice)))
@@ -162,7 +174,7 @@ class NotesTest(unittest.TestCase):
 
     def test_a_bad_highlights_file_is_refused_before_anything_is_written(self):
         cases = {
-            'Bloom\n': 'line 1: a block starts with one of: notice: <title>, card: <title>, also: <title>',
+            'Bloom\n': 'line 1: a block starts with one of: notice: <title>, card: <title>, also: <title>, mod: <title>',
             'card:\nText\n': 'line 1: "card:" needs a title',
             'card: Bloom\n': 'line 1: "Bloom" has no text',
             'card: Bloom\nsetting: bloom\nText\n': 'line 2: setting: takes a settings key',
@@ -181,7 +193,15 @@ class NotesTest(unittest.TestCase):
             'notice: Read this\nsetting: XCX_A\nText\n': 'line 2: a notice has no button',
             'notice: A\nx\nnotice: B\nx\n': '2 "notice:" blocks; the window shows 1 at most',
             'card: T\nx\n' * 4: '4 "card:" blocks; the window shows 3 at most',
-            'also: T\nx\n' * 13: '13 "also:" blocks; the window shows 12 at most',
+            'also: T\nopens: mod:a\nx\n': 'line 2: a mod is no small item',
+            'mod: T\nby: A\nx\n': 'line 1: "T" needs "opens: mod:<id>"',
+            'mod: T\nopens: mod:a\nx\n': 'line 1: "T" needs "by: <author>"',
+            'mod: T\nopens: catalog\nby: A\nx\n': 'line 2: a mod takes "opens: mod:<id>"',
+            'mod: T\nsetting: XCX_BLOOM\nby: A\nx\n': 'line 2: a mod takes "opens: mod:<id>"',
+            'mod: T\nopens: mod:a\nby: A\nby: B\nx\n': 'line 4: "by:" twice',
+            'mod: T\nopens: mod:a\nby: A\nx\nmod: U\nopens: mod:a\nby: A\nx\n': 'line 5: mod:a twice',
+            'mod: T\nopens: mod:a\nby: A\n' + '\u20ac' * 54 + '\n': '162 bytes of text; 160 at most',
+            'mod: T\nopens: mod:a\nby: ' + 'A' * 65 + '\nx\n': 'an author of 65 bytes; 64 at most',
             'also: T\n' + 'x' * 81 + '\n': '81 characters of text; 80 at most for "also:"',
             'card: ' + 'T' * 61 + '\nx\n': 'a title of 61 characters; 60 at most',
         }
@@ -206,7 +226,83 @@ class NotesTest(unittest.TestCase):
     def test_the_window_takes_what_the_file_may_hold(self):
         header = (ROOT / 'runtime' / 'update_check.h').read_text(encoding='utf-8')
         self.assertIn(f'#define UPD_WN_CARDS {gc.BLOCKS["card"][0]} ', header)
-        self.assertIn(f'#define UPD_WN_ALSO {gc.BLOCKS["also"][0]} ', header)
+        for key, most in gc.MOD_BYTES.items():
+            self.assertRegex(header, rf'\b{key}\[{most + 1}\]')
+        self.assertIn(f'name[{gc.MOD_BYTES["name"] + 1}], tagline[{gc.MOD_BYTES["tagline"] + 1}]; }} UpdModText;', header)
+
+    def test_any_number_of_small_items(self):
+        with Release(dict(FRAGMENTS, **{'highlights.md': 'also: T\nx\n' * 60})) as r:
+            self.assertEqual(r.release(), 0)
+            self.assertEqual(r.install()[0], 'written')
+            self.assertEqual(len(json.loads(r.install()[1].read_text(encoding='utf-8'))['also']), 60)
+
+    def test_new_mods_are_the_shipped_ones_no_earlier_release_had(self):
+        with Release(FRAGMENTS) as r:
+            r.mod('b-mod', 'Beta', text={'zh-Hans': {'name': 'N', 'tagline': 'T', 'points': ['p']}, 'de': {'points': ['p']}})
+            r.mod('a-mod', 'alpha')
+            r.mod('shared', 'Shared', library=True)
+            self.assertEqual(r.release('0.3.0'), 0)
+            got = json.loads(r.install('0.3.0')[1].read_text(encoding='utf-8'))
+            self.assertEqual(got['mods'], [
+                {'id': 'a-mod', 'name': 'alpha', 'tagline': 'Does a thing.', 'author': 'Someone', 'cover': 'pictures/cover.jpg', 'text': {}},
+                {'id': 'b-mod', 'name': 'Beta', 'tagline': 'Does a thing.', 'author': 'Someone', 'cover': 'pictures/cover.jpg',
+                 'text': {'zh-Hans': {'name': 'N', 'tagline': 'T'}}}])
+            # the next release: only what came since; a candidate and its release list the same; the earlier one keeps its own
+            r.mod('c-mod', 'Gamma')
+            for version in ('0.4.0-rc1', '0.4.0'):
+                (r.dir / '900.md').write_text('area: Mods\n- A mod (#900, by Someone)\n', encoding='utf-8')
+                err = io.StringIO()
+                self.assertEqual(r.release(version, out=err), 0)
+                notes = json.loads(r.notes.read_text(encoding='utf-8'))
+                self.assertEqual([m['id'] for m in notes['mods']], ['c-mod'], version)
+                self.assertIn('New mods: Gamma.', err.getvalue())
+                self.assertEqual([m['id'] for m in notes['earlier'][0]['mods']], ['a-mod', 'b-mod'])
+            # a patch of the older line, which never had the third mod: nothing new
+            shutil.rmtree(r.mods / 'c-mod')
+            (r.dir / '901.md').write_text('area: Mods\n- A fix (#901, by Someone)\n', encoding='utf-8')
+            self.assertEqual(r.release('0.3.1'), 0)
+            self.assertEqual([m['id'] for m in json.loads(r.notes.read_text(encoding='utf-8'))['mods']], [])
+
+    def test_an_empty_name_is_no_name(self):
+        with Release(FRAGMENTS) as r:
+            r.mod('a-mod', name='')
+            err = io.StringIO()
+            self.assertEqual(r.release('0.3.0', out=err), 1)
+            self.assertIn('a-mod: no name', err.getvalue())
+
+    def test_a_mod_named_among_an_older_releases_features_is_not_new(self):
+        old = {'version': '0.3.0', 'also': [{'opens': 'mod:a'}], 'highlights': [{'title': 'T'}, {'opens': 'mod:b'}]}
+        shipped = [{'id': i, 'name': i, 'cover': ''} for i in 'abc']
+        self.assertEqual([m['id'] for m in gc.new_mods('0.4.0', shipped, [], [old])], ['c'])
+
+    def test_a_mod_written_by_hand(self):
+        text = 'mod: Beta Two\nopens: mod:b-mod\nby: Me\nOther words\nmod: Far Mod\nopens: mod:far\nby: You\nFrom the library\n'
+        with Release(dict(FRAGMENTS, **{'highlights.md': text})) as r:
+            r.mod('b-mod', 'Beta')
+            self.assertEqual(r.release('0.3.0'), 0)
+            mods = json.loads(r.notes.read_text(encoding='utf-8'))['mods']
+        self.assertEqual([(m['id'], m['name'], m['author'], m['cover']) for m in mods],
+                         [('b-mod', 'Beta Two', 'Me', 'pictures/cover.jpg'), ('far', 'Far Mod', 'You', '')])
+
+    def test_a_shipped_mod_the_window_cannot_show_stops_the_run(self):
+        for card, why in (({'author': 'A'}, 'a-mod: no tagline'), ({'tagline': 't'}, 'a-mod: no author'),
+                          ({'tagline': 'x' * 161, 'author': 'A'}, 'a-mod: the tagline takes 161 bytes; 160 at most'),
+                          ({'tagline': 't', 'author': 'A', 'text': {'de': {'name': 'x' * 97}}}, 'a-mod: the name (de) takes 97 bytes'),
+                          ({'tagline': 't', 'author': 'A', 'text': {'de': 'x'}}, 'are objects'),
+                          ({'tagline': ['t'], 'author': 'A'}, 'are text')):
+            with Release(FRAGMENTS) as r, self.subTest(why=why):
+                r.mod('a-mod', card=card)
+                err = io.StringIO()
+                self.assertEqual(r.release('0.3.0', out=err), 1)
+                self.assertIn(why, err.getvalue())
+                self.assertFalse(r.notes.exists())
+
+    def test_setup_leaves_out_what_is_no_mod(self):
+        notes = {'version': '0.3.0', 'mods': [7, {'id': 'a'}, {'name': 'A'}, {'id': ' ', 'name': 'A'},
+                                              {'id': 'b', 'name': 'B', 'author': 3, 'extra': 1, 'text': {'de': 4, 'fr': {'name': 'F', 'x': 1}, 'it': {}}}]}
+        self.assertEqual(whats_new.clean(notes)['mods'],
+                         [{'id': 'b', 'name': 'B', 'tagline': '', 'author': '', 'cover': '', 'text': {'fr': {'name': 'F'}}}])
+        self.assertEqual(whats_new.clean({'version': '0.3.0', 'mods': 'x'})['mods'], [])
 
     def test_no_proposals_no_list_and_no_highlights(self):
         plain = {k: v for k, v in FRAGMENTS.items() if 'highlight:' not in v}

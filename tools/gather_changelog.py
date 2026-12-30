@@ -18,7 +18,7 @@ A release's own notes are also kept in changelog/releases/<version>.json, one fi
 can carry the earlier releases' notes too.
 
 What the release puts at the top of that window is in changelog/highlights.md, written by hand (changelog/README.md,
-"Highlights").
+"Highlights"). Its new mods come from the mods' own folders (tools/data/builtin-mods).
 
 Lines are printed as they are written: the files hold the final wording, the person writing the release edits the
 result.
@@ -34,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG_DIR = ROOT / 'changelog'
 CHANGELOG_FILE = ROOT / 'CHANGELOG.md'
+MODS_DIR = ROOT / 'tools' / 'data' / 'builtin-mods'   # the mods that ship with the game, a folder each
 NOTES_FILE = ROOT / 'release-notes.json'   # the release's "What's new" data; the packages carry it (Setup writes whats-new.json)
 
 # The release notes' sections, in their order. The hidden areas (changelog/README.md says what goes in each) are gathered
@@ -48,9 +49,9 @@ CONTRIBUTORS_HINT = ('<!-- Write "## For contributors" here: three to six points
                      '"For contributors"). Leave it out when there is nothing to say. -->')
 MAX_LINES = 2
 HIGHLIGHTS_NAME = 'highlights.md'   # in the changelog folder: what the release shows at the top of What's new
-# The blocks of that file: the key that starts each, how many the window takes (runtime/update_check.h UPD_WN_CARDS and
-# UPD_WN_ALSO) and the most characters its text may have.
-BLOCKS = {'notice': (1, 400), 'card': (3, 200), 'also': (12, 80)}
+# The blocks of that file: the key that starts each, how many the window takes (None: any number; runtime/update_check.h
+# UPD_WN_CARDS) and the most characters its text may have.
+BLOCKS = {'notice': (1, 400), 'card': (3, 200), 'also': (None, 80), 'mod': (None, 80)}
 MAX_TITLE = 60
 TITLE_BYTES, TEXT_BYTES = 95, 639   # what the game holds of each, in UTF-8 (UpdHighlight): reached first in some languages
 RELEASES_NAME = 'releases'   # in the changelog folder: each release's own notes, <version>.json
@@ -60,6 +61,7 @@ FINAL = re.compile(r'^[0-9]+(\.[0-9]+)*$')   # a release's version; a candidate'
 NAME = re.compile(r'^([1-9][0-9]*)\.md$')
 AREA_LINE = re.compile(r'^area:\s*(.+?)\s*$', re.IGNORECASE)
 META_LINE = re.compile(r'^(highlight|setting):\s*(.*?)\s*$', re.IGNORECASE)
+MOD_BYTES = {'id': 64, 'name': 96, 'tagline': 160, 'author': 64, 'cover': 128}   # what the game holds of a new mod (UpdMod)
 BLOCK_LINE = re.compile(r'^([a-z]+):\s*(.*?)\s*$', re.IGNORECASE)
 SETTING_KEY = re.compile(r'^XCX_[A-Z0-9_]+$')
 OPENS = re.compile(r'^(catalog|mod:[a-z](?:[a-z0-9._-]{0,62}[a-z0-9_-])?)$')   # a window of the game: the Mod Catalog, or a mod's page in it
@@ -172,14 +174,16 @@ def menu_settings():
 
 
 def parse_highlights(path):
-    """changelog/highlights.md: {'notice': None or {title, text}, 'card': [...], 'also': [...]}, the last two holding
-    {title, text, setting, opens} in the file's order. All empty when there is no file. Raises EntryError with every problem.
+    """changelog/highlights.md: {'notice': None or {title, text}, 'card': [...], 'also': [...], 'mod': [...]}, cards and
+    small items holding {title, text, setting, opens} and mods what new_mods gives, all in the file's order. All empty when
+    there is no file. Raises EntryError with every problem.
 
-    A block starts with `notice: <title>`, `card: <title>` or `also: <title>`; `setting: <key>` may follow for the last
-    two (or `opens: <window>` in its place), then its text on one or more lines. Lines starting with # are notes for whoever edits the file."""
+    A block starts with `notice: <title>`, `card: <title>`, `also: <title>` or `mod: <name>`. `setting: <key>` or
+    `opens: <window>` may follow for a card or a small item; a mod needs `opens: mod:<id>` and `by: <author>`. Then its text
+    on one or more lines. Lines starting with # are notes for whoever edits the file."""
     blocks, problems = [], []
     if not path.is_file():
-        return {'notice': None, 'card': [], 'also': []}
+        return {'notice': None, 'card': [], 'also': [], 'mod': []}
     for n, raw in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith('#'):
@@ -187,14 +191,23 @@ def parse_highlights(path):
         m = BLOCK_LINE.match(line)
         key = m.group(1).lower() if m else ''
         if key in BLOCKS:
-            blocks.append({'kind': key, 'line': n, 'title': m.group(2), 'text': '', 'setting': '', 'opens': ''})
+            blocks.append({'kind': key, 'line': n, 'title': m.group(2), 'text': '', 'setting': '', 'opens': '', 'by': ''})
         elif not blocks:
             problems.append(f'line {n}: a block starts with one of: {", ".join(f"{k}: <title>" for k in BLOCKS)}')
+        elif key == 'by' and blocks[-1]['kind'] == 'mod' and not blocks[-1]['text']:
+            if blocks[-1]['by']:
+                problems.append(f'line {n}: "by:" twice')
+            blocks[-1]['by'] = m.group(2)
         elif key in ('setting', 'opens') and not blocks[-1]['text']:
             if blocks[-1]['kind'] == 'notice':
                 problems.append(f'line {n}: a notice has no button, so no {key}:')
             elif blocks[-1]['setting'] or blocks[-1]['opens']:
                 problems.append(f'line {n}: one "setting:" or "opens:" for each block')
+            elif blocks[-1]['kind'] == 'mod' and (key == 'setting' or m.group(2) == 'catalog'):
+                problems.append(f'line {n}: a mod takes "opens: mod:<id>"')
+            elif blocks[-1]['kind'] == 'also' and key == 'opens' and m.group(2).startswith('mod:'):
+                problems.append(f'line {n}: a mod is no small item: the mods that ship with the game are listed by themselves, '
+                                'another one has its own block, "mod: <name>"')
             elif key == 'opens' and not OPENS.match(m.group(2)):
                 problems.append(f'line {n}: opens: takes catalog or mod:<id> (got "{m.group(2)}")')
             elif key == 'setting' and not SETTING_KEY.match(m.group(2)):
@@ -214,21 +227,85 @@ def parse_highlights(path):
             problems.append(f'line {b["line"]}: a title of {len(b["title"])} characters; {MAX_TITLE} at most')
         elif utf8(b['title']) > TITLE_BYTES:
             problems.append(f'line {b["line"]}: a title of {utf8(b["title"])} bytes; {TITLE_BYTES} at most')
+        if b['kind'] == 'mod':
+            if not b['opens']:
+                problems.append(f'line {b["line"]}: "{b["title"]}" needs "opens: mod:<id>"')
+            if not b['by']:
+                problems.append(f'line {b["line"]}: "{b["title"]}" needs "by: <author>"')
+            elif utf8(b['by']) > MOD_BYTES['author']:
+                problems.append(f'line {b["line"]}: an author of {utf8(b["by"])} bytes; {MOD_BYTES["author"]} at most')
+            if b['opens'] in [o['opens'] for o in blocks if o is not b and o['kind'] == 'mod' and o['opens']]:
+                problems.append(f'line {b["line"]}: {b["opens"]} twice')
         if not b['text']:
             problems.append(f'line {b["line"]}: "{b["title"]}" has no text')
         if len(b['text']) > most:
             problems.append(f'line {b["line"]}: {len(b["text"])} characters of text; {most} at most for "{b["kind"]}:"')
-        elif utf8(b['text']) > TEXT_BYTES:
-            problems.append(f'line {b["line"]}: {utf8(b["text"])} bytes of text; {TEXT_BYTES} at most')
+        elif utf8(b['text']) > (limit := MOD_BYTES['tagline'] if b['kind'] == 'mod' else TEXT_BYTES):
+            problems.append(f'line {b["line"]}: {utf8(b["text"])} bytes of text; {limit} at most')
     for kind, (most, _) in BLOCKS.items():
         count = sum(b['kind'] == kind for b in blocks)
-        if count > most:
+        if most is not None and count > most:
             problems.append(f'{count} "{kind}:" blocks; the window shows {most} at most')
     if problems:
         raise EntryError('\n'.join(f'{path.name}: {p}' for p in problems))
     of = {kind: [{k: b[k] for k in ('title', 'text', 'setting', 'opens')} for b in blocks if b['kind'] == kind] for kind in BLOCKS}
     notice = {k: of['notice'][0][k] for k in ('title', 'text')} if of['notice'] else None
-    return {'notice': notice, 'card': of['card'], 'also': of['also']}
+    mods = [{'id': b['opens'].removeprefix('mod:'), 'name': b['title'], 'tagline': b['text'], 'author': b['by'],
+             'cover': '', 'text': {}} for b in blocks if b['kind'] == 'mod']
+    return {'notice': notice, 'card': of['card'], 'also': of['also'], 'mod': mods}
+
+
+def shipped_mods(directory):
+    """What the window shows of each mod in the folder: [{id, name, tagline, author, cover, text}], text holding the name
+    and tagline in other languages. From the mod's own files (docs/mod-folders.md): the name in library.ini, the rest in
+    mod.json's card. Code that other mods share (card "library") is left out. Raises EntryError with every problem."""
+    found, problems = [], []
+    for folder in sorted(p for p in directory.iterdir() if p.is_dir()) if directory.is_dir() else []:
+        try:
+            card = json.loads((folder / 'mod.json').read_text(encoding='utf-8-sig')).get('card') or {}
+            ini = (folder / 'library.ini').read_text(encoding='utf-8-sig')
+        except (OSError, ValueError, AttributeError) as e:
+            problems.append(f'{folder.name}: cannot be read ({e})')
+            continue
+        text = card.get('text') if isinstance(card, dict) else {}
+        if not isinstance(card, dict) or not isinstance(text or {}, dict) or not all(isinstance(w, dict) for w in (text or {}).values()):
+            problems.append(f'{folder.name}: mod.json\'s card, its text and each language in it are objects')
+            continue
+        if card.get('library') is True:
+            continue
+        name = re.search(r'^name[ \t]*=[ \t]*(\S.*?)\s*$', ini, re.MULTILINE)
+        mod = {'id': folder.name, 'name': name.group(1) if name else '',
+               **{k: card.get(k) or '' for k in ('tagline', 'author', 'cover')}, 'text': {}}
+        for lang, words in (text or {}).items():
+            here = {k: words[k] for k in ('name', 'tagline') if words.get(k)}
+            if here:
+                mod['text'][lang] = here
+        if not all(isinstance(v, str) for w in (mod, *mod['text'].values()) for k, v in w.items() if k != 'text'):
+            problems.append(f'{folder.name}: the name, tagline, author and cover are text')
+            continue
+        problems += [f'{folder.name}: no {k}' for k in ('name', 'tagline', 'author') if not mod[k]]
+        for words, where in [(mod, ''), *((w, f' ({lang})') for lang, w in mod['text'].items())]:
+            problems += [f'{folder.name}: the {k}{where} takes {utf8(words[k])} bytes; {most} at most'
+                         for k, most in MOD_BYTES.items() if utf8(words.get(k, '')) > most]
+        found.append(mod)
+    if problems:
+        raise EntryError('\n'.join(problems))
+    return found
+
+
+def new_mods(version, shipped, by_hand, releases):
+    """The release's new mods, by name: the shipped ones that no earlier release's notes list, and those highlights.md adds
+    (one of ours written there takes the file's words)."""
+    own = version_key(re.split('[-+]', version)[0])
+    older = [n for n in releases if version_key(n['version']) < own]
+    known = {m.get('id') for n in older for m in n.get('mods', [])}
+    # notes from before the mods had their own list name them among the features
+    known |= {h.get('opens', '').removeprefix('mod:') for n in older for h in n.get('highlights', []) + n.get('also', [])}
+    mods = {m['id']: m for m in shipped if m['id'] not in known}
+    covers = {m['id']: m['cover'] for m in shipped}
+    for m in by_hand:
+        mods[m['id']] = {**m, 'cover': covers.get(m['id'], '')}
+    return sorted(mods.values(), key=lambda m: (m['name'].casefold(), m['id']))
 
 
 def is_entry(path):
@@ -294,9 +371,9 @@ def proposals(parsed):
     return [f'  #{pr} {hl["title"]}' for pr, _, _, hl in sorted(parsed, key=lambda e: e[0]) if hl]
 
 
-def build_notes(version, parsed, shown):
+def build_notes(version, parsed, shown, mods):
     """The release's What's new data from [(pr, area, lines, highlight)] and parse_highlights' result, in the shape of
-    whats-new.json: {version, notice (only when there is one), highlights (the large cards), also, sections (visible
+    whats-new.json: {version, notice (only when there is one), highlights (the large cards), also, mods (new_mods), sections (visible
     areas, release-notes order), contributors (first spelling, once each, by name)}."""
     by_area, people = {a: [] for a in VISIBLE_AREAS}, {}
     for _, area, lines, _ in sorted(parsed, key=lambda e: e[0]):
@@ -307,7 +384,7 @@ def build_notes(version, parsed, shown):
             for n in names:
                 people.setdefault(n.casefold(), n)
     return {'version': version, **({'notice': shown['notice']} if shown['notice'] else {}),
-            'highlights': shown['card'], 'also': shown['also'],
+            'highlights': shown['card'], 'also': shown['also'], 'mods': mods,
             'sections': [{'name': a, 'lines': by_area[a]} for a in VISIBLE_AREAS if by_area[a]],
             'contributors': [people[k] for k in sorted(people)]}
 
@@ -396,6 +473,7 @@ def main(argv=None):
     ap.add_argument('--date', help='date for the CHANGELOG.md section (with --release; default: today, YYYY-MM-DD)')
     ap.add_argument('--notes', type=Path, default=NOTES_FILE, help=argparse.SUPPRESS)
     ap.add_argument('--dir', type=Path, default=CHANGELOG_DIR, help=argparse.SUPPRESS)
+    ap.add_argument('--mods', type=Path, default=MODS_DIR, help=argparse.SUPPRESS)
     ap.add_argument('--changelog', type=Path, default=CHANGELOG_FILE, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.date and not args.release:
@@ -432,6 +510,10 @@ def main(argv=None):
         releases = read_releases(args.dir)
     except EntryError as e:
         problems.append(str(e))
+    try:
+        shipped = shipped_mods(args.mods)
+    except EntryError as e:
+        problems.append(str(e))
     if problems:
         print('\n'.join(problems), file=sys.stderr)
         return 1
@@ -445,16 +527,21 @@ def main(argv=None):
     sys.stdout.write(body)
     offered = proposals(parsed)
     if not args.since:
-        picked = [f'{len(shown[k])} {name}' for k, name in (('card', 'large cards'), ('also', 'under Also new')) if shown[k]]
+        picked = [f'{len(shown[k])} {name}' for k, name in (('card', 'large cards'), ('also', 'small items')) if shown[k]]
         if shown['notice']:
             picked.insert(0, 'a notice')
         print(f'\nAt the top of What\'s new ({HIGHLIGHTS_NAME}): {", ".join(picked) or "nothing"}.', file=sys.stderr)
+        if not args.release:   # the next release's, whatever its number: new since every release kept here
+            fresh = new_mods('999999999', shipped, shown['mod'], releases)
+            print(f'New mods: {", ".join(m["name"] for m in fresh) or "none"}.', file=sys.stderr)
         if offered:
             print('Proposed by pull requests:\n' + '\n'.join(offered), file=sys.stderr)
     if not args.release:
         return 0
 
-    notes = build_notes(args.release, parsed, shown)
+    mods = new_mods(args.release, shipped, shown['mod'], releases)
+    print(f'New mods: {", ".join(m["name"] for m in mods) or "none"}.', file=sys.stderr)
+    notes = build_notes(args.release, parsed, shown, mods)
     if FINAL.match(args.release):   # a candidate leaves no file: its release's own will do
         kept = args.dir / RELEASES_NAME / f'{args.release}.json'
         kept.parent.mkdir(exist_ok=True)

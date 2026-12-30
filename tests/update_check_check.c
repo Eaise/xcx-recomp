@@ -453,8 +453,7 @@ static void test_outcomes(const char *feed, const char *scratch) {
 
 // ---- What's new: the install's notes, the version match and the once-per-version record
 static void wn_reset(void) {
-    free(g_wn.notes);
-    memset(&g_wn, 0, sizeof g_wn);
+    wn_free(&g_wn);
     wn_earlier_drop();
     g_wn_loaded = false;
     g_wn_due = 0;
@@ -512,21 +511,33 @@ static void test_whats_new(const char *root) {
     CHECK(!upd_whats_new_due());
     CHECK(seen_is("whats-new-seen.txt", "0.2.0"));
 
-    // a notice (its setting is dropped, it has no button), a full list of small items, and nothing else
+    // a notice (its setting is dropped, it has no button), many small items and mods, and nothing else
     {
-        char many[2048];
+        char many[8192];
         int k = snprintf(many, sizeof many, "{\"version\":\"0.2.0\",\"notice\":{\"title\":\"Keep it\",\"text\":\"Your folder.\","
                                             "\"setting\":\"XCX_HDR\"},\"also\":[");
-        for (int i = 0; i < UPD_WN_ALSO + 1; i++)
-            k += snprintf(many + k, sizeof many - k, "%s{\"title\":\"A%d\",\"text\":\"t\",\"setting\":\"XCX_HDR\",\"opens\":\"mod:a\"}", i ? "," : "", i);
+        for (int i = 0; i < 60; i++)
+            k += snprintf(many + k, sizeof many - k, "%s{\"title\":\"A%d\",\"text\":\"t\",\"setting\":\"XCX_HDR\",\"opens\":\"catalog\"}", i ? "," : "", i);
+        // a mod among them goes with the mods, unless they have it; one with no id, no name or a repeated one is left out
+        k += snprintf(many + k, sizeof many - k, ",{\"title\":\"Old\",\"text\":\"line\",\"opens\":\"mod:old\"},{\"title\":\"Again\",\"text\":\"x\",\"opens\":\"mod:a\"},"
+                                                "{\"title\":\"Last\",\"text\":\"t\"}],\"mods\":[{\"id\":\"a\",\"name\":\"A\",\"tagline\":\"does\",\"author\":\"Me\",\"cover\":\"p/c.jpg\","
+                                                "\"text\":{\"de\":{\"name\":\"D\",\"tagline\":\"tut\"},\"xx\":7}},{\"id\":\"b\"},{\"name\":\"B\"},7,{\"id\":\"a\",\"name\":\"A2\"}");
+        for (int i = 0; i < 40; i++) k += snprintf(many + k, sizeof many - k, ",{\"id\":\"m%d\",\"name\":\"M%d\"}", i, i);
         snprintf(many + k, sizeof many - k, "]}");
         write_text(notes, many);
         wn_reset();
         upd_whats_new_init(false);
         const UpdWhatsNew *w = upd_whats_new();
         CHECK(w && !strcmp(w->notice.title, "Keep it") && !strcmp(w->notice.text, "Your folder.") && !w->notice.setting[0]);
-        CHECK(w && w->also_count == UPD_WN_ALSO && !strcmp(w->also[UPD_WN_ALSO - 1].title, "A11") && !w->highlight_count);
-        CHECK(w && !strcmp(w->also[0].setting, "XCX_HDR") && !strcmp(w->also[0].opens, "mod:a"));
+        CHECK(w && w->also_count == 61 && !strcmp(w->also[59].title, "A59") && !strcmp(w->also[60].title, "Last") && !w->also[60].opens[0] && !w->highlight_count);
+        CHECK(w && !strcmp(w->also[0].setting, "XCX_HDR") && !strcmp(w->also[0].opens, "catalog"));
+        CHECK(w && w->mod_count == 42 && !strcmp(w->mod[0].name, "A") && !strcmp(w->mod[0].author, "Me") && !strcmp(w->mod[0].cover, "p/c.jpg"));
+        CHECK(w && w->mod[0].text_count == 1 && !strcmp(w->mod[0].text[0].lang, "de") && !strcmp(w->mod[0].text[0].tagline, "tut"));
+        CHECK(w && !strcmp(w->mod[40].id, "m39") && !strcmp(w->mod[41].id, "old") && !strcmp(w->mod[41].name, "Old") && !strcmp(w->mod[41].tagline, "line"));
+        write_text(notes, "{\"version\":\"0.2.0\",\"mods\":[{\"id\":\"a\",\"name\":\"A\"}]}");
+        wn_reset();
+        upd_whats_new_init(false);
+        CHECK(upd_whats_new() && upd_whats_new()->mod_count == 1);   // new mods alone are something to show
         write_text(notes, "{\"version\":\"0.2.0\",\"notice\":{\"title\":\"Keep it\",\"text\":\"t\"}}");
         wn_reset();
         upd_whats_new_init(false);

@@ -13,10 +13,16 @@ constexpr int kNoItem = -1, kCloseButton = -3, kStartLast = -4;
 // A button of the page, or the one under it that closes the window: y0 and y1 are its place on the page, unscrolled.
 struct PageButton { ImGuiID id; int item; ImGuiWindow *window; float y0, y1; };
 struct PageCursor {
-    PageButton btn[24];   // this frame's, from the top; the caller sets n to 0 before it draws the page
-    int n;
+    ImVector<PageButton> btn;   // this frame's, from the top, the first n; the caller sets n to 0 before it draws the page
+    int n = 0;
     int at = kNoItem;     // the item the cursor was last on
 };
+
+static inline void page_note(PageCursor *pc, const PageButton &b) {
+    if (pc->n == pc->btn.Size) pc->btn.push_back(b);
+    else pc->btn[pc->n] = b;
+    pc->n++;
+}
 
 // Notes the item just submitted as one of them; true when it is chosen and can be seen: a key or A doesn't choose an item
 // that the right stick or the wheel has scrolled away. A click does, on whatever part shows.
@@ -24,14 +30,14 @@ static inline bool page_button(PageCursor *pc, int item, bool chosen) {
     ImGuiWindow *win = ImGui::GetCurrentWindow();
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     const float top = win->DC.CursorStartPos.y;
-    if (pc->n < IM_ARRAYSIZE(pc->btn)) pc->btn[pc->n++] = {ImGui::GetItemID(), item, win, a.y - top, b.y - top};
+    page_note(pc, {ImGui::GetItemID(), item, win, a.y - top, b.y - top});
     const float mid = (a.y + b.y) * 0.5f;
     return chosen && (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || (mid > win->InnerRect.Min.y && mid < win->InnerRect.Max.y));
 }
 
 // Notes the item just submitted, below the page and outside it, as the button that closes the window.
 static inline void page_close(PageCursor *pc, float page_h) {
-    if (pc->n < IM_ARRAYSIZE(pc->btn)) pc->btn[pc->n++] = {ImGui::GetItemID(), kCloseButton, ImGui::GetCurrentWindow(), page_h, page_h};
+    page_note(pc, {ImGui::GetItemID(), kCloseButton, ImGui::GetCurrentWindow(), page_h, page_h});
 }
 
 // The page's cursor, once every button is known: page is the scrolled child. Keeps the cursor on one of the window's

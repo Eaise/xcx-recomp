@@ -32,6 +32,20 @@ def items(value):
             if isinstance(h, dict) and isinstance(h.get('title'), str) and h['title'].strip()]
 
 
+def mods(value):
+    """The new mods of a list that have an id and a name, with their text keys and their words in other languages only."""
+    found = []
+    for m in value if isinstance(value, list) else []:
+        if not isinstance(m, dict) or not all(isinstance(m.get(k), str) and m[k].strip() for k in ('id', 'name')):
+            continue
+        words = m['text'] if isinstance(m.get('text'), dict) else {}
+        text = {lang: {k: w[k] for k in ('name', 'tagline') if isinstance(w.get(k), str) and w[k].strip()}
+                for lang, w in words.items() if isinstance(w, dict)}
+        found.append({**{k: m[k] if isinstance(m.get(k), str) else '' for k in ('id', 'name', 'tagline', 'author', 'cover')},
+                      'text': {lang: w for lang, w in text.items() if w}})
+    return found
+
+
 def number(version):
     """'0.3.1' -> (0, 3, 1) and '0.3.0' -> (0, 3), for comparing; None for anything but a final version."""
     if not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,9}(\.[0-9]{1,9}){0,7}', version):
@@ -72,7 +86,8 @@ def clean_one(notes):
         if isinstance(s, dict) and isinstance(s.get('name'), str) and text_list(s.get('lines')):
             sections.append({'name': s['name'], 'lines': text_list(s['lines'])})
     return {'version': notes['version'], **({'notice': notice[0]} if notice else {}),
-            'highlights': items(notes.get('highlights')), 'also': items(notes.get('also')), 'sections': sections,
+            'highlights': items(notes.get('highlights')), 'also': items(notes.get('also')),
+            'mods': mods(notes.get('mods')), 'sections': sections,
             'contributors': text_list(notes.get('contributors'))}
 
 

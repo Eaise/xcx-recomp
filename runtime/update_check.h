@@ -112,25 +112,33 @@ bool upd_helper_result(const char *path, UpdHelperResult *out);
 // ---- What's new: the notes of the installed version, which Setup writes into the game folder as
 // whats-new.json (installer/whats_new.py; only release packages carry them). Shown once, at the title screen, on the
 // first start of a version. Works offline, with the check off and under RecompLauncher (no network involved).
-// The most a release puts at the top (changelog/highlights.md; tools/gather_changelog.py BLOCKS has the same numbers):
-#define UPD_WN_CARDS 3           // large cards
-#define UPD_WN_ALSO 12           // small items under "Also new"
+#define UPD_WN_CARDS 3           // large cards at most (changelog/highlights.md; tools/gather_changelog.py BLOCKS has the same number)
 #define UPD_WN_PEOPLE 64         // a release's contributors (a release so far names under 20); more are logged
 typedef struct UpdHighlight {
     char title[96];
     char text[640];          // as in the changelog, inline Markdown and all (links count): ui/update_ui.cpp draws it plain
-    char opens[80];          // a window it opens, "catalog" or "mod:<id>" (a mod's page); "" none. The title of one that opens a
-                             // mod shows with "Mod:" before it; a window this build doesn't have gives it no button
+    char opens[80];          // a window it opens, "catalog" or "mod:<id>" (a mod's page); "" none. A window this build
+                             // doesn't have gives it no button
     char setting[64];        // XCX_KEY of the setting it adds ("" none; any key of the right shape): ui/update_ui.cpp
                              // gives it Try it when this build has that setting
 } UpdHighlight;
+// A mod that came with the release. The texts are the mod's own at the time (sizes: tools/gather_changelog.py MOD_BYTES).
+typedef struct UpdModText { char lang[16], name[97], tagline[161]; } UpdModText;   // in another language, "" where it has none
+typedef struct UpdMod {
+    char id[65], name[97], tagline[161], author[65];
+    char cover[129];         // its picture, a path in the mod's folder; "" none
+    int text_count;
+    UpdModText *text;        // heap
+} UpdMod;
 typedef struct UpdWhatsNew {
     char version[32];
     UpdHighlight notice;     // something to know before anything else; title "" none. It has no setting
     int highlight_count;     // the large cards
     UpdHighlight highlight[UPD_WN_CARDS];
-    int also_count;          // the small items
-    UpdHighlight also[UPD_WN_ALSO];
+    int also_count;          // the small items, any number (heap)
+    UpdHighlight *also;
+    int mod_count;           // the new mods, any number (heap)
+    UpdMod *mod;
     int people_count;        // the release's contributors, in the notes' order (by name)
     char people[UPD_WN_PEOPLE][40];
     char *notes;             // the sections as Markdown ("## New\n- ..."), heap; NULL when there are none
