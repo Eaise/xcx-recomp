@@ -15,6 +15,7 @@ import missions  # noqa: E402
 import relations  # noqa: E402
 import rules  # noqa: E402
 import savegen  # noqa: E402
+import visited  # noqa: E402
 import world  # noqa: E402
 
 ACTS = [2465, 2477, 2503]
@@ -139,9 +140,10 @@ class FileTest(LT.LearnCase):
         with mock.patch.object(rules, 'apply', noted('rules', rules.apply)), \
                 mock.patch.object(relations, 'apply', noted('relations', relations.apply)), \
                 mock.patch.object(world, 'apply', noted('world', world.apply)), \
+                mock.patch.object(visited, 'apply', noted('visited', visited.apply)), \
                 mock.patch.object(cleared, 'apply', noted('cleared', cleared.apply)):
             self.made('--after', '13.3')
-        self.assertEqual((order[-1], sorted(order)), ('cleared', ['cleared', 'relations', 'rules', 'world']))
+        self.assertEqual((order[-1], sorted(order)), ('cleared', ['cleared', 'relations', 'rules', 'visited', 'world']))
 
     def test_a_mission_offered_only_in_the_last_act_is_refused(self):
         out = str(self.dir / 'refused.txt')

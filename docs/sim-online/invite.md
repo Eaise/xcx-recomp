@@ -34,11 +34,12 @@ again ([addon.md](addon.md), "The room starts again"). So that the others can fi
 them its own addresses, the ones an invite of its room would hold, over the room's links. They are kept until the
 session ends and never logged.
 
-**The internet.** The creator's port has to be reachable: the router passes the UDP port `coop_port` on to the
-computer, and `coop_address` is the router's public address. On a private network (a VPN), `coop_address` is the
-computer's address there. Nothing here asks a router or another server for anything yet.
+**The internet.** The creator's port has to be reachable: the router passes the UDP port `coop_port` (24872 for a room
+open to other computers when the setting is unset) on to the computer, and `coop_address` is the router's public
+address. On a private network (a VPN), `coop_address` is the computer's address there. Nothing here asks a router or
+another server for anything yet. The F1 menu has rows for all of it ([playing co-op with friends](../coop-with-friends.md)).
 
-Whoever is next in line to make the room again needs the same, a reachable `coop_port` and a `coop_address` of their
+Whoever is next in line to make the room again needs the same, a reachable port and a `coop_address` of their
 own, or an internet room does not start again: the others give up after 30 seconds and the squad ends.
 
 ## Test

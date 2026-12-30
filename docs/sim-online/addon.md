@@ -19,18 +19,26 @@ before.
 | `xcx.ini` key | Environment | Values | Default | What it does |
 |---|---|---|---|---|
 | `coop_addon` | `XCX_COOP_ADDON` | `0`, `1` | `1` | `1`: the add-on registers at start, so Online mode Co-op and Hybrid apply; `0` keeps it out |
-| `coop_port` | `XCX_COOP_PORT` | `0` to `65535` | `0` | the UDP port of a room this game creates; `0`: any free port. An internet room also needs it reachable on the next in line ([The room starts again](#the-room-starts-again)) |
+| `coop_port` | `XCX_COOP_PORT` | `0` to `65535` | unset | the UDP port of a room this game creates. Unset: `24872` for a room open to other computers, any free port for one on this computer; `0`: any free port. An internet room also needs it reachable on the next in line ([The room starts again](#the-room-starts-again)) |
 | `coop_network` | `XCX_COOP_NETWORK` | `0`, `1` | `0` | `1`: a room this game creates is open to other computers, and its passcode is an invite. Joining needs no setting |
 | `coop_address` | `XCX_COOP_ADDRESS` | `a.b.c.d` or `a.b.c.d:port`, up to three | unset | addresses for the invite besides this computer's own: the router's, or one on a private network. The next in line needs its own too |
 | `coop_secret` | `XCX_COOP_SECRET` | 8 letters and digits (no `U`) | unset | the room's secret; unset: a new one for each room. With `coop_port` set too, the invite is the same every time |
 | `coop_start` | `XCX_COOP_START` | `create`, or a passcode | unset | makes or joins a room at start, with no card |
 | `coop_players` | `XCX_COOP_PLAYERS` | `2`, `3`, `4` | `2` | the seats of a room this game creates, this game included. A join takes the room's |
 
-They are read at start, but for `coop_address`, `coop_secret` and `coop_players`, read when a room is made. They have
-rows in the settings table (`runtime/cfg_rows/coop.inc`). `coop_players` alone has a line in `xcx.ini.example` and a row
-in the F1 menu, **Co-op players** on the Game tab under Online mode: the game's own create window has no choice of room
-size. The row shows only with the add-on registered, and is grayed in Online mode Off and Simulated. A room keeps its
-seats until it ends; a join past them is turned away as a full room.
+`coop_addon` and `coop_start` are read at start, the others when a room is made or joined; `coop_port` is kept from
+there for the whole squad. They have rows in the settings table (`runtime/cfg_rows/coop.inc`). `coop_players`,
+`coop_network`, `coop_port` and `coop_address` have lines in `xcx.ini.example` and rows in the F1 menu, on the Game tab
+under Online mode: **Co-op players** (the game's own create window has no choice of room size), **Open to other
+computers**, **Port** and **Address**. **Port** and **Address** open the text entry. **Port** shows the port the next
+room takes, or that it takes any free one. **Address** shows only whether one is set, so that it stays out of
+screenshots. An entry that is not a port or an address is refused and the setting stays.
+The rows show only with the add-on registered, and are grayed in Online mode Off and Simulated. A room keeps its seats
+until it ends; a join past them is turned away as a full room. How to use them:
+[playing co-op with friends](../coop-with-friends.md).
+
+A port that can't be opened is told on the screen, with its number: the failure window of the create card, or a toast
+for a room of `coop_start` and for a room that could not start again.
 
 With `online_mode = coop` (or `hybrid`) and `coop_addon` at its default, the log at start shows:
 
@@ -58,12 +66,16 @@ owner.
 | | the room does not answer, or is full | the game's failure window: its own "squad not found" message for no answer, "The squad is full." for a full room; no session |
 | | another game joins or leaves | the count on the details screen changes; `coop: peer 2 joined at station 2 ...`; `coop: the details screen shows 2 / 2` |
 | presses Leave on the details screen | leaves the room (`coop_session_leave`); when the creator leaves with two or more others, they get a new room (below) | `online_ext_session(0)`; `coop: session ended: left (reason 1) ...` |
-| presses Start | nothing yet: a room has nothing to start | `coop: Start pressed with 2 in the room (members 0x3)`; the screen closes as the game's own does |
+| presses Start (Return to Game when the screen was opened in the field, Start Game at a load) | nothing yet: a room has nothing to start | `coop: Start pressed with 2 in the room (members 0x3)`; the screen closes as the game's own does |
 | | the room ends from the other side | when the creator went and two or more games are left, the room starts again (below). Otherwise a toast ("The squad has ended."), `online_ext_session(0)`, the end and its reason in the log. If the details screen is up, the game also shows its own window for a squad that ended and closes the screen |
 
 A passcode that names no room (neither a port, 1 to 65535, nor an invite) is refused at once with a log line and the
 game's own failure window. While this game is in a room a second create or join is refused; the join card then asks
 with an empty text ([coop.md](coop.md), "The handlers"), and the answer is 1.
+
+**A mod that isn't for co-op.** While one runs, no room is made or joined, by a card, by `coop_start` or for a second player on this PC: `begin` in
+`runtime/coop_addon.c` asks `online_kept_out` ([coop.md](coop.md)) for every one of them, logs it and answers a card's wait with the reason. In a
+room, while one is made or joined and while it starts again, such a mod can't be turned on ([mod-catalog-cards.md](../mod-catalog-cards.md#a-mod-that-isnt-for-co-op)).
 
 **What a passcode is.** For a room on this computer its port in decimal, up to five digits, which fit the details
 screen's field. For a room with `coop_network = 1` an invite ([invite.md](invite.md)), which does not fit: the screen
@@ -83,15 +95,15 @@ until someone joins; the game's screens see a squad from the start.
 `runtime/sim_online.c` where it notices the title), with the toast of a room that ended.
 
 **The words.** A room that does not answer, or a create or join that fails any other way, reports no text, so the
-failure window shows the game's own message in the game's language. Seven texts are the add-on's: "The squad is full.",
+failure window shows the game's own message in the game's language. Eight texts are the add-on's: "The squad is full.",
 the toasts ("The squad has ended.", "You were removed from the squad.", "The squad is restarting.", "The squad is now
-yours."), the details screen's label "Players:" and its "Copied". They are in the text catalog (`UI_COOP_*` in `runtime/ui_text.c` and `runtime/i18n/`) and follow the
+yours."), the port that is in use or blocked, the details screen's label "Players:" and its "Copied". They are in the text catalog (`UI_COOP_*` in `runtime/ui_text.c` and `runtime/i18n/`) and follow the
 game's language like the menu's own texts, with the game's own word for a squad in each (machine-assisted, as the README
 says of the menu's translations). The label, the toasts and "The squad is full." are written into rows of the game's
 tables, which hold the text of the language the game runs in ([05-native-ui-hooks.md](../mods/05-native-ui-hooks.md),
 "The details screen"); `tests/coop_addon_text_test.py` checks that every language's text fits its rows. The two toasts
-of a room that starts again are the recomp's own toasts instead (`mod_action_toast`), which show in the field; the
-overlay's font takes their glyphs for the game's language (`fonts_up` in `runtime/ui/menu.cpp`). "Copied" goes
+of a room that starts again and the toast of a port that is in use are the recomp's own toasts instead
+(`mod_action_toast`), which show in the field; the overlay's font takes their glyphs for the game's language (`fonts_up` in `runtime/ui/menu.cpp`). "Copied" goes
 into the passcode field, whose numeral font has ASCII and Latin-1 only, so it stays English in Japanese, Korean and both
 Chinese scripts. A modified table is not touched: the details screen then shows the player count with no label beside
 it, a toast is not shown, and a full room gets the game's own message for a squad that was not found.
@@ -141,7 +153,8 @@ room, so another way to meet (a relay's room) goes there.
 - A room between computers: the next in line tells the other members where it would listen, its addresses as an invite
   would hold them ([invite.md](invite.md)), over the links of the room. It tells them again when the roster changes and
   every 5 seconds. Nobody else's addresses are sent. The others keep them until the session ends, never log them, and
-  join with the room's secret. The new creator listens on its `coop_port`, or without one on the port the room had.
+  join with the room's secret. The new creator listens on the `coop_port` it had when it joined, or without one on the
+  port the room had.
   A game that never got the addresses says so in the log and its squad ends.
 - Across the internet, the next in line needs what a creator needs: a reachable `coop_port` and a `coop_address`
   ([invite.md](invite.md)). Without them nobody can join its room, and the squad ends after the 30 seconds.
@@ -202,8 +215,12 @@ a room are sessions the test opens beside the add-on's. No game files.
 - what it registers: the two cards, the details screen, no credit of its own;
 - the create card: pending, then the answer with the passcode and the session on, in that order; other games join by
   the passcode and leave; the count follows; a second create or join is refused; Leave ends it with no toast;
-- `coop_port`: the room's port, a taken port fails at once, a value that is no port means any free port;
+- `coop_port`: the room's port, a taken port fails at once with its number on the screen (the create card,
+  `coop_start` and a room that starts again), a value that is no port is ignored; a room open to other computers takes
+  24872 without one, a room on this computer any free port; the next in line keeps the value it had at the join;
+- what the F1 menu's **Port** and **Address** rows accept, and what the **Port** row shows;
 - the join card: into another game's room; the room's end reaches the screens; a second session in the same process;
+- a mod that isn't for co-op: create, join and both kinds of `coop_start` are refused with the reason, once;
 - passcodes that name no room, a room that does not answer (the game's own message) and a full room (its words);
 - `coop_players`: the default of two seats turns a third game away, a joiner shows the seats of the room it joined, a
   value that is no room size means two;
