@@ -56,6 +56,9 @@ by: Someone
 From the mod library
 also: Faster loads
 About a second shorter
+also: Split screen
+opens: split-screen
+Two players
 '''
 
 
@@ -130,7 +133,8 @@ class NotesTest(unittest.TestCase):
             {'title': 'Mod folders', 'text': 'Mods load from subfolders.', 'setting': '', 'opens': 'catalog'}])
         self.assertEqual(got['also'], [
             {'title': '30 save slots', 'text': 'Ten to a page', 'setting': 'XCX_MENU_LANG', 'opens': ''},
-            {'title': 'Faster loads', 'text': 'About a second shorter', 'setting': '', 'opens': ''}])
+            {'title': 'Faster loads', 'text': 'About a second shorter', 'setting': '', 'opens': ''},
+            {'title': 'Split screen', 'text': 'Two players', 'setting': '', 'opens': 'split-screen'}])
         self.assertEqual(got['mods'], [{'id': 'target-lines', 'name': 'Library Mod', 'tagline': 'From the mod library',
                                         'author': 'Someone', 'cover': '', 'text': {}}])
 
@@ -180,14 +184,14 @@ class NotesTest(unittest.TestCase):
             'card: Bloom\nsetting: bloom\nText\n': 'line 2: setting: takes a settings key',
             'card: Bloom\nsetting: XCX_A\nsetting: XCX_B\nText\n': 'line 3: one "setting:" or "opens:"',
             'card: Bloom\nsetting: XCX_A\nopens: catalog\nText\n': 'line 3: one "setting:" or "opens:"',
-            'card: Bloom\nopens: Settings\nText\n': 'line 2: opens: takes catalog or mod:<id>',
-            'card: Bloom\nopens: mod:\nText\n': 'line 2: opens: takes catalog or mod:<id>',
+            'card: Bloom\nopens: Settings\nText\n': 'line 2: opens: takes catalog, split-screen or mod:<id>',
+            'card: Bloom\nopens: mod:\nText\n': 'line 2: opens: takes catalog, split-screen or mod:<id>',
             'card: Bloom\nText\nsetting: XCX_A\n': 'line 3: unknown "setting:" (setting: and opens: go before the text)',
             'card: Bloom\npicture: a.png\nText\n': 'line 2: unknown "picture:"',
             'card: Bloom\nText\nSetting: XCX_A\n': 'line 3: unknown "setting:"',
             'card: Bloom\nsetting: XCX_NO_SUCH_ROW\nText\n': 'line 2: XCX_NO_SUCH_ROW is no setting of the F1 menu',
-            'card: Bloom\nopens: mod:a.\nText\n': 'line 2: opens: takes catalog or mod:<id>',
-            'card: Bloom\nopens: mod:' + 'a' * 65 + '\nText\n': 'line 2: opens: takes catalog or mod:<id>',
+            'card: Bloom\nopens: mod:a.\nText\n': 'line 2: opens: takes catalog, split-screen or mod:<id>',
+            'card: Bloom\nopens: mod:' + 'a' * 65 + '\nText\n': 'line 2: opens: takes catalog, split-screen or mod:<id>',
             'card: ' + '\u00e9' * 48 + '\nx\n': 'a title of 96 bytes; 95 at most',
             'notice: T\n' + '\u20ac' * 214 + '\n': '642 bytes of text; 639 at most',
             'notice: Read this\nsetting: XCX_A\nText\n': 'line 2: a notice has no button',
@@ -197,6 +201,7 @@ class NotesTest(unittest.TestCase):
             'mod: T\nby: A\nx\n': 'line 1: "T" needs "opens: mod:<id>"',
             'mod: T\nopens: mod:a\nx\n': 'line 1: "T" needs "by: <author>"',
             'mod: T\nopens: catalog\nby: A\nx\n': 'line 2: a mod takes "opens: mod:<id>"',
+            'mod: T\nopens: split-screen\nby: A\nx\n': 'line 2: a mod takes "opens: mod:<id>"',
             'mod: T\nsetting: XCX_BLOOM\nby: A\nx\n': 'line 2: a mod takes "opens: mod:<id>"',
             'mod: T\nopens: mod:a\nby: A\nby: B\nx\n': 'line 4: "by:" twice',
             'mod: T\nopens: mod:a\nby: A\nx\nmod: U\nopens: mod:a\nby: A\nx\n': 'line 5: mod:a twice',
@@ -229,6 +234,13 @@ class NotesTest(unittest.TestCase):
         for key, most in gc.MOD_BYTES.items():
             self.assertRegex(header, rf'\b{key}\[{most + 1}\]')
         self.assertIn(f'name[{gc.MOD_BYTES["name"] + 1}], tagline[{gc.MOD_BYTES["tagline"] + 1}]; }} UpdModText;', header)
+
+    def test_split_screens_row_is_on_the_game_tab(self):
+        ui = (ROOT / 'runtime' / 'ui' / 'update_ui.cpp').read_text(encoding='utf-8')
+        menu = (ROOT / 'runtime' / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+        row = re.search(r'"split-screen"\)\) return "(##\w+)"', ui).group(1)   # Try it looks for it, and says nothing when it is gone
+        tab = re.search(r'^static void tab_game\(.*?^}', menu, re.MULTILINE | re.DOTALL).group()
+        self.assertIn(f'opt_button("{row}"', tab)
 
     def test_any_number_of_small_items(self):
         with Release(dict(FRAGMENTS, **{'highlights.md': 'also: T\nx\n' * 60})) as r:

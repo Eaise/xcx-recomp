@@ -70,6 +70,8 @@ Fewer enemies on the roads after dark.
   show leaves the button with nowhere to go on the others.
 - `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, or on a large card
   `mod:<id>` for a mod's page in it. A game without that window shows the item with no button.
+- `opens: split-screen` gives it Try it, which opens the F1 menu on *Add a player on this PC* without pressing it. That row is a
+  button, not a setting, so `setting:` can't name it.
 - **New mods** are not written here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
   no earlier release here lists, with the name, line and author from their own files; mods that are only shared code
   (`"library": true`) stay out. A `mod:` block adds one that players get from the library; it needs `opens: mod:<id>` and

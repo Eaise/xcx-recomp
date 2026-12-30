@@ -165,7 +165,8 @@ version, works offline, and works the same when RecompLauncher did the updating.
 - **A notice** is at the top of the first tab when the release has something every player should know.
 - **New features** has up to three large cards, then every other feature as a smaller item. One that adds a setting
   has **Try it**: it closes the window and puts the F1 menu's cursor on that setting, on whichever tab has it. When no
-  tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on. One about the Mod Catalog has
+  tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on. Split screen
+  has Try it too: the cursor goes to **Add a player on this PC**, and nothing starts until you choose it. One about the Mod Catalog has
   **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab.
 - **New mods** has every mod that came with the release, three to a row: its picture, its name, a line on what it does and
   who made it. Choosing one opens its page in the Mod Catalog, where it can be turned on; B there comes straight back to
@@ -264,7 +265,8 @@ player's folder never uses up their window.
 
 `changelog/highlights.md`, written by hand for each release, holds the notice, the large cards and the small items, each
 with a title, a text and, for the last two, the setting it adds (`setting: XCX_KEY`, which gives it Try it) or the
-window it opens (`opens: catalog`, or `opens: mod:<id>` on a large card), which gives it Open. `changelog/README.md`
+window it opens (`opens: catalog`, or `opens: mod:<id>` on a large card), which gives it Open. `opens: split-screen` gives
+Try it to the row that adds a player, which is no setting. `changelog/README.md`
 ("Highlights") says how. Without the file the window shows the new mods, the contributors and the changes.
 
 The new mods need no writing: `tools/gather_changelog.py --release` lists the mods that ship with the game

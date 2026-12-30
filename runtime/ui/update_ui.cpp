@@ -92,12 +92,11 @@ bool g_wn_ours;              // the title screen opened the window by itself: F1
                              // (menu.cpp upd_ui_alone), and closing the window closes F1 too
 bool g_wn_want_menu;         // the title screen wants F1 open for the window (menu.cpp upd_ui_take_open)
 bool g_wn_want_close;        // the window closed and F1 was opened for it (menu.cpp upd_ui_take_close)
-char g_wn_try[64];           // Try it: the setting whose row F1 goes to (menu.cpp upd_ui_take_try)
+char g_wn_try[64];           // Try it: the row F1 goes to, by its setting or its own id (menu.cpp upd_ui_take_try)
 bool g_wn_catalog;           // Open: the Mod Catalog, over F1's Mods tab (menu.cpp upd_ui_take_catalog)
 // What the shown release says as the window draws it, made when the window opens or goes to another release (wn_texts).
 struct WnItem {              // a large card, or a small item (from UPD_WN_CARDS on)
-    bool button = false;     // its setting is one of this build's (Try it; the release only checks a key's shape, and a key
-                             // renamed or removed since shows without it), or its window is (Open)
+    bool button = false;     // it has a row in F1 (Try it, wn_try_row), or its window is one of this build's (Open)
     std::string text;        // its line as plain text (notes_md_plain)
 };
 struct WnMod {
@@ -169,6 +168,13 @@ bool wn_is_mod(const UpdHighlight &h) { return !strncmp(h.opens, "mod:", 4); }
 // The windows an item's "opens:" can name that this build has: the Mod Catalog, or a mod's page in it.
 bool opens_known(const char *window) { return !strcmp(window, "catalog") || (!strncmp(window, "mod:", 4) && mod_id_valid(window + 4, strlen(window + 4))); }
 
+// The row in F1 an item's Try it goes to, "" none: its setting's when this build has that setting (the release only checks
+// a key's shape, and one renamed or removed since has none), or a button's that "opens:" names, which is only shown, not pressed.
+const char *wn_try_row(const UpdHighlight &h) {
+    if (!strcmp(h.opens, "split-screen")) return "##couch_add";   // menu.cpp, the Game tab
+    return h.setting[0] && cfg_known(h.setting) ? h.setting : "";
+}
+
 // The word on an item's button and in the footer's hint.
 UiTextId wn_word(const UpdHighlight &h) { return opens_known(h.opens) ? UI_WN_OPEN : UI_WN_TRY; }
 
@@ -223,13 +229,13 @@ void wn_texts(void) {
     for (int i = 0; i < (int)g_wn_item.size(); i++) {
         if (i >= wn->highlight_count && i < UPD_WN_CARDS) continue;
         const UpdHighlight &h = i < UPD_WN_CARDS ? wn->highlight[i] : wn->also[i - UPD_WN_CARDS];
-        g_wn_item[i].button = opens_known(h.opens) || (h.setting[0] && cfg_known(h.setting));
+        g_wn_item[i].button = opens_known(h.opens) || wn_try_row(h)[0];
         notes_md_plain(h.text, plain, sizeof plain);
         g_wn_item[i].text = plain;
         if (told[g_wn_rel]) continue;
         if (h.setting[0] && !g_wn_item[i].button)
             rt_log("update: what's new: %s names no setting of this build (%s): no Try it", h.title, h.setting);
-        if (h.opens[0] && !opens_known(h.opens)) rt_log("update: what's new: %s opens a window this build doesn't have (%s): no Open", h.title, h.opens);
+        if (h.opens[0] && !g_wn_item[i].button) rt_log("update: what's new: %s opens a window this build doesn't have (%s): no Open", h.title, h.opens);
     }
     told[g_wn_rel] = true;
 }
@@ -1439,7 +1445,7 @@ static void status_window(const char *version, uint32_t w, uint32_t h, float sca
 // ---- What's new: the installed version's notes, once after an update (over the title screen, with no F1 behind it), and
 // from F1: the version plate's windows have a button for it, and under RecompLauncher the plate opens it. In the update
 // window's frame, a tab each for the new features, the new mods and every change, and each scrolls: a notice, the highlights as
-// large cards and small items (one that adds a setting is a button: Try it opens F1 on that row) and the release's
+// large cards and small items (one with a row in F1 is a button: Try it opens F1 on that row) and the release's
 // contributors on a strip of their own; the mods as cards with their pictures; the changes by area. A release shows the
 // parts it has. Menu text in the menu's language; the notes themselves are English (Setup writes them from the
 // changelog), but for the mods' names and lines, which come with their own translations.
@@ -1531,8 +1537,8 @@ static void try_it(const UpdHighlight &h, int i) {
         rt_log("update: what's new: open %s", h.opens);
         g_wn_catalog = true;
     } else {
-        rt_log("update: what's new: try it %s", h.setting);
-        snprintf(g_wn_try, sizeof g_wn_try, "%s", h.setting);
+        rt_log("update: what's new: try it %s", wn_try_row(h));
+        snprintf(g_wn_try, sizeof g_wn_try, "%s", wn_try_row(h));
     }
     leave_for_f1(i);   // F1 stays open, on the row or behind the window
 }
