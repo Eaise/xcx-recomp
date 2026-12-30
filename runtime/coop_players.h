@@ -59,6 +59,8 @@ int coop_players_elsewhere(uint64_t actor);
 // Before the game queues a record for the other games: 1 to leave it out.
 int rt_coop_record_queue(Cpu *c);
 int rt_coop_record_publish(Cpu *c);
+// After the game looked up the station a record about the character in party entry w1 goes to: x0 is that character's game.
+void rt_coop_record_station(Cpu *c);
 // Before the game builds a party member again because its gear changed.
 void rt_coop_player_dressed(Cpu *c);
 // Before the game writes a save.

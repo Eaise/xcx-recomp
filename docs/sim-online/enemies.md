@@ -75,6 +75,15 @@ publisher instead while a session of the add-on runs. The byte stays clear, so n
 category 1 still never leaves (main+0x4568d0, [players.md](players.md)). The receiving game takes the records at
 main+0x44139c, each case finding its actor (main+0x1f57d0) and dropping a record whose actor it does not have.
 
+A record about another game's character (a hit on it, a heal, a reaction) goes to that character's game only: the game
+finds the station (main+0x8208c, seven callers) by handing the character's party entry to a lookup by player number
+(main+0x45eb50). In a mission the two are the same. In a room the first joined player has number 1 and stands in party
+entry 3 on the owner's game, so the lookup answered none and the record was dropped: enemies hit that player and nothing
+happened. `rt_coop_record_station` (runtime/coop_players.c) corrects the answer after that call to the station whose
+character stands in the entry, and for a companion's copy to the owner's. The seven records name their actors by network
+object, so they need no change on the receiving game. Played on two games, the joined player alone in a fight for a
+minute: its HP stayed at 1543 of 1543 before, and went 1401, 1245, 943, 444, 274, 0 with the correction.
+
 In the game (`r10a2`, the owner standing idle, the joiner attacking a shared enemy, a temporary readout of the owner's
 enemy objects' HP at +0x264): the joiner's hit showed 99 on the enemy's tail, and the owner's enemy went from 61605
 to 61507 HP. No other enemy of the owner's lost HP. The joiner's battle then ended within a few seconds: the owner's
