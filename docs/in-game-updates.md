@@ -156,34 +156,39 @@ then runs at the next quit.
 ## What's new
 
 The first time the game starts after an update, a **What's new** window opens over the title screen for the version you
-now have, as one page: what is new, the people who made the release, and every change, by area. It shows by itself once per
+now have, with a tab each for its new features, its new mods and every change. It shows by itself once per
 version, works offline, and works the same when RecompLauncher did the updating.
 
-- **A notice** comes first when the release has something every player should know.
-- **Highlights** are up to three large cards, then up to twelve smaller items under **Also new**. One that adds a setting
+- **The tabs** are **New features** and **New mods**, each with its number, and **Every change**. ZL and ZR on a controller,
+  Z and C on the keyboard, or a click go to another one; each stays where you left it, and the window keeps its size. A
+  tab with nothing in it is left out, and a release with only one shows no tabs.
+- **A notice** is at the top of the first tab when the release has something every player should know.
+- **New features** has up to three large cards, then every other feature as a smaller item. One that adds a setting
   has **Try it**: it closes the window and puts the F1 menu's cursor on that setting, on whichever tab has it. When no
   tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on. One about the Mod Catalog has
-  **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab. One about a mod has **Open** too, for
-  the mod's page in the catalog; B there comes straight back to this window. The window itself reads no mods: Open does,
-  and the first time in a run it also fetches the mod library's list, which an installed mod's page doesn't wait for. A mod the catalog doesn't find leads to its cards.
-- **The release's contributors** are named on their own strip under those, in at most three lines (a longer list ends in
-  "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
+  **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab.
+- **New mods** has every mod that came with the release, three to a row: its picture, its name, a line on what it does and
+  who made it. Choosing one opens its page in the Mod Catalog, where it can be turned on; B there comes straight back to
+  this window. A mod whose picture isn't in the game folder shows a pattern in its place. The window
+  itself reads nothing of a mod but its picture: opening a page does, and the first time in a run it also fetches the mod library's list, which an
+  installed mod's page doesn't wait for. A mod the catalog doesn't find leads to its cards.
+- **The release's contributors** are named on their own strip under the features (over the changes, in a release without
+  any), in at most three lines (a longer list ends in "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
   open there.
-- **Every change**, by area (Crashes, Graphics, Game and menus, ...), comes last. A release shows only the parts it
-  has, in a window as tall as they need.
+- **Every change** lists them by area (Crashes, Graphics, Game and menus, ...).
 - **Scrolling**: the mouse wheel, the right stick on a controller (the further it is pushed, the faster), or Page Up and
   Page Down, as in the update window's notes. The D-pad, the left stick or the arrow keys go over what has a button, and
   the page follows; past the first or the last one they scroll on, and back up the same way. A on a button that is
   scrolled out of view brings it back first.
 - **Earlier releases**: the notes come with those of up to eight earlier releases, from 0.3.0 on. L and R on a controller,
   Q and E on the keyboard, or a click at the top right go to a newer or an older one; with only one release to read
-  nothing shows there. The window opens on the version you have, or on the newest earlier release when that one has
+  nothing shows there. Another release opens on the tab you are on, if it has it. The window opens on the version you have, or on the newest earlier release when that one has
   nothing to show. When you went past releases on the way to your version, a line at the top of its notes names them and
   leads to theirs, until the game is started again.
 - B or Esc closes the window: over the title screen that leads straight back to the title, with no F1 menu in between.
   The title screen's update cards wait until then.
-- After **Try it**, the catalog's **Open** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
-  the page where they were; the footer names it (in the Classic style, the line at the bottom left). Another tab, or closing the F1 menu,
+- After **Try it**, the catalog's **Open** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the tab, the
+  cursor and the page where they were; the footer names it (in the Classic style, the line at the bottom left). Another tab, or closing the F1 menu,
   drops that, and B closes the menu as usual.
 - **To open it again**, press Y on a controller or U on the keyboard in the F1 menu, or click the version at its top
   right: the window that opens has a **What's new** button (a small screen may have no room for it in an update window
@@ -199,12 +204,15 @@ are different versions, each with its own notes and its own first start. The gam
 in `update/whats-new-seen.txt`; a start on another version with notes for it shows the window, and the window records
 the new version as soon as it opens. Going back to an older version counts as another version too, and so does a start
 with nothing recorded. A start with What's new off records the version all the same, so turning it on later never
-brings up an older release's notes. Notes with no notice, highlights or changes (a release of only documentation and
+brings up an older release's notes. Notes with no notice, features, mods or changes (a release of only documentation and
 internal changes) never open the window by themselves; opened by hand it shows the newest earlier release's. When the game folder can't be written, the record can't be kept and the window shows at
 every start, like the update check's own state.
 
-![What's new at the title screen: three highlights, the release's contributors and the changes by area.](images/in-game-updates-whats-new.webp)
+![What's new at the title screen: the tabs, a notice, three large cards and the smaller features under them.](images/in-game-updates-whats-new.webp)
 *What's new in the Game menu style (a test release)*
+
+![The New mods tab: a picture, a name, a line and an author for each mod.](images/in-game-updates-whats-new-mods.webp)
+*The New mods tab*
 
 ## What is sent
 
@@ -256,8 +264,12 @@ player's folder never uses up their window.
 
 `changelog/highlights.md`, written by hand for each release, holds the notice, the large cards and the small items, each
 with a title, a text and, for the last two, the setting it adds (`setting: XCX_KEY`, which gives it Try it) or the
-window it opens (`opens: catalog`, `opens: mod:<id>`; a mod's title shows with "Mod:" before it). One that opens
-the catalog or a mod's page has Open. `changelog/README.md` ("Highlights") says how. Without the file the window shows
-the contributors and the changes alone. The game offers Try it only for a key among its own settings, so a key a later
-change renamed or removed gives a card without the button. Setup and the game also take notes from before the notice and
-the small items.
+window it opens (`opens: catalog`, or `opens: mod:<id>` on a large card), which gives it Open. `changelog/README.md`
+("Highlights") says how. Without the file the window shows the new mods, the contributors and the changes.
+
+The new mods need no writing: `tools/gather_changelog.py --release` lists the mods that ship with the game
+(`tools/data/builtin-mods/`) and that no earlier release's notes list, with the name, line and author from their own files.
+A mod from the library can be added by hand. The notes keep these texts, so an earlier release still shows them
+after a mod changed; the picture is the installed mod's. The game offers Try it only for a key among its own settings, so a key a later
+change renamed or removed gives a card without the button. Setup and the game also take notes from before the notice,
+the small items and the mods' list, and a small item that opens a mod's page then counts as one of the new mods.

@@ -33,9 +33,9 @@ area: Graphics
 
 ## Highlights
 
-What a release puts at the top of the game's "What's new" window, above the lines by area, is in one file here,
+What a release shows on the New features tab of the game's "What's new" window is in one file here,
 `changelog/highlights.md`. Whoever makes the release writes it by hand, for players: a theme like co-op is one card,
-however many pull requests it took.
+however many pull requests it took. The release's new mods get into the window by themselves (below).
 
 ```
 # Lines starting with # are notes for whoever edits this file.
@@ -47,31 +47,37 @@ card: Bloom
 setting: XCX_BLOOM
 Bright lights glow: windows, lava and Skell engines.
 
-also: Target Lines
-opens: mod:target-lines
-Lines show who aims at whom
-
 also: More save slots
 Thirty of them, ten to a page
+
+mod: Quiet Nights
+opens: mod:quiet-nights
+by: ExampleDev
+Fewer enemies on the roads after dark.
 ```
 
 | Block | How many | Its text | Shown as |
 |---|---|---|---|
 | `notice: <title>` | 1 | 400 characters | a strip at the top, for something every player should know; no button |
 | `card: <title>` | 3 | 200 characters | a large card |
-| `also: <title>` | 12 | 80 characters | a small item under "Also new" |
+| `also: <title>` | any number | 80 characters | a small item under the cards; list every feature |
+| `mod: <name>` | any number | 80 characters | a mod from the library on the New mods tab |
 
 - Every block is optional, and so is the file: without it the window shows the contributors and the lines by area.
 - The text goes under the title, on one line or several. A title has at most 60 characters.
 - `setting: <key>` before the text (cards and small items) gives it **Try it**, which opens the F1 menu on that setting.
   The key must have a row in the menu (`runtime/cfg_rows/`), which the check below looks up. A row that only some systems
   show leaves the button with nowhere to go on the others.
-- `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, `mod:<id>` for a
-  mod's page in it. The title of one that opens a mod shows with "Mod:" before it, so leave that out of the file. A game
-  without that window shows the item with no button; a mod the catalog doesn't find leads to its cards.
+- `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, or on a large card
+  `mod:<id>` for a mod's page in it. A game without that window shows the item with no button.
+- **New mods** are not written here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
+  no earlier release here lists, with the name, line and author from their own files; mods that are only shared code
+  (`"library": true`) stay out. A `mod:` block adds one that players get from the library; it needs `opens: mod:<id>` and
+  `by: <author>` before its text. A block for a mod that ships replaces the words of its own files. The run without
+  `--release` prints the names it would list.
 - The notes of a release that is out are never edited to keep these buttons working. When a later change removes or renames
   a setting, the game shows the old item without its button.
-- `python tools/gather_changelog.py --check` checks the file, and so does CI. `--release` writes it into
+- `python tools/gather_changelog.py --check` checks the file and the texts of every mod that ships, and so does CI. `--release` writes it into
   `release-notes.json` and deletes it with the gathered fragments, so the next release picks its own (a candidate, like
   `0.4.0-rc1`, deletes nothing: its release gathers the same files). A notice that still matters then is written again.
 
@@ -92,7 +98,7 @@ Each release's notes also stay here, in `releases/<version>.json`, one file a re
 player who skips a release can still read what it brought. They start with 0.3.0. A patch made on a release branch brings
 its file to `master` with the merge back; a release candidate leaves none.
 
-`release-notes.json` holds the version, the highlights, the lines by area without numbers and credits, and everyone
+`release-notes.json` holds the version, the highlights, the new mods, the lines by area without numbers and credits, and everyone
 credited with `by <name>` once, by name. Commit it with the release: the packages built from the release tag carry it,
 and Setup turns it into `whats-new.json` in the game folder ([docs/installer.md](../docs/installer.md), "Making a
 release").
