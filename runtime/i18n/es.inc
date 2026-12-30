@@ -233,7 +233,7 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "Simulado: juego en línea sin servidor. \"Conectarse al servidor\" (En línea, en el menú principal) te une a una patrulla que solo existe en este ordenador. Desactivado: el juego en línea original, que no puede conectarse. Co-op (con jugadores reales) e Híbrido (tu división simulada; amigos y patrullas privadas reales) usan el complemento cooperativo; mientras aquí ponga \"Próximamente\", funcionan como Simulado. Desde Desactivado o en la pantalla de título, los cambios se aplican al momento; si no, más tarde (la fila dice cuándo).",
     [UI_MENU_ONLINE_OFF] = "Desactivado",
     [UI_MENU_ONLINE_SIMULATED] = "Simulado",
-    [UI_MENU_ONLINE_COOP] = "Co-op",
+    [UI_MENU_ONLINE_COOP] = "Co-op", [UI_MENU_ONLINE_COOP_ALPHA] = "Co-op (alfa)",
     [UI_MENU_ONLINE_HYBRID] = "Híbrido",
     [UI_MENU_ONLINE_SOON] = "Próximamente",
     [UI_MENU_ONLINE_PENDING] = "Se aplica en la pantalla de título",

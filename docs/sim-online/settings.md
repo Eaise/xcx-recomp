@@ -24,9 +24,11 @@ Two players on one PC have a group of their own below, **Split screen** ([split 
 - **Simulated:** Connect to Server works and Quick Assignment puts you in a squad simulated on this computer. The
   other squad options (Play with Friends, the private squads) give the game's offline answers.
 - **Co-op** and **Hybrid** are for playing with real people ([playing co-op with friends](../coop-with-friends.md)), through
-  the co-op add-on that comes with the game. With `coop_addon = 0` in `xcx.ini` the add-on stays out, and both run as
-  Simulated. In both, the options the add-on doesn't serve ([coop.md](coop.md)) are simulated, so Connect to Server and Quick Assignment work. Hybrid keeps the
-  Quick Assignment squad simulated even when the add-on serves it; Co-op hands it to the add-on. Both
+  the co-op add-on that comes with the game. Co-op is an alpha: the row reads "Co-op (alpha)", and for both modes the
+  line under the value points to Make a bug report. With `coop_addon = 0` in `xcx.ini` the add-on stays out, and both
+  run as Simulated. In both, the options the add-on doesn't serve ([coop.md](coop.md)) are simulated, so Connect to
+  Server and Quick Assignment work. Hybrid keeps the Quick Assignment squad simulated even when the add-on serves it;
+  Co-op hands it to the add-on. Both
   open Connect to Server before the story does.
 - A change switches the owner table, the patch set and our rows in the game's text together. From Off, a change
   applies at once, in the world too, and at the title screen any change does (but for the case below). In the world in

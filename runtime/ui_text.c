@@ -394,15 +394,18 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_BLOOM_ORIGINAL] = "Original", [UI_MENU_BLOOM_SOFT] = "Soft", [UI_MENU_BLOOM_STRONG] = "Strong", [UI_MENU_BLOOM_INTENSE] = "Intense",
     [UI_MENU_SIM_ONLINE_GROUP] = "Online",
     [UI_MENU_SIM_ONLINE] = "Online mode",
-    [UI_MENU_SIM_ONLINE_DESC] = "Simulated: online play with no server. Connect to Server (Online in the main "
-                                "menu) joins a squad that lives on this computer, with hourly squad tasks that "
-                                "pay Material Tickets. Off: online play as the game ships, which can't connect. "
-                                "Co-op (play with real players) and Hybrid (your division simulated, friends and "
-                                "private squads real) use the co-op add-on; while this row says \"Coming soon\" they "
-                                "run as Simulated. From Off or at the title screen, changes apply at once; otherwise later "
-                                "(the row says when).",
-    [UI_MENU_ONLINE_OFF] = "Off", [UI_MENU_ONLINE_SIMULATED] = "Simulated", [UI_MENU_ONLINE_COOP] = "Co-op",
+    [UI_MENU_SIM_ONLINE_DESC] = "Co-op (alpha): play with real players. Stay near each other for story "
+                                "scenes, and use Make a bug report for anything that feels off. For friends on "
+                                "other computers, turn on Open to other computers before you create a room. "
+                                "Hybrid: friends and private squads are real, your division is simulated. "
+                                "Simulated: Connect to Server (Online in the main menu) joins a squad on this "
+                                "computer, with hourly tasks that pay Material Tickets. Off: online play as the "
+                                "game ships, which can't connect. \"Coming soon\": Co-op and Hybrid run as "
+                                "Simulated. Changes apply at once from Off or at the title screen, otherwise when "
+                                "the row says.",
+    [UI_MENU_ONLINE_OFF] = "Off", [UI_MENU_ONLINE_SIMULATED] = "Simulated", [UI_MENU_ONLINE_COOP] = "Co-op", [UI_MENU_ONLINE_COOP_ALPHA] = "Co-op (alpha)",
     [UI_MENU_ONLINE_HYBRID] = "Hybrid", [UI_MENU_ONLINE_SOON] = "Coming soon",
+    [UI_MENU_ONLINE_ALPHA] = "Something off? Make a bug report.",
     [UI_MENU_ONLINE_PENDING] = "Applies at the title screen", [UI_MENU_ONLINE_RESTART] = "Applies at the next start",
     [UI_MENU_SIM_ACTIVITY] = "Squad activity",
     [UI_MENU_SIM_ACTIVITY_DESC] = "How many of your squad mates are online. It follows this computer's clock: quietest "
@@ -2088,7 +2091,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_GROUP] = "在线",
     [UI_MENU_SIM_ONLINE] = "在线模式",
     [UI_MENU_SIM_ONLINE_DESC] = "模拟：无需服务器的在线游玩。“连接到服务器”（主菜单中的“在线”）会加入一个只存在于本机的小队，每小时有可赚取材料券的小队任务。关：游戏原本的在线功能，无法连接。联机（与真实玩家一起游玩）和混合（所属军团小队为模拟，好友和私人小队为真人）使用联机插件；此处显示“即将推出”时，按模拟运行。从“关”切换或在标题画面更改时立即生效；其他情况稍后生效（行下方会注明）。",
-    [UI_MENU_ONLINE_OFF] = "关", [UI_MENU_ONLINE_SIMULATED] = "模拟", [UI_MENU_ONLINE_COOP] = "联机",
+    [UI_MENU_ONLINE_OFF] = "关", [UI_MENU_ONLINE_SIMULATED] = "模拟", [UI_MENU_ONLINE_COOP] = "联机", [UI_MENU_ONLINE_COOP_ALPHA] = "联机（Alpha）",
     [UI_MENU_ONLINE_HYBRID] = "混合", [UI_MENU_ONLINE_SOON] = "即将推出", [UI_MENU_ONLINE_PENDING] = "将在标题画面生效", [UI_MENU_ONLINE_RESTART] = "重启后生效",
     [UI_MENU_SIM_ACTIVITY] = "小队活跃度",
     [UI_MENU_SIM_ACTIVITY_DESC] = "有多少小队队友在线。跟随本机时钟：深夜最少，傍晚和周末最多。安静：夜里几人，周末傍晚最多约14人。平稳：约7到24人。热闹：夜里约12人，傍晚常常满32人。小队越热闹，完成小队任务越快。几秒内生效。",

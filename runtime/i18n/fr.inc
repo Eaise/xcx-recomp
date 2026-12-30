@@ -232,7 +232,7 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "Simulé : jeu en ligne sans serveur. « Connexion au serveur » (En ligne, dans le menu principal) vous fait rejoindre une escouade qui n'existe que sur cet ordinateur. Désactivé : le jeu en ligne d'origine, qui ne peut pas se connecter. Coopérative (avec de vrais joueurs) et Hybride (votre division simulée, amis et escouades privées réels) utilisent le module coop ; tant que « Bientôt » s'affiche ici, ils fonctionnent comme Simulé. Depuis Désactivé ou à l'écran titre, les changements s'appliquent aussitôt ; sinon, plus tard (la ligne indique quand).",
     [UI_MENU_ONLINE_OFF] = "Désactivé",
     [UI_MENU_ONLINE_SIMULATED] = "Simulé",
-    [UI_MENU_ONLINE_COOP] = "Coopérative",
+    [UI_MENU_ONLINE_COOP] = "Coopérative", [UI_MENU_ONLINE_COOP_ALPHA] = "Coopérative (alpha)",
     [UI_MENU_ONLINE_HYBRID] = "Hybride",
     [UI_MENU_ONLINE_SOON] = "Bientôt",
     [UI_MENU_ONLINE_PENDING] = "S'applique à l'écran titre",

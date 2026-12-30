@@ -225,7 +225,7 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "模擬：無需伺服器的線上遊玩。“連線”（主選單中的“線上”）會加入一個只存在於本機的小隊。關：遊戲原本的線上功能，無法連線。聯機（與真實玩家一起遊玩）和混合（所屬軍團小隊為模擬，好友和私人小隊為真人）使用聯機外掛；此處顯示“即將推出”時，按模擬執行。從“關”切換或在標題畫面變更時立即生效；其他情況稍後生效（此列會註明）。",
     [UI_MENU_ONLINE_OFF] = "關",
     [UI_MENU_ONLINE_SIMULATED] = "模擬",
-    [UI_MENU_ONLINE_COOP] = "聯機",
+    [UI_MENU_ONLINE_COOP] = "聯機", [UI_MENU_ONLINE_COOP_ALPHA] = "聯機（Alpha）",
     [UI_MENU_ONLINE_HYBRID] = "混合",
     [UI_MENU_ONLINE_SOON] = "即將推出",
     [UI_MENU_ONLINE_PENDING] = "將在標題畫面生效",

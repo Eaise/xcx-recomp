@@ -225,7 +225,7 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "시뮬레이션: 서버 없이 즐기는 온라인 플레이입니다. 메인 메뉴의 '온라인 접속'으로 이 컴퓨터 안에만 있는 스쿼드에 참가합니다. 끄기: 원래 게임의 온라인 기능으로, 접속할 수 없습니다. 협동 플레이(실제 플레이어와 플레이)와 혼합(소속 부대는 시뮬레이션, 친구와 비공개 스쿼드는 실제 플레이어)은 협동 애드온을 사용하며, '출시 예정'이 표시되는 동안에는 시뮬레이션으로 작동합니다. '끄기'에서 바꾸거나 타이틀 화면에서 바꾸면 바로 적용되고, 그 외에는 나중에 적용됩니다(시점은 이 줄에 표시).",
     [UI_MENU_ONLINE_OFF] = "끄기",
     [UI_MENU_ONLINE_SIMULATED] = "시뮬레이션",
-    [UI_MENU_ONLINE_COOP] = "협동 플레이",
+    [UI_MENU_ONLINE_COOP] = "협동 플레이", [UI_MENU_ONLINE_COOP_ALPHA] = "협동 플레이 (알파)",
     [UI_MENU_ONLINE_HYBRID] = "혼합",
     [UI_MENU_ONLINE_SOON] = "출시 예정",
     [UI_MENU_ONLINE_PENDING] = "타이틀 화면에서 적용됩니다",
