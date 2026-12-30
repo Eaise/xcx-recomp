@@ -26,7 +26,10 @@ Only the host has to be reachable. If it's hard to set up at your place, let a f
 ## Everyone, once
 
 1. Use the same release of XCX Recomp on every computer, with game version 2.0.0.
-2. Press F1 and, on the **Game** tab, set **Online mode** to **Co-op (alpha)** (friends only) or **Hybrid** (friends and
+2. Playing with mods? Agree on them before you play: the game doesn't compare your mods, and nobody is told when one of you
+   lacks one that everyone needs. A mod's page in **F1 > Mods** says whether everyone else needs it on too, at the same
+   version. If it says "Not for co-op", turn that mod off first; some need a restart too.
+3. Press F1 and, on the **Game** tab, set **Online mode** to **Co-op (alpha)** (friends only) or **Hybrid** (friends and
    simulated players). If the row says "Applies at the title screen", go back to the title first.
 
 ## Set up the host
