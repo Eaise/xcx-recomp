@@ -583,7 +583,7 @@ static const char *zip_extract(const uint8_t *zip, size_t eocd, const ZipEntry *
 #define NO_GAME_FILES "the zip has no romfs folder, so it holds no game files"
 
 // Whether the zip's mod runs a script, a drawing or a page (refuse_script_mod in installer/mod_layout.py): in a folder that holds a romfs
-// folder, or one above it, a main.lua beside a mod.ini, or a .lua or .wasm beside a mod.json that names one. The folders are kept as
+// folder, or one above it (any folder, in a zip without a romfs folder), a main.lua beside a mod.ini, or a .lua or .wasm beside a mod.json that names one. The folders are kept as
 // texts, "" or ending in '/', with '1' (mod.ini, main.lua) or '2' (mod.json, any script) before those of the first two lists; sorted, since
 // a hostile zip can have 65,000 of each.
 enum { L_CARD, L_CODE, L_HOLDER, LISTS };
@@ -639,7 +639,8 @@ static int scripts_run(Scripts *k) {
     for (int l = 0; l < LISTS; l++)
         if (k->n[l]) qsort(k->at[l], (size_t)k->n[l], sizeof *k->at[l], by_lower);
     for (int i = 0; i < k->n[L_CARD]; i++)
-        if (scripts_has(k, L_CODE, k->at[L_CARD][i], 0) && scripts_has(k, L_HOLDER, k->at[L_CARD][i] + 1, 1)) return 1;
+        if (scripts_has(k, L_CODE, k->at[L_CARD][i], 0) &&
+            (!k->n[L_HOLDER] || scripts_has(k, L_HOLDER, k->at[L_CARD][i] + 1, 1))) return 1;
     return 0;
 }
 static void scripts_free(Scripts *k) {
@@ -738,6 +739,7 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
             else if (has_twice(paths, ngame) || has_twice(roots, nroot)) err = "the zip has the same file twice";
         }
     }
+    if (err && !strcmp(err, NO_GAME_FILES) && scripts_run(&scripts)) err = MOD_ZIP_SCRIPT;   // a script mod alone: say that, not that it's damaged
     for (int i = 0; i < ngame; i++) free(paths[i]);
     for (int i = 0; i < nroot; i++) free(roots[i]);
     free(paths);

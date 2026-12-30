@@ -3018,6 +3018,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_CAT_WHY_COOP_ROOM] = "该模组不支持联机。请离开联机房间后再开启。",
     [UI_CAT_QUEUE_WHY_FILES] = "最多只能同时开启 %d 个修改游戏文件的模组。请先关闭一些。",
     [UI_CAT_JOB_WHY_CANT_WRITE] = "无法写入模组文件夹。",
+    [UI_CAT_JOB_WHY_SCRIPT] = "此模组会运行自己的代码，而代码不能随下载文件提供，因此未安装。",
     [UI_CAT_PAD_OPEN] = "打开模组目录",
     [UI_CAT_PAD_COUNTS] = "共 %d 个模组，已开启 %d 个。浏览、筛选并搜索我们的功能和大家的模组。",
     [UI_CAT_PAD_COUNTS_ONE] = "共 %d 个模组，已开启 %d 个。浏览、筛选并搜索我们的功能和大家的模组。",

@@ -243,6 +243,10 @@ class ModZip(unittest.TestCase):
         self.installs(['a/romfs/bdat/a.bdat', 'b/romfs/bdat/b.bdat', 'c/mod.json'],
                       {'romfs/bdat/a.bdat': 'a/romfs/bdat/a.bdat', 'romfs/bdat/b.bdat': 'b/romfs/bdat/b.bdat'})
 
+    def test_a_script_mod_alone_says_why(self):
+        for names in (["mod.ini", "main.lua"], ["bdat/a.bdat", "Mod/mod.ini", "Mod/main.lua"], [("M/mod.json", b"{\"script\": \"a.wasm\"}", "deflate"), "M/a.wasm"]):
+            self.refuses(names, "the zip has a script beside its game files, which can't be installed from a zip")
+
     def test_no_script_or_program_is_placed(self):
         # beside the romfs folder they are left out. Below it they are files of the game like any other: it asks for
         # none by such a name.
