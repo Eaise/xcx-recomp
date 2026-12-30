@@ -1349,7 +1349,7 @@ static void profiles_footer(float scale, bool pad) {
     kit::Hint h[4];
     int n = 0;
     h[n++] = {"A", "Enter", profiles_tab_hint()};
-    if (profiles_tab_scrolls()) h[n++] = {"R", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
+    if (profiles_tab_scrolls()) h[n++] = {"RS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
     h[n++] = {"LB/RB", "Q/E", menu_text(UI_CAT_HINT_TABS), 1};
     h[n++] = {"B", "Esc", menu_text(UI_CAT_HINT_BACK)};
     kit::footer(h, n, scale, pad);

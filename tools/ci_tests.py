@@ -296,6 +296,7 @@ TESTS = [
     (['tests/mods_replace_test.py', '-v'], BOTH, [], 'the box before an install replaces a mod folder: only Replace itself says yes'),
     (['tests/mod_catalog_text_test.py', '-v'], BOTH, [], "the text helpers the catalog's files share: whole characters, names, JSON"),
     (['tests/mod_language_test.py', '-v'], BOTH, [], "the line for a mod whose text is of one language only"),
+    (['tests/button_caps_test.py', '-v'], BOTH, [], "the F1 menu's button hints follow Button Icon Type, drawn without a game"),
     (['tests/mod_catalog_page_test.py', '-v'], BOTH, [], "a mod's page, its tutorial and the footer's hints, drawn without a game"),
     (['tests/mod_page_card_test.py', '-v'], BOTH, [], "what a mod's page shows of its mod.json: credits, frame cost, Save safe; its picture budget"),
     (['tests/mod_catalog_seen_test.py', '-v'], BOTH, [], "NEW and UPDATED in the mod catalog: the record of the mods the player knows"),
