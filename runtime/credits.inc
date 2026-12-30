@@ -55,6 +55,7 @@ CREDIT_CONTRIBUTOR("simonwjackson", "Linux builds from folders with special char
 CREDIT_CONTRIBUTOR("ShannoonRuaaa", "Low memory mode, the frame queue, Vulkan memory diagnostics, screen-space ray ambient occlusion, movie shape keeping, background gamepad input, play time and color adjustment")
 CREDIT_CONTRIBUTOR("HK47196", "Wayland HDR10 surface format fix, render targets above 1080p, and the squad and co-op room design")
 CREDIT_CONTRIBUTOR("ulvvi", "Overdrive music: the idea, and where the game starts the Overdrive theme")
+CREDIT_CONTRIBUTOR("Eaise", "The cheat to ignore level requirements for gear")
 
 CREDIT_PROJECT("TotK Recomp", "Valiantsin Dzerakh")
 CREDIT_PROJECT("Ryujinx", "the Ryujinx team")
