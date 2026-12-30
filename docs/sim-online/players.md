@@ -331,8 +331,8 @@ member's record is put back without its character. The game shows the member whe
 
 ## Not in this piece
 
-The rest of a fight (the enemy's list of who fights it, quests) comes with later pieces; travelling with the owner, its
-fast travels and its game over are in [world.md](world.md). A Skell that is
+The rest of a fight (the enemy's list of who fights it, quests) is in [enemies.md](enemies.md); traveling with the
+owner, its fast travels and its game over are in [world.md](world.md). A Skell that is
 destroyed and comes back after a repair is covered by the stand-in tests only. A player's
 weapon files that the receiving game has never loaded are not loaded ahead: the game does that when it loads a mission.
 

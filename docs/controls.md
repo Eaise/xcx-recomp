@@ -12,7 +12,7 @@ Input comes from the first SDL3 gamepad that opens (with [two players on one scr
 - `xbox` (shown as *Bottom*; confirm and cancel swap places compared with the original): south A, east B, west X, north Y, as an Xbox pad labels them; on a PlayStation pad cross is A, circle B, square X, triangle Y.
 - `auto` (default): `nintendo` for a pad whose east button SDL reports labelled A (Switch Pro Controller, Nintendo-layout pads), `xbox` for the others.
 
-The log names the layout in effect (`input: gamepad layout ...`); the menu shows the button it picked under *Automatic* ("in use: Right"). The game's button prompts stay Switch letters by default. The experimental HUD style preference below is separate from this input layout.
+The log names the layout in effect (`input: gamepad layout ...`); the menu shows the button it picked under *Automatic* ("in use: Right"). The button icons on screen are a setting of their own ([Button icons](#button-icons)).
 
 | Switch | Gamepad (by position, Nintendo layout) | Keyboard and mouse | Classic keys | Action in the world |
 |---|---|---|---|---|
@@ -130,24 +130,20 @@ ORed in after the shaping, so they pass through the deadzone and calibration lik
 
 `XCX_RDOC=<frame>[,...]` (`runtime/rdoc_win.c`; `XCX_RDOC_DIR`, `XCX_RDOC_DLL`) loads RenderDoc before `vkCreateInstance`. RenderDoc hides `VK_EXT_external_memory_host`, which the back end requires for guest pool imports (`runtime/vk_memory.c`), so device creation fails under it. A capture needs a copy-based pool fallback first.
 
-## Experimental Appendage glyphs
+## Button icons
 
-In F1/Esc → Controls, **Button Icon Type** (Automatic, Nintendo Switch, PlayStation, Xbox, Steam Controller, Keyboard/Mouse; Automatic is the default and stores `auto`, Nintendo Switch stores `original`) changes selected button guides in verified XCX 2.0.0. Appendage, weapon-change X and NPC interaction prompts have passed Linux owner acceptance. Other shared field A-button captions, Target R and Board ZL are also adapted, but their visible acceptance remains pending. It offers Original (unchanged), Automatic, PlayStation, Xbox, Steam Controller and Keyboard / Mouse. Other HUD, menu and tutorial prompts remain unchanged; see the [coverage inventory](prompt-coverage.md). The guide still appears briefly on targeting/retargeting and hides normally.
+Most of the buttons the game shows on screen can match what you play with; a few always show the Switch ones. The rows are in **F1 → Controls**, **Button icons**, and need
+game version 2.0.0.
 
-Automatic follows fresh intentional keyboard/mouse or controller activity even with a controller connected. Held input and small stick drift do not take the display back. Mouse clicks count; sustained captured camera motion can count, while incidental movement, capture/focus motion and single spikes are filtered. These filters do not change gameplay dead zones or emitted inputs. Manual selection fixes artwork without changing bindings or the separate Button layout preference.
+| Row | Values | `xcx.ini` | |
+|---|---|---|---|
+| **Button Icon Type** | Automatic (default), Nintendo Switch, PlayStation, Xbox, Steam Controller, Keyboard/Mouse | `glyph_style` = `auto`, `original`, `playstation`, `xbox`, `steam`, `keyboard` | Automatic follows what you used last. Nintendo Switch leaves the game's own icons. |
+| **Button Appearance** | Colored (default), Standard | `glyph_appearance` = `colored`, `standard` | Colored gives the face buttons of PlayStation, Xbox and Steam controllers their colors. |
 
-The guide represents virtual R held with Y or A for previous/next appendage. With the default Xbox input layout on a PlayStation pad, it shows R1 with Triangle / Cross; keyboard/mouse defaults show R with V / E. It uses the current bindings, not fixed artwork-to-physical-button assumptions. Keyboard letter/digit glyphs follow the current unshifted keyboard labels.
+- The icons follow your own key and button choices. With several keys on one button, the first is shown.
+- A button the icons have no picture for, or one with several controller buttons on it, shows the game's own Switch icon.
+- With a Nintendo controller, Automatic keeps the game's own icons.
+- After a long time in one run some guides can go back to the Switch icons. A restart brings yours back.
+- The icons only change the picture. Which button confirms is the *Confirm button* row above.
 
-Coverage is deliberately bounded: standard face/shoulder/trigger buttons for the named controller families; letters, digits, Space and left/right mouse for keyboard/mouse. Of several keys on one button the first is shown. Several controller buttons on one, shared, unbound or unsupported bindings use the original virtual Switch labels for the whole chord, with a reason under the preference. Unknown controller families also use original labels. Steam Input virtual devices are identified only by the controller interface exposed to SDL; an exposed Xbox controller is treated as Xbox. Manual Steam Controller styling supports its exposed standard controls, not arbitrary paddles, touchpad regions or hidden physical hardware.
-
-Original leaves game artwork unchanged. Automatic also keeps native virtual labels for intentional input from an exposed Nintendo controller. There is no separate Nintendo Switch style option. Native labels do not change to describe custom bindings. No Nintendo artwork is downloaded or installed.
-
-**Button Appearance: Colored (default) / Standard** is separate from style and bindings. Colored face buttons uses licensed PlayStation, Xbox and Steam face-button variants. Other buttons, keyboard/mouse and native Nintendo retain Standard. Automatic honors the applicable appearance choice.
-
-The existing **Confirm button** option changes physical mappings: which physical button emits A/B/X/Y. Glyph style and appearance only change displayed artwork. They do not replace that option or alter your rebinding settings.
-
-The weapon guide uses the current X binding (F on the default keyboard map); field A, Target and Board guides use A, R and ZL respectively. Of several keys on one button the keyboard prompts show the first (Left Ctrl for Board on the default map); a button with several controller buttons keeps the native virtual artwork. Unsupported bindings keep the original virtual label for that guide.
-
-The experimental renderer keeps a process-wide history of 192 successful button-node attachments shared between the Appendage and all registered shared-widget instances. Reusing a live shared guide, including a retained A/R/ZL selector change, does not consume it; reconstruction does, even while Original is selected. Once the budget is full, rebuilt guides keep original labels, and Controls explains that restarting the game restores styles. Changing styles does not reset the budget.
-
-The preference persists as `glyph_style = auto|original|playstation|xbox|steam|keyboard` in `xcx.ini` (default `auto`), alongside the separate `glyph_appearance = colored|standard` (default `colored`), independently of `pad_layout` and `bind_*`. It is unavailable for unverified game builds. This is experimental coverage, not universal prompt replacement or a claim of Windows/other-controller runtime acceptance.
+How it works, and which prompts are covered: [HUD button styles](input-glyph-styles.md) and [coverage](prompt-coverage.md).

@@ -2,7 +2,7 @@
 
 In a co-op room the creator owns the world ([session.md](session.md), "the owner"), and that includes its enemies:
 every game shows the owner's enemies, in the owner's places, moving as the owner's game moves them. This page is about
-how they get to the other games. Hits, deaths and rewards across games are a later step. Code:
+how they get to the other games, and how hits, deaths and rewards cross between them. Code:
 `runtime/coop_enemies.c`, called from `runtime/coop_game.c`.
 
 ## What the game does in a mission
@@ -243,10 +243,9 @@ An enemy that a joiner kills meanwhile may owe the player at the window its spoi
 do not stay in the list until then: the game refuses some things while it has spoils to show (main+0x5645ac), and a fast
 travel clears it (main+0x121140). The session's end drops what is still kept.
 
-### A fight before the rest of step 10
+### The rest of a fight
 
-Battle starts, deaths and rewards across games are the rest of step 10. Until then a fight is each game's own, apart
-from the hits above:
+Hits, battle starts, deaths and rewards cross between the games as described above. How the rest of a fight works:
 
 - **The owner's enemies on the owner** are its own bodies: the network spawn gives them an object, they are not copies.
   Its kill runs the game's death handler as offline, with experience and spoils through the answers of 4b
@@ -258,7 +257,7 @@ from the hits above:
   where quests are the mission's. Since 4b the answer table says no to that caller (return address main+0xcff80,
   [provider.md](provider.md)), so each game's quest manager works on its own save during a room as offline (run
   `r10d2`: the owner's count of an accepted kill mission rose at its kills). A joiner's quests hear of the kills of
-  copies through 10d (below).
+  copies through 10d (above).
 - **A joiner and the owner's enemies.** A joiner's hits reach the owner's enemy (10a), and with 10c the owner's game
   keeps the enemy in the fight and a joiner's kill rewards both (above); before 10c the owner's game released the enemy
   within seconds. Before 10a nothing reached it: in the game (`fk2`) the joiner fought a copy for 85 s, its TP rising,

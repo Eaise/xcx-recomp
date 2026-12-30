@@ -1,7 +1,7 @@
 # Playing co-op with friends
 
-Co-op is not finished. In the development version, the players in a room see each other in the creator's world and
-fight side by side ([players](sim-online/players.md), [enemies](sim-online/enemies.md)). This page is how to get two or
+Co-op is still being worked on. The players in a room see each other in the creator's world and fight side by side
+([players](sim-online/players.md), [enemies](sim-online/enemies.md)). This page is how to get two or
 more computers into one room.
 
 There is no relay server. Your friends' games connect straight to yours, so your computer has to be reachable from
