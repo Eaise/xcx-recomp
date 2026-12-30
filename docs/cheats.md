@@ -53,6 +53,8 @@ switches the others off. The Hovers can act together, which the row is there to 
 hold, so with two of them on (an older file) each press moves by both steps, until a value is picked. A group whose
 cheats are not all built in shows a row per cheat, each with its reason. The weather cheats keep a row each.
 
+Built-in cheat for bypassing gear level restrictions added by Eaise
+
 The button cheats act only while their buttons are held, and their names give the buttons their codes test:
 
 - Hover: hold ZL to stay at the current height; while holding it, each press of B goes up a step and each press of X
