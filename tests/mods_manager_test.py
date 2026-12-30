@@ -831,6 +831,20 @@ class ModsTest(unittest.TestCase):
             out = self.library(entries, script)
         return [(i, int(o), int(r)) for i, o, r in (line.split()[1:] for line in out if line.startswith('last '))]
 
+    def test_a_linked_zip_whose_mod_json_names_a_program(self):
+        """Not installed without it (mod_zip_test.py has the scripts found by their names). Here the lines mod_library_scan.c reads instead of a zip."""
+        game = {'romfs/bdat/a.bdat': b'x'}
+        for i, (card, said) in enumerate(((b'{}', (self.INSTALLED, self.NONE)), (b'{"script": "gone.lua"}', (self.FAILED, self.BAD_FILE)),
+                                          (b'{"draw": "a.wasm"}', (self.FAILED, self.BAD_FILE)), (b'{"menu": {"screen": "a.wasm"}}', (self.FAILED, self.BAD_FILE)))):
+            data = b''.join(b'%d %s\n' % (len(d), n.encode()) + d for n, d in {**game, 'mod.json': card}.items())
+            path = Path(self.tmp.name) / f'z{i}.zip'
+            path.write_bytes(data)
+            e = dict(id=f'z{i}', kind='romfs', name='Z', author='a', version='1', homepage='https://example.invalid', url='file:' + path.as_posix(),
+                     size=len(data), sha256=hashlib.sha256(data).hexdigest(), install=1, needs=[])
+            with self.subTest(card):
+                self.assertEqual(self.last([e], f'install z{i}'), [(f'z{i}', *said)])
+                self.assertEqual((Path(self.tmp.name) / 'game' / f'z{i}').exists(), said[0] == self.INSTALLED)
+
     def test_the_header_numbers_the_reasons_as_these_tests_do(self):
         text = (ROOT / 'runtime' / 'mod_library.h').read_text(encoding='utf-8')
         names = re.findall(r'MODLIB_WHY_(\w+)(?: = 0)?,? *(?://.*)?\n', text[text.index('MODLIB_WHY_NONE = 0'):text.index('};', text.index('MODLIB_WHY_NONE = 0'))])

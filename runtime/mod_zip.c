@@ -1,6 +1,7 @@
 // Mod zips: the central directory (PKWARE APPNOTE 4.3.12 and 4.3.7), stored and deflated entries, CRC-32 checks, and
 // an inflater written from RFC 1951; a small deflater (fixed codes) for the bug report's zip. Zip64 archives are refused; a mod that large is not something to fetch in game.
 #include "mod_zip.h"
+#include "mod_json.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -581,6 +582,24 @@ static const char *zip_extract(const uint8_t *zip, size_t eocd, const ZipEntry *
 
 #define NO_GAME_FILES "the zip has no romfs folder, so it holds no game files"
 
+// What a file says of the folder it is in: with both bits of a pair that folder is a mod that runs a script, main.lua beside a
+// mod.ini or a .lua or .wasm beside a mod.json that names one (refuse_script_mod in installer/mod_layout.py).
+enum { HAS_INI = 1, HAS_MAIN = 2, NAMES_SCRIPT = 4, HAS_CODE = 8 };
+static int script_bits(const uint8_t *zip, size_t eocd, const ZipEntry *e, const char *name) {
+    const char *dot = strrchr(name, '.');
+    if (!strcasecmp(name, "mod.ini")) return HAS_INI;
+    if (!strcasecmp(name, "mod.json")) {
+        const uint8_t *data;
+        uint8_t *made = NULL;
+        const int yes = e->usize <= 65536 && !zip_data(zip, eocd, e, &data, &made) && json_names_script((const char *)data, (size_t)e->usize);
+        free(made);
+        return yes ? NAMES_SCRIPT : 0;
+    }
+    if (!dot || (strcasecmp(dot, ".lua") && strcasecmp(dot, ".wasm"))) return 0;
+    return HAS_CODE | (strcasecmp(name, "main.lua") ? 0 : HAS_MAIN);
+}
+static int runs_script(int bits) { return (bits & 3) == (HAS_INI | HAS_MAIN) || (bits & 12) == (NAMES_SCRIPT | HAS_CODE); }
+
 const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *folder) {
     size_t eocd = 0, cd_off = 0;
     uint32_t entries = 0;
@@ -595,6 +614,7 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
     char data[1024] = "";           // the folder of the zip's mod.json, for a zip without a romfs folder
     int data_n = 0, manifests = 0, only_data = 0;
     int ngame = 0, nroot = 0;
+    int script[128] = {0};          // script_bits of the mod's folder and of each folder above it, by their depth
     uint64_t total = 0;
     if (!paths || !roots) { free(paths); free(roots); return MOD_ZIP_NO_MEMORY; }
     Parts *s = malloc(sizeof *s);
@@ -641,6 +661,10 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
             // a file of the mod's folder that the game reads there, else a game file, else not installed
             char gp[1024], at[1024];
             int in_root = 0;
+            const int depth = s->n - 1;
+            const size_t above = pass == 1 && depth <= root_n && join_parts(s, 0, depth, at, sizeof at) ? strlen(at) : sizeof root;
+            if (above < sizeof root && !strncasecmp(at, root, above) && (!above || !root[above] || root[above] == '/'))
+                script[depth] |= script_bits(zip, eocd, e, s->part[depth]);
             if (root_n >= 0 && s->n > root_n && join_parts(s, 0, root_n, at, sizeof at) && !strcasecmp(at, root))
                 in_root = root_path(s, root_n, gp, sizeof gp);
             if (!in_root) {
@@ -663,6 +687,9 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
         }
         if (!err && pass == 1) {
             // as installer/mod_layout.py, finish: the mod's own files are a mod alone only with its mod.json
+            for (int i = 0; i <= root_n && !only_data && !err; i++)
+                if (runs_script(script[i])) err = MOD_ZIP_SCRIPT;
+            if (err) break;
             if (!ngame && !only_data) err = NO_GAME_FILES;
             else if (has_twice(paths, ngame) || has_twice(roots, nroot)) err = "the zip has the same file twice";
         }

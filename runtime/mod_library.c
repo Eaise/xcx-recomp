@@ -1898,8 +1898,11 @@ static const char *install_job(const Entry *e, const char *staged) {
             free(zip);
             char romfs[4300];
             join(romfs, sizeof romfs, staged, "romfs");
-            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && (!data_only(staged) || draws(staged)))   // programs come from the library itself
+            // programs come from the library itself: a mod.json that names one would be a mod without it
+            if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && (!data_only(staged) || draws(staged)))
                 err = fail(MODLIB_WHY_BAD_FILE, "the zip has a script, a drawing or a page and no game files");
+            else if (!err && (script_mod(staged) || draws(staged)))
+                err = fail(MODLIB_WHY_BAD_FILE, "its mod.json names a script, a drawing or a page, which can't be installed from a zip");
         }
         plat_fs_unlink(path);
         return err;

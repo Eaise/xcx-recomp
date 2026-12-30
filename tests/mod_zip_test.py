@@ -131,6 +131,23 @@ class ModZip(unittest.TestCase):
                        'text/en.json': 'Mod/Text/en.json', 'tutorial/1.jpg': 'Mod/tutorial/1.jpg',
                        'art/a.png': 'Mod/art/a.png'})
 
+    def test_a_script_beside_game_files(self):
+        """Refused, as by Setup: installed without its script it would be half a mod. One in a folder beside the mod is no part of it."""
+        why = "the zip has a script beside its game files, which can't be installed from a zip"
+        game = 'M/romfs/bdat/a.bdat'
+        json = lambda name, script='main.lua': (name, b'{"script": "%s"}' % script.encode(), 'deflate')
+        for names in (['M/mod.ini', 'M/main.lua'], [json('M/mod.json'), 'M/main.lua'], [json('M/mod.json', 'box.wasm'), 'M/box.wasm'],
+                      ['M/Main.LUA', 'M/x.txt', 'M/Mod.INI'], [json('mod.json', 'x.wasm'), 'x.wasm'], [json('m/mod.json'), 'M/a.lua']):
+            for entries in ([game, *names], [*names, game]):
+                with self.subTest(entries):
+                    self.refuses(entries, why)
+        for names in (['M/main.lua'], ['M/mod.ini', 'M/other.lua'], ['N/mod.ini', 'N/main.lua'], ['mod.ini', 'M/main.lua'], ['mod.json', 'a.lua']):
+            with self.subTest(names):
+                self.installs([game, *names], {'romfs/bdat/a.bdat': game})
+        for names in ([json('MM/mod.json'), 'MM/main.lua'], [json('N/mod.json', 'a.wasm'), 'N/a.wasm']):
+            with self.subTest(names):
+                self.assertEqual(self.unpack([game, *names]), ('ok', {'romfs/bdat/a.bdat': game.encode()}))
+
     def test_variants_beside_romfs(self):
         """a mod's variants (docs/mod-settings.md, "Variants"): the folder variants/ and all below it, as Setup places it"""
         self.installs(['romfs/bdat/a.bdat', 'mod.json', 'variants/timer-wiiu/bdat/common/BTL_Arts.json',
