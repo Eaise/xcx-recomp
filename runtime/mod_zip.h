@@ -6,9 +6,10 @@
 // link, a path of more than 128 parts or a folder above romfs named with another game's title id refuses the whole
 // zip, as do two files whose paths differ only in (ASCII) case. A zip without a romfs folder is a mod too when it holds
 // one mod.json and nothing but that folder's MOD_ROOT entries, and texts and pictures beside or above them: a mod of
-// settings, rules or collections (from_data). Its caller sees that the mod.json names no script. A zip whose mod runs a script beside
-// its game files is refused, since the script would be left out: a main.lua beside a mod.ini, or a .lua or .wasm beside a mod.json that names one, in the
-// mod's folder or one above it (refuse_script_mod).
+// settings, rules or collections (from_data). Its caller sees that the mod.json names no script. A zip whose mod runs a
+// script, a drawing or a page beside its game files is refused, since that would be left out: a main.lua beside a
+// mod.ini, or a .lua or .wasm beside a mod.json that names one, in a folder with a romfs folder or one above it
+// (refuse_script_mod).
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

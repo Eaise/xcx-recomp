@@ -582,23 +582,72 @@ static const char *zip_extract(const uint8_t *zip, size_t eocd, const ZipEntry *
 
 #define NO_GAME_FILES "the zip has no romfs folder, so it holds no game files"
 
-// What a file says of the folder it is in: with both bits of a pair that folder is a mod that runs a script, main.lua beside a
-// mod.ini or a .lua or .wasm beside a mod.json that names one (refuse_script_mod in installer/mod_layout.py).
-enum { HAS_INI = 1, HAS_MAIN = 2, NAMES_SCRIPT = 4, HAS_CODE = 8 };
-static int script_bits(const uint8_t *zip, size_t eocd, const ZipEntry *e, const char *name) {
-    const char *dot = strrchr(name, '.');
-    if (!strcasecmp(name, "mod.ini")) return HAS_INI;
-    if (!strcasecmp(name, "mod.json")) {
-        const uint8_t *data;
-        uint8_t *made = NULL;
-        const int yes = e->usize <= 65536 && !zip_data(zip, eocd, e, &data, &made) && json_names_script((const char *)data, (size_t)e->usize);
-        free(made);
-        return yes ? NAMES_SCRIPT : 0;
+// Whether the zip's mod runs a script, a drawing or a page (refuse_script_mod in installer/mod_layout.py): in a folder that holds a romfs
+// folder, or one above it, a main.lua beside a mod.ini, or a .lua or .wasm beside a mod.json that names one. The folders are kept as
+// texts, "" or ending in '/', with '1' (mod.ini, main.lua) or '2' (mod.json, any script) before those of the first two lists; sorted, since
+// a hostile zip can have 65,000 of each.
+enum { L_CARD, L_CODE, L_HOLDER, LISTS };
+typedef struct { char **at[LISTS]; int n[LISTS], room[LISTS], cards_read; } Scripts;
+#define CARDS_READ 256   // mod.json files unpacked to look; any more count as naming a script
+
+static int scripts_add(Scripts *k, int list, char mark, const Parts *s, int depth) {   // 0: no memory
+    char folder[1024];
+    if (!join_parts(s, 0, depth, folder, sizeof folder)) return 1;   // too long to be installed either
+    char text[1030];
+    snprintf(text, sizeof text, "%.*s%s%s", mark != 0, &mark, folder, folder[0] ? "/" : "");
+    if (k->n[list] && !strcmp(k->at[list][k->n[list] - 1], text)) return 1;   // the files of a folder mostly follow each other
+    if (k->n[list] == k->room[list]) {
+        const int room = k->room[list] ? 2 * k->room[list] : 64;
+        char **more = realloc(k->at[list], (size_t)room * sizeof *more);
+        if (!more) return 0;
+        k->at[list] = more, k->room[list] = room;
     }
-    if (!dot || (strcasecmp(dot, ".lua") && strcasecmp(dot, ".wasm"))) return 0;
-    return HAS_CODE | (strcasecmp(name, "main.lua") ? 0 : HAS_MAIN);
+    char *copy = strdup(text);
+    if (copy) k->at[list][k->n[list]++] = copy;
+    return copy != NULL;
 }
-static int runs_script(int bits) { return (bits & 3) == (HAS_INI | HAS_MAIN) || (bits & 12) == (NAMES_SCRIPT | HAS_CODE); }
+static int names_program(Scripts *k, const uint8_t *zip, size_t eocd, const ZipEntry *e) {
+    const uint8_t *data;
+    uint8_t *made = NULL;
+    if (++k->cards_read > CARDS_READ) return 1;
+    const int yes = e->usize <= 65536 && !zip_data(zip, eocd, e, &data, &made) && !memchr(data, 0, e->usize) &&
+                    (json_names_script((const char *)data, e->usize) || json_names_module((const char *)data, e->usize));
+    free(made);
+    return yes;
+}
+// What the file e, whose parts are s, says of the folder it is in; 0: no memory.
+static int scripts_see(Scripts *k, const uint8_t *zip, size_t eocd, const ZipEntry *e, const Parts *s) {
+    const char *name = s->part[s->n - 1], *dot = strrchr(name, '.');
+    const int in = s->n - 1;
+    if (s->romfs >= 0 && !scripts_add(k, L_HOLDER, 0, s, s->romfs)) return 0;
+    if (!strcasecmp(name, "mod.ini")) return scripts_add(k, L_CARD, '1', s, in);
+    if (!strcasecmp(name, "mod.json")) return !names_program(k, zip, eocd, e) || scripts_add(k, L_CARD, '2', s, in);
+    if (!dot || (strcasecmp(dot, ".lua") && strcasecmp(dot, ".wasm"))) return 1;
+    return scripts_add(k, L_CODE, '2', s, in) && (strcasecmp(name, "main.lua") || scripts_add(k, L_CODE, '1', s, in));
+}
+// Whether the sorted list has text, or (below) one that starts with it.
+static int scripts_has(const Scripts *k, int list, const char *text, int below) {
+    int lo = 0, hi = k->n[list];
+    while (lo < hi) {
+        const int mid = (lo + hi) / 2;
+        if (strcasecmp(k->at[list][mid], text) < 0) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < k->n[list] && !(below ? strncasecmp(k->at[list][lo], text, strlen(text)) : strcasecmp(k->at[list][lo], text));
+}
+static int scripts_run(Scripts *k) {
+    for (int l = 0; l < LISTS; l++)
+        if (k->n[l]) qsort(k->at[l], (size_t)k->n[l], sizeof *k->at[l], by_lower);
+    for (int i = 0; i < k->n[L_CARD]; i++)
+        if (scripts_has(k, L_CODE, k->at[L_CARD][i], 0) && scripts_has(k, L_HOLDER, k->at[L_CARD][i] + 1, 1)) return 1;
+    return 0;
+}
+static void scripts_free(Scripts *k) {
+    for (int l = 0; l < LISTS; l++) {
+        for (int i = 0; i < k->n[l]; i++) free(k->at[l][i]);
+        free(k->at[l]);
+    }
+}
 
 const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *folder) {
     size_t eocd = 0, cd_off = 0;
@@ -614,7 +663,7 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
     char data[1024] = "";           // the folder of the zip's mod.json, for a zip without a romfs folder
     int data_n = 0, manifests = 0, only_data = 0;
     int ngame = 0, nroot = 0;
-    int script[128] = {0};          // script_bits of the mod's folder and of each folder above it, by their depth
+    Scripts scripts = {0};
     uint64_t total = 0;
     if (!paths || !roots) { free(paths); free(roots); return MOD_ZIP_NO_MEMORY; }
     Parts *s = malloc(sizeof *s);
@@ -632,6 +681,7 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
             if ((err = zip_entry(zip, eocd, &p, e, s, &kind))) break;
             if (!kind) continue;
             if (pass == 0) {
+                if (!scripts_see(&scripts, zip, eocd, e, s)) { err = MOD_ZIP_NO_MEMORY; break; }
                 if (s->romfs < 0) {
                     if (!strcasecmp(s->part[s->n - 1], "mod.json") && !manifests++) {
                         data_n = s->n - 1;
@@ -661,10 +711,6 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
             // a file of the mod's folder that the game reads there, else a game file, else not installed
             char gp[1024], at[1024];
             int in_root = 0;
-            const int depth = s->n - 1;
-            const size_t above = pass == 1 && depth <= root_n && join_parts(s, 0, depth, at, sizeof at) ? strlen(at) : sizeof root;
-            if (above < sizeof root && !strncasecmp(at, root, above) && (!above || !root[above] || root[above] == '/'))
-                script[depth] |= script_bits(zip, eocd, e, s->part[depth]);
             if (root_n >= 0 && s->n > root_n && join_parts(s, 0, root_n, at, sizeof at) && !strcasecmp(at, root))
                 in_root = root_path(s, root_n, gp, sizeof gp);
             if (!in_root) {
@@ -687,10 +733,8 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
         }
         if (!err && pass == 1) {
             // as installer/mod_layout.py, finish: the mod's own files are a mod alone only with its mod.json
-            for (int i = 0; i <= root_n && !only_data && !err; i++)
-                if (runs_script(script[i])) err = MOD_ZIP_SCRIPT;
-            if (err) break;
-            if (!ngame && !only_data) err = NO_GAME_FILES;
+            if (scripts_run(&scripts)) err = MOD_ZIP_SCRIPT;
+            else if (!ngame && !only_data) err = NO_GAME_FILES;
             else if (has_twice(paths, ngame) || has_twice(roots, nroot)) err = "the zip has the same file twice";
         }
     }
@@ -700,6 +744,7 @@ const char *mod_zip_unpack_romfs(const uint8_t *zip, size_t size, const char *fo
     free(roots);
     free(s);
     free(e);
+    scripts_free(&scripts);
     return err;
 }
 

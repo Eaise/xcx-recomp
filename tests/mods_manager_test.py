@@ -823,7 +823,7 @@ class ModsTest(unittest.TestCase):
 
     INSTALLED, UPDATED, REMOVED, FAILED = 1, 2, 3, 4
     (NONE, OFFLINE, CHECKSUM, SPACE, IN_USE, NEEDS_GAME, NOT_LISTED, OTHER_SITE, LIST_TOO_NEW, KEPT_YOURS, SAME_ID, BAD_FILE,
-     CANT_WRITE, LUA_LIMIT, OTHER, STOPPED, FILES_LIMIT, COOP_ROOM) = range(18)
+     CANT_WRITE, LUA_LIMIT, OTHER, STOPPED, FILES_LIMIT, COOP_ROOM, SCRIPT) = range(19)
 
     def last(self, entries, script, **env):
         """[(id, outcome, reason)] after each step of script, the steps run on their own library."""
@@ -834,8 +834,8 @@ class ModsTest(unittest.TestCase):
     def test_a_linked_zip_whose_mod_json_names_a_program(self):
         """Not installed without it (mod_zip_test.py has the scripts found by their names). Here the lines mod_library_scan.c reads instead of a zip."""
         game = {'romfs/bdat/a.bdat': b'x'}
-        for i, (card, said) in enumerate(((b'{}', (self.INSTALLED, self.NONE)), (b'{"script": "gone.lua"}', (self.FAILED, self.BAD_FILE)),
-                                          (b'{"draw": "a.wasm"}', (self.FAILED, self.BAD_FILE)), (b'{"menu": {"screen": "a.wasm"}}', (self.FAILED, self.BAD_FILE)))):
+        for i, (card, said) in enumerate(((b'{}', (self.INSTALLED, self.NONE)), (b'{"script": "gone.lua"}', (self.FAILED, self.SCRIPT)),
+                                          (b'{"draw": "a.wasm"}', (self.FAILED, self.SCRIPT)), (b'{"menu": {"screen": "a.wasm"}}', (self.FAILED, self.SCRIPT)))):
             data = b''.join(b'%d %s\n' % (len(d), n.encode()) + d for n, d in {**game, 'mod.json': card}.items())
             path = Path(self.tmp.name) / f'z{i}.zip'
             path.write_bytes(data)
@@ -848,7 +848,7 @@ class ModsTest(unittest.TestCase):
     def test_the_header_numbers_the_reasons_as_these_tests_do(self):
         text = (ROOT / 'runtime' / 'mod_library.h').read_text(encoding='utf-8')
         names = re.findall(r'MODLIB_WHY_(\w+)(?: = 0)?,? *(?://.*)?\n', text[text.index('MODLIB_WHY_NONE = 0'):text.index('};', text.index('MODLIB_WHY_NONE = 0'))])
-        self.assertEqual([getattr(self, n) for n in names], list(range(18)))
+        self.assertEqual([getattr(self, n) for n in names], list(range(19)))
 
     def test_why_an_install_failed(self):
         good, files = self.hosted('good', {'mod.ini': self.INI % b'good', 'main.lua': b'x=1'})

@@ -137,7 +137,8 @@ class ModZip(unittest.TestCase):
         game = 'M/romfs/bdat/a.bdat'
         json = lambda name, script='main.lua': (name, b'{"script": "%s"}' % script.encode(), 'deflate')
         for names in (['M/mod.ini', 'M/main.lua'], [json('M/mod.json'), 'M/main.lua'], [json('M/mod.json', 'box.wasm'), 'M/box.wasm'],
-                      ['M/Main.LUA', 'M/x.txt', 'M/Mod.INI'], [json('mod.json', 'x.wasm'), 'x.wasm'], [json('m/mod.json'), 'M/a.lua']):
+                      ['M/Main.LUA', 'M/x.txt', 'M/Mod.INI'], [json('mod.json', 'x.wasm'), 'x.wasm'], [json('m/mod.json'), 'M/a.lua'],
+                      [('mod.json', b'{"draw": "a.wasm"}', 'deflate'), 'a.wasm'], [('M/mod.json', b'{"menu": {"screen": "a.wasm"}}', 'deflate'), 'M/a.wasm']):
             for entries in ([game, *names], [*names, game]):
                 with self.subTest(entries):
                     self.refuses(entries, why)
@@ -147,6 +148,16 @@ class ModZip(unittest.TestCase):
         for names in ([json('MM/mod.json'), 'MM/main.lua'], [json('N/mod.json', 'a.wasm'), 'N/a.wasm']):
             with self.subTest(names):
                 self.assertEqual(self.unpack([game, *names]), ('ok', {'romfs/bdat/a.bdat': game.encode()}))
+        # several romfs folders: the mod of each, and above them
+        two = ['v1/romfs/bdat/a.bdat', 'v1b/romfs/bdat/b.bdat', 'V2/romfs/bdat/c.bdat']
+        for names in ([json('mod.json'), 'main.lua'], [json('V1/mod.json'), 'v1/main.lua'], ['mod.ini', 'main.lua'], ['v2/mod.ini', 'v2/main.lua']):
+            with self.subTest(names):
+                self.refuses([*two, *names], why)
+        for names in ([], [json('v/mod.json'), 'v/main.lua'], [json('mod.json')], [json('v1/mod.json'), 'v2/main.lua'], ['x/mod.ini', 'x/main.lua']):
+            with self.subTest(names):
+                self.assertEqual(self.unpack([*two, *names]), ('ok', {'romfs/' + n.split('romfs/')[1]: n.encode() for n in two}))
+        # so many that looking in each would take long
+        self.assertEqual(self.unpack([game, *[(f'n{i}/mod.json', b'{}', 'deflate') for i in range(400)]])[0], 'ok')
 
     def test_variants_beside_romfs(self):
         """a mod's variants (docs/mod-settings.md, "Variants"): the folder variants/ and all below it, as Setup places it"""

@@ -139,7 +139,8 @@ enum {
     MODLIB_WHY_OTHER,
     MODLIB_WHY_STOPPED,        // the player canceled it (modlib_stop)
     MODLIB_WHY_FILES_LIMIT,    // modlib_refusal only: as many mods of game files as the game loads are on already
-    MODLIB_WHY_COOP_ROOM       // modlib_refusal only: it isn't for co-op, and this game is in a room or about to be (mod_room.h)
+    MODLIB_WHY_COOP_ROOM,      // modlib_refusal only: it isn't for co-op, and this game is in a room or about to be (mod_room.h)
+    MODLIB_WHY_SCRIPT          // the listed zip runs a script, a drawing or a page, which only the library's own files bring
 };
 // What a job does. UPDATE: a copy of this mod was installed when the job started, whatever its version. INSTALL: none was, also when
 // another mod's folder has its id. REMOVE: modlib_remove_group too.

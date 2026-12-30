@@ -1269,6 +1269,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_CAT_WHY_COOP_ROOM] = "It isn't for co-op. Turn it on after you leave the co-op room.",
     [UI_CAT_QUEUE_WHY_FILES] = "Only %d mods that change game files can be on at once. Turn some off first.",
     [UI_CAT_JOB_WHY_CANT_WRITE] = "The mods folder could not be written to.",
+    [UI_CAT_JOB_WHY_SCRIPT] = "This mod runs code of its own, which can't come in its download, so it was not installed.",
     [UI_CAT_PAD_OPEN] = "Open the Mod Catalog",
     [UI_CAT_PAD_COUNTS] = "%d mods, %d on. Browse, filter and search our features and everyone's mods.",
     [UI_CAT_PAD_COUNTS_ONE] = "%d mod, %d on. Browse, filter and search our features and everyone's mods.",
