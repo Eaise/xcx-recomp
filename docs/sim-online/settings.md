@@ -8,7 +8,7 @@ In the F1 menu, **Game** tab, **Online** group, and in `xcx.ini`, section `[game
 | Squad activity | `sim_activity` | `quiet`, `steady`, `lively` | `steady` | within a few seconds |
 | Co-op players | `coop_players` | `2` to `4` | `2` | to the next room you create |
 | Open to other computers | `coop_network` | `0`, `1` | `0` | to the next room you create |
-| Port | `coop_port` | `0` to `65535` | unset | to the next room you create |
+| Port | `coop_port` | `0` to `65535` | unset | to the next room you create or join |
 | Address | `coop_address` | up to three addresses | unset | to the next room you create or join |
 
 The four co-op rows need Online mode Co-op or Hybrid. [Playing co-op with friends](../coop-with-friends.md) says what to set.
