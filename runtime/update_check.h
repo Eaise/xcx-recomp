@@ -65,16 +65,16 @@ typedef struct UpdStatus {
     char error[128];
     bool checking;           // a check is running now (state still shows what is known)
     bool failed;             // the last check failed (error says why); an older good result still decides state
-    int count;               // releases newer than the installed one, newest first (stable, or later candidates of a candidate);
+    int count;               // releases newer than the installed one, newest first (the ones upd_takes);
                              // 0 when state is UPD_CURRENT
     const UpdRelease *newer; // valid until the next upd_status() call from the same thread; copy what you keep
     const UpdRelease *critical;   // the newest of newer marked critical, NULL none (same lifetime as newer)
-    uint32_t list_gen;       // changes whenever the release list is replaced (the notes' text may have changed)
+    uint32_t list_gen;       // changes whenever the release list or Offer test builds does (the notes' text may have changed)
     UpdFail fail;            // with failed: why, for the status window
     int64_t attempt_at;      // unix seconds when the last check started (this session or saved), 0 never
     int64_t check_now_at;    // unix seconds from when upd_check_now may check again (the minute's gap, and the hour after
                              // GitHub's rate limit); 0 at once
-    char skipped[32];        // with UPD_CURRENT: the newest release's version when it is newer and the player skipped it
+    char skipped[32];        // with UPD_CURRENT: the newest version upd_takes, when it is newer and the player skipped it
 } UpdStatus;
 
 void upd_init(void);                   // once at start: reads the state file while the check is on; no network
@@ -88,18 +88,24 @@ int  upd_check_now_wait(void);         // seconds until upd_check_now may check 
 int64_t upd_now(void);                 // the check's clock, unix seconds (tests replace it): for "checked 5 min ago"
 UpdStatus upd_status(void);            // snapshot. The last good result of a check (this session or an earlier one,
                                        // from the state file) counts: UPD_CURRENT / UPD_AVAILABLE show at once, with notes.
-void upd_skip(const char *tag);        // that release and older stay quiet; a newer one shows again
+void upd_skip(const char *tag);        // that release and older stay quiet; a newer one shows again. A skipped candidate
+                                       // quiets older candidates only, never a release
 bool upd_is_skipped(const char *tag);
+bool upd_skip_covers(const char *tag, const char *version);   // skipping tag means version is not wanted either
 int  upd_version_cmp(const char *a, const char *b); // numeric per dot part; "0.2.0+973c626" == "0.2.0"; candidates
                                        // come before their release: "0.3.0-rc1" < "0.3.0-rc2" < "0.3.0"; tags count too
 void upd_version_trim(char *v);        // cuts the build suffix: "0.2.0+973c626" -> "0.2.0", "0.3.0-rc1+973c626" -> "0.3.0-rc1"
 void upd_installed(char *out, size_t n);   // the installed version, upd_version_trim's way
-bool upd_card_due(const char *tag);    // the title card for that release has not been shown yet (a newer tag is due again)
+bool upd_card_due(const char *tag);    // the title card for that release has not been shown yet (a newer tag is due again;
+                                       // releases and candidates apart)
 void upd_card_shown(const char *tag);  // records it in state.json ("card_shown"); never under the launcher
+const UpdRelease *upd_card_take(const UpdStatus *st);   // the newest of st's releases whose card is due, now recorded as
+                                       // shown with the ones under it (its window has their notes too); NULL none
 void upd_folder(char *out, size_t n);  // <game folder>/update (the state file's, the download's and Setup's folder)
 // RecompLauncher (RECOMPLAUNCHER set) or the split screen's first game does the updating: this one does none.
 bool upd_launcher(void);
 bool upd_check_off(void);              // the player set Check for updates to Off
+bool upd_takes(const char *version);   // a release, or a candidate this game is offered (Offer test builds, or its own release's)
 
 // What Setup's update helper last did, from the result.json it writes (installer/update.py): the action
 // ("apply-update"), whether it succeeded, the release it was taking the install to ("" when it stopped before it knew),

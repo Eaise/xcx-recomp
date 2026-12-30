@@ -90,6 +90,7 @@ extern "C" {
 #include "screenshot.h"
 #include "ui/menu.h"
 #include "ui_text.h"
+#include "update_check.h"
 #include "shader_prepare.h"
 #include "mod_events.h"
 #include "game_field.h"
@@ -1338,6 +1339,9 @@ static void tab_game(float scale) {
     static const char *const upd_values[] = {"daily", "off"};
     const char *upd_names[] = {menu_text(UI_UPD_DAILY), menu_text(UI_MENU_OFF)};
     opt_choice_list("XCX_UPDATE_CHECK", UI_UPD_CHECK, upd_values, upd_names, 2, UI_UPD_CHECK_DESC);
+    if (upd_ui_launcher()) opt_disable_next(coop_couch_guest() ? UI_COUCH_UPDATES : UI_UPD_LAUNCHER_NOTE);
+    else if (upd_check_off()) opt_disable_next(UI_UPD_ST_OFF);
+    opt_toggle("XCX_UPDATE_TEST_BUILDS", UI_UPD_TESTS, UI_UPD_TESTS_DESC);
     opt_toggle("XCX_WHATS_NEW", UI_WN_ROW, UI_WN_ROW_DESC);   // What's new after an update: also under the launcher
     opt_end();
     stats_window(stats, total, session);

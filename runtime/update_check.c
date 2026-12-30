@@ -1,4 +1,4 @@
-// In-game update check (update_check.h): GitHub releases feed -> newer stable releases, kept in
+// In-game update check (update_check.h): GitHub releases feed -> newer releases (and candidates, see upd_takes), kept in
 // <game folder>/update/state.json. The only network access is one GET through mod_fetch_ex on a thread of its own.
 #include "update_check.h"
 #include <ctype.h>
@@ -324,24 +324,28 @@ static uint64_t asset_size_of(const JNode *sz) {
 
 static const char *installed_version(void);
 
-// A release candidate's tag (test-0.3.0-rc2) for a game that is a candidate of the same release: nobody else is shown one.
-static bool tag_is_our_candidate(const char *tag) {
+// Whether this game takes a version or tag: every release; a release candidate (test-0.3.0-rc2) only with Offer test
+// builds on, or when the game is itself a candidate of the same release.
+bool upd_takes(const char *version) {
+    if (!ver_candidate(version)) return true;
+    if (cfg_bool("XCX_UPDATE_TEST_BUILDS")) return true;
     const char *own = installed_version();
-    if (!ver_candidate(tag) || strchr(tag, '+') || !ver_candidate(own)) return false;
+    if (!ver_candidate(own)) return false;
     unsigned long long a[UPD_VER_PARTS] = {0}, b[UPD_VER_PARTS] = {0};
-    ver_parts(ver_bare(tag), a, UPD_VER_PARTS);
+    ver_parts(ver_bare(version), a, UPD_VER_PARTS);
     ver_parts(ver_bare(own), b, UPD_VER_PARTS);
     return !memcmp(a, b, sizeof a);
 }
 
 // One release object of the API (or of our state file, which keeps the same shape). false: skipped (draft,
-// pre-release other than tag_is_our_candidate's, odd tag, no usable fields).
+// pre-release other than a release candidate, odd tag, no usable fields).
 static bool rel_from_json(const JNode *j, UpdRelease *r) {
     memset(r, 0, sizeof *r);
     if (!j || j->type != J_OBJ || j_bool(j, "draft")) return false;
     const char *tag = j_str(j, "tag_name");
     if (!tag || strlen(tag) >= sizeof r->tag) return false;
-    if (!tag_is_our_candidate(tag) && (j_bool(j, "prerelease") || !tag_is_stable(tag))) return false;
+    const bool candidate = ver_candidate(tag) && !strchr(tag, '+');
+    if (!candidate && (j_bool(j, "prerelease") || !tag_is_stable(tag))) return false;
     const char *version = ver_bare(tag);
     if (strlen(version) >= sizeof r->version) return false;   // tag and version must name the same release
     copy_str(r->tag, sizeof r->tag, tag);
@@ -382,8 +386,9 @@ static int rel_newest_first(const void *a, const void *b) {
     return upd_version_cmp(((const UpdRelease *)b)->version, ((const UpdRelease *)a)->version);
 }
 
-// The array of releases (feed or state file) -> the stable ones, and for a candidate the later candidates while no
-// newer stable one is out; newest first, at most UPD_KEEP. false: not an array.
+// The array of releases (feed or state file) -> the stable ones, and the candidates no newer stable one has replaced;
+// newest first, at most UPD_KEEP. Every game keeps the candidates, so Offer test builds shows them without another check;
+// upd_status leaves out the ones this game does not take. false: not an array.
 static bool list_from_json(const JNode *arr, RelList *out) {
     memset(out, 0, sizeof *out);
     if (!arr || arr->type != J_ARR) return false;
@@ -423,8 +428,9 @@ static UpdFail g_fail_kind;
 static char g_error[128];
 static int64_t g_attempt_at;          // the last check's start in this session: Check now's minute counts from it
 static int64_t g_saved_attempt;       // the last check's start as the state file has it (for the status window)
-static char g_skipped[48];            // the newest skipped tag, "" none
-static char g_card[48];               // the newest tag whose title card was shown, "" none
+// [0] for releases, [1] for candidates: a skipped or shown 0.4.0-rc1 must not quiet the release 0.3.1
+static char g_skipped[2][48];         // the newest skipped tag, "" none
+static char g_card[2][48];            // the newest tag whose title card was shown, "" none
 static uint32_t g_gen = 1;            // bumped (gen_bump) by every change a snapshot shows; read unlocked too
 static uint32_t g_list_gen = 1;       // bumped only when g_rel is replaced: the snapshot's copy of the notes follows it
 static int64_t (*upd_clock)(void);    // tests replace the clock
@@ -579,8 +585,10 @@ static char *state_serialize(size_t *len) {
     b_str(&b, ",\"last_attempt\":"); b_num(&b, g_attempt_at ? g_attempt_at : g_saved_attempt);
     b_str(&b, ",\"last_result\":"); b_json(&b, k_fail_names[g_failed ? g_fail_kind : UPD_FAIL_NONE]);
     b_str(&b, ",\"last_error\":"); b_json(&b, g_failed ? g_error : "");
-    b_str(&b, ",\"skipped\":"); b_json(&b, g_skipped);
-    b_str(&b, ",\"card_shown\":"); b_json(&b, g_card);
+    b_str(&b, ",\"skipped\":"); b_json(&b, g_skipped[0]);
+    b_str(&b, ",\"skipped_candidate\":"); b_json(&b, g_skipped[1]);
+    b_str(&b, ",\"card_shown\":"); b_json(&b, g_card[0]);
+    b_str(&b, ",\"card_shown_candidate\":"); b_json(&b, g_card[1]);
     b_str(&b, ",\"releases\":[");
     for (int i = 0; i < g_rel.n; i++) {
         const UpdRelease *r = &g_rel.v[i];
@@ -668,13 +676,15 @@ static void state_load(void) {
     RelList l = {0};
     bool have_list = false;
     int64_t checked = 0;
-    const char *sk = NULL, *cs = NULL, *res = NULL, *le = NULL;
+    const char *sk[2] = {0}, *cs[2] = {0}, *res = NULL, *le = NULL;
     int64_t attempt = 0;
     if (root) {
         have_list = list_from_json(j_get(root, "releases"), &l);
         if (have_list) checked = check_time_of(j_get(root, "last_check"));
-        sk = j_str(root, "skipped");
-        cs = j_str(root, "card_shown");
+        sk[0] = j_str(root, "skipped");
+        sk[1] = j_str(root, "skipped_candidate");
+        cs[0] = j_str(root, "card_shown");
+        cs[1] = j_str(root, "card_shown_candidate");
         attempt = check_time_of(j_get(root, "last_attempt"));
         res = j_str(root, "last_result");
         le = j_str(root, "last_error");
@@ -692,8 +702,10 @@ static void state_load(void) {
         g_fail_at = kind == UPD_FAIL_RATE_LIMIT ? attempt : 0;   // only GitHub's limit holds the next start's check back
         copy_str(g_error, sizeof g_error, le ? le : "");
     }
-    if (sk && strlen(sk) < sizeof g_skipped) copy_str(g_skipped, sizeof g_skipped, sk);
-    if (cs && strlen(cs) < sizeof g_card) copy_str(g_card, sizeof g_card, cs);
+    for (int i = 0; i < 2; i++) {
+        if (sk[i] && strlen(sk[i]) < sizeof g_skipped[i]) copy_str(g_skipped[i], sizeof g_skipped[i], sk[i]);
+        if (cs[i] && strlen(cs[i]) < sizeof g_card[i]) copy_str(g_card[i], sizeof g_card[i], cs[i]);
+    }
     g_loaded = true;
     g_loading = false;
     gen_bump();
@@ -749,7 +761,10 @@ void upd_init(void) {
 }
 
 // ---- the check
-static bool skipped_locked(const char *tag) { return g_skipped[0] && upd_version_cmp(tag, g_skipped) <= 0; }
+static bool skipped_locked(const char *tag) {
+    const char *s = g_skipped[ver_candidate(tag) != 0];
+    return *s && upd_version_cmp(tag, s) <= 0;
+}
 
 bool upd_is_skipped(const char *tag) {
     plat_mutex_lock(&g_mu);
@@ -758,11 +773,16 @@ bool upd_is_skipped(const char *tag) {
     return s;
 }
 
+bool upd_skip_covers(const char *tag, const char *version) {
+    return (!ver_candidate(tag) || ver_candidate(version)) && upd_version_cmp(version, tag) <= 0;
+}
+
 void upd_skip(const char *tag) {
-    if (!tag || !*tag || strlen(tag) >= sizeof g_skipped || launcher()) return;
+    if (!tag || !*tag || strlen(tag) >= sizeof g_skipped[0] || launcher()) return;
+    char *s = g_skipped[ver_candidate(tag) != 0];
     plat_mutex_lock(&g_mu);
-    if (!g_skipped[0] || upd_version_cmp(tag, g_skipped) > 0) {
-        copy_str(g_skipped, sizeof g_skipped, tag);
+    if (!*s || upd_version_cmp(tag, s) > 0) {
+        copy_str(s, sizeof g_skipped[0], tag);
         gen_bump();
         state_dirty_async();
     }
@@ -913,7 +933,7 @@ int upd_check_now_wait(void) {
 }
 
 // ---- snapshot
-static __thread struct { UpdRelease *v; int n; uint32_t gen; } t_snap;    // deep copy of the newer releases (gen: g_list_gen)
+static __thread struct { UpdRelease *v; int n; uint32_t gen; } t_snap;    // deep copy of the newer releases (gen: UpdStatus.list_gen)
 static __thread struct { UpdStatus st; uint32_t gen; unsigned cfg; bool valid; } t_cache;   // the last answer
 static void snap_free(void) {
     for (int i = 0; i < t_snap.n; i++) rel_free(&t_snap.v[i]);
@@ -949,26 +969,34 @@ UpdStatus upd_status(void) {
     st.fail = g_failed ? g_fail_kind : UPD_FAIL_NONE;
     st.attempt_at = g_attempt_at ? g_attempt_at : g_saved_attempt;
     st.check_now_at = check_now_at_locked(now_s());   // fixed times: the snapshot stays right until the state changes
-    st.list_gen = g_list_gen;
+    st.list_gen = g_list_gen * 2 + (cfg_bool("XCX_UPDATE_TEST_BUILDS") != 0);   // the setting changes the list too
     copy_str(st.error, sizeof st.error, g_error);
     const char *inst = installed_version();
     bool comparable = installed_is_numeric();     // "unknown" (no VERSION file) can't be compared: no plate
-    int n = 0;
-    if (comparable) for (int i = 0; i < g_rel.n; i++) if (upd_version_cmp(g_rel.v[i].version, inst) > 0) n++;
+    // The newer releases this game takes, from the newest one not skipped on (with a candidate skipped, a release under
+    // it still shows).
+    int at[UPD_KEEP], n = 0;
+    const UpdRelease *skipped = NULL;
+    if (comparable) for (int i = 0; i < g_rel.n; i++) {
+        const UpdRelease *r = &g_rel.v[i];
+        if (upd_version_cmp(r->version, inst) <= 0 || !upd_takes(r->tag)) continue;
+        if (n || !skipped_locked(r->tag)) at[n++] = i;
+        else if (!skipped) skipped = r;
+    }
     bool known = g_checked_at > 0;                 // a good list exists, from this session or the state file
     if (known) {
         // What is known decides; a running or failed check does not hide it (offline, the cached list still shows).
-        st.state = n > 0 && !skipped_locked(g_rel.v[0].tag) ? UPD_AVAILABLE : UPD_CURRENT;
-        if (n > 0 && st.state == UPD_CURRENT) copy_str(st.skipped, sizeof st.skipped, g_rel.v[0].version);
+        st.state = n > 0 ? UPD_AVAILABLE : UPD_CURRENT;
+        if (!n && skipped) copy_str(st.skipped, sizeof st.skipped, skipped->version);
     } else if (g_checking) st.state = UPD_CHECKING;
     else if (g_failed) st.state = UPD_FAILED;
     else st.state = UPD_IDLE;
     if (st.state == UPD_AVAILABLE) {
-        if (t_snap.gen != g_list_gen || t_snap.n != n) {   // copied again only when the list or the count changed
+        if (t_snap.gen != st.list_gen || t_snap.n != n) {   // copied again only when the list or the count changed
             snap_free();
             t_snap.v = calloc((size_t)n + 1, sizeof *t_snap.v);
             for (int i = 0; t_snap.v && i < n; i++) {
-                const UpdRelease *s = &g_rel.v[i];
+                const UpdRelease *s = &g_rel.v[at[i]];
                 UpdRelease *d = &t_snap.v[i];
                 *d = *s;
                 d->notes = window_notes(s->notes);   // the list and the state file keep the whole body
@@ -977,7 +1005,7 @@ UpdStatus upd_status(void) {
                 else d->asset_count = 0;
                 t_snap.n++;
             }
-            t_snap.gen = g_list_gen;
+            t_snap.gen = st.list_gen;
         }
         st.count = t_snap.n;
         st.newer = t_snap.v;
@@ -995,17 +1023,28 @@ bool upd_card_due(const char *tag) {
     if (!tag || !*tag || launcher()) return false;
     lazy_init();
     plat_mutex_lock(&g_mu);
-    bool due = !g_card[0] || upd_version_cmp(tag, g_card) > 0;
+    const char *s = g_card[ver_candidate(tag) != 0];
+    bool due = !*s || upd_version_cmp(tag, s) > 0;
     plat_mutex_unlock(&g_mu);
     return due;
 }
 
 void upd_card_shown(const char *tag) {
-    if (!tag || !*tag || strlen(tag) >= sizeof g_card || launcher()) return;
+    if (!tag || !*tag || strlen(tag) >= sizeof g_card[0] || launcher()) return;
     lazy_init();
+    char *s = g_card[ver_candidate(tag) != 0];
     plat_mutex_lock(&g_mu);
-    if (!g_card[0] || upd_version_cmp(tag, g_card) > 0) { copy_str(g_card, sizeof g_card, tag); state_dirty_async(); }
+    if (!*s || upd_version_cmp(tag, s) > 0) { copy_str(s, sizeof g_card[0], tag); state_dirty_async(); }
     plat_mutex_unlock(&g_mu);
+}
+
+const UpdRelease *upd_card_take(const UpdStatus *st) {
+    for (int i = 0; i < st->count; i++) {
+        if (upd_is_skipped(st->newer[i].tag) || !upd_card_due(st->newer[i].tag)) continue;
+        for (int k = i; k < st->count; k++) upd_card_shown(st->newer[k].tag);
+        return &st->newer[i];
+    }
+    return NULL;
 }
 
 // ---- What's new: the installed version's notes (Setup's whats-new.json), shown once at the title screen after an update

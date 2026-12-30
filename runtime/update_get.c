@@ -930,8 +930,10 @@ void upg_cancel(void) {
     plat_mutex_unlock(&g_upg_mu);
 }
 
-void upg_skipped(void) {
-    UpgState s = upg_status().state;
+void upg_skipped(const char *tag) {
+    const UpgStatus st = upg_status();
+    const UpgState s = st.state;
+    if (!upd_skip_covers(tag, st.version)) return;
     if (s == UPG_DOWNLOADING || s == UPG_VERIFYING || s == UPG_UNPACKING || s == UPG_READY) upg_cancel();
 }
 
@@ -1070,6 +1072,11 @@ void upg_at_quit(void) {
         rt_log("update: Check for updates is off; %s stays ready and installs once it is on again", st.version);
         return;
     }
+    if (!upd_takes(st.version)) {   // Offer test builds went off just now; the next look (upg_stage_tick) removes it
+        rt_log("update: %s is a test build and Offer test builds is off: it does not install", st.version);
+        upg_restart_instead();
+        return;
+    }
     if (!rt_restart_claim()) {   // F1's Restart already started a copy: two games would race the helper
         rt_log("update: a restart is under way; %s installs at the next quit", st.version);
         return;
@@ -1158,6 +1165,15 @@ void upg_stage_tick(bool at_title) {
     }
     g_stage_next_ms = now + UPG_STAGE_LOOK_MS;
     upg_scan_locked(true);
+    // Offer test builds was turned off: a test build on its way or ready goes, as with Skip this version, since the window
+    // no longer shows it and so could not say no to it
+    if ((g_upg_st.state == UPG_READY || (g_upg_running && !g_upg_stop)) && !upd_launcher() && !g_upg_restart_asked &&
+        !upd_takes(g_upg_st.version)) {
+        rt_log("update: %s is a test build and Offer test builds is off: removed", g_upg_st.version);
+        plat_mutex_unlock(&g_upg_mu);
+        upg_cancel();
+        return;
+    }
     char have[32];
     upg_have(have, sizeof have);
     // a ready package for a newer release, which the quit will install (so not with the check off, nor after Restart

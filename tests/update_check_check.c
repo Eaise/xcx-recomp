@@ -34,12 +34,14 @@ static void *cnt_realloc(void *p, size_t n) { g_alloc_bytes += n; return g_fail_
 const char rt_port_version[] = "0.2.0+973c626";
 
 // ---- stubs for what update_check.c reaches
-static char cfg_check[16], cfg_wn[4];
+static char cfg_check[16], cfg_wn[4], cfg_tests[4];
 const char *cfg_value(const char *name) {
     if (!strcmp(name, "XCX_UPDATE_CHECK")) return cfg_check[0] ? cfg_check : "daily";
     if (!strcmp(name, "XCX_WHATS_NEW")) return cfg_wn[0] ? cfg_wn : "1";
+    if (!strcmp(name, "XCX_UPDATE_TEST_BUILDS")) return cfg_tests[0] ? cfg_tests : "0";
     return "";
 }
+int cfg_bool(const char *name) { return strcmp(cfg_value(name), "0") != 0; }   // as cfg.c
 // XCX_UPDATE_FEED is read from the environment (plat_getenv), as in the game; NULL or "" unsets it.
 static void set_feed(const char *v) {
     if (v && *v) setenv("XCX_UPDATE_FEED", v, 1);
@@ -115,7 +117,7 @@ static void start_session(const char *own) {   // own: the installed version, NU
     g_inited = g_checking = g_failed = g_loaded = g_loading = false;
     g_checked_at = g_fail_at = g_attempt_at = g_saved_attempt = 0;
     g_fail_kind = UPD_FAIL_NONE;
-    g_error[0] = g_skipped[0] = g_card[0] = 0;
+    g_error[0] = g_skipped[0][0] = g_skipped[1][0] = g_card[0][0] = g_card[1][0] = 0;
     upd_installed_override = own;
     g_gen++;
     plat_mutex_unlock(&g_mu);
@@ -191,14 +193,14 @@ static void test_versions(void) {
     CHECK(!tag_is_stable("test-0.2.0-rc3") && !tag_is_stable("v0.2.1-rc1") && !tag_is_stable("v0.2.x") && !tag_is_stable(""));
 }
 
-// Which releases a game sees, by its own version: "tag tag ..." newest first.
+// Which releases a game takes, by its own version and Offer test builds: "tag tag ..." newest first.
 static void sees(const char *own, const char *feed, const char *want) {
     char got[256] = "";
     upd_installed_override = own;
     JNode *root = j_parse(feed, strlen(feed));
     RelList l = {0};
     CHECK(root && list_from_json(root, &l));
-    for (int i = 0; i < l.n; i++) snprintf(got + strlen(got), sizeof got - strlen(got), "%s%s", i ? " " : "", l.v[i].tag);
+    for (int i = 0; i < l.n; i++) if (upd_takes(l.v[i].tag)) snprintf(got + strlen(got), sizeof got - strlen(got), "%s%s", got[0] ? " " : "", l.v[i].tag);
     CHECK(!strcmp(got, want));
     if (strcmp(got, want)) printf("  %s sees [%s], not [%s]\n", own, got, want);
     list_free(&l);
@@ -216,6 +218,11 @@ static void test_candidates(void) {
     const char *after = "[" REL("test-0.3.0-rc2", "true") "," REL("v0.3.0", "false") "," REL("v0.2.1", "false") "]";
     sees("0.3.0-rc1", after, "v0.3.0 v0.2.1");    // the release replaces its candidates
     sees("0.3.0", after, "v0.3.0 v0.2.1");
+    snprintf(cfg_tests, sizeof cfg_tests, "1");   // Offer test builds: every candidate no release has replaced
+    sees("0.2.1+973c626", before, "test-0.4.0-rc1 test-0.3.0-rc2 test-0.3.0-rc1 v0.2.1");
+    sees("0.3.0-rc1", before, "test-0.4.0-rc1 test-0.3.0-rc2 test-0.3.0-rc1 v0.2.1");
+    sees("0.2.1", after, "v0.3.0 v0.2.1");
+    cfg_tests[0] = 0;
 #undef REL
 }
 
@@ -886,9 +893,9 @@ int main(int argc, char **argv) {
     new_session();
     CHECK(upd_is_skipped("v0.3.0") && upd_status().state == UPD_CURRENT);
     // a newer release than the skipped one shows again
-    plat_mutex_lock(&g_mu); copy_str(g_skipped, sizeof g_skipped, "v0.2.5"); g_gen++; plat_mutex_unlock(&g_mu);
+    plat_mutex_lock(&g_mu); copy_str(g_skipped[0], sizeof g_skipped[0], "v0.2.5"); g_gen++; plat_mutex_unlock(&g_mu);
     CHECK(upd_status().state == UPD_AVAILABLE);
-    plat_mutex_lock(&g_mu); g_skipped[0] = 0; g_gen++; g_dirty = true; plat_mutex_unlock(&g_mu); state_flush();
+    plat_mutex_lock(&g_mu); g_skipped[0][0] = 0; g_gen++; g_dirty = true; plat_mutex_unlock(&g_mu); state_flush();
 
     // The title card: once per version, a newer tag is due again, kept in the state file.
     CHECK(upd_card_due("v0.3.0"));
@@ -1206,6 +1213,74 @@ int main(int argc, char **argv) {
         start_session("0.3.0-rc1+973c626");
         CHECK(upd_is_skipped("test-0.3.0-rc2") && !upd_is_skipped("test-0.3.0-rc3") && !upd_is_skipped("v0.3.0"));
         CHECK(upd_status().state == UPD_CURRENT);
+        set_feed(NULL);
+        new_session();
+    }
+
+    // Offer test builds on a release: it acts at once on the list already read, and a skipped or shown candidate never
+    // quiets the release under it, nor the other way round.
+    {
+        char list[1100];
+        snprintf(list, sizeof list, "%s/test-builds.json", argv[2]);
+        write_text(list, "[{\"tag_name\":\"test-0.4.0-rc1\",\"prerelease\":true,\"body\":\"rc\"},"
+                         "{\"tag_name\":\"v0.3.1\",\"prerelease\":false,\"body\":\"fix\"}]");
+        set_feed(list);
+        char state[1200];
+        path_of(state, sizeof state, "state-test.json");
+        plat_file_delete(state);
+        start_session("0.3.0");
+        upd_check_now(); wait_done();
+        st = upd_status();
+        CHECK(st.state == UPD_AVAILABLE && st.count == 1 && !strcmp(st.newer->tag, "v0.3.1"));
+        const uint32_t off_gen = st.list_gen;
+        const int calls = fetch_calls;
+        snprintf(cfg_tests, sizeof cfg_tests, "1"); cfg_ver++;
+        st = upd_status();
+        CHECK(st.state == UPD_AVAILABLE && st.count == 2 && !strcmp(st.newer[0].tag, "test-0.4.0-rc1") && !strcmp(st.newer[1].tag, "v0.3.1"));
+        CHECK(st.count == 2 && !strcmp(st.newer[0].notes, "rc") && !strcmp(st.newer[1].notes, "fix"));
+        CHECK(st.list_gen != off_gen && fetch_calls == calls);
+        upd_card_shown("test-0.4.0-rc1");
+        CHECK(!upd_card_due("test-0.4.0-rc1") && upd_card_due("v0.3.1") && upd_card_due("test-0.4.0-rc2"));
+        upd_skip("test-0.4.0-rc1");
+        for (int i = 0; i < 2; i++) {                         // at once, then as read back from the file
+            st = upd_status();
+            CHECK(st.state == UPD_AVAILABLE && st.count == 1 && !strcmp(st.newer->tag, "v0.3.1") && !st.skipped[0]);
+            CHECK(upd_is_skipped("test-0.4.0-rc1") && !upd_is_skipped("v0.3.1") && !upd_is_skipped("v0.4.0"));
+            CHECK(!upd_card_due("test-0.4.0-rc1") && upd_card_due("v0.3.1"));
+            start_session("0.3.0");
+        }
+        // the title card: the candidate's takes the release under it along; a release that comes out later has its own
+        wait_writer();
+        plat_file_delete(state);
+        write_text(list, "[{\"tag_name\":\"test-0.4.0-rc1\",\"prerelease\":true},{\"tag_name\":\"v0.3.1\",\"prerelease\":false}]");
+        start_session("0.3.0");
+        upd_check_now(); wait_done();
+        st = upd_status();
+        const UpdRelease *card = upd_card_take(&st);
+        CHECK(card && !strcmp(card->tag, "test-0.4.0-rc1") && !upd_card_take(&st));
+        write_text(list, "[{\"tag_name\":\"test-0.4.0-rc1\",\"prerelease\":true},{\"tag_name\":\"v0.3.2\",\"prerelease\":false},"
+                         "{\"tag_name\":\"v0.3.1\",\"prerelease\":false}]");
+        start_session("0.3.0");
+        upd_check_now(); wait_done();
+        st = upd_status();
+        card = upd_card_take(&st);
+        CHECK(st.count == 3 && !strcmp(st.newer->tag, "test-0.4.0-rc1") && card && !strcmp(card->tag, "v0.3.2") && !upd_card_take(&st));
+        upd_skip("test-0.4.0-rc1");
+        upd_skip("v0.3.2");
+        g_card[0][0] = 0;                                     // a skipped release has no card under a later candidate
+        write_text(list, "[{\"tag_name\":\"test-0.4.0-rc2\",\"prerelease\":true},{\"tag_name\":\"v0.3.2\",\"prerelease\":false}]");
+        fake_now += UPD_CHECK_NOW_GAP;
+        CHECK(upd_check_now()); wait_done();
+        upd_card_shown("test-0.4.0-rc2");
+        st = upd_status();
+        CHECK(st.count == 2 && upd_card_due("v0.3.2") && !upd_card_take(&st));
+        upd_skip("test-0.4.0-rc2");
+        CHECK(upd_skip_covers("v0.3.2", "0.3.1") && upd_skip_covers("v0.4.0", "0.4.0-rc1") && !upd_skip_covers("test-0.4.0-rc1", "0.3.1"));
+        st = upd_status();
+        CHECK(st.state == UPD_CURRENT && !strcmp(st.skipped, "0.4.0-rc2"));
+        cfg_tests[0] = 0; cfg_ver++;
+        st = upd_status();
+        CHECK(st.state == UPD_CURRENT && !strcmp(st.skipped, "0.3.2"));   // off: the candidate is not even named
         set_feed(NULL);
         new_session();
     }

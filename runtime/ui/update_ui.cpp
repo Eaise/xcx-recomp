@@ -356,7 +356,7 @@ void notes_scroll(float h) {
 void skip(const UpdRelease *r) {
     rt_log("update: %s skipped", r->tag);
     upd_skip(r->tag);
-    upg_skipped();   // its download or ready package goes too: nothing installs at quit
+    upg_skipped(r->tag);   // its download or ready package goes too: nothing installs at quit
     g_window = false;
 }
 
@@ -462,15 +462,14 @@ void upd_ui_tick(bool menu_open) {
         return;
     }
     UpdStatus st;
-    const UpdRelease *r = newest(st);
-    if (r) {
+    if (newest(st)) {
         g_card_done = true;
         if (g_card_at_ms && g_card_ready) {   // the ready card is up (it waited for What's new): it stays, and says more
-            if (!strcmp(g_card_version, r->version)) upd_card_shown(r->tag);
+            for (int i = 0; i < st.count; i++) if (!strcmp(g_card_version, st.newer[i].version)) upd_card_shown(st.newer[i].tag);
             return;
         }
-        if (!upd_card_due(r->tag)) return;   // once per release
-        upd_card_shown(r->tag);
+        const UpdRelease *r = upd_card_take(&st);   // once per release; one under a candidate already shown has its own
+        if (!r) return;
         snprintf(g_card_version, sizeof g_card_version, "%s", r->version);
         // the release's title as the card's second line when it says more than the version ("Faster area loads")
         bool says_more = r->name[0] && !strstr(r->name, r->version);
