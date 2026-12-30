@@ -1269,9 +1269,13 @@ static void tab_game(float scale) {
         // online_route_apply).
         static const char *const mode_values[] = {"off", "simulated", "coop", "hybrid"};
         const char *mode_names[] = {menu_text(UI_MENU_ONLINE_OFF), menu_text(UI_MENU_ONLINE_SIMULATED),
-                                    menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
+                                    menu_text(UI_MENU_ONLINE_COOP_ALPHA), menu_text(UI_MENU_ONLINE_HYBRID)};
+        // the credit line names co-op without the alpha
+        const char *credit_names[] = {mode_names[0], mode_names[1], menu_text(UI_MENU_ONLINE_COOP), mode_names[3]};
         int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
-        const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
+        // the line under the value: co-op is an alpha, or not there at all
+        const char *soon = mode_cur < ONLINE_COOP ? nullptr
+                                                  : menu_text(online_coop_available() ? UI_MENU_ONLINE_ALPHA : UI_MENU_ONLINE_SOON);
         unsigned kept_out = 0;   // the modes a mod that runs is not for, while there is an add-on to run them
         for (int m = ONLINE_OFF; online_coop_available() && m <= ONLINE_HYBRID; m++) kept_out |= (unsigned)online_kept_out(m) << m;
         if (kept_out >> mode_cur & 1) soon = menu_text(UI_CAT_KEPT_OUT);
@@ -1280,6 +1284,7 @@ static void tab_game(float scale) {
         if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
         else if (kept_out) opt_choice_disabled_next(kept_out, menu_text(UI_CAT_KEPT_OUT));
+        opt_choice_credit_names_next(credit_names);
         opt_choice_list("XCX_ONLINE_MODE", UI_MENU_SIM_ONLINE, mode_values, mode_names, 4, UI_MENU_SIM_ONLINE_DESC,
                         mode_cur, soon);
         // The simulated online rows below follow the mode chosen in the row above (grayed, not hidden): Off has no

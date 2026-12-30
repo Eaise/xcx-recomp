@@ -232,7 +232,7 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "Simulazione: gioco online senza server. \"Collegati al server\" (Online nel menu principale) ti unisce a un gruppo che esiste solo su questo computer. Disattivato: il gioco online originale, che non può collegarsi. Coop (con giocatori reali) e Ibrido (la tua divisione simulata, amici e gruppi privati reali) usano l'add-on cooperativo; finché qui compare \"In arrivo\", funzionano come Simulazione. Da Disattivato o nella schermata del titolo le modifiche valgono subito; altrimenti più tardi (la riga dice quando).",
     [UI_MENU_ONLINE_OFF] = "Disattivato",
     [UI_MENU_ONLINE_SIMULATED] = "Simulazione",
-    [UI_MENU_ONLINE_COOP] = "Coop",
+    [UI_MENU_ONLINE_COOP] = "Coop", [UI_MENU_ONLINE_COOP_ALPHA] = "Coop (alfa)",
     [UI_MENU_ONLINE_HYBRID] = "Ibrido",
     [UI_MENU_ONLINE_SOON] = "In arrivo",
     [UI_MENU_ONLINE_PENDING] = "Si applica alla schermata del titolo",

@@ -51,6 +51,7 @@ static bool g_mark_next, g_mark_flip;    // opt_mark_next: the next row takes a 
 static const char *g_mark_note;          // opt_mark_next: shown under the next row's value (NULL none)
 static unsigned g_choice_greyed;         // opt_choice_disabled_next: the next choice row's values that can't be picked
 static char g_choice_why[160];           // and why, under a greyed value
+static const char *const *g_credit_names_next;   // opt_choice_credit_names_next: NULL, the names the row shows
 // The greyed value the player stepped onto (shown, not written) and its row's key; idx -1 none. Dropped when that row
 // loses the cursor (g_row_focused: the last row() had it).
 static struct { char key[64]; int idx; } g_preview = {"", -1};
@@ -157,6 +158,8 @@ bool opt_row_current(void) { return g_row_current; }
 void opt_indent_next(void) { g_indent_next = true; }
 
 void opt_hint_next(UiTextId hint) { g_hint_next = menu_text(hint); }
+
+void opt_choice_credit_names_next(const char *const *names) { g_credit_names_next = names; }
 
 void opt_choice_disabled_next(unsigned greyed, const char *why) {
     g_choice_greyed = greyed;
@@ -757,7 +760,8 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
     bool dim = shown >= 0 && shown < 32 && (greyed >> shown & 1);
     RowView v = {shown >= 0 ? names[shown] : now, !mine && cur == def, true, mine ? g_choice_why : note, true};
     v.dim = dim;
-    g_choice = {values, names, n, shown >= 0 ? values[shown] : now};
+    g_choice = {values, g_credit_names_next ? g_credit_names_next : names, n, shown >= 0 ? values[shown] : now};
+    g_credit_names_next = nullptr;
     int step = row(key, label, desc, v);
     g_choice.n = 0;
     if (mine && !g_row_focused) g_preview.idx = -1;   // the cursor left the row: back to the setting's value

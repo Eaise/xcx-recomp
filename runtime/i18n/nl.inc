@@ -232,7 +232,7 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "Gesimuleerd: online spelen zonder server. Verbinden met de server (Online in het hoofdmenu) brengt je in een team dat alleen op deze computer bestaat. Uit: online spelen zoals in het origineel, dat geen verbinding kan maken. Co-op (met echte spelers) en Hybride (je divisie gesimuleerd, vrienden en privéteams echt) gebruiken de co-op-add-on; zolang hier 'Binnenkort.' staat, werken ze als Gesimuleerd. Vanuit Uit of op het titelscherm gelden wijzigingen direct, anders later (de rij zegt wanneer).",
     [UI_MENU_ONLINE_OFF] = "Uit",
     [UI_MENU_ONLINE_SIMULATED] = "Gesimuleerd",
-    [UI_MENU_ONLINE_COOP] = "Co-op",
+    [UI_MENU_ONLINE_COOP] = "Co-op", [UI_MENU_ONLINE_COOP_ALPHA] = "Co-op (alfa)",
     [UI_MENU_ONLINE_HYBRID] = "Hybride",
     [UI_MENU_ONLINE_SOON] = "Binnenkort.",
     [UI_MENU_ONLINE_PENDING] = "Geldt vanaf het titelscherm",
