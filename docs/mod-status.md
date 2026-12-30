@@ -24,8 +24,8 @@ mod_status_set("classic-blade", UI_MODS_STATUS_BLADE_LEVEL, args, 2);
 mod_status_clear("classic-blade");   // nothing to say any more
 ```
 
-- **`mod_status_set(mod_id, text, args, nargs)`** sets the mod's line. `mod_id` is the mod's folder name as the Mods
-  tab lists it. `text` is a `ui_text.h` id, so the line has a translation in each menu language like every other menu
+- **`mod_status_set(mod_id, text, args, nargs)`** sets the mod's line. `mod_id` is the name of the mod's folder
+  in `mods/`. `text` is a `ui_text.h` id, so the line has a translation in each menu language like every other menu
   text (`tests/menu_text_test.py` fails a menu text that lacks one). `args` are up to four whole numbers: `%d` takes
   them in order, `%1$d` to `%4$d` by place, for a translation that needs them in another order, and `%%` is a percent
   sign. Anything else after a `%` is shown as it is.
@@ -63,7 +63,7 @@ if (loads != seen || world != seen_world) {
 
 ## Lua mods
 
-A Lua mod's `host.ui.status(text)` ([provider actions](provider-actions.md)) is its own line on its settings page,
-beside its buttons, and is unchanged. When runtime code also gives a Lua mod a status line, it shows at the top of the
-mod's settings page.
+A Lua mod's `host.ui.status(text)` ([provider actions](provider-actions.md)) is its own line on its **Settings** tab,
+beside its buttons, and is unchanged. When runtime code also gives a Lua mod a status line, it shows with the others,
+under **Compatibility** on the mod's page.
 
