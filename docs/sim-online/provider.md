@@ -5,8 +5,9 @@ members: the one it opens for an online mission, on a network backend of ours in
 game's session, packet builder, reliable channel and shared clock are the game's own code. This is the first piece of
 step 4b of jmars125/xcx-recomp#396.
 
-**What a room shares so far.** The session itself, with each member as a station in it, and the members' characters
-([players.md](players.md)). Enemies, quests and time are each game's own. Without a room (and with `coop_addon = 0`), nothing here
+**What this piece shares.** The session itself, with each member as a station in it. The members' characters
+([players.md](players.md)), the owner's enemies ([enemies.md](enemies.md)) and its clock and weather
+([world.md](world.md)) come on top of it. Without a room (and with `coop_addon = 0`), nothing here
 runs.
 
 ## The parts

@@ -2,7 +2,7 @@
 
 In a co-op room the creator owns the world ([session.md](session.md), "the owner"), and that includes its enemies:
 every game shows the owner's enemies, in the owner's places, moving as the owner's game moves them. This page is about
-how they get to the other games. Hits, deaths and rewards across games are a later step. Code:
+how they get to the other games, and how a fight with them is shared. Code:
 `runtime/coop_enemies.c`, called from `runtime/coop_game.c`.
 
 ## What the game does in a mission
@@ -243,10 +243,9 @@ An enemy that a joiner kills meanwhile may owe the player at the window its spoi
 do not stay in the list until then: the game refuses some things while it has spoils to show (main+0x5645ac), and a fast
 travel clears it (main+0x121140). The session's end drops what is still kept.
 
-### A fight before the rest of step 10
+### What stays each game's own in a fight
 
-Battle starts, deaths and rewards across games are the rest of step 10. Until then a fight is each game's own, apart
-from the hits above:
+Hits, deaths and rewards are shared as above. The rest is each game's own:
 
 - **The owner's enemies on the owner** are its own bodies: the network spawn gives them an object, they are not copies.
   Its kill runs the game's death handler as offline, with experience and spoils through the answers of 4b
