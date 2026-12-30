@@ -219,7 +219,9 @@ every start, like the update check's own state.
 
 One request a day to `api.github.com`, for the project's public list of releases. Nothing about you or your game goes
 with it. **Update** downloads the release's Setup package from GitHub; nothing is sent with that either. Drafts and
-pre-releases are left out, and so are tags that are not a plain version number. After a failed check (no connection,
+pre-releases are left out, and so are tags that are not a plain version number. Only a game that is itself a release
+candidate, such as `0.3.0-rc1`, is also offered the later candidates of its release (`test-0.3.0-rc2`), until the
+release itself is out and takes their place. After a failed check (no connection,
 GitHub busy) the game tries again at the next title screen at least an hour after the failed try, or at the next start;
 after GitHub's hourly limit, the next start waits out the hour too. The answer is kept in `update/state.json` in the
 game folder, so the plate and the notes show at once on the next start, even offline. The file also keeps how the last

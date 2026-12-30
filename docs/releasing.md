@@ -75,9 +75,13 @@ request into `release-X.Y`.
 - **Minor:** a test build (tag `test-X.Y.0-rc1`, its packages published by hand as a pre-release) goes out about
   three days before the release, with a list of the changes to Setup, saves and start-up for the maintainer to look
   over. A real bug found in it is fixed on `master` and copied over as above, followed by the next candidate (`rc2`).
+  `VERSION` names the candidate (`X.Y.0-rc1`), and is `X.Y.0` again for the release: the game compares these to offer
+  a tester the next candidate and then the release ([in-game-updates.md](in-game-updates.md#what-is-sent)). For that the
+  tag has to be `test-` and the version (the Release workflow refuses any other candidate tag), and the three packages
+  attached to the pre-release page.
 - **Patch:** tested and released as its fixes call for: an urgent fix goes out as soon as it is tested, others wait
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.
 
-Any fix in `runtime/` or in the build tools Setup ships makes players rebuild the game when they update (Setup's
-compile step is keyed on them), so gather fixes that can wait into one patch rather than releasing each on its own.
+Every release makes players rebuild the game when they update (Setup's compile step is keyed on `VERSION`, `runtime/`
+and the build tools Setup ships), so gather fixes that can wait into one patch rather than releasing each on its own.
