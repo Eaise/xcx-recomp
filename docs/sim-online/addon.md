@@ -10,13 +10,15 @@ owner is, and the game's own play session between its members ([provider.md](pro
 screen show that. Nothing of the game's world is shared and no player of another game appears yet. No game object is
 read or written by this file.
 
-It is off unless asked for, and the game runs as before without it.
+It registers at start unless `coop_addon` is `0`. Registered, it only adds Co-op and Hybrid to the Online mode row and to
+the online prompt at a save's load; the row's default stays Off, and until a player picks one of the two the game runs as
+before.
 
 ## Turning it on
 
 | `xcx.ini` key | Environment | Values | Default | What it does |
 |---|---|---|---|---|
-| `coop_addon` | `XCX_COOP_ADDON` | `0`, `1` | `0` | `1`: the add-on registers at start, so Online mode Co-op and Hybrid apply |
+| `coop_addon` | `XCX_COOP_ADDON` | `0`, `1` | `1` | `1`: the add-on registers at start, so Online mode Co-op and Hybrid apply; `0` keeps it out |
 | `coop_port` | `XCX_COOP_PORT` | `0` to `65535` | unset | the UDP port of a room this game creates. Unset: `24872` for a room open to other computers, any free port for one on this computer; `0`: any free port. An internet room also needs it reachable on the next in line ([The room starts again](#the-room-starts-again)) |
 | `coop_network` | `XCX_COOP_NETWORK` | `0`, `1` | `0` | `1`: a room this game creates is open to other computers, and its passcode is an invite. Joining needs no setting |
 | `coop_address` | `XCX_COOP_ADDRESS` | `a.b.c.d` or `a.b.c.d:port`, up to three | unset | addresses for the invite besides this computer's own: the router's, or one on a private network. The next in line needs its own too |
@@ -38,7 +40,7 @@ until it ends; a join past them is turned away as a full room. How to use them:
 A port that can't be opened is told on the screen, with its number: the failure window of the create card, or a toast
 for a room of `coop_start` and for a room that could not start again.
 
-With `coop_addon = 1` and `online_mode = coop` (or `hybrid`), the log at start shows:
+With `online_mode = coop` (or `hybrid`) and `coop_addon` at its default, the log at start shows:
 
 ```text
 online: add-on co-op registered, serving create passcode
@@ -46,8 +48,8 @@ sim online: online mode coop: connect=sim quick=sim friends=game create=ext pass
 ```
 
 An add-on a mod registered (`host.online.register_addon`) keeps the place: mods load first, one add-on registers at a
-time, and the built-in one then stays out with a log line. With `coop_addon` unset or `0` nothing registers, and Co-op
-and Hybrid run as Simulated, as before.
+time, and the built-in one then stays out with a log line. With `coop_addon = 0` nothing registers, and Co-op
+and Hybrid run as Simulated.
 
 ## A room from the cards
 
@@ -119,8 +121,8 @@ shows the invite of such a room, so it is put on the clipboard.
 Two copies on one computer, each with its own `xcx.ini` or environment:
 
 ```text
-copy 1: online_mode = coop, coop_addon = 1, coop_start = create, coop_port = 24872
-copy 2: online_mode = coop, coop_addon = 1, coop_start = 24872
+copy 1: online_mode = coop, coop_start = create, coop_port = 24872
+copy 2: online_mode = coop, coop_start = 24872
 ```
 
 For a third or fourth copy, copy 1 also sets `coop_players` to 3 or 4.
@@ -187,7 +189,7 @@ The cards' handlers run on the game's UI thread and the poll on the thread that 
 it. The session's callbacks run inside that lock and call only the host's report functions. The first room of a run
 also starts one thread, which sleeps until the game ends (below).
 
-Without `coop_addon` the poll is one test of a flag per controller read. With the add-on registered and no room
+With `coop_addon = 0` the poll is one test of a flag per controller read. With the add-on registered and no room
 wanted it is that test and one atomic load. With a room, each controller read takes the lock and polls the session,
 which hands over what the transport's own thread received.
 

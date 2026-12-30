@@ -139,8 +139,9 @@ const char *cfg_get(const char *name) {
     if (!strcmp(name, "XCX_COOP_SECRET")) return set_secret;
     return NULL;
 }
-// The one setting the add-on reads with its default: NULL here stands for the row's "2".
+// The two settings the add-on reads with their defaults: NULL or empty here stands for the row's "1" and "2".
 const char *cfg_value(const char *name) {
+    if (!strcmp(name, "XCX_COOP_ADDON")) return set_addon && *set_addon ? set_addon : "1";
     MUST(!strcmp(name, "XCX_COOP_PLAYERS"), "cfg_value(%s)", name);
     return set_players ? set_players : "2";
 }
@@ -328,15 +329,22 @@ static int third_ended(void) { return third_reason != 0; }
 
 // ---- the cases
 
-// Without the setting nothing registers and the poll does nothing; with another add-on there first, ours stays out.
+// With coop_addon 0 nothing registers and the poll does nothing; unset or empty it registers, as the row's default 1
+// says. With another add-on there first, ours stays out.
 static void test_not_asked(void) {
-    const char *off[] = {NULL, "", "0"};
-    for (int i = 0; i < 3; i++) {
-        new_run(off[i], NULL, "create");
+    new_run("0", NULL, "create");
+    coop_addon_init();
+    CHECK(!registrations && !g.registered, "coop_addon 0 registers nothing");
+    for (int k = 0; k < 3; k++) coop_addon_poll();
+    CHECK(!g.session && !logged[0] && !told[0], "and a poll does nothing, coop_start included");
+    const char *unset[] = {NULL, ""};
+    for (int i = 0; i < 2; i++) {
+        new_run(unset[i], NULL, NULL);
         coop_addon_init();
-        CHECK(!registrations && !g.registered, "coop_addon %s registers nothing", off[i] ? off[i] : "(unset)");
+        CHECK(registrations == 1 && g.registered == 1, "coop_addon %s registers: the default is on",
+              unset[i] ? "empty" : "unset");
         for (int k = 0; k < 3; k++) coop_addon_poll();
-        CHECK(!g.session && !logged[0] && !told[0], "and a poll does nothing, coop_start included");
+        CHECK(!g.session && !logged[0] && !told[0], "and with no card or setting nothing starts");
     }
     new_run("1", NULL, "create");
     static const OnlineAddon lua = {.size = sizeof lua, .name = "a mod's add-on"};

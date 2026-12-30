@@ -1,7 +1,7 @@
 // Co-op: the built-in add-on (coop_addon.c, docs/sim-online/addon.md). With the add-on registered the F1 menu shows
 // COOP_PLAYERS, COOP_NETWORK, COOP_PORT and COOP_ADDRESS; the others have no section and no xcx.ini.example line. Rows:
 // runtime/cfg_rows/README.md.
-CFG_ROW("COOP_ADDON", NULL, "0", "0|1", RESTART)   // 1: the built-in co-op add-on registers (Online mode Co-op, Hybrid)
+CFG_ROW("COOP_ADDON", NULL, "1", "0|1", RESTART)   // 1: the built-in co-op add-on registers (Online mode Co-op, Hybrid)
 CFG_CREDIT("COOP_ADDON", NULL, "m90403", NULL)
 // The port of a room this game creates; 0: any free one. Unset, a room open to other computers takes the default and
 // a room for this computer any free one.

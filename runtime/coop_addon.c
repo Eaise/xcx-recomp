@@ -697,8 +697,8 @@ int coop_addon_registered(void) { return g.registered; }
 int coop_addon_in_room(void) { return atomic_load(&g.live) || atomic_load(&g.opening) || atomic_load(&g.retry) || atomic_load(&g.live); }
 
 void coop_addon_init(void) {
-    const char *set = cfg_get("XCX_COOP_ADDON");
-    if (!set || !*set || !strcmp(set, "0")) return;
+    // On unless coop_addon is 0: it only offers Co-op and Hybrid in the Online mode row, whose default stays Off.
+    if (!strcmp(cfg_value("XCX_COOP_ADDON"), "0")) return;
     if (online_addon()) {
         rt_log("coop: another add-on registered first: the built-in co-op add-on stays out");
         return;

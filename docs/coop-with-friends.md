@@ -9,8 +9,7 @@ theirs: over a VPN (the easy way) or through a port forwarded on your router.
 
 ## Everyone
 
-1. Close the game and set `coop_addon = 1` in `xcx.ini`, then start it. Use the same release of the recomp on every
-   computer.
+1. Use the same release of the recomp on every computer.
 2. Press F1 and, on the Game tab, set **Online mode** to **Co-op** (friends only) or **Hybrid** (friends and simulated
    players).
 

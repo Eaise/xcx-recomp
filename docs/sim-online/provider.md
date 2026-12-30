@@ -6,7 +6,7 @@ game's session, packet builder, reliable channel and shared clock are the game's
 step 4b of jmars125/xcx-recomp#396.
 
 **What a room shares so far.** The session itself, with each member as a station in it, and the members' characters
-([players.md](players.md)). Enemies, quests and time are each game's own. Without `coop_addon = 1` and a room, nothing here
+([players.md](players.md)). Enemies, quests and time are each game's own. Without a room (and with `coop_addon = 0`), nothing here
 runs.
 
 ## The parts
