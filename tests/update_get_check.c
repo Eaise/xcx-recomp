@@ -45,7 +45,11 @@ const char rt_port_version[] = "0.2.0+973c626";
 
 // ---- stubs for what update_check.c and update_get.c reach
 static const char *g_check_setting = "";   // XCX_UPDATE_CHECK as the player set it
-const char *cfg_value(const char *name) { return !strcmp(name, "XCX_UPDATE_CHECK") ? g_check_setting : ""; }
+static const char *g_tests_setting = "0";  // XCX_UPDATE_TEST_BUILDS
+const char *cfg_value(const char *name) {
+    return !strcmp(name, "XCX_UPDATE_CHECK") ? g_check_setting : !strcmp(name, "XCX_UPDATE_TEST_BUILDS") ? g_tests_setting : "";
+}
+int cfg_bool(const char *name) { return strcmp(cfg_value(name), "0") != 0; }   // as cfg.c
 unsigned cfg_version(void) { return 1; }
 static int g_verbose;
 void rt_log(const char *fmt, ...) {
@@ -422,6 +426,24 @@ int main(int argc, char **argv) {
     st = wait_settled();
     CHECK(st.state == UPG_IDLE && st.error == UPG_ERR_CANCELLED);
     CHECK(!exists("download") && !exists("setup-0.2.1"));
+    // ---- a test build while Offer test builds goes off: it stops too, but not under the launcher (nothing is touched there)
+    snprintf(g_r.tag, sizeof g_r.tag, "test-0.3.0-rc1");
+    snprintf(g_r.version, sizeof g_r.version, "0.3.0-rc1");
+    g_tests_setting = "1";
+    CHECK(upg_start(&g_r));
+    plat_sleep_ms(200);
+    CHECK(tick(true).state == UPG_DOWNLOADING && !g_upg_stop);
+    g_tests_setting = "0";
+    setenv("RECOMPLAUNCHER", "1", 1);
+    __atomic_store_n(&g_launcher, -1, __ATOMIC_RELEASE);
+    tick(true);
+    CHECK(!g_upg_stop);
+    unsetenv("RECOMPLAUNCHER");
+    __atomic_store_n(&g_launcher, -1, __ATOMIC_RELEASE);
+    tick(true);
+    st = wait_settled();
+    CHECK(st.state == UPG_IDLE && st.error == UPG_ERR_CANCELLED);
+    CHECK(!exists("download") && !exists("setup-0.3.0-rc1"));
     unsetenv("XCX_UPDATE_TEST_SLOW_MS");
 
     // ---- the whole way: download, check, unpack (the top folder dropped), ready
@@ -642,13 +664,13 @@ int main(int argc, char **argv) {
     CHECK(upg_status().state == UPG_IDLE);
 
     // ---- Skip this version: a ready package goes and nothing installs at quit; with none, nothing changes
-    upg_skipped();
+    upg_skipped("v0.2.1");
     st = upg_status();
     CHECK(st.state == UPG_IDLE && st.error == UPG_ERR_NONE);
     CHECK(upg_start(&g_r));
     st = wait_settled();
     CHECK(st.state == UPG_READY);
-    upg_skipped();
+    upg_skipped("v0.2.1");
     CHECK(!exists("setup-0.2.1"));
     wait_settled();
     upg_at_quit();
@@ -658,7 +680,7 @@ int main(int argc, char **argv) {
     snprintf(url, sizeof url, "file:%s", big);
     release(ASSET, url, big, size_of(big));
     CHECK(upg_start(&g_r));
-    upg_skipped();
+    upg_skipped("v0.2.1");
     st = wait_settled();
     CHECK(st.state == UPG_IDLE && !exists("setup-0.2.1"));
     unsetenv("XCX_UPDATE_TEST_SLOW_MS");
@@ -667,7 +689,7 @@ int main(int argc, char **argv) {
     reboot();
     CHECK(upg_status().state == UPG_READY);
     g_upg_running = true;
-    upg_skipped();
+    upg_skipped("v0.2.1");
     CHECK(exists("setup-0.2.1"));
     upg_finish(UPG_READY, UPG_ERR_NONE, NULL, 0);
     CHECK(!exists("setup-0.2.1"));
@@ -921,7 +943,7 @@ int main(int argc, char **argv) {
     reboot();
     st = tick(true);
     CHECK(st.stage == UPG_STAGE_BUILDING);
-    upg_skipped();
+    upg_skipped("v0.2.1");
     CHECK(exists(UPG_STAGE_STOP) && !exists("setup-0.2.1/" UPG_READY_FILE));
     stage_ends(5);
     int skip_starts = stage_starts;
@@ -946,7 +968,7 @@ int main(int argc, char **argv) {
             st = tick(true);
             CHECK(st.stage == UPG_STAGE_STAGED);
         }
-        upg_skipped();
+        upg_skipped("v0.2.1");
         started = 0;
         upg_at_quit();
         CHECK(started == 0 && exists("staged/" UPG_STAGE_MARK));
@@ -960,6 +982,49 @@ int main(int argc, char **argv) {
         CHECK(started == 0 && st.state == UPG_IDLE && st.stage == UPG_STAGE_NONE);
         put("staged/" UPG_STAGE_MARK, "{}");   // not a finished build, for what follows
     }
+    // a skipped test build leaves a ready release alone; a skipped release takes its own ready candidate along
+    ready_package("0.2.1");
+    reboot();
+    CHECK(upg_status().state == UPG_READY);
+    upg_skipped("test-0.3.0-rc1");
+    CHECK(upg_status().state == UPG_READY && exists("setup-0.2.1/" UPG_READY_FILE));
+    upg_skipped("v0.2.2");
+    wait_settled();
+    CHECK(upg_status().state == UPG_IDLE && !exists("setup-0.2.1"));
+    g_tests_setting = "1";
+    ready_package("0.3.0-rc2");
+    reboot();
+    upg_skipped("test-0.3.0-rc1");
+    CHECK(upg_status().state == UPG_READY);
+    upg_skipped("v0.3.0");
+    wait_settled();
+    CHECK(upg_status().state == UPG_IDLE && !exists("setup-0.3.0-rc2"));
+    // off after Restart and update was pressed: nothing installs, and the game still comes back
+    ready_package("0.3.0-rc1");
+    reboot();
+    CHECK(upg_status().state == UPG_READY && upg_restart_now());
+    g_tests_setting = "0";
+    tick(true);
+    CHECK(upg_status().state == UPG_READY);
+    started = restarts = 0;
+    upg_at_quit();
+    CHECK(started == 0 && restarts == 1);
+    g_tests_setting = "1";
+    // Offer test builds off again: a ready test build is not installed at a quit, and the next look removes it
+    ready_package("0.3.0-rc1");
+    g_tests_setting = "1";
+    reboot();
+    st = tick(true);
+    CHECK(st.state == UPG_READY && !strcmp(st.version, "0.3.0-rc1") && st.stage == UPG_STAGE_BUILDING);
+    g_tests_setting = "0";
+    started = 0;
+    upg_at_quit();
+    CHECK(started == 0 && exists("setup-0.3.0-rc1/" UPG_READY_FILE));
+    tick(true);
+    stage_ends(0);   // its folder goes once the build that runs from it has stopped
+    tick(true);
+    st = wait_settled();
+    CHECK(st.state == UPG_IDLE && st.stage == UPG_STAGE_NONE && !exists("setup-0.3.0-rc1"));
     // the check off, or RecompLauncher: no build
     reboot();
     ready_package("0.2.1");

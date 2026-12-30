@@ -23,6 +23,17 @@ The setting covers mods from the mod library too: with Daily most of them update
 
 Only `off` turns the check off; any other word means Daily. The setting applies at once.
 
+**Offer test builds** (the same group; `update_test_builds`, 0 or 1, off by default) is for players who want to help
+test the next version: with it on, the game also offers release candidates, such as 0.4.0-rc1 to a game on 0.3.0. They
+can have bugs. It applies at once, without another check. With it off, a game that is itself a candidate is still
+offered the later ones of its own version, and then the release ("What is sent" below). Turning it off removes a test
+build that was downloaded and not installed yet, except one the game is still offered. The window's **Update** button
+gets the newest version offered, so to get 0.3.1 while a test build of 0.4.0 is out, skip the test build or turn the
+setting off. While **Check for updates** is off, the row is grayed out.
+
+![The F1 menu's Game tab with Offer test builds on: the version at the top right says 0.3.0-rc1 is available.](images/in-game-updates-test-builds.webp)
+*Offer test builds, turned on (a test release list)*
+
 ## What you see
 
 - **The title card.** When a newer release is out, a card in the corner of the title screen says so for at least 12
@@ -61,8 +72,9 @@ Only `off` turns the check off; any other word means Daily. The setting applies 
 *The update window in the Game menu style*
 
 **Skip this version** quiets that release and every older one: the card and the plate come back only for a newer
-release. A download or a background build of it stops and a ready package is removed, so nothing installs when you
-quit. The menu has no way to undo a skip; the next release shows as usual.
+release. Skipping a test build does not quiet a release: 0.3.1 still shows after you skip 0.4.0-rc1. A download or a
+background build of the skipped version stops and a ready package is removed, so nothing installs when you quit. The menu
+has no way to undo a skip; the next release shows as usual.
 
 ## Updating from the window
 
@@ -133,8 +145,8 @@ rebuild of some minutes.
 - **Shaders**: with "Prepare shaders" set to now, the staged build prepares its shader seed as "background" instead,
   so the new version translates its shaders at its first start while you play; the swap stays a matter of seconds.
 - **Room**: the build takes the room of a second game build (several GB) in `update/staged/` until the swap, and the
-  replaced version stays in `update/previous/` afterwards. `update/staged/` also stays after **Don't install** or
-  **Skip this version**, until the next update replaces it.
+  replaced version stays in `update/previous/` afterwards. `update/staged/` also stays after **Don't install**,
+  **Skip this version** or turning **Offer test builds** off, until the next update replaces it.
 - No background build with **Check for updates** off (the package then waits, as above) or under RecompLauncher.
 
 ## Going back
@@ -220,13 +232,15 @@ every start, like the update check's own state.
 
 One request a day to `api.github.com`, for the project's public list of releases. Nothing about you or your game goes
 with it. **Update** downloads the release's Setup package from GitHub; nothing is sent with that either. Drafts and
-pre-releases are left out, and so are tags that are not a plain version number. Only a game that is itself a release
-candidate, such as `0.3.0-rc1`, is also offered the later candidates of its release (`test-0.3.0-rc2`), until the
-release itself is out and takes their place. After a failed check (no connection,
-GitHub busy) the game tries again at the next title screen at least an hour after the failed try, or at the next start;
-after GitHub's hourly limit, the next start waits out the hour too. The answer is kept in `update/state.json` in the
-game folder, so the plate and the notes show at once on the next start, even offline. The file also keeps how the last
-check went, so the status window can say so after a restart.
+pre-releases are left out, and so are tags that are not a plain version number. Release candidates (`test-0.3.0-rc2`)
+are the exception: with **Offer test builds** on the game offers them all, and a game that is itself a candidate, such
+as `0.3.0-rc1`, is always offered the later ones of its own version. Once the release is out, it takes the place of its
+candidates.
+
+After a failed check (no connection, GitHub busy) the game tries again at the next title screen at least an hour after
+the failed try, or at the next start; after GitHub's hourly limit, the next start waits out the hour too. The answer is
+kept in `update/state.json` in the game folder, so the plate and the notes show at once on the next start, even offline.
+The file also keeps how the last check went, so the status window can say so after a restart.
 
 GitHub allows 60 requests an hour without sign-in, shared by everyone behind one address (a household, a school, a
 café). The game tells that limit apart from other refusals by the answer's `X-RateLimit-Remaining` header.
@@ -236,8 +250,8 @@ café). The game tells that limit apart from other refusals by the answer's `X-R
 When RecompLauncher starts the game (it sets `RECOMPLAUNCHER`), the game never checks: the launcher keeps the game up
 to date and its rules ask games not to check for updates themselves. The plate still shows, whatever the setting: it
 reads the full version text, then "· RecompLauncher", and opens What's new (when the install has
-notes, its own or an earlier release's; otherwise nothing). The Check for updates row is grayed out with
-"RecompLauncher keeps this game up to date.".
+notes, its own or an earlier release's; otherwise nothing). The Check for updates and Offer test builds rows are grayed
+out with "RecompLauncher keeps this game up to date.".
 
 ## For release makers
 
