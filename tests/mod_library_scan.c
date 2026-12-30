@@ -447,9 +447,10 @@ static const char *fill(void *ctx, int i, const char *staged, int *why) {
     return plat_file_write(path, id, strlen(id)) ? NULL : "not written";
 }
 
-static int good(const char *parent, const char *id) {
+static int good(const char *parent, const char *id) {   // by the mod's id first, as mod_safestart_ran_good: two mods can have the same mark
     const char *g = getenv("XCX_TEST_GOOD");
-    return g && strtoull(g, NULL, 16) == mod_mark(parent, id);
+    const size_t n = strlen(id);
+    return g && !strncmp(g, id, n) && g[n] == ' ' && strtoull(g + n, NULL, 16) == mod_mark(parent, id);
 }
 
 static int print_folder(const char *name, int kind, uint64_t size, void *ctx) {   // what a start has in the mods folder before it reads the mods
@@ -469,8 +470,8 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
-    // XCX_TEST_START: the start of the game first (mod_journal.h): "swap", or "finish" in a run that begins no change. XCX_TEST_GOOD=<mark, hex>:
-    // of the version that ran in the last good start
+    // XCX_TEST_START: the start of the game first (mod_journal.h): "swap", or "finish" in a run that begins no change. XCX_TEST_GOOD=<id> <mark, hex>:
+    // the mod, and the mark of its version, that ran in the last good start
     const char *begin = getenv("XCX_TEST_START");
     mod_journal_good(good);
     mod_journal_whole(modlib_version_whole);
