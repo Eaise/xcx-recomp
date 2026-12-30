@@ -202,6 +202,12 @@ class NotesTest(unittest.TestCase):
             'mod: T\nopens: mod:a\nby: A\nx\nmod: U\nopens: mod:a\nby: A\nx\n': 'line 5: mod:a twice',
             'mod: T\nopens: mod:a\nby: A\n' + '\u20ac' * 54 + '\n': '162 bytes of text; 160 at most',
             'mod: T\nopens: mod:a\nby: ' + 'A' * 65 + '\nx\n': 'an author of 65 bytes; 64 at most',
+            'hide:\n': 'line 1: "hide:" needs pull request numbers',
+            'hide: 261 #204\n': 'line 1: hide: takes pull request numbers, like 261 or 261b (got "#204")',
+            'hide: 261c\n': 'line 1: hide: takes pull request numbers',
+            'hide: 261\nText\n': 'line 2: a block starts with one of',
+            'hide: 261\nhide: 999\n': 'line 2: hide: no changelog/999.md',
+            'hide: 204b\n': 'line 1: hide: changelog/204.md has one line, so no 204b',
             'also: T\n' + 'x' * 81 + '\n': '81 characters of text; 80 at most for "also:"',
             'card: ' + 'T' * 61 + '\nx\n': 'a title of 61 characters; 60 at most',
         }
@@ -272,7 +278,7 @@ class NotesTest(unittest.TestCase):
 
     def test_a_mod_named_among_an_older_releases_features_is_not_new(self):
         old = {'version': '0.3.0', 'also': [{'opens': 'mod:a'}], 'highlights': [{'title': 'T'}, {'opens': 'mod:b'}]}
-        shipped = [{'id': i, 'name': i, 'cover': ''} for i in 'abc']
+        shipped = [{'id': i, 'name': i, 'cover': '', 'text': {}} for i in 'abc']
         self.assertEqual([m['id'] for m in gc.new_mods('0.4.0', shipped, [], [old])], ['c'])
 
     def test_a_mod_written_by_hand(self):
@@ -283,6 +289,35 @@ class NotesTest(unittest.TestCase):
             mods = json.loads(r.notes.read_text(encoding='utf-8'))['mods']
         self.assertEqual([(m['id'], m['name'], m['author'], m['cover']) for m in mods],
                          [('b-mod', 'Beta Two', 'Me', 'pictures/cover.jpg'), ('far', 'Far Mod', 'You', '')])
+
+    def test_the_mods_written_by_hand_come_first_in_their_order(self):
+        text = ('mod: Gamma\nopens: mod:c-mod\nby: Me\nOther words\nmod: Alpha\nopens: mod:a-mod\nby: Me\nx\n')
+        zh = {'zh-Hans': {'name': 'N', 'tagline': 'T'}}
+        with Release(dict(FRAGMENTS, **{'highlights.md': text})) as r:
+            for id, name in (('d-mod', 'Delta'), ('c-mod', 'Gamma'), ('b-mod', 'Beta'), ('a-mod', 'Alpha')):
+                r.mod(id, name, text=zh)
+            self.assertEqual(r.release('0.3.0'), 0)
+            mods = json.loads(r.install('0.3.0')[1].read_text(encoding='utf-8'))['mods']
+        self.assertEqual([m['id'] for m in mods], ['c-mod', 'a-mod', 'b-mod', 'd-mod'])
+        self.assertEqual((mods[0]['tagline'], mods[0]['cover'], mods[0]['text']), ('Other words', 'pictures/cover.jpg', zh))
+
+    def test_hidden_lines_leave_the_window_only(self):
+        text = 'hide: 261b 204\ncard: Bloom\nGlow\nhide: 302a 301\n'
+        with Release(dict(FRAGMENTS, **{'highlights.md': text})) as r:
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(gc.main(['--dir', str(r.dir), '--mods', str(r.mods)]), 0)
+            self.assertIn('hide: 3 of 5 changes', err.getvalue())   # Internal and Documentation are never in the window
+            self.assertEqual(r.release('0.3.0'), 0)
+            notes = json.loads(r.notes.read_text(encoding='utf-8'))
+            log = (r.base / 'CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertEqual(notes['sections'], [{'name': 'Crashes', 'lines': ['Crash after landing']},
+                                             {'name': 'Graphics', 'lines': ['A Bloom setting on the Graphics tab']}])
+        self.assertEqual(notes['highlights'][0]['text'], 'Glow')
+        self.assertIn('Fainted93', notes['contributors'])
+        for page in (out.getvalue(), log):
+            for line in ('Bloom follows the sun', '30 manual save slots', 'Mods load from subfolders', 'Faster tests'):
+                self.assertIn(line, page)
 
     def test_a_shipped_mod_the_window_cannot_show_stops_the_run(self):
         for card, why in (({'author': 'A'}, 'a-mod: no tagline'), ({'tagline': 't'}, 'a-mod: no author'),
