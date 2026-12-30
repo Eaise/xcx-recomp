@@ -126,6 +126,7 @@ two text files. Lua mods run on Windows and Linux; the parts that react to the g
 |---|---|
 | [Start here](mods/01-start-here.md) | what you need, and a starter mod to copy |
 | [Test your mod](mods/06-test-your-mod.md) | a check that finds the mistakes in its files, and where to look when something is wrong |
+| [Publish your mod](mods/07-publish-your-mod.md) | get it into the library players install from, and update it there |
 | [Settings API](lua-mods.md) | setting up a package, turning it on and adding settings |
 | [Actions and provider commands](provider-actions.md) | buttons, status text and talking to a native library |
 | [Native providers](native-providers.md) | loading a native library you trust alongside a Lua mod |

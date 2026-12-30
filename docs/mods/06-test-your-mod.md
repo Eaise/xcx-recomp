@@ -77,3 +77,5 @@ gets a line when the game hasn't made it ready yet or can't use it. It doesn't l
 
 For a Lua mod, turn on F1 > **Advanced** > **Diagnostics** > **Script mod author mode** while you test. It runs your script under
 the harshest conditions the game allows, so what survives there survives on other people's computers.
+
+When it all holds, [publish your mod](07-publish-your-mod.md).

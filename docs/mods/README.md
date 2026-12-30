@@ -38,4 +38,5 @@ Lua can't read or change characters, enemies or their stats, move anything in th
 - [The game's Online screens](05-native-ui-hooks.md)
 - [Compatibility and troubleshooting](04-compatibility.md)
 - [Test your mod](06-test-your-mod.md), with a check that finds the mistakes in its files
+- [Publish your mod](07-publish-your-mod.md), so players find it in the Mod Catalog
 - [Native libraries](../native-providers.md), for a mod that needs compiled code. Try the Lua example first. The player has to turn the library on separately, and you need a build of it for each system.

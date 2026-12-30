@@ -14,6 +14,7 @@ You need a working executable built with Lua mod support, a plain-text editor an
 | Reuse the native Online screens | [05 · Native Online screens](05-native-ui-hooks.md) |
 | Check available capabilities or diagnose a rejected package | [04 · Compatibility](04-compatibility.md) |
 | Find the mistakes in my mod's files | [06 · Test your mod](06-test-your-mod.md) |
+| Share my mod with players | [07 · Publish your mod](07-publish-your-mod.md) |
 | Add an optional native library | [Native providers](../native-providers.md) |
 
 ## Start from the starter mod
