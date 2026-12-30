@@ -1022,8 +1022,65 @@ static int wn_highlights(UpdHighlight *d, int most, const JNode *list, const cha
     return titled < most ? titled : most;
 }
 
-// Fills out from one release's notes (installer/whats_new.py: version, notice, highlights, also, sections, contributors).
-// False when they are not usable. The sections become one Markdown text ("## New" then its lines as bullets) for
+// The list's small items and the release's new mods into out, both in the file's order. A small item that opens a mod's page
+// is a mod of a file written by hand in the older shape: it goes with the mods, unless they have it.
+static bool wn_mod_known(const UpdWhatsNew *w, const char *id) {
+    for (int i = 0; i < w->mod_count; i++) if (!strcmp(w->mod[i].id, id)) return true;
+    return false;
+}
+static void wn_lists(UpdWhatsNew *out, const JNode *also, const JNode *mods) {
+    const int na = also && also->type == J_ARR ? also->n : 0, nm = mods && mods->type == J_ARR ? mods->n : 0;
+    if (na) out->also = calloc((size_t)na, sizeof *out->also);
+    if (na + nm) out->mod = calloc((size_t)(na + nm), sizeof *out->mod);
+    if ((na && !out->also) || (na + nm && !out->mod)) { rt_log("update: what's new: out of memory for the lists"); return; }
+    for (int i = 0; i < nm; i++) {
+        const JNode *m = &mods->kids[i], *text = j_get(m, "text");
+        const char *id = j_str(m, "id"), *name = j_str(m, "name");
+        UpdMod *d = &out->mod[out->mod_count];
+        if (!id || !*id || strlen(id) >= sizeof d->id || !name || !*name || wn_mod_known(out, id)) continue;
+        copy_str(d->id, sizeof d->id, id);
+        wn_text(d->name, sizeof d->name, name, "a mod's name");
+        wn_text(d->tagline, sizeof d->tagline, j_str(m, "tagline"), "a mod's line");
+        wn_text(d->author, sizeof d->author, j_str(m, "author"), "a mod's author");
+        const char *cover = j_str(m, "cover");   // one too long is no path of a mod's: left out, not cut
+        if (cover && strlen(cover) < sizeof d->cover) copy_str(d->cover, sizeof d->cover, cover);
+        if (text && text->type == J_OBJ && text->n) d->text = calloc((size_t)text->n, sizeof *d->text);
+        for (int k = 0; d->text && k < text->n; k++) {
+            const JNode *t = &text->kids[k];
+            UpdModText *to = &d->text[d->text_count];
+            if (t->type != J_OBJ || !t->key || !*t->key || strlen(t->key) >= sizeof to->lang) continue;
+            copy_str(to->lang, sizeof to->lang, t->key);
+            wn_text(to->name, sizeof to->name, j_str(t, "name"), "a mod's name");
+            wn_text(to->tagline, sizeof to->tagline, j_str(t, "tagline"), "a mod's line");
+            d->text_count++;
+        }
+        out->mod_count++;
+    }
+    for (int i = 0; i < na; i++) {
+        UpdHighlight *h = &out->also[out->also_count];
+        if (!wn_highlight(h, &also->kids[i])) continue;
+        UpdMod *d = &out->mod[out->mod_count];
+        const char *id = h->opens + 4;
+        if (strncmp(h->opens, "mod:", 4) || !*id || strlen(id) >= sizeof d->id) { out->also_count++; continue; }
+        if (!wn_mod_known(out, id)) {
+            copy_str(d->id, sizeof d->id, id);
+            copy_str(d->name, sizeof d->name, h->title);
+            wn_text(d->tagline, sizeof d->tagline, h->text, "a mod's line");
+            out->mod_count++;
+        }
+        memset(h, 0, sizeof *h);
+    }
+}
+static void wn_free(UpdWhatsNew *w) {
+    for (int i = 0; i < w->mod_count; i++) free(w->mod[i].text);
+    free(w->mod);
+    free(w->also);
+    free(w->notes);
+    memset(w, 0, sizeof *w);
+}
+
+// Fills out from one release's notes (installer/whats_new.py: version, notice, highlights, also, mods, sections, contributors).
+// False when they are not usable, and then out holds nothing to free. The sections become one Markdown text ("## New" then its lines as bullets) for
 // ui/notes_md.
 static bool wn_release(const JNode *root, UpdWhatsNew *out, bool *empty) {
     memset(out, 0, sizeof *out);
@@ -1031,10 +1088,10 @@ static bool wn_release(const JNode *root, UpdWhatsNew *out, bool *empty) {
     const char *ver = root ? j_str(root, "version") : NULL;
     if (!ver || !*ver || strlen(ver) >= sizeof out->version) return false;
     copy_str(out->version, sizeof out->version, ver);
-    wn_highlight(&out->notice, j_get(root, "notice"));   // notes made before 0.3.0 have neither this nor "also"
+    wn_highlight(&out->notice, j_get(root, "notice"));   // notes made before 0.3.0 have none of this, "also" and "mods"
     out->notice.setting[0] = out->notice.opens[0] = 0;
     out->highlight_count = wn_highlights(out->highlight, UPD_WN_CARDS, j_get(root, "highlights"), "highlights");
-    out->also_count = wn_highlights(out->also, UPD_WN_ALSO, j_get(root, "also"), "small items");
+    wn_lists(out, j_get(root, "also"), j_get(root, "mods"));
     const JNode *people = j_get(root, "contributors");
     for (int i = 0; people && people->type == J_ARR && i < people->n && out->people_count < UPD_WN_PEOPLE; i++) {
         const JNode *p = &people->kids[i];
@@ -1055,8 +1112,10 @@ static bool wn_release(const JNode *root, UpdWhatsNew *out, bool *empty) {
     }
     if (b.bad) { free(b.p); b.p = NULL; rt_log("update: what's new: out of memory for the notes: only the highlights show"); }
     out->notes = b.p;
-    if (!out->notice.title[0] && !out->highlight_count && !out->also_count && !out->notes) {   // only Internal changes, say: nothing a player would read; recorded
+    if (!out->notice.title[0] && !out->highlight_count && !out->also_count && !out->mod_count && !out->notes) {   // only Internal changes, say: nothing a player would read; recorded
         rt_log("update: what's new for %s has no highlights and no changes: nothing to show", out->version);
+        free(out->mod), free(out->also);
+        out->mod = NULL, out->also = NULL;
         *empty = true;
         return false;
     }
@@ -1076,17 +1135,17 @@ static void wn_earlier(const JNode *list, const char *own) {
         while (at < g_wn_earlier_count && upd_version_cmp(g_wn_earlier[at].version, one.version) > 0) at++;
         const bool again = at < g_wn_earlier_count && !upd_version_cmp(g_wn_earlier[at].version, one.version);
         if (!tag_is_stable(one.version) || upd_version_cmp(one.version, own) >= 0 || again || at == UPD_WN_EARLIER) {
-            free(one.notes);
+            wn_free(&one);
             continue;
         }
-        if (g_wn_earlier_count == UPD_WN_EARLIER) free(g_wn_earlier[--g_wn_earlier_count].notes);
+        if (g_wn_earlier_count == UPD_WN_EARLIER) wn_free(&g_wn_earlier[--g_wn_earlier_count]);
         memmove(&g_wn_earlier[at + 1], &g_wn_earlier[at], (size_t)(g_wn_earlier_count - at) * sizeof *g_wn_earlier);
         g_wn_earlier[at] = one;
         g_wn_earlier_count++;
     }
 }
 static void wn_earlier_drop(void) {
-    while (g_wn_earlier_count) free(g_wn_earlier[--g_wn_earlier_count].notes);
+    while (g_wn_earlier_count) wn_free(&g_wn_earlier[--g_wn_earlier_count]);
     free(g_wn_earlier);
     g_wn_earlier = NULL;
 }
@@ -1163,7 +1222,7 @@ void upd_whats_new_init(bool driven) {
         rt_log("update: %s is not valid, ignored", path);
     }
     free(data);
-    if (!g_wn_loaded) { free(g_wn.notes); memset(&g_wn, 0, sizeof g_wn); }
+    if (!g_wn_loaded) wn_free(&g_wn);
     if (!g_wn_match) wn_earlier_drop();
     char *seen = wn_seen_read();
     // the releases between the version last started on and this one: none when it is this one or a newer one

@@ -100,6 +100,16 @@ static void keys(bool pad) {
     const ImGuiKey up = pad ? ImGuiKey_GamepadDpadUp : ImGuiKey_UpArrow, down = pad ? ImGuiKey_GamepadDpadDown : ImGuiKey_DownArrow;
     const ImGuiKey a = pad ? ImGuiKey_GamepadFaceDown : ImGuiKey_Enter;
     for (int classic = 0; classic < 2; classic++) {
+        open("only text", 0, 0, 900, classic);   // Every change's tab
+        press(down), CHECK(scroll > 0);
+        press(down, 40), CHECK(scroll == scroll_max);
+        press(a), CHECK(scroll == scroll_max || classic);
+        press(up, 60), CHECK(scroll == 0);
+
+        open("more buttons than any release so far", 60, 90, 100, classic, kNoItem, 0, 50);
+        press(down, 89), CHECK(at == 89);
+        chosen = kNoItem, press(a), CHECK(chosen == 89);
+
         open("through the buttons", 60, 8, 900, classic);
         CHECK(at == 0 && scroll == 0 && visible());
         press(down), CHECK(at == 3);

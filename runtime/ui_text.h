@@ -479,9 +479,9 @@ typedef enum {
     UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
     UI_WN_OPEN,               // the same for one that names a window: opens the Mod Catalog or a mod's page
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
-    UI_WN_ALSO,               // "Also new": over the smaller highlights
-    UI_WN_EVERY,              // "Every change": over the list of all changes by area
-    UI_WN_MOD,                // "Mod:": before the title of a highlight that is a mod
+    UI_WN_FEATURES,           // "New features": the tab with the highlights, their number after it
+    UI_WN_MODS,               // "New mods": the tab with the mods that came with the release, their number after it
+    UI_WN_EVERY,              // "Every change": the tab with all changes by area, or the heading over them when there are no tabs
     UI_WN_EARLIER,            // "Earlier releases": beside the key that shows their notes
     UI_WN_SKIPPED,            // "Releases you skipped: %s": their versions
     UI_WN_ROW, UI_WN_ROW_DESC,

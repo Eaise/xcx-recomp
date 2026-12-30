@@ -46,14 +46,14 @@ bool upd_ui_window_up(void);
 void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, bool pad);
 bool upd_ui_launcher(void);       // RecompLauncher started the game: the Game tab's row is greyed (its rules)
 
-// What's new: the installed version's notice, highlights, contributors and changes (update_check.h upd_whats_new) on one
-// scrolled page, in the update window's frame. It opens once, at the title screen, on the first start of a version: the title screen asks for F1
+// What's new: the installed version's notice, features, mods, contributors and changes (update_check.h upd_whats_new) in the
+// update window's frame, with a scrolled tab each for the features, the mods and the changes. It opens once, at the title screen, on the first start of a version: the title screen asks for F1
 // (upd_ui_take_open), which holds the game's input but is not drawn (upd_ui_alone), and closing the window closes F1
 // again (upd_ui_take_close). From F1 the update and status windows have a button for it, and under RecompLauncher the
 // plate opens it. A highlight that adds a setting is a button: Try it closes the window and F1 goes to that row
 // (upd_ui_take_try, the setting's key). One that names a window (opens: catalog) has Open: F1 goes to its Mods tab and the
-// Mod Catalog opens over it (upd_ui_take_catalog). One that names a mod
-// (opens: mod:<id>) has Open too: the mod's page draws over What's new, which stays up. The contributors' strip links to the Credits tab (upd_ui_take_credits).
+// Mod Catalog opens over it (upd_ui_take_catalog). A mod is a button too:
+// its page draws over What's new, which stays up. The contributors' strip links to the Credits tab (upd_ui_take_credits).
 void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad);
 bool upd_ui_alone(void);              // the title screen's own What's new is up: draw no F1 behind it
 bool upd_ui_take_open(void);          // F1 should open for What's new (polled while F1 is closed)
