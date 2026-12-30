@@ -176,7 +176,8 @@ version, works offline, and works the same when RecompLauncher did the updating.
 - **The release's contributors** are named on their own strip under the features (over the changes, in a release without
   any), in at most three lines (a longer list ends in "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
   open there.
-- **Every change** lists them by area (Crashes, Graphics, Game and menus, ...).
+- **Every change** lists them by area (Crashes, Graphics, Game and menus, ...), without those the release leaves out, such as
+  fixes to something new in it. The release page has them all.
 - **Scrolling**: the mouse wheel, the right stick on a controller (the further it is pushed, the faster), or Page Up and
   Page Down, as in the update window's notes. The D-pad, the left stick or the arrow keys go over what has a button, and
   the page follows; past the first or the last one they scroll on, and back up the same way. A on a button that is
@@ -271,7 +272,8 @@ Try it to the row that adds a player, which is no setting. `changelog/README.md`
 
 The new mods need no writing: `tools/gather_changelog.py --release` lists the mods that ship with the game
 (`tools/data/builtin-mods/`) and that no earlier release's notes list, with the name, line and author from their own files.
-A mod from the library can be added by hand. The notes keep these texts, so an earlier release still shows them
+A mod from the library can be added by hand, and a `mod:` block for one that ships gives it other words and its place in the
+order. `hide:` leaves lines out of **Every change**. The notes keep these texts, so an earlier release still shows them
 after a mod changed; the picture is the installed mod's. The game offers Try it only for a key among its own settings, so a key a later
 change renamed or removed gives a card without the button. Setup and the game also take notes from before the notice,
 the small items and the mods' list, and a small item that opens a mod's page then counts as one of the new mods.
