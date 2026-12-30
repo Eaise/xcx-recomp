@@ -1,6 +1,7 @@
 // What mods need of each other (runtime/mod_catalog_deps.h), for tests/mod_catalog_deps_test.py: version ranges,
 // dependency states, health and reasons, and what else a switch changes, on made rows. The reasons are the texts of runtime/ui_text.c (the .py writes
 // them into mod_catalog_deps_texts.h). Prints "ok" and returns 0, or names the checks that failed and returns 1.
+#include <stdlib.h>
 #include <string.h>
 
 // Every id compared, to see how the work grows with the rows.
@@ -9,9 +10,14 @@ static int counted_strcmp(const char *a, const char *b) {
     compared++;
     return strcmp(a, b);
 }
+// The memory a call asks for, or none.
+static int no_memory;
+static void *test_malloc(size_t n) { return no_memory ? NULL : malloc(n); }
 #include "../runtime/mod_catalog_version.c"
 #define strcmp counted_strcmp
+#define malloc test_malloc
 #include "../runtime/mod_catalog_deps.c"
+#undef malloc
 #undef strcmp
 #include "mod_catalog_deps_texts.h"
 
@@ -251,6 +257,12 @@ static void conflicts(void) {
     CHECK(row("new-weather")->health == CAT_HEALTH_OK && row("new-weather")->conflicts[0].state == CAT_DEP_MET,
           "out of the range: no conflict");
 
+    // the version that comes at the next start is the one that counts
+    snprintf(row("old-weather")->wait_version, CAT_VERSION, "1.0.0");
+    apply();
+    CHECK(row("new-weather")->conflicts[0].state == CAT_DEP_CONFLICT_ON, "a version that waits is judged in place of the one that runs");
+    row("old-weather")->wait_version[0] = 0;
+
     // a version or a range that can't be read is a conflict
     static const char *const unreadable[] = {"1.4-beta", ""};
     for (int i = 0; i < 2; i++) {
@@ -485,6 +497,22 @@ static void plans(void) {
     CHECK(toggle("lib", 0) == 1 && plan.turn_off_count == 40, "more dependents than a row may list");
 }
 
+// Without memory for its tables a call says so and changes no row; the next one that has it does the whole job.
+static void without_memory(void) {
+    static CatRow before[2];
+    clear();
+    needs(add("user", "1.0.0", 1), "gone", "");
+    add("other", "1.0.0", 1);
+    memcpy(before, g_rows, sizeof before);
+    no_memory = 1;
+    CHECK(cat_deps_apply(g_rows, g_count) == -1, "says there is no memory");
+    CHECK(!memcmp(before, g_rows, sizeof before), "leaves the rows as they were");
+    no_memory = 0;
+    CHECK(cat_deps_apply(g_rows, g_count) == 0, "works again");
+    CHECK(row("user")->health == CAT_HEALTH_BLOCKED && row("user")->needs[0].state == CAT_DEP_MISSING, "and sees what is missing");
+    CHECK(row("other")->health == CAT_HEALTH_OK, "the other is fine");
+}
+
 int main(void) {
     plans();
     versions();
@@ -496,6 +524,7 @@ int main(void) {
     own_health();
     listed_and_parts();
     full_and_long();
+    without_memory();
     if (!failed) printf("ok\n");
     return failed;
 }
