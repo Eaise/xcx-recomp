@@ -476,7 +476,7 @@ typedef enum {
     // What's new (runtime/ui/update_ui.cpp upd_ui_whats_new): menu text, the window and the Game tab's row
     UI_WN_TITLE,              // "What's new in %s": the window's title tab
     UI_WN_NAME,               // "What's new": the button that opens it, and where F1's B leads after its Try it, Open or Credits
-    UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
+    UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on its setting's row, or on split screen's button
     UI_WN_OPEN,               // the same for one that names a window: opens the Mod Catalog or a mod's page
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
     UI_WN_FEATURES,           // "New features": the tab with the highlights, their number after it

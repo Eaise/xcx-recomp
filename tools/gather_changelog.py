@@ -65,7 +65,7 @@ MOD_BYTES = {'id': 64, 'name': 96, 'tagline': 160, 'author': 64, 'cover': 128}  
 BLOCK_LINE = re.compile(r'^([a-z]+):\s*(.*?)\s*$', re.IGNORECASE)
 SETTING_KEY = re.compile(r'^XCX_[A-Z0-9_]+$')
 HIDE = re.compile(r'^([1-9][0-9]*)([ab]?)$')   # a pull request's lines, or its first (a) or second (b) alone
-OPENS = re.compile(r'^(catalog|mod:[a-z](?:[a-z0-9._-]{0,62}[a-z0-9_-])?)$')   # a window of the game: the Mod Catalog, or a mod's page in it
+OPENS = re.compile(r'^(catalog|split-screen|mod:[a-z](?:[a-z0-9._-]{0,62}[a-z0-9_-])?)$')   # a window of the game (the Mod Catalog, a mod's page in it), or F1's row that adds a player
 TAIL = re.compile(r'\s*\(((?:#[0-9]+(?:, #[0-9]+)*)?(?:, )?(?:by [^()]+)?)\)$')
 # The closing brackets meant as number and credit, however they are written: each has a #number or starts with "by".
 LOOSE_TAIL = re.compile(r'(?:\s*\((?=[^()]*#[0-9]|[0-9, ]*by\b)[^()]*\))+\.?$', re.IGNORECASE)
@@ -181,7 +181,8 @@ def parse_highlights(path):
     Raises EntryError with every problem.
 
     A block starts with `notice: <title>`, `card: <title>`, `also: <title>` or `mod: <name>`. `setting: <key>` or
-    `opens: <window>` may follow for a card or a small item; a mod needs `opens: mod:<id>` and `by: <author>`. Then its text
+    `opens: <window>` (or `split-screen`) may follow for a card or a small item; a mod needs `opens: mod:<id>` and
+    `by: <author>`. Then its text
     on one or more lines. `hide: <numbers>` stands between blocks. Lines starting with # are notes for whoever edits the
     file."""
     blocks, hide, problems, ended = [], [], [], False   # ended: a hide: line closed the last block
@@ -214,13 +215,13 @@ def parse_highlights(path):
                 problems.append(f'line {n}: a notice has no button, so no {key}:')
             elif blocks[-1]['setting'] or blocks[-1]['opens']:
                 problems.append(f'line {n}: one "setting:" or "opens:" for each block')
-            elif blocks[-1]['kind'] == 'mod' and (key == 'setting' or m.group(2) == 'catalog'):
+            elif blocks[-1]['kind'] == 'mod' and (key == 'setting' or m.group(2) in ('catalog', 'split-screen')):
                 problems.append(f'line {n}: a mod takes "opens: mod:<id>"')
             elif blocks[-1]['kind'] == 'also' and key == 'opens' and m.group(2).startswith('mod:'):
                 problems.append(f'line {n}: a mod is no small item: the mods that ship with the game are listed by themselves, '
                                 'another one has its own block, "mod: <name>"')
             elif key == 'opens' and not OPENS.match(m.group(2)):
-                problems.append(f'line {n}: opens: takes catalog or mod:<id> (got "{m.group(2)}")')
+                problems.append(f'line {n}: opens: takes catalog, split-screen or mod:<id> (got "{m.group(2)}")')
             elif key == 'setting' and not SETTING_KEY.match(m.group(2)):
                 problems.append(f'line {n}: setting: takes a settings key like XCX_BLOOM (got "{m.group(2)}")')
             elif key == 'setting' and m.group(2) not in menu_settings():

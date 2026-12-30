@@ -120,8 +120,8 @@ bool upd_helper_result(const char *path, UpdHelperResult *out);
 typedef struct UpdHighlight {
     char title[96];
     char text[640];          // as in the changelog, inline Markdown and all (links count): ui/update_ui.cpp draws it plain
-    char opens[80];          // a window it opens, "catalog" or "mod:<id>" (a mod's page); "" none. A window this build
-                             // doesn't have gives it no button
+    char opens[80];          // a window it opens, "catalog" or "mod:<id>" (a mod's page), or "split-screen", the row in F1
+                             // that adds a player (Try it); "" none. One this build doesn't have gives it no button
     char setting[64];        // XCX_KEY of the setting it adds ("" none; any key of the right shape): ui/update_ui.cpp
                              // gives it Try it when this build has that setting
 } UpdHighlight;

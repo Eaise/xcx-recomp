@@ -2566,7 +2566,7 @@ static uint64_t g_registered_epoch;
 static char g_registered_owner[65];
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
-// One step of looking for a setting's row on every tab, the open one first (the plan's focus step, What's new's Try it).
+// One step of looking for a setting's or button's row on every tab, the open one first (the plan's focus step, What's new's Try it).
 // *tries 0 starts a search (and remembers the tab in *start); call again once the tab it asked for has drawn. Returns 1
 // when the row was drawn (it has the cursor), -1 when no tab has it (back on the tab it started on), 0 while looking.
 static int focus_row_step(const char *key, int *tries, int *start) {
@@ -5604,7 +5604,7 @@ static void deck_tip_draw(float scale, float w, float h, bool open) {
                 wrap);
 }
 
-// What's new's Try it (ui/update_ui.cpp): F1 goes to that setting's row, on whichever tab has it (focus_row_step, a few
+// What's new's Try it (ui/update_ui.cpp): F1 goes to that setting's or button's row, on whichever tab has it (focus_row_step, a few
 // frames a tab). A row no tab draws (a setting another platform or Menu style hides) is given up on with a log line,
 // and F1 goes back to the tab it was on.
 static struct {
