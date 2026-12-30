@@ -352,7 +352,7 @@ boss comes when the owner's does.
   +0x70) answers with that copy wherever the spawn's own place lies. Until then the update stays held (no waiting
   spawn is lost), also while no node is due, where the update would take none either (main+0x383fa4, main+0x383ff4).
   The game asks the owner for that spawner: its bank, row, enemy and place, up to 8 requests in one message
-  (`TYPE_BOSSES`, 20 bytes each), sent when they change and every second. A spawner whose update has not come and
+  (`TYPE_BOSSES`, 22 bytes each, with the game's story number when a script asked for the boss), sent when they change and every second. A spawner whose update has not come and
   waited for 120 updates (its bank unloaded, or it waits no more) gives its request up; with more than 8 waiting, the
   others stay held without a request until one is free.
 - **At the enemy limit** the placement's update of a spawner (main+0x382a10) runs a spawner of size class 1 or 2 only
@@ -374,7 +374,18 @@ boss comes when the owner's does.
   joined game. A request is done with once the owner's spawner took it; every other answer can change (the spawner's
   bank loads, its enemy goes, its removal ends), so it is looked at again each time the requests come, which is every
   second. When a game leaves the room, what its station asked for is forgotten, and the condition answers for a spawner
-  only while a game that asked for it is still there.
+  only while a game that asked for it is still there (or, for a boss the owner's story is past, until that boss is gone).
+- **A boss the owner's story is past**: the owner's script asks for it no more while its spawner's condition still
+  passes, so "at its own time" would be never, and the joined game's quest would wait for good (played: the owner at
+  story 8, the joined game at the grexes of story 6, no enemies, no way out). When the owner's story number is higher
+  than the joined game's, both have a script's boss there, and ten looks in a row (about ten seconds) found it so, the
+  owner's spawner is asked as above. Once the boss is gone the spawner gets its "asked for", "appeared" and "extinct"
+  bits back as they were, so its end is not taken for one of the owner's quest. The story number says nothing about a
+  side mission, so when the owner's own script asks for that boss while it stands (`rt_coop_boss_requested` at the
+  request's entry, main+0x3835a4), it is the owner's from then on and its end counts there too. The bits also stay as
+  they are when the session ends while the boss lives. With the owner at the same step or behind,
+  nothing is forced: its own script may still be about to ask, and RequestEnpop does nothing for a boss that is already
+  extinct (main+0x3835ec).
 - **A copy the owner removes during the session** (it walked or warped away) goes with the game's network removal,
   which leaves it in the joined game's spawner as the retirement below does, and the story step moved (TechnoOerba's
   runs at chapter 13's boss, 3 of 3). While the copy's body is still there and the owner's object is gone or its
@@ -398,7 +409,7 @@ boss comes when the owner's does.
 |---|---|
 | a joined game's boss spawner runs only when an unheld copy of its next enemy stands within 150 m | the copy answers the spawn; a spawner that runs without one would place the game's own boss beside the owner's |
 | a request names its bank, row and enemy, and a place that is finite and within 10,000 km | the owner looks its own spawner up by them; a record that cannot be one is not read |
-| the owner asks its spawner only when its enemy is neither there, queued nor its own to place | the owner's own script keeps its order; a second request would place a second boss |
+| the owner asks its spawner only when its enemy is neither there, queued nor its own to place, or its story is past that boss | the owner's own script keeps its order; a second request would place a second boss |
 | the condition answers "passes" only for a spawner the owner asked, while that request stands | the owner's other spawners keep their own conditions |
 | a copy leaves its spawner before it is retired only while it lives | a beaten boss ends as the game has it |
 | the removal and the request are called only for a spawner of a loaded bank, with the bank and row it had, that holds the copy | both write to the spawner, and its memory may be another object's once its bank unloaded |

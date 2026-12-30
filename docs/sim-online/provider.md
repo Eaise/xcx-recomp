@@ -84,6 +84,7 @@ value as it is then.
 | 0x38fdc8 | a lift platform's update | the platform follows the other games' platforms of its lift ([world.md](world.md), "Lifts") |
 | 0x383e40 | a placement's spawning update | held on a game that joined while the session is up, so its waiting spawns stay queued; a boss's spawner runs once the owner's copy of its enemy is near ([enemies.md](enemies.md)) |
 | 0x384c60 | an enemy's spawn | from a placement: a network enemy on the owner's game; a joined game's boss is answered with the owner's copy ([enemies.md](enemies.md), "Bosses") |
+| 0x3835a4 | a spawner is asked for its enemies | the owner's own script asks for a boss that was placed for another game: its end counts in the owner's quest too ([enemies.md](enemies.md), "Bosses") |
 | 0x383cd0 | a spawner's condition method | "passes" on the owner's game for a spawner it asked for another game's boss, while that request stands ([enemies.md](enemies.md), "Bosses") |
 | 0xfcc90, 0x384f70 | an enemy body's factory, and a placement's set-up of the body it spawned | noted, so that an enemy from before the session can get its object |
 | 0x43b77c | the step after an enemy's object was read | the owner's enemy is noted, to be built as a copy |
