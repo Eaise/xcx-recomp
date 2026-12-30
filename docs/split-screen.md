@@ -64,7 +64,7 @@ at its next start. The game's updates come through the top game only.
 |---|---|---|---|
 | `couch_player` | a folder | unset | the second player's folder; unset: `player2` beside the profile folder. A relative path starts at `xcx.exe`'s folder. Not the folder of your own save |
 
-Each half is drawn at half the height set under **Resolution**, in the shape of half the screen, so the two games together
+Each half is drawn at half the height set under **Game resolution**, in the shape of half the screen, so the two games together
 draw about as many pixels as one did.
 
 The room is for this computer only: nothing about the network needs setting up, and friends on other computers can't join

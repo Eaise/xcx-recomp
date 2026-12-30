@@ -5,11 +5,10 @@ routing table ([coop.md](coop.md), "The registration call") and makes or joins a
 game's own Online cards. It is the piece between the screens, the session ([session.md](session.md)) and the game
 ([provider.md](provider.md)); the plan is jmars125/xcx-recomp#396.
 
-**What a room is here.** Its session and roster: who is in it, with which peer id and game station, and who the owner is.
-The log and the details screen show that. No game object is read or written by this file. What the members share is the
-work of the files it starts: the game's own play session between them ([provider.md](provider.md)), their characters,
-companions and Skells ([players.md](players.md)), the owner's enemies and the fights ([enemies.md](enemies.md)), and the
-owner's clock, weather and travels, and the lifts ([world.md](world.md)).
+**What this file adds.** A room's session and roster: who is in it, with which peer id and game station, and who the
+owner is, and the game's own play session between its members ([provider.md](provider.md)). The log and the details
+screen show that. No game object is read or written by this file: the players and enemies of a room are in
+[players.md](players.md) and [enemies.md](enemies.md).
 
 It registers at start unless `coop_addon` is `0`. Registered, it only adds Co-op and Hybrid to the Online mode row and to
 the online prompt at a save's load; the row's default stays Off, and until a player picks one of the two the game runs as
