@@ -3695,17 +3695,19 @@ static unsigned boss_told(CoopBossRequest *first) {
     }
     return n;
 }
+static uint16_t boss_story;     // the story number the joined game's requests carry
+static void story_put(uint16_t number) { put16(GAME(SAVE_AT) + 0x7867a, number); }
 static void boss_ask(unsigned station, uint32_t sequence, uint16_t serial, unsigned row, uint16_t data) {
     uint8_t m[HEADER + COOP_BOSS_REQUESTS * COOP_BOSS_BYTES] = {DOMAIN_WORLD, TYPE_BOSSES};
     memcpy(m + 4, &sequence, 4);
-    CoopBossRequest r = {serial, 5, (uint16_t)row, data, {10, 0, 10}};
+    CoopBossRequest r = {serial, 5, (uint16_t)row, data, {10, 0, 10}, boss_story};
     coop_boss_encode(&r, m + HEADER);
     coop_game_message(&members[station], COOP_WIRE_STATE, m, sizeof m);
 }
 
 static void bosses(void) {
     // the wire and the rules
-    CoopBossRequest r = {7, 5, 602, 4076, {1, 2, 3}}, back;
+    CoopBossRequest r = {7, 5, 602, 4076, {1, 2, 3}, 0x1234}, back;
     uint8_t bytes[COOP_BOSS_BYTES];
     coop_boss_encode(&r, bytes);
     CHECK(coop_boss_decode(bytes, &back) && !memcmp(&r, &back, sizeof r), "a request read back");
@@ -3733,12 +3735,14 @@ static void bosses(void) {
     uint64_t quest = boss_make(2, 1, 0, 12, 4076, 10, 10), cond = boss_make(3, 0, 4, 13, 734, 400, 400);
     joined_room(2, 1);
     put8(GAME(CTRL + 0x10e8), 0);
+    story_put(6);
     steps(1);
     CHECK(boss_update(plain) && boss_update(big), "a spawner of this game's ran while the owner's enemies are shown");
     CHECK(boss_update(quest) && boss_update(cond), "a boss's spawner ran without the owner's boss");
     steps(2);
     CoopBossRequest told;
-    CHECK(boss_told(&told) == 2 && told.bank == 5 && told.row == 12 && told.data == 4076 && told.place[0] == 10,
+    CHECK(boss_told(&told) == 2 && told.bank == 5 && told.row == 12 && told.data == 4076 && told.place[0] == 10 &&
+          told.story == 6,
           "the owner was not asked for the bosses: %u", boss_told(NULL));
     CHECK(log_has("a boss of this game's (4076, bank 5 row 12) waits for the owner's") &&
           log_has("a boss of this game's (734, bank 5 row 13)"), "the waits were not told");
@@ -3772,7 +3776,7 @@ static void bosses(void) {
           "the spawn was not answered with the owner's boss");
     CHECK(boss_spawn(4076, 12, 8) == -1, "a spawn no boss's spawner let run was answered");
     steps(12);
-    CHECK(boss_told(&told) == 1 && told.data == 734, "the boss held is still asked for: %u", boss_told(NULL));
+    CHECK(boss_told(&told) == 1 && told.data == 734 && !told.story, "the boss held is still asked for: %u", boss_told(NULL));
     // another spawner of the same enemy: the copy is held, so it waits
     uint64_t again = boss_make(5, 1, 0, 12, 4076, 10, 10);
     CHECK(boss_update(again), "a second spawner took a boss that is held");
@@ -4025,6 +4029,80 @@ static void bosses(void) {
     CHECK(boss.requests == 3, "a living boss asked for");
     put32(distant + 0x214, 0), boss_ask(2, 12, 7, 40, 4078), steps(1);
     CHECK(boss.requests == 4, "a boss that was there and went was not asked for: %u", boss.requests);
+    // the owner's story is past a boss: its condition passes, and nothing asks for it any more. After ten looks that
+    // found it so in a row the spawner is asked; a boss that stood there in between, or another request, starts over
+    enum { OF_FLAGS = 0x2a8 };
+    uint32_t q = 13;
+    uint16_t bits;
+    boss_rows(40, 0, 0), put16(distant + OF_FLAGS, 1), boss.own = 1, story_put(8), boss_story = 6;
+    for (unsigned k = 0; k < 9; k++) boss_ask(2, q++, 8, 40, 4078), steps(1);
+    CHECK(boss.requests == 4, "the owner's own game got no time: %u", boss.requests);
+    put32(distant + 0x214, 1), boss_ask(2, q++, 8, 40, 4078), steps(1);
+    put32(distant + 0x214, 0);
+    for (unsigned k = 0; k < 9; k++) boss_ask(2, q++, 8, 40, 4078), steps(1);
+    CHECK(boss.requests == 4, "a boss that stood there did not start the wait over: %u", boss.requests);
+    for (unsigned k = 0; k < 9; k++) boss_ask(2, q++, 9, 40, 4078), steps(1);
+    CHECK(boss.requests == 4, "another request went on with the old one's wait: %u", boss.requests);
+    boss_ask(2, q++, 9, 40, 4078), steps(1);
+    CHECK(boss.requests == 5 && boss.request_args[0] == distant,
+          "a boss the owner's story is past was not asked for: %u", boss.requests);
+    boss_ask(2, q++, 9, 40, 4078), steps(1);
+    CHECK(boss.requests == 5, "it was asked for twice");
+    // while it stands its spawner is as the game has it; once it is beaten the bits are as they were before
+    put16(distant + OF_FLAGS, 0x109), put32(distant + 0x214, 1), steps(2);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x109, "the bits of a boss that stands were changed: %#x", bits);
+    put16(distant + OF_FLAGS, 0x128), put32(distant + 0x214, 0), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x101, "the owner's spawner kept a trace of the other game's boss: %#x", bits);
+    // one the owner has beaten itself is beaten again afterwards, also when the game that asked left before its end
+    put16(distant + OF_FLAGS, 0x28);
+    for (unsigned k = 0; k < 10; k++) boss_ask(2, q++, 10, 40, 4078), steps(1);
+    CHECK(boss.requests == 6, "a boss the owner has beaten was not asked for: %u", boss.requests);
+    coop_bosses_left(2);
+    put16(distant + OF_FLAGS, 1), put32(distant + 0x214, 1), steps(1);
+    put16(distant + OF_FLAGS, 0x20), put32(distant + 0x214, 0), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x28, "the owner's beaten boss is not marked as before: %#x", bits);
+    // the owner's own quest asks for it while it stands: its end is the owner's too, and nothing is put back
+    Cpu request = {0};
+    request.x[0] = distant;
+    put16(distant + OF_FLAGS, 1);
+    for (unsigned k = 0; k < 10; k++) boss_ask(2, q++, 20, 40, 4078), steps(1);
+    CHECK(boss.requests == 7, "the boss was not asked for: %u", boss.requests);
+    put16(distant + OF_FLAGS, 9), put32(distant + 0x214, 1), steps(1);
+    rt_coop_boss_requested(&request);
+    put16(distant + OF_FLAGS, 0x28), put32(distant + 0x214, 0), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x28, "the owner's quest lost the boss it had asked for: %#x", bits);
+    // it goes without being beaten: it is done with then, and a later one is the owner's
+    put16(distant + OF_FLAGS, 1);
+    for (unsigned k = 0; k < 10; k++) boss_ask(2, q++, 21, 40, 4078), steps(1);
+    CHECK(boss.requests == 8, "the boss was not asked for: %u", boss.requests);
+    put16(distant + OF_FLAGS, 9), put32(distant + 0x214, 1), steps(1);
+    put32(distant + 0x214, 0), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 1, "a boss that went left its mark: %#x", bits);
+    put16(distant + OF_FLAGS, 0x28), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x28, "the owner's own kill was taken back: %#x", bits);
+    // its bank is unloaded: it is done with, and what is loaded there next is not written to
+    put16(distant + OF_FLAGS, 1);
+    for (unsigned k = 0; k < 10; k++) boss_ask(2, q++, 22, 40, 4078), steps(1);
+    CHECK(boss.requests == 9, "the boss was not asked for: %u", boss.requests);
+    put32(GAME(BOSS_ROWS + 0x10), 6), steps(1), put32(GAME(BOSS_ROWS + 0x10), 5);
+    put16(distant + OF_FLAGS, 0x28), steps(1);
+    memcpy(&bits, (void *)(uintptr_t)(distant + OF_FLAGS), 2);
+    CHECK(bits == 0x28, "a spawner of a bank loaded again was written to: %#x", bits);
+    // never: the owner at the same story step or behind, a boss no script asked for there or here
+    static const struct { uint16_t owner, joined, flags; } never[] = {{8, 8, 1}, {6, 8, 1}, {8, 0, 1}, {8, 6, 0}};
+    for (unsigned n = 0; n < sizeof never / sizeof never[0]; n++) {
+        story_put(never[n].owner), boss_story = never[n].joined, put16(distant + OF_FLAGS, never[n].flags);
+        for (unsigned k = 0; k < 25; k++) boss_ask(2, q++, (uint16_t)(11 + n), 40, 4078), steps(1);
+        CHECK(boss.requests == 9, "case %u: a boss that is the owner's own to place was asked for", n);
+    }
+    story_put(0), boss_story = 0;
+    boss.own = 0;
     // another game's message: none from the owner itself, the end clears what was asked
     coop_game_room(0, 0);
     steps(30);

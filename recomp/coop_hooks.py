@@ -31,7 +31,8 @@ enemy; an enemy body's factory (main+0xfcc90) and the placement's set-up of the 
 note where the bodies that are spawned locally come from; and an enemy object's step after a read (main+0x43b77c), where
 another game notes the
 owner's enemies to build copies of. And one for bosses (runtime/coop_bosses.c): a spawner's condition method
-(main+0x383cd0), which answers "passes" on the owner's game for a spawner it asked for another game. And the owner's
+(main+0x383cd0), which answers "passes" on the owner's game for a spawner it asked for another game, and a spawner's
+request (main+0x3835a4), where the owner's own quest takes a boss up that was placed for another game. And the owner's
 Active Members press handler (main+0x89d2bc), where an entry another game's player holds is refused as the avatar's is.
 And the command that places a party member (main+0x123890), left out for a member that was asked back after another
 player left when a change of scene has already built it.
@@ -96,6 +97,7 @@ HOOKS = {
     0x382a10: 'rt_coop_enemy_spawners(c);',
     0x383e40: 'if (rt_coop_enemy_placement(c)) return;',
     0x383cd0: 'if (rt_coop_boss_condition(c)) return;',
+    0x3835a4: 'rt_coop_boss_requested(c);',
     0x384c60: 'if (rt_coop_enemy_spawn(c)) return;',
     0xfcc90: 'rt_coop_enemy_body(c);',
     0x384f70: 'rt_coop_enemy_placed(c);',
@@ -151,6 +153,7 @@ WORDS = {
     0x382a70: 0x9136c108,     # (the add)
     0x383e40: 0xd10543ff,     # sub sp, sp, #0x150
     0x383cd0: 0xa9be7bfd,     # stp x29, x30, [sp, #-0x20]!
+    0x3835a4: 0x394ab008,     # ldrb w8, [x0, #0x2ac]
     0x384c60: 0xd10283ff,     # sub sp, sp, #0xa0
     0xfcc90: 0xa9ba7bfd,      # stp x29, x30, [sp, #-0x60]!
     0x384f70: 0xb40014a0,     # cbz x0, ...
