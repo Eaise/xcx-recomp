@@ -80,8 +80,8 @@ window's size with numpy; without numpy the window takes the F1 menu's look.
 ## Updating the port
 
 The player runs a newer installer on the same folder. It reads `xcx-install.json`, keeps `romfs/`, `exefs/`,
-`profile/` and `xcx.ini` after checking their hashes, rebuilds `xcx.exe` and re-prepares the shaders. A newer
-release that changes nothing game-derived skips the rebuild.
+`profile/` and `xcx.ini` after checking their hashes, rebuilds `xcx.exe` and re-prepares the shaders. Every
+release rebuilds it, since the game carries its version; the same release run again skips what is already done.
 
 The window starts filled in from the last install it ran (issue #155): the install folder and the
 game, so an update is one click on Start. A new release unpacks into a new folder, so

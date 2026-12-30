@@ -82,5 +82,5 @@ request into `release-X.Y`.
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.
 
-Any fix in `runtime/` or in the build tools Setup ships makes players rebuild the game when they update (Setup's
-compile step is keyed on them), so gather fixes that can wait into one patch rather than releasing each on its own.
+Every release makes players rebuild the game when they update (Setup's compile step is keyed on `VERSION`, `runtime/`
+and the build tools Setup ships), so gather fixes that can wait into one patch rather than releasing each on its own.
