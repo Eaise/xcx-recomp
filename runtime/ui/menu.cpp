@@ -1613,23 +1613,39 @@ static int ctl_page_of(const char *key) {
     return -1;
 }
 
-// The panes' pictures, lines only, 150 x 100 units at p, k pixels a unit.
+// The panes' pictures, lines and dots, 150 x 100 units at p, k pixels a unit.
 static void ctl_art(ImDrawList *dl, ImVec2 p, float k, bool pad, ImU32 col) {
     auto at = [&](float x, float y) { return ImVec2(p.x + x * k, p.y + y * k); };
     float th = 2.4f * k;
     if (pad) {
-        dl->PathLineTo(at(40, 22));
-        dl->PathLineTo(at(110, 22));
-        dl->PathBezierCubicCurveTo(at(132, 22), at(142, 80), at(130, 86));
-        dl->PathBezierCubicCurveTo(at(118, 91), at(108, 68), at(98, 68));
-        dl->PathLineTo(at(52, 68));
-        dl->PathBezierCubicCurveTo(at(42, 68), at(32, 91), at(20, 86));
-        dl->PathBezierCubicCurveTo(at(8, 80), at(18, 22), at(40, 22));
+        // the outline, clockwise from the top edge's right end; the left half mirrors the right one. It must not end on
+        // the point it starts from: ImGui draws a closed line twice as thick there.
+        dl->PathLineTo(at(92, 17));
+        dl->PathBezierCubicCurveTo(at(97, 17), at(99, 14), at(106, 14));
+        dl->PathBezierCubicCurveTo(at(120, 14), at(129, 21), at(132, 35));
+        dl->PathBezierCubicCurveTo(at(135, 50), at(142, 68), at(142, 80));
+        dl->PathBezierCubicCurveTo(at(142, 94), at(129, 96), at(121, 86));
+        dl->PathBezierCubicCurveTo(at(114, 77), at(109, 72), at(99, 72));
+        dl->PathLineTo(at(51, 72));
+        dl->PathBezierCubicCurveTo(at(41, 72), at(36, 77), at(29, 86));
+        dl->PathBezierCubicCurveTo(at(21, 96), at(8, 94), at(8, 80));
+        dl->PathBezierCubicCurveTo(at(8, 68), at(15, 50), at(18, 35));
+        dl->PathBezierCubicCurveTo(at(21, 21), at(30, 14), at(44, 14));
+        dl->PathBezierCubicCurveTo(at(51, 14), at(53, 17), at(58, 17));
         dl->PathStroke(col, ImDrawFlags_Closed, th);
-        dl->AddCircle(at(50, 44), 8 * k, col, 32, th);
-        dl->AddCircle(at(92, 54), 8 * k, col, 32, th);
-        for (int i = 0; i < 4; i++)
-            dl->AddCircleFilled(at(108 + (i == 1 ? 6.0f : i == 3 ? -6.0f : 0), 39 + (i == 0 ? -6.0f : i == 2 ? 6.0f : 0)), 2.2f * k, col);
+        for (ImVec2 stick : {at(44, 36), at(91, 56)}) {
+            dl->AddCircle(stick, 8.5f * k, col, 32, th);
+            dl->AddCircleFilled(stick, 3.8f * k, col);
+        }
+        // the D-pad: a cross, 7 from the middle to each end, 4.8 wide
+        static const ImVec2 cross[] = {{-2.4f, -7}, {2.4f, -7}, {2.4f, -2.4f}, {7, -2.4f}, {7, 2.4f}, {2.4f, 2.4f},
+                                       {2.4f, 7}, {-2.4f, 7}, {-2.4f, 2.4f}, {-7, 2.4f}, {-7, -2.4f}, {-2.4f, -2.4f}};
+        for (const ImVec2 &c : cross) dl->PathLineTo(at(59 + c.x, 56 + c.y));
+        dl->PathStroke(col, ImDrawFlags_Closed, 2.0f * k);
+        static const ImVec2 face[] = {{0, -7.2f}, {7.2f, 0}, {0, 7.2f}, {-7.2f, 0}};
+        for (const ImVec2 &c : face) dl->AddCircleFilled(at(106 + c.x, 36 + c.y), 2.8f * k, col);
+        dl->AddCircleFilled(at(68, 33), 1.6f * k, col);   // Minus and Plus
+        dl->AddCircleFilled(at(82, 33), 1.6f * k, col);
         return;
     }
     dl->AddRect(at(6, 30), at(102, 76), col, 5 * k, 0, th);
