@@ -54,6 +54,8 @@ mod: Quiet Nights
 opens: mod:quiet-nights
 by: ExampleDev
 Fewer enemies on the roads after dark.
+
+hide: 412 415b
 ```
 
 | Block | How many | Its text | Shown as |
@@ -61,7 +63,7 @@ Fewer enemies on the roads after dark.
 | `notice: <title>` | 1 | 400 characters | a strip at the top, for something every player should know; no button |
 | `card: <title>` | 3 | 200 characters | a large card |
 | `also: <title>` | any number | 80 characters | a small item under the cards; list every feature |
-| `mod: <name>` | any number | 80 characters | a mod from the library on the New mods tab |
+| `mod: <name>` | any number | 80 characters | a mod on the New mods tab, before those listed by themselves |
 
 - Every block is optional, and so is the file: without it the window shows the contributors and the lines by area.
 - The text goes under the title, on one line or several. A title has at most 60 characters.
@@ -70,11 +72,17 @@ Fewer enemies on the roads after dark.
   show leaves the button with nowhere to go on the others.
 - `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, or on a large card
   `mod:<id>` for a mod's page in it. A game without that window shows the item with no button.
-- **New mods** are not written here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
+- **New mods** need no writing here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
   no earlier release here lists, with the name, line and author from their own files; mods that are only shared code
   (`"library": true`) stay out. A `mod:` block adds one that players get from the library; it needs `opens: mod:<id>` and
-  `by: <author>` before its text. A block for a mod that ships replaces the words of its own files. The run without
+  `by: <author>` before its text. A block for a mod that ships replaces the English words of its own files; its words in
+  other languages stay as they are (a new name doesn't reach them), and so does its picture. Mods with a block come first, in the order they have here, then the others by name:
+  to choose the order, give each its block. The run without
   `--release` prints the names it would list.
+- `hide: <numbers>` leaves changes out of the window's **Every change** tab: `412` all lines of `412.md`, `415a` or `415b`
+  only its first or second. It is for lines a player gains nothing from, such as a fix to something that is itself new
+  in the release. They stay on the release page and in `CHANGELOG.md`, and their authors among the contributors. It can
+  be written more than once, between blocks.
 - The notes of a release that is out are never edited to keep these buttons working. When a later change removes or renames
   a setting, the game shows the old item without its button.
 - `python tools/gather_changelog.py --check` checks the file and the texts of every mod that ships, and so does CI. `--release` writes it into

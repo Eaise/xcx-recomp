@@ -64,6 +64,7 @@ META_LINE = re.compile(r'^(highlight|setting):\s*(.*?)\s*$', re.IGNORECASE)
 MOD_BYTES = {'id': 64, 'name': 96, 'tagline': 160, 'author': 64, 'cover': 128}   # what the game holds of a new mod (UpdMod)
 BLOCK_LINE = re.compile(r'^([a-z]+):\s*(.*?)\s*$', re.IGNORECASE)
 SETTING_KEY = re.compile(r'^XCX_[A-Z0-9_]+$')
+HIDE = re.compile(r'^([1-9][0-9]*)([ab]?)$')   # a pull request's lines, or its first (a) or second (b) alone
 OPENS = re.compile(r'^(catalog|mod:[a-z](?:[a-z0-9._-]{0,62}[a-z0-9_-])?)$')   # a window of the game: the Mod Catalog, or a mod's page in it
 TAIL = re.compile(r'\s*\(((?:#[0-9]+(?:, #[0-9]+)*)?(?:, )?(?:by [^()]+)?)\)$')
 # The closing brackets meant as number and credit, however they are written: each has a #number or starts with "by".
@@ -174,25 +175,35 @@ def menu_settings():
 
 
 def parse_highlights(path):
-    """changelog/highlights.md: {'notice': None or {title, text}, 'card': [...], 'also': [...], 'mod': [...]}, cards and
-    small items holding {title, text, setting, opens} and mods what new_mods gives, all in the file's order. All empty when
-    there is no file. Raises EntryError with every problem.
+    """changelog/highlights.md: {'notice': None or {title, text}, 'card': [...], 'also': [...], 'mod': [...], 'hide': [...]},
+    cards and small items holding {title, text, setting, opens} and mods what new_mods gives, all in the file's order. hide:
+    (line in the file, pull request, '' or 'a' or 'b') for each number of its `hide:` lines. All empty when there is no file.
+    Raises EntryError with every problem.
 
     A block starts with `notice: <title>`, `card: <title>`, `also: <title>` or `mod: <name>`. `setting: <key>` or
     `opens: <window>` may follow for a card or a small item; a mod needs `opens: mod:<id>` and `by: <author>`. Then its text
-    on one or more lines. Lines starting with # are notes for whoever edits the file."""
-    blocks, problems = [], []
+    on one or more lines. `hide: <numbers>` stands between blocks. Lines starting with # are notes for whoever edits the
+    file."""
+    blocks, hide, problems, ended = [], [], [], False   # ended: a hide: line closed the last block
     if not path.is_file():
-        return {'notice': None, 'card': [], 'also': [], 'mod': []}
+        return {'notice': None, 'card': [], 'also': [], 'mod': [], 'hide': []}
     for n, raw in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith('#'):
             continue
         m = BLOCK_LINE.match(line)
         key = m.group(1).lower() if m else ''
-        if key in BLOCKS:
+        if key == 'hide':
+            ended = True
+            words = m.group(2).split()
+            hide += [(n, int(w[1]), w[2]) for w in map(HIDE.match, words) if w]
+            problems += [f'line {n}: hide: takes pull request numbers, like 261 or 261b (got "{w}")' for w in words if not HIDE.match(w)]
+            if not words:
+                problems.append(f'line {n}: "hide:" needs pull request numbers, like 261 or 261b')
+        elif key in BLOCKS:
+            ended = False
             blocks.append({'kind': key, 'line': n, 'title': m.group(2), 'text': '', 'setting': '', 'opens': '', 'by': ''})
-        elif not blocks:
+        elif not blocks or ended:
             problems.append(f'line {n}: a block starts with one of: {", ".join(f"{k}: <title>" for k in BLOCKS)}')
         elif key == 'by' and blocks[-1]['kind'] == 'mod' and not blocks[-1]['text']:
             if blocks[-1]['by']:
@@ -252,7 +263,7 @@ def parse_highlights(path):
     notice = {k: of['notice'][0][k] for k in ('title', 'text')} if of['notice'] else None
     mods = [{'id': b['opens'].removeprefix('mod:'), 'name': b['title'], 'tagline': b['text'], 'author': b['by'],
              'cover': '', 'text': {}} for b in blocks if b['kind'] == 'mod']
-    return {'notice': notice, 'card': of['card'], 'also': of['also'], 'mod': mods}
+    return {'notice': notice, 'card': of['card'], 'also': of['also'], 'mod': mods, 'hide': hide}
 
 
 def shipped_mods(directory):
@@ -294,18 +305,27 @@ def shipped_mods(directory):
 
 
 def new_mods(version, shipped, by_hand, releases):
-    """The release's new mods, by name: the shipped ones that no earlier release's notes list, and those highlights.md adds
-    (one of ours written there takes the file's words)."""
+    """The release's new mods: those highlights.md names, in its order, then the other shipped ones that no earlier release's
+    notes list, by name. A shipped mod named there takes the file's English words and keeps its own in other languages."""
     own = version_key(re.split('[-+]', version)[0])
     older = [n for n in releases if version_key(n['version']) < own]
     known = {m.get('id') for n in older for m in n.get('mods', [])}
     # notes from before the mods had their own list name them among the features
     known |= {h.get('opens', '').removeprefix('mod:') for n in older for h in n.get('highlights', []) + n.get('also', [])}
     mods = {m['id']: m for m in shipped if m['id'] not in known}
-    covers = {m['id']: m['cover'] for m in shipped}
-    for m in by_hand:
-        mods[m['id']] = {**m, 'cover': covers.get(m['id'], '')}
-    return sorted(mods.values(), key=lambda m: (m['name'].casefold(), m['id']))
+    own_files = {m['id']: {k: m[k] for k in ('cover', 'text')} for m in shipped}
+    first = [{**m, **own_files.get(m['id'], {})} for m in by_hand]
+    for m in first:
+        mods.pop(m['id'], None)
+    return first + sorted(mods.values(), key=lambda m: (m['name'].casefold(), m['id']))
+
+
+def hide_problems(hide, entries):
+    """What is wrong with highlights.md's hide: numbers, given every gathered [(pr, area, lines)]."""
+    count = {pr: len(lines) for pr, _, lines in entries}
+    return [f'{HIGHLIGHTS_NAME}: line {n}: hide: no changelog/{pr}.md' if pr not in count
+            else f'{HIGHLIGHTS_NAME}: line {n}: hide: changelog/{pr}.md has one line, so no {pr}b'
+            for n, pr, which in hide if count.get(pr, 0) < (2 if which == 'b' else 1)]
 
 
 def is_entry(path):
@@ -374,12 +394,13 @@ def proposals(parsed):
 def build_notes(version, parsed, shown, mods):
     """The release's What's new data from [(pr, area, lines, highlight)] and parse_highlights' result, in the shape of
     whats-new.json: {version, notice (only when there is one), highlights (the large cards), also, mods (new_mods), sections (visible
-    areas, release-notes order), contributors (first spelling, once each, by name)}."""
+    areas, release-notes order, without the lines highlights.md hides), contributors (first spelling, once each, by name)}."""
+    hidden = {(pr, i) for _, pr, which in shown['hide'] for i in ({'a': [0], 'b': [1]}.get(which) or range(MAX_LINES))}
     by_area, people = {a: [] for a in VISIBLE_AREAS}, {}
-    for _, area, lines, _ in sorted(parsed, key=lambda e: e[0]):
-        for line in lines:
+    for pr, area, lines, _ in sorted(parsed, key=lambda e: e[0]):
+        for i, line in enumerate(lines):
             text, names = split_line(line)
-            if area in VISIBLE_AREAS:
+            if area in VISIBLE_AREAS and (pr, i) not in hidden:
                 by_area[area].append(text)
             for n in names:
                 people.setdefault(n.casefold(), n)
@@ -504,6 +525,8 @@ def main(argv=None):
         problems = []
     try:
         shown = parse_highlights(args.dir / HIGHLIGHTS_NAME)
+        if shown['hide'] and not problems:   # against every file: --since gathers only some
+            problems += hide_problems(shown['hide'], gather(entry_files(args.dir)))
     except EntryError as e:
         problems.append(str(e))
     try:
@@ -526,6 +549,9 @@ def main(argv=None):
         return 1 if args.release else 0
     sys.stdout.write(body)
     offered = proposals(parsed)
+    if shown['hide']:
+        listed, everything = (sum(len(s['lines']) for s in build_notes('0', parsed, {**shown, 'hide': h}, [])['sections']) for h in (shown['hide'], []))
+        print(f'\nLeft out of the window by hide: {everything - listed} of {everything} changes.', file=sys.stderr)
     if not args.since:
         picked = [f'{len(shown[k])} {name}' for k, name in (('card', 'large cards'), ('also', 'small items')) if shown[k]]
         if shown['notice']:
