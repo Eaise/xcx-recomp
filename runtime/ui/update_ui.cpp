@@ -951,12 +951,21 @@ static bool check_now_button(const UpdStatus &st, float bw, float row_h, float s
 
 static void status_window(const char *version, uint32_t w, uint32_t h, float scale, bool pad);
 
-// The item just drawn takes the cursor (a window's first frame). It shows for a pad and for the keyboard: while it is
-// hidden, Dear ImGui only shows it on the first Enter and presses nothing. After a mouse click it stays hidden.
+// The item just drawn takes the cursor (a window's first frame). It shows for a pad and for the keyboard, not after a
+// mouse click. While it is hidden Dear ImGui presses nothing on Enter or A (cursor_wake).
 static void take_cursor(void) {
     ImGui::SetItemDefaultFocus();
     ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
     ImGui::GetCurrentContext()->NavCursorVisible = !menu_mouse_last();
+}
+
+// After a mouse click the cursor is hidden, and Dear ImGui then ignores Enter and A until an arrow moves it: the first of
+// those presses shows the cursor (and does nothing else), the next one presses the button. Called inside the window.
+static void cursor_wake(void) {
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    if (g.NavCursorVisible) return;
+    for (ImGuiKey k : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown})
+        if (ImGui::IsKeyPressed(k, false)) { g.NavCursorVisible = true; return; }
 }
 
 // A row's plate with its label on the left and its value on the right. A value wider than the room beside the label is
@@ -1021,6 +1030,7 @@ void upd_ui_window(const char *version, uint32_t w, uint32_t h, float scale, boo
     ImGui::Begin("##update", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleColor();
+    cursor_wake();
     const ImGuiStyle &gs = ImGui::GetStyle();
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImVec2 a = ImGui::GetWindowPos(), b(a.x + ww, a.y + wh);
@@ -1367,6 +1377,7 @@ static void status_window(const char *version, uint32_t w, uint32_t h, float sca
     ImGui::Begin("##update_status", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleColor();
+    cursor_wake();
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImVec2 a = ImGui::GetWindowPos(), b(a.x + ww, a.y + wh);
     const char *title = menu_text(UI_UPD_ST_TITLE);

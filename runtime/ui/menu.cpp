@@ -335,6 +335,7 @@ static void pad_events(ImGuiIO &io, int reset) {
         static InputMap map;
         input_glyph_snapshot(&source, &family, &layout, &map);
         g_pad_last = source == GLYPH_SOURCE_PAD;
+        g_mouse_last = false;   // a key or a pad opens the menu, never the mouse; that press does not come through here
         return;
     }
     for (const auto &k : pad_keys) {
