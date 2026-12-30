@@ -588,7 +588,7 @@ bin/                  xcx_xlate.exe, SDL3.dll, libopus-0.dll, ninja.exe, xcx-unp
 data/                 expected hashes; no shader list (XCX's seed is the census, tools/shader_census.py)
 THIRD_PARTY_NOTICES.md
 xcx.ini.example, VERSION  the default ini; the release string (the repository's VERSION plus the commit)
-release-notes.json   the "What's new" data, only in a package built from the tag v<VERSION> ("Making a release")
+release-notes.json   the "What's new" data, only in a package built from the version's own tag: v<VERSION>, or a candidate's test-<VERSION> ("Making a release")
 ```
 
 - SDL3 comes from the upstream release, not MSYS2: MSYS2's DLL imports the LGPL libiconv.

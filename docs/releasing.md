@@ -79,6 +79,9 @@ request into `release-X.Y`.
   a tester the next candidate and then the release, and to offer candidates to players with **Offer test builds** on
   ([in-game-updates.md](in-game-updates.md#what-is-sent)). For that the tag has to be `test-` and the version (the
   Release workflow refuses any other candidate tag), and the three packages attached to the pre-release page.
+  Before each candidate's tag, run `python tools/gather_changelog.py --release X.Y.0-rcN` on the release branch and
+  commit the result: its packages then carry its own What's new. It deletes no changelog files. Take the section of the
+  candidate before out of `CHANGELOG.md` by hand, so only the newest one repeats these lines.
 - **Patch:** tested and released as its fixes call for: an urgent fix goes out as soon as it is tested, others wait
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.

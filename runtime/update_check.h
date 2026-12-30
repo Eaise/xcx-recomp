@@ -119,8 +119,9 @@ typedef struct {
 bool upd_helper_result(const char *path, UpdHelperResult *out);
 
 // ---- What's new: the notes of the installed version, which Setup writes into the game folder as
-// whats-new.json (installer/whats_new.py; only release packages carry them). Shown once, at the title screen, on the
-// first start of a version. Works offline, with the check off and under RecompLauncher (no network involved).
+// whats-new.json (installer/whats_new.py; only the packages of releases and candidates carry them). Shown once, at the
+// title screen, on the first start of a version. Works offline, with the check off and under RecompLauncher (no
+// network involved).
 #define UPD_WN_CARDS 3           // large cards at most (changelog/highlights.md; tools/gather_changelog.py BLOCKS has the same number)
 #define UPD_WN_PEOPLE 64         // a release's contributors (a release so far names under 20); more are logged
 typedef struct UpdHighlight {

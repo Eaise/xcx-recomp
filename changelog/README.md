@@ -109,7 +109,7 @@ player who skips a release can still read what it brought. They start with 0.3.0
 its file to `master` with the merge back; a release candidate leaves none.
 
 `release-notes.json` holds the version, the highlights, the new mods, the lines by area without numbers and credits, and everyone
-credited with `by <name>` once, by name. Commit it with the release: the packages built from the release tag carry it,
+credited with `by <name>` once, by name. Commit it with the release or candidate: the packages built from its tag carry it,
 and Setup turns it into `whats-new.json` in the game folder ([docs/installer.md](../docs/installer.md), "Making a
 release").
 
