@@ -10,6 +10,7 @@
 
 enum { VIEW = 300 };
 static struct { float lead, tail; int buttons; bool classic; float apart; } page_is;   // apart: every button on its own line, this far apart
+static bool last_first;   // the first button is one the cursor starts on only when it is alone (the releases that were skipped)
 static PageCursor cur;
 static bool opening;
 static int at, chosen, bad;
@@ -22,7 +23,8 @@ static void check(bool ok, const char *what, int line) {
 }
 #define CHECK(c) check((c), #c, __LINE__)
 
-static void button(int i, float x, float y, float w) {
+static void button(int n, float x, float y, float w) {
+    const int i = n == 0 && last_first ? kStartLast : n;
     ImGui::SetCursorPos(ImVec2(x, y));
     ImGui::PushID(i);
     const bool hit = ImGui::Button("b", ImVec2(w, 40));
@@ -163,6 +165,16 @@ static void keys(bool pad) {
 
         open("nothing to scroll", 10, 3, 20, classic);
         press(down, 3), press(up, 3), CHECK(scroll == 0 && at >= 0 && at < 3);
+
+        last_first = true;
+        open("a line that names skipped releases, over the cards", 60, 8, 900, classic);
+        CHECK(at == 1);
+        press(up, 3), CHECK(scroll == 0);
+        open("the way back to that line", 60, 8, 900, classic, kStartLast);
+        CHECK(at == kStartLast);
+        open("that line alone", 60, 1, 900, classic);
+        CHECK(at == (classic ? kCloseButton : kStartLast));
+        last_first = false;
 
         open("the way back", 60, 8, 900, classic, 5, 90);
         CHECK(at == 5 && scroll == 90);

@@ -140,5 +140,11 @@ typedef struct UpdWhatsNew {
 // file read instead, whatever version it names, and the record goes to update/whats-new-seen-test.txt.
 void upd_whats_new_init(bool driven);   // driven: a scripted or timed start, which neither shows nor records it
 const UpdWhatsNew *upd_whats_new(void);   // this version's notes, NULL none; never changes after upd_whats_new_init
+#define UPD_WN_EARLIER 8                  // earlier releases' notes carried at most (tools/gather_changelog.py MAX_EARLIER)
+// The releases whose notes can be read, newest first: this version's when it has any, then the earlier releases'. NULL past
+// the last. A release with nothing for players (upd_whats_new NULL, never due) still leaves the earlier ones to open by hand.
+const UpdWhatsNew *upd_whats_new_at(int i);
+int upd_whats_new_skipped(void);          // how many of the earlier releases came after the version last started on: the
+                                          // player never had them. 0 when that is not known (nothing recorded)
 bool upd_whats_new_due(void);             // the first start of this version, notes exist and What's new is on
 void upd_whats_new_seen(void);            // the window showed: this version is recorded (a thread writes the file)

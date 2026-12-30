@@ -5,6 +5,8 @@
 """
 import io
 import json
+import re
+import shutil
 import sys
 import tempfile
 import os
@@ -124,10 +126,10 @@ class NotesTest(unittest.TestCase):
         with Release(dict(FRAGMENTS, **{'highlights.md': HIGHLIGHTS})) as r:
             before = sorted(p.name for p in r.dir.iterdir())
             notes = []
-            for version in ('0.4.0-rc1', '0.4.0'):
+            for version in ('0.4.0-rc1', '0.4.0+1', '0.4.0'):
                 self.assertEqual(r.release(version), 0)
                 notes.append(json.loads(r.notes.read_text(encoding='utf-8')))
-                if '-' in version:
+                if version != '0.4.0':
                     self.assertEqual(sorted(p.name for p in r.dir.iterdir()), before)
             self.assertFalse((r.dir / 'highlights.md').exists())
         for key in ('notice', 'highlights', 'also', 'sections', 'contributors'):
@@ -262,6 +264,119 @@ class NotesTest(unittest.TestCase):
             # a test build of another version: the old file is removed rather than left to describe the wrong version
             self.assertEqual(r.install('0.3.0+abc')[0], 'removed')
             self.assertFalse((r.base / 'game' / 'whats-new.json').exists())
+
+    def fragment(self, r, number, text):
+        (r.dir / f'{number}.md').write_text(f'area: Graphics\n- {text} (#{number}, by TechnoOerba)\n', encoding='utf-8')
+
+    def shown(self, r, release):
+        """What the game gets for a release: [(version, first line)], the installed one first."""
+        self.assertEqual(r.install(release)[0], 'written')
+        got = json.loads((r.base / 'game' / 'whats-new.json').read_text(encoding='utf-8'))
+        return [(n['version'], n['sections'][0]['lines'][0]) for n in [got, *got.get('earlier', [])]]
+
+    def test_a_release_carries_the_earlier_ones(self):
+        with Release({}) as r:
+            for i, version in enumerate(['0.3.0', '0.3.1', '0.4.0', '0.10.0']):
+                self.fragment(r, i + 1, f'In {version}')
+                self.assertEqual(r.release(version), 0)
+            self.assertEqual(self.shown(r, '0.10.0+abc'), [(v, f'In {v}') for v in ('0.10.0', '0.4.0', '0.3.1', '0.3.0')])
+            self.assertEqual(sorted(p.name for p in (r.dir / 'releases').iterdir()), ['0.10.0.json', '0.3.0.json', '0.3.1.json', '0.4.0.json'])
+            self.assertNotIn('earlier', json.loads((r.dir / 'releases' / '0.4.0.json').read_text(encoding='utf-8')))
+
+    def test_the_first_release_carries_none(self):
+        with Release(FRAGMENTS) as r:
+            r.release('0.3.0')
+            self.assertNotIn('earlier', json.loads(r.notes.read_text(encoding='utf-8')))
+            r.install('0.3.0')
+            self.assertNotIn('earlier', json.loads((r.base / 'game' / 'whats-new.json').read_text(encoding='utf-8')))
+
+    def test_a_patch_from_an_older_line_and_its_merge_back(self):
+        with Release({}) as master, Release({}) as line:
+            self.fragment(master, 1, 'In 0.3.0')
+            master.release('0.3.0')
+            shutil.copytree(master.dir / 'releases', line.dir / 'releases')   # release-0.3 is cut from master
+            self.fragment(master, 2, 'In 0.4.0')
+            master.release('0.4.0')
+            self.fragment(line, 3, 'In 0.3.1')
+            line.release('0.3.1')
+            self.assertEqual(self.shown(line, '0.3.1'), [('0.3.1', 'In 0.3.1'), ('0.3.0', 'In 0.3.0')])
+            before = {p.name for p in (master.dir / 'releases').iterdir()}
+            new = [p for p in (line.dir / 'releases').iterdir() if p.name not in before]
+            self.assertEqual([p.name for p in new], ['0.3.1.json'])   # the merge back adds a file and changes none
+            shutil.copy2(new[0], master.dir / 'releases')
+            self.fragment(master, 4, 'In 0.5.0')
+            master.release('0.5.0')
+            self.assertEqual([v for v, _ in self.shown(master, '0.5.0')], ['0.5.0', '0.4.0', '0.3.1', '0.3.0'])
+
+    def test_a_patch_gathered_with_a_newer_release_there_leaves_it_out(self):
+        with Release({}) as r:
+            for i, version in enumerate(['0.3.0', '0.4.0', '0.3.1']):
+                self.fragment(r, i + 1, f'In {version}')
+                r.release(version)
+            self.assertEqual([v for v, _ in self.shown(r, '0.3.1')], ['0.3.1', '0.3.0'])
+
+    def test_the_same_release_gathered_twice(self):
+        with Release({}) as r:
+            self.fragment(r, 1, 'In 0.3.0')
+            r.release('0.3.0')
+            for text in ('First try', 'Second try'):
+                (r.base / 'CHANGELOG.md').unlink()   # the release's commit was taken back
+                self.fragment(r, 2, text)
+                self.assertEqual(r.release('0.3.1'), 0)
+            self.assertEqual(self.shown(r, '0.3.1'), [('0.3.1', 'Second try'), ('0.3.0', 'In 0.3.0')])
+
+    def test_a_candidate_is_replaced_by_its_release(self):
+        with Release({}) as r:
+            for i, version in enumerate(['0.3.0', '0.4.0-rc1', '0.4.0', '0.4.1']):
+                if version != '0.4.0':   # it has the candidate's files, and nothing new
+                    self.fragment(r, i + 1, f'In {version}')
+                err = io.StringIO()
+                self.assertEqual(r.release(version, err), 0)
+                if version == '0.4.1':
+                    self.assertIn("Earlier releases in What's new: 0.4.0, 0.3.0.", err.getvalue())
+                if version == '0.4.0':
+                    self.assertIn('In 0.4.0-rc1', (r.dir / 'releases' / '0.4.0.json').read_text(encoding='utf-8'))
+                if version == '0.4.0-rc1':
+                    self.assertEqual([v for v, _ in self.shown(r, version)], ['0.4.0-rc1', '0.3.0'])
+            self.assertEqual([v for v, _ in self.shown(r, '0.4.1')], ['0.4.1', '0.4.0', '0.3.0'])
+
+    def test_only_the_newest_earlier_releases_are_carried(self):
+        with Release({}) as r:
+            for i in range(gc.MAX_EARLIER + 3):
+                self.fragment(r, i + 1, 'A line')
+                r.release(f'0.3.{i}')
+            versions = [v for v, _ in self.shown(r, f'0.3.{gc.MAX_EARLIER + 2}')]
+            self.assertEqual(versions, [f'0.3.{i}' for i in range(gc.MAX_EARLIER + 2, 1, -1)])
+
+    def test_the_three_readers_keep_the_same_number(self):
+        header = (ROOT / 'runtime' / 'update_check.h').read_text(encoding='utf-8')
+        self.assertEqual(int(re.search(r'#define UPD_WN_EARLIER (\d+)', header).group(1)), gc.MAX_EARLIER)
+        self.assertEqual(whats_new.MAX_EARLIER, gc.MAX_EARLIER)
+
+    def test_a_broken_release_file_stops_the_run(self):
+        good = {'version': '0.3.0', 'highlights': [], 'also': [], 'sections': [], 'contributors': []}
+        for name, text in (('0.3.0.json', '{not json'), ('0.3.0.json', '[]'), ('0.3.1.json', json.dumps(good)),
+                           ('0.3.0-rc1.json', json.dumps({**good, 'version': '0.3.0-rc1'})), ('notes.txt', 'x'),
+                           ('0.3.0.json', json.dumps({**good, 'earlier': []}))):
+            with self.subTest(name=name, text=text), Release(FRAGMENTS) as r:
+                (r.dir / 'releases').mkdir()
+                (r.dir / 'releases' / name).write_text(text, encoding='utf-8')
+                err = io.StringIO()
+                self.assertEqual(r.release('0.4.0', err), 1)
+                self.assertIn(f'releases/{name}', err.getvalue())
+                self.assertFalse(r.notes.exists())
+                self.assertTrue((r.dir / '261.md').exists())
+
+    def test_setup_leaves_out_each_unusable_earlier_entry_alone(self):
+        def one(version):
+            return {'version': version, 'highlights': [{'title': 'T', 'text': 't'}], 'sections': 5}
+        own = one('0.4.0')
+        entries = [one('0.3.0'), 7, {'version': 3}, one('0.3.1'), one('0.3.0'), one('0.4.0'), one('0.5.0'), one('0.3.2-rc1'), one('9' * 5000), None]
+        got = whats_new.clean({**own, 'earlier': entries})
+        self.assertEqual([n['version'] for n in got['earlier']], ['0.3.1', '0.3.0'])
+        self.assertEqual(got['highlights'][0]['title'], 'T')
+        for bad in ({}, 'x', 5, None, [[]]):
+            self.assertNotIn('earlier', whats_new.clean({**own, 'earlier': bad}))
 
     def test_dev_checkout_and_package_without_notes_write_nothing(self):
         with Release(FRAGMENTS) as r:

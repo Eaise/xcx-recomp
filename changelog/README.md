@@ -86,6 +86,11 @@ setting: XCX_BLOOM
 A run of `tools/gather_changelog.py` lists the proposals, for whoever writes `highlights.md`; they show nowhere by
 themselves. `Documentation` and `Internal` changes cannot be highlights.
 
+Each release's notes also stay here, in `releases/<version>.json`, one file a release that nobody edits afterwards.
+`release-notes.json` takes the notes of up to eight earlier releases from them (its `earlier` list, newest first), so a
+player who skips a release can still read what it brought. They start with 0.3.0. A patch made on a release branch brings
+its file to `master` with the merge back; a release candidate leaves none.
+
 `release-notes.json` holds the version, the highlights, the lines by area without numbers and credits, and everyone
 credited with `by <name>` once, by name. Commit it with the release: the packages built from the release tag carry it,
 and Setup turns it into `whats-new.json` in the game folder ([docs/installer.md](../docs/installer.md), "Making a

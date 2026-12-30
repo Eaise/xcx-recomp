@@ -172,6 +172,11 @@ version, works offline, and works the same when RecompLauncher did the updating.
   Page Down, as in the update window's notes. The D-pad, the left stick or the arrow keys go over what has a button, and
   the page follows; past the first or the last one they scroll on, and back up the same way. A on a button that is
   scrolled out of view brings it back first.
+- **Earlier releases**: the notes come with those of up to eight earlier releases, from 0.3.0 on. L and R on a controller,
+  Q and E on the keyboard, or a click at the top right go to a newer or an older one; with only one release to read
+  nothing shows there. The window opens on the version you have, or on the newest earlier release when that one has
+  nothing to show. When you went past releases on the way to your version, a line at the top of its notes names them and
+  leads to theirs, until the game is started again.
 - B or Esc closes the window: over the title screen that leads straight back to the title, with no F1 menu in between.
   The title screen's update cards wait until then.
 - After **Try it** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
@@ -192,7 +197,7 @@ in `update/whats-new-seen.txt`; a start on another version with notes for it sho
 the new version as soon as it opens. Going back to an older version counts as another version too, and so does a start
 with nothing recorded. A start with What's new off records the version all the same, so turning it on later never
 brings up an older release's notes. Notes with no notice, highlights or changes (a release of only documentation and
-internal changes) show nothing. When the game folder can't be written, the record can't be kept and the window shows at
+internal changes) never open the window by themselves; opened by hand it shows the newest earlier release's. When the game folder can't be written, the record can't be kept and the window shows at
 every start, like the update check's own state.
 
 ![What's new at the title screen: three highlights, the release's contributors and the changes by area.](images/in-game-updates-whats-new.webp)
@@ -215,8 +220,8 @@ café). The game tells that limit apart from other refusals by the answer's `X-R
 
 When RecompLauncher starts the game (it sets `RECOMPLAUNCHER`), the game never checks: the launcher keeps the game up
 to date and its rules ask games not to check for updates themselves. The plate still shows, whatever the setting: it
-reads the full version text, then "· RecompLauncher", and opens What's new for the installed version (when the
-install has its notes; otherwise nothing). The Check for updates row is grayed out with
+reads the full version text, then "· RecompLauncher", and opens What's new (when the install has
+notes, its own or an earlier release's; otherwise nothing). The Check for updates row is grayed out with
 "RecompLauncher keeps this game up to date.".
 
 ## For release makers

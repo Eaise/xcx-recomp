@@ -476,6 +476,8 @@ typedef enum {
     UI_WN_ALSO,               // "Also new": over the smaller highlights
     UI_WN_EVERY,              // "Every change": over the list of all changes by area
     UI_WN_MOD,                // "Mod:": before the title of a highlight that is a mod
+    UI_WN_EARLIER,            // "Earlier releases": beside the key that shows their notes
+    UI_WN_SKIPPED,            // "Releases you skipped: %s": their versions
     UI_WN_ROW, UI_WN_ROW_DESC,
     UI_SAVE_NEEDS_MOD,        // a row of the game's Save and Load screens: the mod its save needs (%s); English only, as the row's
                               // typeface has no Chinese characters

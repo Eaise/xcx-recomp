@@ -680,7 +680,8 @@ For a release (which branch, and what goes into a patch: [releasing.md](releasin
    (what goes at the top of the What's new window is in `changelog/highlights.md`: write it first; a run without
    `--release` lists what pull requests propose), commit and push.
    The script prints the release notes from the `changelog/<PR>.md` files (grouped by area, in the release notes'
-   order), adds them to the top of `CHANGELOG.md`, writes `release-notes.json` (the "What's new" data) and deletes the
+   order), adds them to the top of `CHANGELOG.md`, writes `release-notes.json` (the "What's new" data, with
+   the earlier releases' from `changelog/releases/`, where it adds this one's) and deletes the
    gathered files ([changelog/README.md](../changelog/README.md)). Commit `release-notes.json` with the rest: the
    packages built from the tag carry it, and Setup's cleanup step writes `whats-new.json` into the game folder from it
    (`installer/whats_new.py`). A release without the file, or with an older release's file, still builds and installs
