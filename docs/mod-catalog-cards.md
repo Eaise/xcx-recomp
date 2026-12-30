@@ -383,7 +383,7 @@ Classic one by itself, and so does one whose id starts with `classic.`.
 Every key on this page is optional, and none of them stops a mod from loading, except a wrong `coop` in a mod with a
 script. Three things to know:
 
-- **`depends` and `conflicts` count in the catalog only.** The list in F1 > Mods, XCX Setup and the start of the game don't look
+- **`depends` and `conflicts` count in the catalog only.** XCX Setup and the start of the game don't look
   at them. If your mod can't work without another, make it fail softly, or for a Lua mod name it in `mod.ini`'s `requires=`.
 - **A mod with a `script`** takes only `shared`, `local` or `never` for `coop`: with anything else it isn't started. Its `name` is
   not read when it has a backslash in it, and its whole `mod.json` must stay within 64 KiB, card included.

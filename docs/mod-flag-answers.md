@@ -48,8 +48,8 @@ name or number.
 
 **Say `"requires": ["flag-answers"]`.** A build without answered flags doesn't know the `answer` key, so it would keep
 such a flag as a plain flag, with every set stored and read back. A mod that uses `answer` or `options` names the
-capability `flag-answers` ([mod-state.md](mod-state.md), "Mods that need a capability"): a build without it leaves the
-mod out and says why in the Mods tab.
+capability `flag-answers` ([mod-state.md](mod-state.md), "Mods that need a capability"): a build without it, 0.2.0 and
+0.2.1 among them, leaves the mod out and says why in its list of mods.
 
 The game's conditions (`FLD_ConditionList_Flag`, checked through `FLD_GameCondition`) read flags at every check, so
 a condition on an answered flag follows the answer at its next check, without a restart. A mission already taken
