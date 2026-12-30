@@ -220,7 +220,7 @@ class GatherTest(unittest.TestCase):
             self.assertIn('**Graphics**', out)
             self.assertIn('<details>', out)
             self.assertIn('deleted 6 changelog files', err)
-            self.assertEqual([p.name for p in f.dir.iterdir()], ['README.md'])
+            self.assertEqual(sorted(p.name for p in f.dir.iterdir()), ['README.md', 'releases'])
             text = f.changelog.read_text(encoding='utf-8')
         self.assertTrue(text.startswith(gc.CHANGELOG_HEADER))
         self.assertLess(text.index('## 0.1.23 (2026-12-01)'), text.index('## 0.1.22 (2026-11-20)'))

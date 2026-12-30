@@ -6,7 +6,7 @@ game's session, packet builder, reliable channel and shared clock are the game's
 step 4b of jmars125/xcx-recomp#396.
 
 **What a room shares so far.** The session itself, with each member as a station in it, and the members' characters
-([players.md](players.md)). Enemies, quests and time are each game's own. Without `coop_addon = 1` and a room, nothing here
+([players.md](players.md)). Enemies, quests and time are each game's own. Without a room (and with `coop_addon = 0`), nothing here
 runs.
 
 ## The parts
@@ -74,6 +74,10 @@ value as it is then.
 | 0x43ebbc | the step after a player's object was read | the player gets its party entry; left out until the entry is ready |
 | 0x44663c, 0x446664 | a station left: its character and Skell are looked up by party entry, to be removed | the lookup gets a number without an entry |
 | 0x446e78 | the session is over: a part of the world is told | left out when there is no world, after a return to the title |
+| 0x6984c, 0x698a8 | a battle's end asks for the Battle Spoils window, then waits for it and lets the enemies go | let go right after the first ([enemies.md](enemies.md), "While someone takes their spoils") |
+| 0x79c8b4, 0x79f26c | the window pauses the enemies too, until it closes | left out |
+| 0x79f238 | the window's closing clears the list of spoils | those that came while it was open are kept first |
+| 0x40a58c | a battle's end asks for the window when the list has spoils | the kept ones go into the list before |
 | 0x4568d0 | queues a record for the other games | left out for an online mission's own state |
 | 0x128bc0 | a fast travel to a skip travel id | noted when the map asks for it (the call at 0x562bcc), for the others to make too ([world.md](world.md)) |
 | 0x38fdc8 | a lift platform's update | the platform follows the other games' platforms of its lift ([world.md](world.md), "Lifts") |
@@ -91,7 +95,8 @@ answer table for the game's online checks"), by the caller's return address:
 |---|---|
 | a defeated enemy gives experience, class points, and has its base experience | 0x6aa04, 0x6b5a8, 0xfec64 |
 | the quest manager | 0xcff80 |
-| a story member's character model, Skell model and stand-in for scenes, for a party entry that is a story member | 0xc3b70, 0xc3fd8, 0xc5b20 |
+| a character model, a Skell model and a stand-in for scenes, for an entry of this game's own party, the leader's too | 0xc3b70, 0xc3fd8, 0xc5b20 |
+| which party entry is Cross's, whoever leads | 0xc3da4 |
 | fast travel, when the map (0x562cb8) or the map's state (0x4162dc) asks whether it is possible now | 0xf0c14 |
 | the gauge of a field action that is held, such as a probe's | 0xe5358, 0xe5848, 0xe55f0, 0xe6768, 0xe6af4, 0xe56b0, 0xe639c, 0xe64f4 |
 

@@ -162,7 +162,10 @@ version, works offline, and works the same when RecompLauncher did the updating.
 - **A notice** comes first when the release has something every player should know.
 - **Highlights** are up to three large cards, then up to twelve smaller items under **Also new**. One that adds a setting
   has **Try it**: it closes the window and puts the F1 menu's cursor on that setting, on whichever tab has it. When no
-  tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on.
+  tab shows it (a setting this system or Menu style hides), F1 stays on the tab it was on. One about the Mod Catalog has
+  **Open**, which opens the catalog; B there leaves the F1 menu on its Mods tab. One about a mod has **Open** too, for
+  the mod's page in the catalog; B there comes straight back to this window. The window itself reads no mods: Open does,
+  and the first time in a run it also fetches the mod library's list, which an installed mod's page doesn't wait for. A mod the catalog doesn't find leads to its cards.
 - **The release's contributors** are named on their own strip under those, in at most three lines (a longer list ends in
   "+N"). The strip links to the F1 menu's **Credits** tab: choosing it closes the window and leaves F1
   open there.
@@ -172,9 +175,14 @@ version, works offline, and works the same when RecompLauncher did the updating.
   Page Down, as in the update window's notes. The D-pad, the left stick or the arrow keys go over what has a button, and
   the page follows; past the first or the last one they scroll on, and back up the same way. A on a button that is
   scrolled out of view brings it back first.
+- **Earlier releases**: the notes come with those of up to eight earlier releases, from 0.3.0 on. L and R on a controller,
+  Q and E on the keyboard, or a click at the top right go to a newer or an older one; with only one release to read
+  nothing shows there. The window opens on the version you have, or on the newest earlier release when that one has
+  nothing to show. When you went past releases on the way to your version, a line at the top of its notes names them and
+  leads to theirs, until the game is started again.
 - B or Esc closes the window: over the title screen that leads straight back to the title, with no F1 menu in between.
   The title screen's update cards wait until then.
-- After **Try it** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
+- After **Try it**, the catalog's **Open** or **Credits**, the F1 menu's next B or Esc comes back to What's new, once, with the cursor and
   the page where they were; the footer names it (in the Classic style, the line at the bottom left). Another tab, or closing the F1 menu,
   drops that, and B closes the menu as usual.
 - **To open it again**, press Y on a controller or U on the keyboard in the F1 menu, or click the version at its top
@@ -192,7 +200,7 @@ in `update/whats-new-seen.txt`; a start on another version with notes for it sho
 the new version as soon as it opens. Going back to an older version counts as another version too, and so does a start
 with nothing recorded. A start with What's new off records the version all the same, so turning it on later never
 brings up an older release's notes. Notes with no notice, highlights or changes (a release of only documentation and
-internal changes) show nothing. When the game folder can't be written, the record can't be kept and the window shows at
+internal changes) never open the window by themselves; opened by hand it shows the newest earlier release's. When the game folder can't be written, the record can't be kept and the window shows at
 every start, like the update check's own state.
 
 ![What's new at the title screen: three highlights, the release's contributors and the changes by area.](images/in-game-updates-whats-new.webp)
@@ -215,8 +223,8 @@ café). The game tells that limit apart from other refusals by the answer's `X-R
 
 When RecompLauncher starts the game (it sets `RECOMPLAUNCHER`), the game never checks: the launcher keeps the game up
 to date and its rules ask games not to check for updates themselves. The plate still shows, whatever the setting: it
-reads the full version text, then "· RecompLauncher", and opens What's new for the installed version (when the
-install has its notes; otherwise nothing). The Check for updates row is grayed out with
+reads the full version text, then "· RecompLauncher", and opens What's new (when the install has
+notes, its own or an earlier release's; otherwise nothing). The Check for updates row is grayed out with
 "RecompLauncher keeps this game up to date.".
 
 ## For release makers
@@ -248,8 +256,8 @@ player's folder never uses up their window.
 
 `changelog/highlights.md`, written by hand for each release, holds the notice, the large cards and the small items, each
 with a title, a text and, for the last two, the setting it adds (`setting: XCX_KEY`, which gives it Try it) or the
-window it opens (`opens: catalog`, `opens: mod:<id>`; a mod's title shows with "Mod:" before it). Those buttons come
-with the Mod Catalog; until then such an item shows without one. `changelog/README.md` ("Highlights") says how. Without
-the file the window shows the contributors and the changes alone. The game offers Try it only for a key among its own
-settings, so a key a later change renamed or removed gives a card without the button. Setup and the game also take notes
-from before the notice and the small items.
+window it opens (`opens: catalog`, `opens: mod:<id>`; a mod's title shows with "Mod:" before it). One that opens
+the catalog or a mod's page has Open. `changelog/README.md` ("Highlights") says how. Without the file the window shows
+the contributors and the changes alone. The game offers Try it only for a key among its own settings, so a key a later
+change renamed or removed gives a card without the button. Setup and the game also take notes from before the notice and
+the small items.

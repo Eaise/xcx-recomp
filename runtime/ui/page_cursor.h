@@ -7,7 +7,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-constexpr int kNoItem = -1, kCloseButton = -3;   // besides the caller's own item numbers
+// besides the caller's own item numbers; kStartLast: an item the cursor starts on only when it is alone
+constexpr int kNoItem = -1, kCloseButton = -3, kStartLast = -4;
 
 // A button of the page, or the one under it that closes the window: y0 and y1 are its place on the page, unscrolled.
 struct PageButton { ImGuiID id; int item; ImGuiWindow *window; float y0, y1; };
@@ -52,7 +53,8 @@ static inline int page_cursor(PageCursor *pc, ImGuiWindow *page, bool opening, i
     if (opening) pc->at = start_item;
     for (int i = 0; i < pc->n; i++) {
         if (pc->btn[i].item == pc->at) at = &pc->btn[i];
-        if (!start) start = &pc->btn[i];   // the first Try it, else Credits, else Classic's Close
+        // the first Try it, else Credits, else Classic's Close; kStartLast's only when it is alone
+        if (!start || start->item == kStartLast) start = &pc->btn[i];
     }
     if (!at && start) at = start, pc->at = at->item;
     const bool ours = g->NavWindow && g->NavWindow->RootWindow == page->RootWindow;

@@ -25,6 +25,7 @@
 #include "ui/menu_nav.h"
 #include "backends/imgui_impl_vulkan.h"
 #include "ui/binds_page.h"
+#include "ui/coop_rows.h"
 extern "C" {
 #include "input_glyphs.h"
 }
@@ -185,7 +186,7 @@ static void sdl_typing(int want) {   // on or off as the menu needs it; the pres
     if (want != typing) gfx_window_sdl_text_input(want), typing = want;
 }
 #endif
-extern "C" int menu_text_active(void) { return g_text.load(std::memory_order_relaxed); }
+extern "C" int menu_text_active(void) { return g_text.load(std::memory_order_relaxed) || coop_rows_waiting(); }
 // XCX_FAKE_PAD: a test run takes no keyboard (the window layers leave the menu's keys alone, the events are dropped)
 extern "C" int menu_keys_off(void) { return TEST_HOOKS_ON() && input_fake_pad_on(); }
 extern "C" void menu_toggle(void) {   // not over a text entry: the game is waiting for its answer
@@ -559,7 +560,8 @@ static int fonts_up(float scale) {
                                              UI_SWKBD_MOMENTARY_SHIFT, UI_UPD_CARD_KIND, UI_UPD_CARD_TITLE,
                                              UI_UPD_CARD_PRESS, UI_UPD_CARD_IMPORTANT, UI_UPD_CARD_READY,
                                              UI_UPD_CARD_READY_LINE, UI_UPD_CARD_READY_PRESS,     // the update cards
-                                             UI_COOP_ENDED, UI_COOP_RESTARTING, UI_COOP_YOURS};   // the co-op toasts
+                                             UI_COOP_ENDED, UI_COOP_RESTARTING, UI_COOP_YOURS,
+                                             UI_COOP_PORT_BUSY};   // the co-op toasts
             for (UiTextId id : entry) b.AddText(ui_text_in(code, id));
             const char *of_mod;   // the texts of the mods with a page
             for (int k = 0; (of_mod = mod_texts_each(k)); k++) b.AddText(of_mod);
@@ -1285,12 +1287,15 @@ static void tab_game(float scale) {
         // only, so neither uses them. Otherwise Co-op routes those to simulated online (online_route_apply). Read
         // again after the row's change this frame.
         mode_cur = online_mode_setting();
-        if (coop_addon_registered()) {   // coop_addon.c reads it when a room is created
+        if (coop_addon_registered()) {   // coop_addon.c reads them when a room is created or joined
             static const char *const players[] = {"2", "3", "4"};
             const char *player_names[] = {"2", "3", "4"};
-            if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
-            else if (mode_cur != ONLINE_COOP && mode_cur != ONLINE_HYBRID) opt_disable_next(UI_MENU_COOP_PLAYERS_NOTE);
+            const UiTextId off = !sim_online_available() ? UI_MENU_NEEDS_GAME_200
+                                 : mode_cur != ONLINE_COOP && mode_cur != ONLINE_HYBRID ? UI_MENU_COOP_PLAYERS_NOTE
+                                                                                         : UI_TEXT_COUNT;
+            if (off != UI_TEXT_COUNT) opt_disable_next(off);
             opt_choice_list("XCX_COOP_PLAYERS", UI_MENU_COOP_PLAYERS, players, player_names, 3, UI_MENU_COOP_PLAYERS_DESC);
+            coop_rows_draw(off);
         }
         bool coop_real = mode_cur == ONLINE_COOP && online_addon_serves_squad();
         UiTextId sim_unused = !sim_online_available()  ? UI_MENU_NEEDS_GAME_200
@@ -2578,6 +2583,7 @@ static int g_text_pad_ready, g_text_repeat_dir = -1;
 static uint64_t g_text_repeat_at;
 static const int text_columns[] = {11, 10, 10, 9, 1, 2};
 static const char *const text_letters[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-"};
+static const char address_letters[] = "zxcvb.:,";   // the bottom row of an address entry: its punctuation
 enum { TEXT_CASE = -1, TEXT_BACKSPACE = -2, TEXT_OK = -3, TEXT_CANCEL = -4, TEXT_DELETE = -5, TEXT_LEFT = -6, TEXT_RIGHT = -7, TEXT_SHIFT = -8 };
 
 static void registered_route(bool &open,bool text){
@@ -2714,7 +2720,8 @@ static int text_key(int row, int col) {
     if (row == 3 && col == 0) return TEXT_SHIFT;
     if (row == 4) return ' ';
     if (row == 5) return col == 0 ? TEXT_OK : TEXT_CANCEL;
-    int c = text_letters[row][col - (row == 2 || row == 3)];
+    const char *letters = row == 3 && g_text_digits == SWKBD_ADDRESS ? address_letters : text_letters[row];
+    int c = letters[col - (row == 2 || row == 3)];
     return (g_text_upper != (g_text_shift || g_text_once)) && c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
 }
 
@@ -2953,7 +2960,7 @@ static bool menu_save_failed(float y) {
     return true;
 }
 
-// Esc or B closes the menu (after What's new's Try it or Credits it goes back there first, and a device's page of the
+// Esc or B closes the menu (after What's new's Try it, Open or Credits it goes back there first, and a device's page of the
 // Controls tab to the panes), unless a prompt or popup had the input when the frame began.
 static bool popup_open_last;
 static void try_setting_stop(void);
@@ -2965,7 +2972,7 @@ static void menu_close_keys(bool popup_was_open) {
     if (g_tab != TAB_ADVANCED) g_modal = false;
     if (!was_modal) upd_ui_keys(ImGui::GetIO().WantTextInput);   // Y or U: the update window, the status, or What's new
     if (!was_modal && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
-        if (upd_ui_back()) try_setting_stop();   // What's new again, once after its Try it or Credits
+        if (upd_ui_back()) try_setting_stop();   // What's new again, once after its Try it, Open or Credits
         else if (g_tab != TAB_CONTROLS || !ctl_back()) set_open(0);
     }
 }
@@ -5719,6 +5726,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     ImGui::GetStyle() = g_base_scaled;   // other windows (text entry, the F10 overlay, shader preparation) keep it
     list_gpus(t->instance);
     ImGuiIO &io = ImGui::GetIO();
+    static bool row_entry_was;   // a button held as the entry closed counts once released, as when the menu opens
+    if (row_entry_was && !coop_rows_waiting()) g_reset.store(1);
+    row_entry_was = coop_rows_waiting();
     int reset = g_reset.exchange(0);
     if (reset) {
         io.ClearInputKeys();
@@ -5734,12 +5744,13 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     io.DeltaTime = (float)(dt < 1e-4 ? 1e-4 : dt > 0.1 ? 0.1 : dt);
     g_last_ns = t0;
     int pad = 0;
+    const bool row_entry = coop_rows_waiting();   // its window on Windows leaves the menu up behind it
     if (!open && !text) {   // the overlay alone: no input reaches ImGui
     } else if (text) {
         drain_events(io);
         pad = text_pad(reset);
         if (int a = text_test(io)) pad = a;
-    } else if (g_test.page < 0 && (!TEST_HOOKS_ON() || plan_takes_pad())) {
+    } else if (g_test.page < 0 && (!TEST_HOOKS_ON() || plan_takes_pad()) && !row_entry) {
         if (TEST_HOOKS_ON() && input_fake_pad_on()) {   // XCX_FAKE_PAD: only the fake pad and the plan's click,
             plat_mutex_lock(&ev_lock);                  // never the real keyboard and mouse of a background window
             ev_n = 0;
@@ -5794,9 +5805,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         } else if (catalog_replace_draw(scale)) {   // an install would replace a mod folder (ui/catalog_replace.h)
             boxed = true;
         }
-        // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't drawn, nor
-        // is the mod catalog, which otherwise draws in F1's place while it is shown
-        else if (upd_ui_alone() || !(catalog = catalog_window_draw(scale))) {
+        // over the title screen What's new stands alone: F1 is open so that no press reaches the game, but isn't
+        // drawn. The mod catalog draws in the place of both while it is shown: a mod's page opened from What's new too
+        else if ((upd_ui_alone() && !catalog_window_shown()) || !(catalog = catalog_window_draw(scale))) {
             if (upd_ui_alone()) mod_ui_interaction(0);
             else {
                 if (was_boxed && g_tab_request < 0) g_focus_page = g_tab;   // F1's window appears anew: its first row takes the cursor
@@ -5807,6 +5818,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             upd_ui_window(version, t->width, t->height, scale, g_pad_last);   // the update window over F1, while up
             upd_ui_whats_new(t->width, t->height, scale, g_pad_last);         // What's new, while up
             if (upd_ui_take_close()) set_open(0);   // What's new opened F1 for itself and was closed: F1 closes too
+            // an item's Open: the Mod Catalog from the next frame, over F1 > Mods, where its B goes
+            if (upd_ui_take_catalog() && g_open.load(std::memory_order_relaxed)) g_tab_request = TAB_MODS, catalog_window_show();
             // its contributors' link: F1 on Credits (not when F1 was closed the same frame: never carried to the next open)
             if (upd_ui_take_credits() && g_open.load(std::memory_order_relaxed)) g_tab_request = TAB_CREDITS;
             upd_ui_back_tick(g_tab, g_try.tries || g_tab_request >= 0);

@@ -46,6 +46,7 @@ static char g_disable_raw[512];          // opt_disable_next_raw: the caller's n
 static bool g_disable_quiet;             // opt_disable_next_quiet: the note in the description only, no line under the label
 static bool g_row_current;               // opt_row_current
 static bool g_indent_next;               // opt_indent_next: the next row is a sub-row
+static const char *g_hint_next;           // opt_hint_next: the line under the next row's label
 static bool g_mark_next, g_mark_flip;    // opt_mark_next: the next row takes a mark; X / right-click asked to flip it
 static const char *g_mark_note;          // opt_mark_next: shown under the next row's value (NULL none)
 static unsigned g_choice_greyed;         // opt_choice_disabled_next: the next choice row's values that can't be picked
@@ -154,6 +155,8 @@ void opt_disable_next_quiet(const char *note) {
 bool opt_row_current(void) { return g_row_current; }
 
 void opt_indent_next(void) { g_indent_next = true; }
+
+void opt_hint_next(UiTextId hint) { g_hint_next = menu_text(hint); }
 
 void opt_choice_disabled_next(unsigned greyed, const char *why) {
     g_choice_greyed = greyed;
@@ -374,6 +377,8 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     const CfgMeta *m = cfg_meta(key);
     const char *disabled = !g_disable_next ? NULL : g_disable_raw[0] ? g_disable_raw : menu_text(g_disable_note);
     g_disable_next = false;
+    const char *hint = g_hint_next;
+    g_hint_next = NULL;
     const bool quiet = disabled && g_disable_quiet;   // the page says why once
     g_disable_quiet = false;
     bool off = disabled || cfg_from_env(key) != 0;
@@ -518,7 +523,7 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                      : disabled        ? disabled
                      : off             ? menu_text(UI_MENU_SET_BY_ENV)
                      : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
-                                     : NULL;
+                                     : hint;
     // The line under the label and the value: the row's note on the left, the value's under the value. Each keeps to its
     // own room: a value's note too long for the column takes the whole line when nothing else is on it, and what still
     // does not fit is cut with "..." and whole in the description pane.

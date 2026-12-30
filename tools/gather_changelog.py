@@ -14,6 +14,9 @@ lines by area in the release notes' order and prints the body for the release pa
                                                            # gathered files, and write release-notes.json, the
                                                            # data of the game's What's new window (commit the result)
 
+A release's own notes are also kept in changelog/releases/<version>.json, one file a release, so that release-notes.json
+can carry the earlier releases' notes too.
+
 What the release puts at the top of that window is in changelog/highlights.md, written by hand (changelog/README.md,
 "Highlights").
 
@@ -50,6 +53,9 @@ HIGHLIGHTS_NAME = 'highlights.md'   # in the changelog folder: what the release 
 BLOCKS = {'notice': (1, 400), 'card': (3, 200), 'also': (12, 80)}
 MAX_TITLE = 60
 TITLE_BYTES, TEXT_BYTES = 95, 639   # what the game holds of each, in UTF-8 (UpdHighlight): reached first in some languages
+RELEASES_NAME = 'releases'   # in the changelog folder: each release's own notes, <version>.json
+MAX_EARLIER = 8              # how many earlier releases release-notes.json carries (installer/whats_new.py MAX_EARLIER, runtime/update_check.h UPD_WN_EARLIER)
+FINAL = re.compile(r'^[0-9]+(\.[0-9]+)*$')   # a release's version; a candidate's (0.3.0-rc1) is not one
 
 NAME = re.compile(r'^([1-9][0-9]*)\.md$')
 AREA_LINE = re.compile(r'^area:\s*(.+?)\s*$', re.IGNORECASE)
@@ -306,6 +312,44 @@ def build_notes(version, parsed, shown):
             'contributors': [people[k] for k in sorted(people)]}
 
 
+def version_key(version):
+    """0.3.0 -> (0, 3): the order of final versions, where 0.3 is 0.3.0."""
+    key = [int(n) for n in version.split('.')]
+    while key and not key[-1]:
+        key.pop()
+    return tuple(key)
+
+
+def read_releases(directory):
+    """Every release's notes kept in the folder's releases/, newest first. A file that isn't one stops the run: it would
+    be left out of every later release without a word."""
+    found, problems = [], []
+    folder = directory / RELEASES_NAME
+    for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+        try:
+            notes = json.loads(path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError) as e:
+            problems.append(f'{RELEASES_NAME}/{path.name}: cannot be read ({e})')
+            continue
+        if path.suffix != '.json' or not FINAL.match(path.stem):
+            problems.append(f'{RELEASES_NAME}/{path.name}: the name is a release\'s version, like 0.3.0.json')
+        elif not isinstance(notes, dict) or notes.get('version') != path.stem or 'earlier' in notes:
+            problems.append(f'{RELEASES_NAME}/{path.name}: not the notes of {path.stem}')
+        else:
+            found.append(notes)
+    if problems:
+        raise EntryError('\n'.join(problems))
+    return sorted(found, key=lambda n: version_key(n['version']), reverse=True)
+
+
+def with_earlier(notes, releases):
+    """The notes with those of the releases before it (newest first, MAX_EARLIER at most) under "earlier". For a patch cut
+    from an older line that leaves out the newer line's; a candidate (0.4.0-rc1) counts as its release."""
+    own = version_key(re.split('[-+]', notes['version'])[0])
+    before = [n for n in releases if version_key(n['version']) < own][:MAX_EARLIER]
+    return {**notes, **({'earlier': before} if before else {})}
+
+
 def render(entries, hidden='details', hint=True):
     """The release-note body: a bold heading per area in AREAS order, then that area's lines in PR order.
     The hidden areas go last. For the release page (hidden='details') they are one collapsed list below WINDOW_END, and a
@@ -384,6 +428,10 @@ def main(argv=None):
         shown = parse_highlights(args.dir / HIGHLIGHTS_NAME)
     except EntryError as e:
         problems.append(str(e))
+    try:
+        releases = read_releases(args.dir)
+    except EntryError as e:
+        problems.append(str(e))
     if problems:
         print('\n'.join(problems), file=sys.stderr)
         return 1
@@ -406,11 +454,18 @@ def main(argv=None):
     if not args.release:
         return 0
 
-    args.notes.write_text(json.dumps(build_notes(args.release, parsed, shown), ensure_ascii=False, indent=1) + '\n',
-                          encoding='utf-8')
+    notes = build_notes(args.release, parsed, shown)
+    if FINAL.match(args.release):   # a candidate leaves no file: its release's own will do
+        kept = args.dir / RELEASES_NAME / f'{args.release}.json'
+        kept.parent.mkdir(exist_ok=True)
+        kept.write_text(json.dumps(notes, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    carried = with_earlier(notes, releases)
+    args.notes.write_text(json.dumps(carried, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    # a release missing here has its file on another branch (docs/releasing.md)
+    print('Earlier releases in What\'s new: ' + (', '.join(n['version'] for n in carried.get('earlier', [])) or 'none') + '.', file=sys.stderr)
     date = args.date or datetime.date.today().isoformat()
     args.changelog.write_text(prepend_release(old, args.release, render(entries, 'heading'), date), encoding='utf-8')
-    if '-' in args.release:   # a candidate: its release gathers the same files again
+    if not FINAL.match(args.release):   # a candidate: its release gathers the same files again
         print(f'\nAdded {args.release} to {args.changelog.name}. A candidate deletes nothing: its release needs the files.',
               file=sys.stderr)
         return 0

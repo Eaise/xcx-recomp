@@ -7,10 +7,12 @@ whats-new.json behind: an older one would describe the wrong version.
 """
 import json
 import os
+import re
 from pathlib import Path
 
 SOURCE = 'release-notes.json'    # in the release folder
 TARGET = 'whats-new.json'        # in the game folder
+MAX_EARLIER = 8                  # as tools/gather_changelog.py
 
 
 def semver(version):
@@ -30,8 +32,38 @@ def items(value):
             if isinstance(h, dict) and isinstance(h.get('title'), str) and h['title'].strip()]
 
 
+def number(version):
+    """'0.3.1' -> (0, 3, 1) and '0.3.0' -> (0, 3), for comparing; None for anything but a final version."""
+    if not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,9}(\.[0-9]{1,9}){0,7}', version):
+        return None
+    key = [int(n) for n in version.split('.')]
+    while key and not key[-1]:
+        key.pop()
+    return tuple(key)
+
+
+def earlier(value, version):
+    """The earlier releases' notes that can be used, newest first: a broken one, a repeated one or one that isn't older
+    than version is left out by itself."""
+    own, found = number(re.split('[-+]', version)[0]), {}
+    for entry in value if isinstance(value, list) else []:
+        notes = clean_one(entry)
+        key = number(notes['version']) if notes else None
+        if key is not None and own is not None and key < own:
+            found.setdefault(key, notes)
+    return [found[k] for k in sorted(found, reverse=True)][:MAX_EARLIER]
+
+
 def clean(notes):
-    """The notes with only the known keys and types (changelog/README.md, "Highlights"), or None when unusable."""
+    """The notes with only the known keys and types (changelog/README.md, "Highlights"), those of the earlier releases
+    they carry among them, or None when unusable."""
+    own = clean_one(notes)
+    before = earlier(notes.get('earlier'), own['version']) if own else []
+    return {**own, 'earlier': before} if before else own
+
+
+def clean_one(notes):
+    """One release's notes, without earlier ones."""
     if not isinstance(notes, dict) or not isinstance(notes.get('version'), str):
         return None
     notice = [{k: n[k] for k in ('title', 'text')} for n in items([notes.get('notice')])]

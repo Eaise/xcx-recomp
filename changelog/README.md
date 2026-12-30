@@ -68,8 +68,9 @@ Thirty of them, ten to a page
   show leaves the button with nowhere to go on the others.
 - `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, `mod:<id>` for a
   mod's page in it. The title of one that opens a mod shows with "Mod:" before it, so leave that out of the file. A game
-  without that window, or a mod it doesn't know, shows the item with no button. The buttons come with the Mod Catalog:
-  until it is in the game, such an item shows without one.
+  without that window shows the item with no button; a mod the catalog doesn't find leads to its cards.
+- The notes of a release that is out are never edited to keep these buttons working. When a later change removes or renames
+  a setting, the game shows the old item without its button.
 - `python tools/gather_changelog.py --check` checks the file, and so does CI. `--release` writes it into
   `release-notes.json` and deletes it with the gathered fragments, so the next release picks its own (a candidate, like
   `0.4.0-rc1`, deletes nothing: its release gathers the same files). A notice that still matters then is written again.
@@ -85,6 +86,11 @@ setting: XCX_BLOOM
 
 A run of `tools/gather_changelog.py` lists the proposals, for whoever writes `highlights.md`; they show nowhere by
 themselves. `Documentation` and `Internal` changes cannot be highlights.
+
+Each release's notes also stay here, in `releases/<version>.json`, one file a release that nobody edits afterwards.
+`release-notes.json` takes the notes of up to eight earlier releases from them (its `earlier` list, newest first), so a
+player who skips a release can still read what it brought. They start with 0.3.0. A patch made on a release branch brings
+its file to `master` with the merge back; a release candidate leaves none.
 
 `release-notes.json` holds the version, the highlights, the lines by area without numbers and credits, and everyone
 credited with `by <name>` once, by name. Commit it with the release: the packages built from the release tag carry it,
