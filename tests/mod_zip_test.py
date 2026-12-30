@@ -156,6 +156,10 @@ class ModZip(unittest.TestCase):
         for names in ([], [json('v/mod.json'), 'v/main.lua'], [json('mod.json')], [json('v1/mod.json'), 'v2/main.lua'], ['x/mod.ini', 'x/main.lua']):
             with self.subTest(names):
                 self.assertEqual(self.unpack([*two, *names]), ('ok', {'romfs/' + n.split('romfs/')[1]: n.encode() for n in two}))
+        # a long mod.json, as Setup reads it: a page or a drawing, but no script past 64 KiB; and one that can't be read
+        long = lambda body: ('mod.json', b'{"x": "' + b'x' * 70000 + b'", ' + body + b'}', 'deflate')
+        self.refuses(['M/romfs/bdat/a.bdat', long(b'"menu": {"screen": "a.wasm"}'), 'a.wasm'], why)
+        self.assertEqual(self.unpack([game, long(b'"script": "main.lua"'), 'main.lua'])[0], 'ok')
         # so many that looking in each would take long
         self.assertEqual(self.unpack([game, *[(f'n{i}/mod.json', b'{}', 'deflate') for i in range(400)]])[0], 'ok')
 

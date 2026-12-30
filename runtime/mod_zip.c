@@ -2,6 +2,7 @@
 // an inflater written from RFC 1951; a small deflater (fixed codes) for the bug report's zip. Zip64 archives are refused; a mod that large is not something to fetch in game.
 #include "mod_zip.h"
 #include "mod_json.h"
+#include "mod_limits.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -610,8 +611,10 @@ static int names_program(Scripts *k, const uint8_t *zip, size_t eocd, const ZipE
     const uint8_t *data;
     uint8_t *made = NULL;
     if (++k->cards_read > CARDS_READ) return 1;
-    const int yes = e->usize <= 65536 && !zip_data(zip, eocd, e, &data, &made) && !memchr(data, 0, e->usize) &&
-                    (json_names_script((const char *)data, e->usize) || json_names_module((const char *)data, e->usize));
+    if (e->usize > MOD_LIMIT_JSON_BYTES) return 0;   // no mod.json for Setup or the game either
+    // yes when it can't be read: nothing is installed unlooked at. A script is only read from one of at most 64 KiB (mod_boot.c).
+    const int yes = zip_data(zip, eocd, e, &data, &made) || (!memchr(data, 0, e->usize) &&
+                    ((e->usize <= 65536 && json_names_script((const char *)data, e->usize)) || json_names_module((const char *)data, e->usize)));
     free(made);
     return yes;
 }

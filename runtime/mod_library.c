@@ -1902,7 +1902,7 @@ static const char *install_job(const Entry *e, const char *staged) {
             if (!err && plat_fs_kind(romfs) != PLAT_FS_DIR && (!data_only(staged) || draws(staged)))
                 err = fail(draws(staged) || script_mod(staged) ? MODLIB_WHY_SCRIPT : MODLIB_WHY_BAD_FILE, "the zip has a script, a drawing or a page and no game files");
             else if (!err && (script_mod(staged) || draws(staged)))
-                err = fail(MODLIB_WHY_SCRIPT, "its mod.json names a script, a drawing or a page, which can't be installed from a zip");
+                err = fail(MODLIB_WHY_SCRIPT, MODLIB_NAMES_PROGRAM);
         }
         plat_fs_unlink(path);
         return err;

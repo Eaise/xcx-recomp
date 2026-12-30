@@ -305,6 +305,7 @@ const char *modlib_quiet_refuses(const char *id);
 int modlib_quiet_files(const char *id, char out[65]);   // a hash that changes when the list has other files for id; 0: not listed
 // Downloads the listed version into dir with every check of an install. It stays there until _wait or _drop.
 const char *modlib_quiet_fetch(const char *id, char dir[4200]);
+#define MODLIB_NAMES_PROGRAM "its mod.json names a script, a drawing or a page, which can't be installed from a zip"   // so it says until the version changes, as MOD_ZIP_SCRIPT (mod_zip.h)
 // Every file that is not the same in mods/<id> (before) and in the version fetched (after). 0: not all of them could be read.
 int modlib_quiet_compare(const char *id, void (*see)(const char *rel, int before, int after, void *ctx), void *ctx);
 int modlib_quiet_wait(const char (*ids)[65], int n);    // these fetched versions take their places together at the next start; 1 done
