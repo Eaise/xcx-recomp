@@ -103,12 +103,13 @@ static bool upg_ends_with(const char *name, const char *suffix) {
     return true;
 }
 
-// A version as it may appear in a folder name: digits and dots only ("0.2.1"); false for anything else.
+// A version as it may appear in a folder name: digits and dots only ("0.2.1"), or with a candidate's number behind
+// them ("0.3.0-rc2"); false for anything else.
 static bool upg_plain_version(const char *v) {
     if (!*v || strlen(v) >= 32) return false;
-    for (const char *c = v; *c; c++)
-        if (!((*c >= '0' && *c <= '9') || *c == '.')) return false;
-    return true;
+    const char *c = v + strspn(v, "0123456789.");
+    if (c > v && !strncmp(c, "-rc", 3) && c[3]) c += 3 + strspn(c + 3, "0123456789");
+    return !*c;
 }
 
 static void upg_rm_dir(const char *path);
@@ -1232,8 +1233,7 @@ static bool upg_rollback_look(char *version, size_t n) {
     upg_json_str(t, "replaced_by", by, sizeof by);
     free(t);
     upg_have(have, sizeof have);
-    char *plus = strpbrk(rel, "+-");   // "0.2.0+973c626" shows as 0.2.0
-    if (plus) *plus = 0;
+    upd_version_trim(rel);   // "0.2.0+973c626" shows as 0.2.0
     if (!upg_plain_version(rel) || !by[0] || upd_version_cmp(by, have) || upd_version_cmp(rel, have) >= 0) return false;
     snprintf(setup, sizeof setup, "%s/setup-%s", g_upg_dir, have);
     upg_helper_exe(setup, exe, sizeof exe);

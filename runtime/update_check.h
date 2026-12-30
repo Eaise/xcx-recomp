@@ -1,5 +1,6 @@
 // In-game update check: reads the project's GitHub releases once a day (on a thread of its own, never the main or
-// render thread) and tells the F1 menu whether a newer stable release exists. State lives in
+// render thread) and tells the F1 menu whether a newer stable release exists (a release candidate also hears of the later
+// candidates of its release). State lives in
 // <game folder>/update/state.json. Under RecompLauncher (env RECOMPLAUNCHER) nothing is checked or sent: the launcher
 // does the updating (What's new still keeps its own record in update/). Setting: XCX_UPDATE_CHECK (daily / off; while
 // off the state file is not even read). Tests set XCX_UPDATE_FEED in the environment: an https URL or a local file read
@@ -64,7 +65,7 @@ typedef struct UpdStatus {
     char error[128];
     bool checking;           // a check is running now (state still shows what is known)
     bool failed;             // the last check failed (error says why); an older good result still decides state
-    int count;               // releases newer than the installed one, newest first (stable only on the stable channel);
+    int count;               // releases newer than the installed one, newest first (stable, or later candidates of a candidate);
                              // 0 when state is UPD_CURRENT
     const UpdRelease *newer; // valid until the next upd_status() call from the same thread; copy what you keep
     const UpdRelease *critical;   // the newest of newer marked critical, NULL none (same lifetime as newer)
@@ -89,8 +90,10 @@ UpdStatus upd_status(void);            // snapshot. The last good result of a ch
                                        // from the state file) counts: UPD_CURRENT / UPD_AVAILABLE show at once, with notes.
 void upd_skip(const char *tag);        // that release and older stay quiet; a newer one shows again
 bool upd_is_skipped(const char *tag);
-int  upd_version_cmp(const char *a, const char *b); // numeric per dot part; "0.2.0+973c626" == "0.2.0"
-void upd_installed(char *out, size_t n);   // the installed version without its build suffix: "0.2.0+973c626" -> "0.2.0"
+int  upd_version_cmp(const char *a, const char *b); // numeric per dot part; "0.2.0+973c626" == "0.2.0"; candidates
+                                       // come before their release: "0.3.0-rc1" < "0.3.0-rc2" < "0.3.0"; tags count too
+void upd_version_trim(char *v);        // cuts the build suffix: "0.2.0+973c626" -> "0.2.0", "0.3.0-rc1+973c626" -> "0.3.0-rc1"
+void upd_installed(char *out, size_t n);   // the installed version, upd_version_trim's way
 bool upd_card_due(const char *tag);    // the title card for that release has not been shown yet (a newer tag is due again)
 void upd_card_shown(const char *tag);  // records it in state.json ("card_shown"); never under the launcher
 void upd_folder(char *out, size_t n);  // <game folder>/update (the state file's, the download's and Setup's folder)

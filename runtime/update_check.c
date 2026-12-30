@@ -215,12 +215,35 @@ static int ver_parts(const char *s, unsigned long long *parts, int max) {
     }
 }
 
+// A version or tag without what a tag has in front: v0.3.0, test-0.3.0-rc2 (docs/releasing.md).
+static const char *ver_bare(const char *s) {
+    if (!strncmp(s, "test-", 5)) return s + 5;
+    return *s == 'v' || *s == 'V' ? s + 1 : s;
+}
+
+// The number of a release candidate, 2 for 0.3.0-rc2 (a build part may follow); 0 for anything else.
+static unsigned ver_candidate(const char *s) {
+    unsigned long long parts[UPD_VER_PARTS];
+    s = ver_bare(s);
+    if (!ver_parts(s, parts, UPD_VER_PARTS)) return 0;
+    s += strspn(s, "0123456789.");
+    if (strncmp(s, "-rc", 3)) return 0;
+    unsigned n = 0;
+    for (s += 3; isdigit((unsigned char)*s); s++) if ((n = n * 10 + (unsigned)(*s - '0')) > 9999) return 0;
+    return *s == 0 || *s == '+' ? n : 0;
+}
+
+void upd_version_trim(char *v) { v[strcspn(v, ver_candidate(v) ? "+" : "+-")] = 0; }
+
 int upd_version_cmp(const char *a, const char *b) {
     unsigned long long pa[UPD_VER_PARTS] = {0}, pb[UPD_VER_PARTS] = {0};
-    if (!a || !ver_parts(a, pa, UPD_VER_PARTS)) memset(pa, 0, sizeof pa);
-    if (!b || !ver_parts(b, pb, UPD_VER_PARTS)) memset(pb, 0, sizeof pb);
+    a = ver_bare(a ? a : "");
+    b = ver_bare(b ? b : "");
+    if (!ver_parts(a, pa, UPD_VER_PARTS)) memset(pa, 0, sizeof pa);
+    if (!ver_parts(b, pb, UPD_VER_PARTS)) memset(pb, 0, sizeof pb);
     for (int i = 0; i < UPD_VER_PARTS; i++) if (pa[i] != pb[i]) return pa[i] < pb[i] ? -1 : 1;
-    return 0;
+    const unsigned ca = ver_candidate(a) - 1u, cb = ver_candidate(b) - 1u;   // none: the highest number, after them all
+    return ca == cb ? 0 : ca < cb ? -1 : 1;
 }
 
 // A release tag we accept: numeric after an optional 'v', no suffix (v0.2.1-rc1 and test-0.2.0-rc3 are not stable).
@@ -299,14 +322,27 @@ static uint64_t asset_size_of(const JNode *sz) {
     return isfinite(sz->num) && sz->num >= 0 && sz->num < 9.0e18 ? (uint64_t)sz->num : 0;
 }
 
+static const char *installed_version(void);
+
+// A release candidate's tag (test-0.3.0-rc2) for a game that is a candidate of the same release: nobody else is shown one.
+static bool tag_is_our_candidate(const char *tag) {
+    const char *own = installed_version();
+    if (!ver_candidate(tag) || strchr(tag, '+') || !ver_candidate(own)) return false;
+    unsigned long long a[UPD_VER_PARTS] = {0}, b[UPD_VER_PARTS] = {0};
+    ver_parts(ver_bare(tag), a, UPD_VER_PARTS);
+    ver_parts(ver_bare(own), b, UPD_VER_PARTS);
+    return !memcmp(a, b, sizeof a);
+}
+
 // One release object of the API (or of our state file, which keeps the same shape). false: skipped (draft,
-// pre-release, odd tag, no usable fields).
+// pre-release other than tag_is_our_candidate's, odd tag, no usable fields).
 static bool rel_from_json(const JNode *j, UpdRelease *r) {
     memset(r, 0, sizeof *r);
-    if (!j || j->type != J_OBJ || j_bool(j, "draft") || j_bool(j, "prerelease")) return false;
+    if (!j || j->type != J_OBJ || j_bool(j, "draft")) return false;
     const char *tag = j_str(j, "tag_name");
-    if (!tag || strlen(tag) >= sizeof r->tag || !tag_is_stable(tag)) return false;
-    const char *version = tag[0] == 'v' || tag[0] == 'V' ? tag + 1 : tag;
+    if (!tag || strlen(tag) >= sizeof r->tag) return false;
+    if (!tag_is_our_candidate(tag) && (j_bool(j, "prerelease") || !tag_is_stable(tag))) return false;
+    const char *version = ver_bare(tag);
     if (strlen(version) >= sizeof r->version) return false;   // tag and version must name the same release
     copy_str(r->tag, sizeof r->tag, tag);
     copy_str(r->version, sizeof r->version, version);
@@ -346,7 +382,8 @@ static int rel_newest_first(const void *a, const void *b) {
     return upd_version_cmp(((const UpdRelease *)b)->version, ((const UpdRelease *)a)->version);
 }
 
-// The array of releases (feed or state file) -> the stable ones, newest first, at most UPD_KEEP. false: not an array.
+// The array of releases (feed or state file) -> the stable ones, and for a candidate the later candidates while no
+// newer stable one is out; newest first, at most UPD_KEEP. false: not an array.
 static bool list_from_json(const JNode *arr, RelList *out) {
     memset(out, 0, sizeof *out);
     if (!arr || arr->type != J_ARR) return false;
@@ -358,6 +395,15 @@ static bool list_from_json(const JNode *arr, RelList *out) {
         out->v[out->n++] = r;
     }
     qsort(out->v, (size_t)out->n, sizeof *out->v, rel_newest_first);
+    int kept = 0;
+    bool stable = false;
+    for (int i = 0; i < out->n; i++) {
+        const bool candidate = ver_candidate(out->v[i].version) != 0;
+        if (candidate && stable) { rel_free(&out->v[i]); continue; }
+        stable |= !candidate;
+        out->v[kept++] = out->v[i];
+    }
+    out->n = kept;
     while (out->n > UPD_KEEP) rel_free(&out->v[--out->n]);
     return true;
 }
@@ -882,7 +928,7 @@ static bool installed_is_numeric(void) {
 
 void upd_installed(char *out, size_t n) {
     copy_str(out, n, installed_version());
-    out[strcspn(out, "+-")] = 0;
+    upd_version_trim(out);
 }
 
 UpdStatus upd_status(void) {

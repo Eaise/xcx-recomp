@@ -534,6 +534,33 @@ int main(int argc, char **argv) {
     CHECK(!exists("setup-0.2.1") && !exists("setup-0.2.0") && !exists("setup-0.1.9") && !exists("setup-0.2.3.part") &&
           !exists("setup-0.2.4") && !exists("download"));
     CHECK(exists("setup-0.2.2/" HELPER));
+    // a release candidate: a later one and the release count as newer, its own and earlier ones go
+    {
+        static const char *const turns[][2] = {{"0.3.0-rc2", "0.3.0-rc1"}, {"0.3.0", "0.3.0-rc2"}};
+        for (int i = 0; i < 2; i++) {
+            char dir[64];
+            ready_package(turns[i][0]);
+            ready_package(turns[i][1]);
+            g_upg_installed_test = "0.3.0-rc1";
+            reboot();
+            g_upg_installed_test = "0.3.0-rc1";
+            st = upg_status();
+            CHECK(st.state == UPG_READY && !strcmp(st.version, turns[i][0]));
+            wait_settled();
+            snprintf(dir, sizeof dir, "setup-%s", turns[i][1]);
+            CHECK(!exists(dir));
+        }
+        CHECK(upg_plain_version("0.3.0-rc10") && !upg_plain_version("0.3.0-rc") && !upg_plain_version("0.3.0-rc1/x") &&
+              !upg_plain_version("-rc1") && !upg_plain_version("0.3.0-rc1-rc2") && !upg_plain_version("0.3.0-dev"));
+        g_upg_installed_test = NULL;
+        char p2[2048];
+        snprintf(p2, sizeof p2, "%s/update/setup-0.3.0", g_game);
+        upg_rm_tree(p2);
+        ready_package("0.2.2");
+        reboot();
+        upg_status();
+        wait_settled();
+    }
     // the Setup that built this game in place, with no earlier build kept: it stays while xcx-install.json names it, and no other does
     static const char *const names[] = {"{\"setup\": \"%s/update/setup-0.2.0\"}", "{\"setup\": \"C:\\\\g\\\\update\\\\setup-0.2.0\"}",
         "{\"setup\": \"%s/update/setup-0.2.0/XCX-Setup.AppImage\"}", "{\"setup\": \"%s/update/setup-0.2.01\"}", "{\"paths\": \"%s/update/setup-0.2.0\"}"};
@@ -1117,6 +1144,17 @@ int main(int argc, char **argv) {
     reboot();
     put("previous/manifest.json", "{\"release\": \"0.2.2\", \"replaced_by\": \"0.2.1\"}");
     CHECK(!upg_rollback_offered(v0, sizeof v0));
+    // the release over its candidate: going back names the candidate
+    reboot();
+    ready_package("0.3.0");
+    put("previous/manifest.json", "{\"release\": \"0.3.0-rc1+973c626\", \"replaced_by\": \"0.3.0+abc1234\"}");
+    g_upg_installed_test = "0.3.0";
+    CHECK(upg_rollback_offered(v0, sizeof v0) && !strcmp(v0, "0.3.0-rc1"));
+    {
+        char p2[2048];
+        snprintf(p2, sizeof p2, "%s/update/setup-0.3.0", g_game);
+        upg_rm_tree(p2);
+    }
     // after going back (0.2.0 installed): the newer Setup (started from, as the switch left it) is no package of ours
     // any more and goes, quietly: no "the install did not finish"
     {
