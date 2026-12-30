@@ -948,6 +948,20 @@ static void own_file(int state, const char *name, int on) {
     own.missing += state == CAT_OWN_NOT || state == CAT_OWN_OLD;
 }
 
+// Space, X's key here, presses What's new's button too: on a page that came by itself it waits as A does.
+static void a_late_page_waits_for_space() {
+    start("kit", CAT_F_DATA);
+    toggles = 0, catalog_page_open(0), catalog_page_hold_a(), frames(4);
+    press(ImGuiKey_Space);
+    check(!toggles, "a Space too soon does nothing");
+    press(ImGuiKey_GamepadFaceUp);
+    check(toggles == 1, "X is another button: it counts");
+    frames(30), press(ImGuiKey_Space);
+    check(toggles == 2, "after 0.4 s Space counts");
+    open(), press(ImGuiKey_Space);
+    check(toggles == 3, "and at once on a page the player opened");
+}
+
 // Its file was found in Downloads: Install in place of the address; a mod in parts says where each one is.
 static void files_that_were_found() {
     CatRow *r = start("manual", CAT_F_AVAILABLE | CAT_F_MANUAL);
@@ -958,6 +972,14 @@ static void files_that_were_found() {
     check(seen("Found in Downloads") && seen("Install") && !seen("Come back here") && !seen("Copy link") && !seen("Parts"), "one file: Install");
     press(A);
     check(files_asked == 1 && !urls, "A installs it");
+    // the page came by itself after a wait: a press meant for what led here does nothing, whenever it began
+    ImGui::GetIO().AddKeyEvent(A, true), frames(2);
+    files_asked = 0, catalog_page_open(0), catalog_page_hold_a(), frames(40);
+    ImGui::GetIO().AddKeyEvent(A, false), frames(10);
+    press(A), press(A);
+    check(!files_asked, "an A too soon does nothing");
+    frames(30), press(A);
+    check(files_asked == 1, "after 0.4 s without one it counts");
     clip.clear();
     press(ImGuiKey_GamepadFaceUp);
     check(clip.empty() && !urls, "X has nothing to do");
@@ -2159,6 +2181,7 @@ int main(void) {
     remove_is_held();
     a_narrow_bar_shortens_remove();
     a_mod_from_another_site();
+    a_late_page_waits_for_space();
     files_that_were_found();
     a_mod_from_its_own_page_names_it();
     an_install_from_the_page();

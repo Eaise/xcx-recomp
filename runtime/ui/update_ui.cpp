@@ -1,5 +1,6 @@
 // In-game updates, the screens: ui/update_ui.h says what each piece is. The data comes from runtime/update_check.c as
 // snapshots (upd_status); the notes are drawn by ui/notes_md.cpp.
+#include "ui/catalog_window.h"
 #include "ui/page_cursor.h"
 #include "ui/update_ui.h"
 
@@ -18,6 +19,7 @@
 extern "C" {
 #include "cfg.h"
 #include "coop_couch.h"
+#include "mod_id_rule.h"
 #include "platform/platform.h"
 #include "qr_code.h"
 #include "romfs_mods.h"
@@ -87,9 +89,11 @@ bool g_wn_ours;              // the title screen opened the window by itself: F1
 bool g_wn_want_menu;         // the title screen wants F1 open for the window (menu.cpp upd_ui_take_open)
 bool g_wn_want_close;        // the window closed and F1 was opened for it (menu.cpp upd_ui_take_close)
 char g_wn_try[64];           // Try it: the setting whose row F1 goes to (menu.cpp upd_ui_take_try)
+bool g_wn_catalog;           // Open: the Mod Catalog, over F1's Mods tab (menu.cpp upd_ui_take_catalog)
 // The large cards' and then the small items' (from UPD_WN_CARDS on):
-bool g_wn_try_ok[UPD_WN_CARDS + UPD_WN_ALSO];   // its setting is one of this build's: it gets Try it (the release only
-                                       // checks a key's shape; a key renamed or removed since shows without it)
+bool g_wn_try_ok[UPD_WN_CARDS + UPD_WN_ALSO];   // it has a button: its setting is one of this build's (Try it; the release only
+                                       // checks a key's shape, and a key renamed or removed since shows without it),
+                                       // or its window is (Open)
 char g_wn_text[UPD_WN_CARDS + UPD_WN_ALSO][640];   // its line as plain text (notes_md_plain), made when the window opens
 char g_wn_title[UPD_WN_CARDS + UPD_WN_ALSO][128];   // its title, with "Mod: " before a mod's
 char g_wn_notice[640];       // the notice's, the same way
@@ -144,6 +148,12 @@ void open_status(const char *why) {
 
 bool wn_is_mod(const UpdHighlight &h) { return !strncmp(h.opens, "mod:", 4); }
 
+// The windows an item's "opens:" can name that this build has: the Mod Catalog, or a mod's page in it.
+bool opens_known(const char *window) { return !strcmp(window, "catalog") || (!strncmp(window, "mod:", 4) && mod_id_valid(window + 4, strlen(window + 4))); }
+
+// The word on an item's button and in the footer's hint.
+UiTextId wn_word(const UpdHighlight &h) { return opens_known(h.opens) ? UI_WN_OPEN : UI_WN_TRY; }
+
 // The release whose notes the window shows (upd_whats_new_at), NULL when there are none to read.
 const UpdWhatsNew *wn_now(void) { return upd_whats_new_at(g_wn_rel); }
 
@@ -155,14 +165,14 @@ void wn_texts(void) {
     for (int i = 0; i < UPD_WN_CARDS + UPD_WN_ALSO; i++) {
         const bool card = i < UPD_WN_CARDS;
         const UpdHighlight &h = card ? wn->highlight[i] : wn->also[i - UPD_WN_CARDS];   // empty past the last
-        g_wn_try_ok[i] = h.setting[0] && cfg_known(h.setting);
+        g_wn_try_ok[i] = opens_known(h.opens) || (h.setting[0] && cfg_known(h.setting));
         notes_md_plain(h.text, g_wn_text[i], sizeof g_wn_text[i]);
         if (wn_is_mod(h)) snprintf(g_wn_title[i], sizeof g_wn_title[i], "%s %s", menu_text(UI_WN_MOD), h.title);
         else snprintf(g_wn_title[i], sizeof g_wn_title[i], "%s", h.title);
         if (told[g_wn_rel]) continue;
         if (h.setting[0] && !g_wn_try_ok[i])
             rt_log("update: what's new: %s names no setting of this build (%s): no Try it", h.title, h.setting);
-        if (h.opens[0]) rt_log("update: what's new: %s opens a window this build doesn't have (%s): no button", h.title, h.opens);
+        if (h.opens[0] && !opens_known(h.opens)) rt_log("update: what's new: %s opens a window this build doesn't have (%s): no Open", h.title, h.opens);
     }
     told[g_wn_rel] = true;
 }
@@ -361,7 +371,8 @@ void upd_ui_tick(bool menu_open) {
         g_window = g_status = false;
         if (g_wn) rt_log("update: what's new closed (menu closed)");
         g_wn = g_wn_ours = g_wn_back.on = false;
-        g_wn_try[0] = 0;          // a Try it chosen the frame F1 closed: dropped, never carried to the next open
+        g_wn_try[0] = 0;          // a Try it or Open chosen the frame F1 closed: dropped, never carried to the next open
+        g_wn_catalog = false;
     }
     if (menu_open && !g_menu_was_open && g_wn_want_menu) {   // F1 opened for What's new
         g_wn_want_menu = false;
@@ -1389,6 +1400,12 @@ const char *upd_ui_take_try(void) {
     return key;
 }
 
+bool upd_ui_take_catalog(void) {
+    bool v = g_wn_catalog;
+    g_wn_catalog = false;
+    return v;
+}
+
 bool upd_ui_take_credits(void) {
     bool v = g_wn_credits;
     g_wn_credits = false;
@@ -1413,7 +1430,7 @@ void upd_ui_back_tick(int tab, bool moving) {
         return;
     }
     // F1 is on its way to the row or the Credits tab; Classic's tab bar shows a tab it was asked for a frame late
-    if (moving || g_wn_try[0] || g_wn_credits) g_wn_back.still = 0;
+    if (moving || g_wn_try[0] || g_wn_catalog || g_wn_credits) g_wn_back.still = 0;
     else if (++g_wn_back.still >= 4) g_wn_back.tab = tab, g_wn_back.still = 0;
 }
 
@@ -1430,10 +1447,23 @@ static void to_credits(void) {
     leave_for_f1(kCreditsLink);
 }
 
+static PageCursor g_wn_cur;       // this frame's buttons and the cursor on them (ui/page_cursor.h)
+
 static void try_it(const UpdHighlight &h, int i) {
-    rt_log("update: what's new: try it %s", h.setting);
-    snprintf(g_wn_try, sizeof g_wn_try, "%s", h.setting);
-    leave_for_f1(i);   // F1 stays open on the row
+    if (wn_is_mod(h)) {   // the mod's page draws over this window, which stays up: B there shows it again, the cursor on i
+        rt_log("update: what's new: open %s", h.opens);
+        g_wn_cur.at = i;
+        catalog_window_open_mod(h.opens + 4);
+        return;
+    }
+    if (opens_known(h.opens)) {
+        rt_log("update: what's new: open %s", h.opens);
+        g_wn_catalog = true;
+    } else {
+        rt_log("update: what's new: try it %s", h.setting);
+        snprintf(g_wn_try, sizeof g_wn_try, "%s", h.setting);
+    }
+    leave_for_f1(i);   // F1 stays open, on the row or behind the window
 }
 
 // "A · B · C": the contributors, joined, in at most three lines of width w at font size fs; names that don't fit end
@@ -1481,13 +1511,12 @@ static const UpdHighlight &wn_item(const UpdWhatsNew &wn, int i) {
     return i < UPD_WN_CARDS ? wn.highlight[i] : wn.also[i - UPD_WN_CARDS];
 }
 
-static PageCursor g_wn_cur;       // this frame's buttons and the cursor on them (ui/page_cursor.h)
 static_assert(kWnItems + 3 <= IM_ARRAYSIZE(PageCursor::btn));   // with the skipped releases' line, Credits and Close
 static float g_wn_page_h[1 + UPD_WN_EARLIER];   // each release's page height as last laid out: a short one gets a small window
 
 static bool wn_button(int item, bool chosen) { return page_button(&g_wn_cur, item, chosen); }
 
-// A card's or small item's area at the cursor position: a button when it has Try it, else only its space. Returns true
+// A card's or small item's area at the cursor position: a button when it has Try it or Open, else only its space. Returns true
 // when chosen; lit: it has the cursor or the mouse.
 static bool wn_area(int i, ImVec2 size, bool *foc, bool *hov) {
     *foc = *hov = false;
@@ -1527,7 +1556,7 @@ static float wn_title(ImDrawList *dl, ImVec2 p, const UpdHighlight &h, int i, fl
 constexpr ImU32 kWnText = IM_COL32(200, 212, 224, 255);   // the highlights' lines, under their white titles
 
 // One large card in the Game look: a slate plate (the cursor's rim and fill when it has the cursor), the title, its line
-// wrapped, and the "Try it" chip at the bottom when it has one. Returns true when chosen.
+// wrapped, and the "Try it" or "Open" chip at the bottom when it has one. Returns true when chosen.
 static bool wn_card(const UpdHighlight &h, int i, ImVec2 size, float scale) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + size.x, a.y + size.y);
@@ -1537,7 +1566,7 @@ static bool wn_card(const UpdHighlight &h, int i, ImVec2 size, float scale) {
     look::row_plate(dl, a, b, roundf(10 * scale), scale, foc, hov);
     const float th = wn_title(dl, ImVec2(a.x + mx, a.y + my), h, i, tw, scale);
     dl->AddText(ImGui::GetFont(), bs, ImVec2(a.x + mx, a.y + my + th + roundf(8 * scale)), kWnText, g_wn_text[i], nullptr, tw);
-    if (g_wn_try_ok[i]) look::chip(dl, ImVec2(a.x + mx, b.y - my - look::chip_size("", bs).y), menu_text(UI_WN_TRY), bs, foc || hov);
+    if (g_wn_try_ok[i]) look::chip(dl, ImVec2(a.x + mx, b.y - my - look::chip_size("", bs).y), menu_text(wn_word(h)), bs, foc || hov);
     return chosen;
 }
 
@@ -1554,8 +1583,8 @@ static bool wn_row(const UpdHighlight &h, int i, ImVec2 size, float text_w, floa
     dl->AddText(ImGui::GetFont(), ss, ImVec2(a.x + mx, a.y + my + th + roundf(2 * scale)), kWnText, g_wn_text[i], nullptr, text_w);
     if (g_wn_try_ok[i]) {
         const float bs = roundf(ImGui::GetFontSize() * 0.86f);
-        const ImVec2 cs = look::chip_size(menu_text(UI_WN_TRY), bs);
-        look::chip(dl, ImVec2(b.x - mx - cs.x, a.y + (size.y - cs.y) * 0.5f), menu_text(UI_WN_TRY), bs, foc || hov);
+        const ImVec2 cs = look::chip_size(menu_text(wn_word(h)), bs);
+        look::chip(dl, ImVec2(b.x - mx - cs.x, a.y + (size.y - cs.y) * 0.5f), menu_text(wn_word(h)), bs, foc || hov);
     }
     return chosen;
 }
@@ -1689,8 +1718,9 @@ static int wn_page_game(const UpdWhatsNew &wn, float inner, float scale) {
         y += look::group_head(dl, ImVec2(o.x, o.y + y), inner, menu_text(UI_WN_ALSO), scale) + roundf(8 * scale);
         const int cols = (inner - gap) * 0.5f >= fs * 16 ? 2 : 1;
         const float rw = cols == 2 ? floorf((inner - gap) * 0.5f) : inner, ss = roundf(fs * 0.8f), vgap = roundf(8 * scale);
-        const float chip_w = look::chip_size(menu_text(UI_WN_TRY), bs).x;
-        auto text_w = [&](int k) { return rw - mx * 2 - (g_wn_try_ok[UPD_WN_CARDS + k] ? mx + chip_w : 0); };
+        auto text_w = [&](int k) {
+            return rw - mx * 2 - (g_wn_try_ok[UPD_WN_CARDS + k] ? mx + look::chip_size(menu_text(wn_word(wn.also[k])), bs).x : 0);
+        };
         for (int i = 0; i < wn.also_count; i += cols) {
             float h = chip_h;
             for (int k = i; k < wn.also_count && k < i + cols; k++)
@@ -1758,7 +1788,7 @@ static int wn_page_classic(const UpdWhatsNew &wn, float scale) {
         ImGui::TextUnformatted(h.title);
         if (g_wn_try_ok[i]) {
             ImGui::SameLine();
-            if (wn_button(i, ImGui::SmallButton(menu_text(UI_WN_TRY)))) chosen = i;
+            if (wn_button(i, ImGui::SmallButton(menu_text(wn_word(h))))) chosen = i;
         }
         ImGui::Indent();
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -1807,6 +1837,11 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
         return;
     }
     const UpdWhatsNew &wn = *wnp;
+    // something else was drawn in its place (a mod's page, a box of the catalog's): it comes back as it was
+    static int last_frame;
+    const int frame = ImGui::GetFrameCount();
+    if (frame > last_frame + 1 && !g_wn_new) g_wn_cursor = g_wn_cur.at, g_wn_new = true;
+    last_frame = frame;
     const bool game = look::on();
     // over the title screen: as dark behind it as over F1, whose own dim (menu.cpp menu_window_place) is not drawn
     if (g_wn_ours) ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));
@@ -1886,7 +1921,8 @@ void upd_ui_whats_new(uint32_t w, uint32_t h, float scale, bool pad) {
         // the footer's hints, right-aligned: A and what it does where the cursor is (nothing while its item is scrolled
         // away), the right stick Scroll while there is something to scroll, B Close
         const bool a_hint = at != kFirstTry, scrolls = page->ScrollMax.y > 0;
-        const UiTextId a_word = at == kCreditsLink ? UI_MENU_TAB_CREDITS : at == kSkippedLink ? UI_UPD_HINT_SELECT : UI_WN_TRY;
+        const UiTextId a_word = at == kCreditsLink ? UI_MENU_TAB_CREDITS : at == kSkippedLink ? UI_UPD_HINT_SELECT
+                                : at >= 0 ? wn_word(wn_item(wn, at)) : UI_WN_TRY;
         const char *k_a = pad ? "A" : "Enter", *k_b = pad ? "B" : "Esc";
         float hw = 0, g6 = roundf(6 * scale), g22 = roundf(22 * scale);
         if (a_hint) hw += look::cap_width(k_a, scale, pad) + g6 + ImGui::CalcTextSize(menu_text(a_word)).x + g22;
