@@ -75,7 +75,8 @@ The catalog looks inside and asks before it installs anything. It says:
 
 - **An archive with several versions** asks which one you want.
 - **Another version of a mod you have** can update it, or be installed as a separate mod.
-- **A mod the library lists** is recognized, and gets its name and updates from there.
+- **A mod the library lists** is recognized, and gets its name and updates from there. A zip with only the game files of a listed mod is
+  refused, with the name of the mod to install from the catalog.
 - **A mod that isn't in the library** says **Not checked by the mod library**. Install those only from people you trust.
 
 A mod that runs code of its own (a script, a module that draws, or a page) can't be installed from a file, and the catalog says so. It

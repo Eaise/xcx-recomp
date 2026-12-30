@@ -12,7 +12,8 @@ pull request on GitHub.
 | --- | --- |
 | A Lua mod or a `mod.json`, with nothing beside it but its page, pictures, texts and tutorial | **Hosted**: its files go in the library itself. [Do this](#a-hosted-mod). |
 | Has a `romfs` folder, or others the game reads, such as `cheats` or `variants`, and no script or `.wasm` file | **Linked**: the download stays on your own page, such as GameBanana, and the library holds a link to it. [Do this](#a-linked-mod). |
-| Has a script or a `.wasm` file, and one of those folders | The library can't take these. [Share the folder](#without-the-library). |
+| Has a script or a `.wasm` file, and a `romfs` folder too | **Hosted**, with the game files in a zip on your own page. [How the two go together](#a-mod-with-a-script-and-game-files). |
+| Has a script or a `.wasm` file, and folders such as `cheats` or `variants`, but no `romfs` | The library can't take these. [Share the folder](#without-the-library). |
 | Has a `.wasm` file, and none of those folders | **Hosted**, together with its source. [What it needs](#a-mod-with-a-wasm-file). |
 | Has a DLL or SO | The library doesn't take compiled code. [Share the folder](#without-the-library). |
 
@@ -117,6 +118,44 @@ A `.wasm` file is at most 1 MB, with at most 256 KB of code and 32 KB in one fun
 Lua mod can still have a drawing or a page in a `.wasm`. The
 library's check looks at the form of the file, not at whether it works, so try the mod in the game first.
 
+### A mod with a script and game files
+
+One mod can have a script, in Lua or as a `.wasm`, and a `romfs` folder. Its two parts come from two places, and players still install
+it with one press:
+
+- **In the library**, in `mods/<id>/`: `mod.json`, the script, and the page with its texts and pictures.
+- **On your own page**, such as GameBanana: a zip with the `romfs` folder. The library never holds those files.
+
+1. Set up the folder as for [a hosted mod](#a-hosted-mod), without `romfs`. It needs a
+   [`mod.json`, and no `mod.ini`](#a-modjson-instead-of-a-modini). With a `.wasm` file, do
+   [what that needs](#a-mod-with-a-wasm-file) too.
+2. Pack the zip. It can be the whole mod, for players who install it by hand. The game takes `romfs` from it and, from beside it,
+   `minimap`, `mapscreen`, `collectopedia`, `variants` and `art`. It leaves out everything else, a script too: the script that runs is the
+   one in the library. Cheats are left out too.
+3. Upload the zip, and download it again from your page. In the library's folder, run:
+
+   ```text
+   python tools/mod_zip.py path/to/your.zip
+   ```
+
+   It lists what the game takes from the zip, and prints the `sha256=` and `size=` lines for the next step.
+4. Add four lines to `info.ini`. `url` is the address of the file itself, as for [a linked mod](#a-linked-mod):
+
+   ```ini
+   homepage=https://example.com/moonlit-streets
+   url=https://example.com/moonlit-streets/download.zip
+   sha256=the SHA-256 of the zip
+   size=the size of the zip in bytes
+   ```
+
+5. Run `python tools/mod_zip.py <id>`, with your mod's id. It downloads the zip from `url` and compares it with `info.ini`, as a reviewer
+   will.
+6. Run the library's check and open a pull request, as for any hosted mod.
+
+The zip has one `romfs` folder and is at most 1 GB. It can't have a password, or be a RAR or 7z file. If a file name in it has an accent
+and `mod_zip.py` refuses it, pack it again with 7-Zip and the parameter `cu=on`. A mod that can only be downloaded from its page, or that
+comes in several parts, can't be listed this way.
+
 ## A linked mod
 
 1. Pack your mod as a zip, with `mod.json` and the files of its page beside `romfs`:
@@ -134,7 +173,7 @@ library's check looks at the form of the file, not at whether it works, so try t
    and `pictures`. In a zip without `romfs`, such a folder makes the game refuse the whole zip.
    [Which files and folders are taken along](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-json.md#other-files-and-folders).
    A linked mod can't bring a script, a drawing or a page in the game's menu: the game refuses the whole zip, and the library's check
-   doesn't notice.
+   doesn't notice. For one that has these as well, see [a mod with a script and game files](#a-mod-with-a-script-and-game-files).
 2. Upload the zip to your page. Then download it from there, install that file with
    [Install from a file](https://github.com/jmars125/xcx-recomp/blob/master/docs/mod-catalog/installing.md#install-from-a-file) in
    a copy of the game, and [go through the checks](06-test-your-mod.md#a-round-of-checks) once more. This tests the
@@ -203,9 +242,10 @@ The catalog marks a mod that isn't in the library as **Not checked by the mod li
 1. Raise the version in every file that has it: `mod.json`, `mod.ini`, and `version=` of a linked mod.
 2. Write what changed in `CHANGELOG.md`. Players read it on the **Versions** tab.
 3. Keep the id, and the names of settings, values and flags. Saves and settings remember them by name.
-4. In the library, change the files, or the link's `url`, `sha256` and `size`. Run the check and open a pull request.
+4. In the library, change the files. With a new zip, also change its `url`, `sha256` and `size`, in the link or in `info.ini`. Run the check and
+   open a pull request.
 
-For a linked mod, upload the new zip beside the old one, under an address of its own, and leave the old file up until a day or so
+For a mod with a zip, upload the new one beside the old one, under an address of its own, and leave the old file up until a day or so
 after the pull request is merged: until then the library, or a game that is still open, points to it. If your page can only replace
 the file under the same `url`, the game refuses the download from that moment until the library has the new `sha256`.
 
