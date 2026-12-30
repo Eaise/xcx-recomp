@@ -314,7 +314,7 @@ void hint(ImDrawList *dl, float &x, float cy, const char *cap, bool round, UiTex
 // The hint for scrolling a window's notes (notes_scroll): the right stick, or Page Up and Page Down.
 float scroll_hint_width(bool pad, float scale) {
     const float g6 = roundf(6 * scale), word = ImGui::CalcTextSize(menu_text(UI_UPD_HINT_SCROLL)).x + roundf(22 * scale);
-    if (pad) return look::stick_cap_width("R", scale) + g6 + word;
+    if (pad) return look::right_stick_cap_width(scale) + g6 + word;
     return look::cap_width("PgUp", scale, false) + g6 + look::cap_width("PgDn", scale, false) + g6 + word;
 }
 void scroll_hint(ImDrawList *dl, float &x, float cy, bool pad, float scale) {
@@ -324,7 +324,7 @@ void scroll_hint(ImDrawList *dl, float &x, float cy, bool pad, float scale) {
         return;
     }
     const float end = x + scroll_hint_width(pad, scale);
-    x += look::stick_cap(dl, x, cy, "R", scale) + roundf(6 * scale);
+    x += look::right_stick_cap(dl, x, cy, scale) + roundf(6 * scale);
     dl->AddText(ImVec2(x, roundf(cy - ImGui::GetFontSize() * 0.5f)), look::kText, menu_text(UI_UPD_HINT_SCROLL));
     x = end;
 }
@@ -644,7 +644,7 @@ void upd_ui_plate_game(const char *version, float right, float cy, float fs, flo
         const bool shut = coop_couch_guest();   // the split screen's second game: its first one has the windows, so no key here
         const float vw = font->CalcTextSizeA(fs, FLT_MAX, 0, have).x, padx = roundf(10 * scale);
         const float capw = shut ? 0 : roundf(8 * scale) + look::cap_width(cap, scale, pad);
-        const float ph = fmaxf(roundf(fs * 1.55f), roundf(ImGui::GetFontSize() * 1.05f) + roundf(4 * scale));   // room for the cap
+        const float ph = fmaxf(roundf(fs * 1.55f), roundf(ImGui::GetFontSize() * 1.3f) + roundf(2 * scale));   // room for the button's icon
         const ImVec2 a(right - vw - capw - padx, roundf(cy - ph * 0.5f)), b(right + padx, a.y + ph);
         ImVec2 keep = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos(a);
@@ -665,7 +665,7 @@ void upd_ui_plate_game(const char *version, float right, float cy, float fs, flo
     const float dot = roundf(fs * 0.2f), gap = roundf(8 * scale), padx = roundf(10 * scale);
     const float capw = opens ? look::cap_width(cap, scale, pad) : 0;
     const float inner = hw + sw + ww + (live ? gap + dot * 2 : 0) + (opens ? gap + capw : 0);
-    const float ph = fmaxf(roundf(fs * 1.55f), roundf(ImGui::GetFontSize() * 1.05f) + roundf(4 * scale));   // room for the cap
+    const float ph = fmaxf(roundf(fs * 1.55f), roundf(ImGui::GetFontSize() * 1.3f) + roundf(2 * scale));   // room for the button's icon
     const ImVec2 a(right - inner - padx * 2, roundf(cy - ph * 0.5f)), b(right, a.y + ph);
     bool hov = false;
     if (opens) {   // the whole plate is a click target (no nav item: Y is the pad's way)

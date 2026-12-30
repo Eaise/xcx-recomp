@@ -40,6 +40,7 @@ extern "C" {
 #include "ui/catalog_window.h"
 #include "ui/saves_ask.h"
 #include "ui/spoils_panel.h"
+#include "ui/button_caps.h"
 #include "ui/game_font.h"
 #include "ui/ui_pieces.h"
 #include "ui/update_ui.h"
@@ -473,8 +474,8 @@ static int vk_up(const MenuTarget *t) {
     ii.QueueFamily = t->queue_family;
     ii.Queue = t->queue;
     // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows; 32: the font,
-    // the icon sheets and game_font.cpp's 16 button tiles, with room
-    ii.DescriptorPoolSize = 32 + spoils_panel_pool_need() + catalog_covers_pool_need();
+    // the icon sheets and others, with room; and game_font.cpp's button tiles
+    ii.DescriptorPoolSize = 16 + GAME_GLYPH_TILES + spoils_panel_pool_need() + catalog_covers_pool_need();
     ii.MinImageCount = 2;
     ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than gfx_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
@@ -5714,6 +5715,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     if (mod_screen_up()) spoils_panel_tiles();
     look::latch();   // the Menu style of this frame
+    look::button_art(button_cap_draw);
     if (g_style_scale != scale) {
         g_base_scaled = g_base_style;
         g_base_scaled.ScaleAllSizes(scale);
