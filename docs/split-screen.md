@@ -1,7 +1,8 @@
 # Split screen: add a player on this PC
 
 Two players, one screen. Your game moves to the top half, a second game opens on the bottom half, and both join the same
-co-op room. Each player has their own controller, their own character and their own save.
+co-op room. Each player has their own controller, their own character and their own save. Co-op is in alpha: when something
+looks wrong or a game crashes, send us a report with **F1 > Advanced > Make a bug report**.
 
 It runs on Windows for now, and it needs game version 2.0.0. The second game is a full copy of the game, so the PC runs
 two at once.
@@ -66,8 +67,9 @@ at its next start. The game's updates come through the top game only.
 Each half is drawn at half the height set under **Resolution**, in the shape of half the screen, so the two games together
 draw about as many pixels as one did.
 
-The room is for this computer only. How it works inside: `runtime/coop_couch.h`, and the
-[co-op add-on](sim-online/addon.md).
+The room is for this computer only: nothing about the network needs setting up, and friends on other computers can't join
+it. To play with them, see [playing co-op with friends](coop-with-friends.md). How it works inside:
+`runtime/coop_couch.h`, and the [co-op add-on](sim-online/addon.md).
 
 The split screen follows [@m90403's launcher](https://github.com/m90403/xcx-coop-split-screen), which played the story
 with two players on one PC first.
