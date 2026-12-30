@@ -2231,6 +2231,14 @@ static void interrupted(void) {
     CHECK(!held && log_has("has ended after"), "the title: %s", logged);
 }
 
+// The station a record about the character in that entry goes to, when the game's own table says `table`.
+static uint64_t record_goes(unsigned entry, uint64_t table) {
+    Cpu c = {0};
+    c.x[0] = table, c.x[1] = entry;
+    rt_coop_record_station(&c);
+    return c.x[0];
+}
+
 // ---- the owner's companions on another game
 static void joined_room(unsigned self, unsigned others) {      // this game joins the host's room as `self`
     coop_game_room(1, self);
@@ -2270,6 +2278,8 @@ static void companions(void) {
           party.built, logged);
     CHECK(held == 0xe && coop_players_shown() == 2, "held %#x, shown %#x", held, coop_players_shown());
     CHECK(log_has("the companion of station 1's entry 2 stands in party entry 2"), "%s", logged);
+    CHECK(record_goes(1, ~0ull) == 1 && record_goes(2, 3) == 1 && record_goes(0, 2) == 2,
+          "a hit on the host's companion does not go to the host");
     // a companion's object names a story member here: it is the companion's, not another player's
     CHECK(get8(c1 + 0x1d8) == 1 && get8(p1 + 0x1d8) == 3, "the entries the objects were told");
     // a behaviour's movement input is left out for a companion's copy, not for the other player or a Skell
@@ -4127,6 +4137,11 @@ static void facial_crowd(void) {
     unsigned entry = 0;
     for (unsigned e = 1; e < 4; e++) if (stands_in(e) == 2) entry = e;
     CHECK(entry, "nobody stands there");
+    // a hit on it goes to its game, whatever the table by player number has; the other entries keep the table's answer
+    CHECK(record_goes(entry, ~0ull) == 2 && record_goes(entry, 4) == 2, "a hit on station 2's player goes to %llu",
+          (unsigned long long)record_goes(entry, ~0ull));
+    for (unsigned e = 0; e < 6; e++)
+        if (e != entry) CHECK(record_goes(e, ~0ull) == ~0ull && record_goes(e, 1) == 1, "entry %u's records were sent on", e);
     unsigned first = face_built(0xa000, (int)entry);
     for (unsigned i = 0; i < 80; i++) {
         face_built(0x10000 + 0x100 * i, 0);
@@ -4159,6 +4174,7 @@ static void facial_first_pick(void) {
     CHECK(!face.asked, "asked before anyone told a style");
     put8(o + 0x1a5d, (uint8_t)(get8(o + 0x1a5d) + 1)), face_steps(1);
     CHECK(!stands_in(entry), "the character is taken out");
+    CHECK(record_goes(entry, ~0ull) == 2, "its game hears of it no more while it is built again");
     put64(coop_actor(old) + 0x1c8, 0), put64(coop_actor(old) + 0x1d0, 0), face_steps(2);
     coop_facial_loop(face.model[before].ctl);   // and once more right before it goes
     go(old), face_steps(4);

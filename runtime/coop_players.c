@@ -101,6 +101,7 @@ static Scratch *scratch;
 static atomic_int on;                   // a session has begun: the hook looks further
 static uint64_t thread, controller;
 static unsigned own_station, owner_station;
+static atomic_uint stations_in;         // byte e: the station whose game has the character in party entry e; 0: this one, or nobody
 static atomic_uint held_now;            // the entries held, for the main menu's question from any thread
 static Body bodies[BODIES];             // [station] for a player, [STATIONS + entry] for a companion; 0 unused
 #define BODY_EACH(b) for (Body *b = bodies + 1; b < bodies + BODIES; b++)
@@ -173,7 +174,7 @@ int coop_players_register(void) {
 
 static void clear(void) {
     memset(bodies, 0, sizeof bodies);
-    atomic_store(&held_now, 0);
+    atomic_store(&held_now, 0), atomic_store(&stations_in, 0);
     memset(&own, 0, sizeof own);
     memset(&own_skell, 0, sizeof own_skell);
     own_skell_shown = 0;
@@ -677,6 +678,24 @@ int rt_coop_record_publish(Cpu *c) {
     if (!atomic_load_explicit(&on, memory_order_acquire) || thread != plat_thread_id() || !coop_pointer(pool)) return 0;
     coop_call(c, COOP_MAIN(0x457900), pool, 0, 0, 0, 0);
     return 1;
+}
+
+// A record about another game's character (a hit on it, its heal, a reaction, a buff) is applied by that character's game.
+// The game finds the station by the character's party entry in a table it fills by player number (main+0x4465a8, read
+// by main+0x45eb50): in a mission the two are the same. Here the first joined player stands in entry 3 on the owner's
+// game and has number 1, so the table had no station for it, and the game drops such a record (main+0x77724). The
+// answer comes from the entries this file gave out. Any thread may queue a record, so it reads one word the update sets.
+static void stations_set(void) {
+    unsigned in = 0;
+    BODY_EACH(b)
+        if (b->entry && b->entry < ENTRIES && (b->state == BUILDING || b->state == SHOWN))
+            in |= (b->from ? owner_station : b->station) << 8 * b->entry;
+    atomic_store_explicit(&stations_in, in, memory_order_release);
+}
+void rt_coop_record_station(Cpu *c) {
+    uint32_t entry = (uint32_t)c->x[1];
+    unsigned station = entry < ENTRIES ? atomic_load_explicit(&stations_in, memory_order_acquire) >> 8 * entry & 0xff : 0;
+    if (station) c->x[0] = station;
 }
 
 void coop_players_join(unsigned station) {
@@ -1587,6 +1606,7 @@ void coop_players_update(Cpu *c, uint64_t actor) {
         if (b->state != AWAY) step(c, b);
         if (b->state == SHOWN) level_follow(c, b);
     }
+    stations_set();
     skells_update(c);
     // after the players have taken their entries, so that an entry a player takes is not shown as a companion first
     if (own_station == owner_station) companions_update(c);

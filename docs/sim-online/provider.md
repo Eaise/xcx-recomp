@@ -70,6 +70,7 @@ value as it is then.
 | 0x3bb5f0, 0x3bbe90 | build a session around the library's backend, as host or joining | the same building steps around ours |
 | 0x4df2a0 | the online service's configuration | an answer during our own start |
 | 0x3b5fbc | "is the network there?" | yes for our session |
+| 0x820ec | which station a record about another game's character goes to, looked up by player number | the call, then `rt_coop_record_station`: the station whose character stands in that party entry ([enemies.md](enemies.md)) |
 | 0x1017e50, 0x1017ce0, 0xbef940 | a messaging topic's allocator, subscribe and publish | answered for our topic |
 | 0x43ebbc | the step after a player's object was read | the player gets its party entry; left out until the entry is ready |
 | 0x44663c, 0x446664 | a station left: its character and Skell are looked up by party entry, to be removed | the lookup gets a number without an entry |
