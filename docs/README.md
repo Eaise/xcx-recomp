@@ -24,14 +24,14 @@ gear and habits. They log in and out through the day, get stronger over the week
 with you. It all runs on your own computer, with no internet connection, in the game's own menus. It's off by
 default: set **Online mode** to **Simulated** on the F1 menu's Game tab to try it (it needs game version 2.0.0).
 
-### Co-op
+### Co-op *(alpha)*
 
 Explore Mira with your friends: up to four players meet in one world and fight side by side, each with their own character
-and save. Play [with friends on other computers](coop-with-friends.md), over a VPN or the internet, or with
+and save. Play [with friends on other computers](coop-with-friends.md), at home or over the internet, or with
 [two players on one PC](split-screen.md) in split screen (Windows).
 
-Co-op is still being worked on. It works beside simulated online, so you can play with friends, among the simulated
-BLADEs, or both.
+It's an early version: try it, and send us a report when something breaks. It works beside simulated online, so you can
+play with friends, among the simulated BLADEs, or both.
 
 ## Notable features
 
@@ -104,7 +104,7 @@ All nine are off until you turn them on in the [Mod Catalog](mod-catalog.md) (F1
 | [Tested systems](tested-systems.md) | what the game needs, the frame rates players get, and how to add yours |
 | [Installer](installer.md) | how XCX-Setup builds the game from your own copy |
 | [Controls](controls.md) | gamepad, keyboard and mouse, and which button confirms |
-| [Co-op with friends](coop-with-friends.md) | getting two or more computers into one room |
+| [Co-op with friends](coop-with-friends.md) | two to four computers in one room, at home or over the internet, and what to try when a friend can't join |
 | [Split screen](split-screen.md) | two players on one Windows PC: a second game on the bottom half, with its own controller and save |
 | [Command line](command-line.md) | options for `xcx.exe` and XCX-Setup, for launchers and shortcuts |
 | [Steam Deck](steam-deck.md) | the best way to set it up on the Deck, and using mods there |

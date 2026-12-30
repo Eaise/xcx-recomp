@@ -25,7 +25,7 @@ Report problems as issues, following [CONTRIBUTING.md](CONTRIBUTING.md). Ideas a
 - Settings menu (F1) and performance overlay (F10)
 - Mods from inside the game: the [Mod Catalog](docs/mod-catalog.md) installs them, updates them and turns them on and off, and nine come with the game
 - [Simulated online](docs/sim-online/README.md): squads, squad tasks and the Player List with no server
-- [Co-op with friends](docs/coop-with-friends.md) on other computers, or in [split screen](docs/split-screen.md) on one Windows PC. It is still being worked on
+- [Co-op with friends](docs/coop-with-friends.md) on other computers, or in [split screen](docs/split-screen.md) on one Windows PC (alpha)
 - [Ultrawide](docs/ultrawide.md) and other screen shapes
 - [Updates from inside the game](docs/in-game-updates.md)
 - HDR10 output with peak, game and HUD brightness settings
