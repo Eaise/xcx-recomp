@@ -249,7 +249,9 @@ extern "C" void menu_event_text(const char *utf8) {
 // The device the player last pressed something on: the button caps of the tab band and the footer show its buttons (a
 // pad's) or keys. ImGui's own NavInputSource changes only on cursor moves, not on L / R.
 static bool g_pad_last;
+static bool g_mouse_last;   // the last press outside a pad was a mouse button, not a key
 extern "C" int menu_pad_last(void) { return g_pad_last; }
+extern "C" int menu_mouse_last(void) { return g_mouse_last && !g_pad_last; }
 
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
@@ -261,9 +263,9 @@ static void drain_events(ImGuiIO &io) {
     for (int i = 0; i < n; i++) {
         const Ev &e = q[i];
         switch (e.type) {
-        case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); if (e.b) g_pad_last = false; break;
+        case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); if (e.b) g_pad_last = g_mouse_last = false; break;
         case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
-        case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false; break;
+        case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false, g_mouse_last = true; break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
         case EV_FOCUS:
             io.AddFocusEvent(e.a != 0);
