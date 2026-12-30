@@ -145,8 +145,8 @@ rebuild of some minutes.
 - **Shaders**: with "Prepare shaders" set to now, the staged build prepares its shader seed as "background" instead,
   so the new version translates its shaders at its first start while you play; the swap stays a matter of seconds.
 - **Room**: the build takes the room of a second game build (several GB) in `update/staged/` until the swap, and the
-  replaced version stays in `update/previous/` afterwards. `update/staged/` also stays after **Don't install** or
-  **Skip this version**, until the next update replaces it.
+  replaced version stays in `update/previous/` afterwards. `update/staged/` also stays after **Don't install**,
+  **Skip this version** or turning **Offer test builds** off, until the next update replaces it.
 - No background build with **Check for updates** off (the package then waits, as above) or under RecompLauncher.
 
 ## Going back
