@@ -86,6 +86,12 @@ request into `release-X.Y`.
   what its person built since the last minor, then `python tools/credits.py --sort`, which puts the contributors with
   the most commits first and updates the README. It also prints commits whose address belongs to no GitHub
   account: a contributor's need a line in the script's `NO_ACCOUNT`.
+  What's new has its own list of who did what in this release, the `person:` blocks of `changelog/highlights.md`
+  ([changelog/README.md](../changelog/README.md)). Before each candidate and the release, ahead of `--release`, give
+  everyone credited a block and run `python tools/gather_changelog.py --sort-people` with the tag of the release before
+  this one (`v0.2.1` for 0.3.0): the most commits since then come first, collaborators and
+  contributors in one list. Run it with the release branch checked out once there is one: it counts that branch's
+  commits then, and `master`'s from any other.
 - **Patch:** tested and released as its fixes call for: an urgent fix goes out as soon as it is tested, others wait
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.
