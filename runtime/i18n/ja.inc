@@ -225,7 +225,7 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "シミュレーション：サーバーなしのオンラインプレイ。メインメニューの「オンライン接続」で、このパソコンの中だけにいるスコードに参加します。オフ：元のままのオンライン機能で、接続はできません。協力プレイ（実際のプレイヤーと遊ぶ）とハイブリッド（所属ユニオンはシミュレーション、フレンドとプライベートスコードは実際のプレイヤー）は協力アドオンを使います。「近日公開」と表示されている間はシミュレーションとして動作します。オフからの変更とタイトル画面での変更はすぐに反映され、それ以外は後で反映されます（時期はこの行に表示）。",
     [UI_MENU_ONLINE_OFF] = "オフ",
     [UI_MENU_ONLINE_SIMULATED] = "シミュレーション",
-    [UI_MENU_ONLINE_COOP] = "協力プレイ",
+    [UI_MENU_ONLINE_COOP] = "協力プレイ", [UI_MENU_ONLINE_COOP_ALPHA] = "協力プレイ（α版）",
     [UI_MENU_ONLINE_HYBRID] = "ハイブリッド",
     [UI_MENU_ONLINE_SOON] = "近日公開",
     [UI_MENU_ONLINE_PENDING] = "タイトル画面で反映されます",

@@ -40,6 +40,7 @@ extern "C" {
 #include "ui/catalog_window.h"
 #include "ui/saves_ask.h"
 #include "ui/spoils_panel.h"
+#include "ui/button_caps.h"
 #include "ui/game_font.h"
 #include "ui/ui_pieces.h"
 #include "ui/update_ui.h"
@@ -89,6 +90,7 @@ extern "C" {
 #include "screenshot.h"
 #include "ui/menu.h"
 #include "ui_text.h"
+#include "update_check.h"
 #include "shader_prepare.h"
 #include "mod_events.h"
 #include "game_field.h"
@@ -247,7 +249,9 @@ extern "C" void menu_event_text(const char *utf8) {
 // The device the player last pressed something on: the button caps of the tab band and the footer show its buttons (a
 // pad's) or keys. ImGui's own NavInputSource changes only on cursor moves, not on L / R.
 static bool g_pad_last;
+static bool g_mouse_last;   // the last press outside a pad was a mouse button, not a key
 extern "C" int menu_pad_last(void) { return g_pad_last; }
+extern "C" int menu_mouse_last(void) { return g_mouse_last && !g_pad_last; }
 
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
@@ -259,9 +263,9 @@ static void drain_events(ImGuiIO &io) {
     for (int i = 0; i < n; i++) {
         const Ev &e = q[i];
         switch (e.type) {
-        case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); if (e.b) g_pad_last = false; break;
+        case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); if (e.b) g_pad_last = g_mouse_last = false; break;
         case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
-        case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false; break;
+        case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); if (e.b) g_pad_last = false, g_mouse_last = true; break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
         case EV_FOCUS:
             io.AddFocusEvent(e.a != 0);
@@ -331,6 +335,7 @@ static void pad_events(ImGuiIO &io, int reset) {
         static InputMap map;
         input_glyph_snapshot(&source, &family, &layout, &map);
         g_pad_last = source == GLYPH_SOURCE_PAD;
+        g_mouse_last = false;   // a key or a pad opens the menu, never the mouse; that press does not come through here
         return;
     }
     for (const auto &k : pad_keys) {
@@ -473,8 +478,8 @@ static int vk_up(const MenuTarget *t) {
     ii.QueueFamily = t->queue_family;
     ii.Queue = t->queue;
     // the panel's frame pieces take a set each, and so does a cover of the mod catalog when its card first shows; 32: the font,
-    // the icon sheets and game_font.cpp's 16 button tiles, with room
-    ii.DescriptorPoolSize = 32 + spoils_panel_pool_need() + catalog_covers_pool_need();
+    // the icon sheets and others, with room; and game_font.cpp's button tiles
+    ii.DescriptorPoolSize = 16 + GAME_GLYPH_TILES + spoils_panel_pool_need() + catalog_covers_pool_need();
     ii.MinImageCount = 2;
     ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than gfx_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
@@ -1269,9 +1274,13 @@ static void tab_game(float scale) {
         // online_route_apply).
         static const char *const mode_values[] = {"off", "simulated", "coop", "hybrid"};
         const char *mode_names[] = {menu_text(UI_MENU_ONLINE_OFF), menu_text(UI_MENU_ONLINE_SIMULATED),
-                                    menu_text(UI_MENU_ONLINE_COOP), menu_text(UI_MENU_ONLINE_HYBRID)};
+                                    menu_text(UI_MENU_ONLINE_COOP_ALPHA), menu_text(UI_MENU_ONLINE_HYBRID)};
+        // the credit line names co-op without the alpha
+        const char *credit_names[] = {mode_names[0], mode_names[1], menu_text(UI_MENU_ONLINE_COOP), mode_names[3]};
         int mode_cur = online_mode_setting();   // as the row says (sim_online_apply takes it in the run)
-        const char *soon = mode_cur >= 2 && !online_coop_available() ? menu_text(UI_MENU_ONLINE_SOON) : nullptr;
+        // the line under the value: co-op is an alpha, or not there at all
+        const char *soon = mode_cur < ONLINE_COOP ? nullptr
+                                                  : menu_text(online_coop_available() ? UI_MENU_ONLINE_ALPHA : UI_MENU_ONLINE_SOON);
         unsigned kept_out = 0;   // the modes a mod that runs is not for, while there is an add-on to run them
         for (int m = ONLINE_OFF; online_coop_available() && m <= ONLINE_HYBRID; m++) kept_out |= (unsigned)online_kept_out(m) << m;
         if (kept_out >> mode_cur & 1) soon = menu_text(UI_CAT_KEPT_OUT);
@@ -1280,6 +1289,7 @@ static void tab_game(float scale) {
         if (int p = sim_online_pending()) soon = menu_text(p == 2 ? UI_MENU_ONLINE_RESTART : UI_MENU_ONLINE_PENDING);
         if (!sim_online_available()) opt_disable_next(UI_MENU_NEEDS_GAME_200);
         else if (kept_out) opt_choice_disabled_next(kept_out, menu_text(UI_CAT_KEPT_OUT));
+        opt_choice_credit_names_next(credit_names);
         opt_choice_list("XCX_ONLINE_MODE", UI_MENU_SIM_ONLINE, mode_values, mode_names, 4, UI_MENU_SIM_ONLINE_DESC,
                         mode_cur, soon);
         // The simulated online rows below follow the mode chosen in the row above (grayed, not hidden): Off has no
@@ -1332,6 +1342,9 @@ static void tab_game(float scale) {
     static const char *const upd_values[] = {"daily", "off"};
     const char *upd_names[] = {menu_text(UI_UPD_DAILY), menu_text(UI_MENU_OFF)};
     opt_choice_list("XCX_UPDATE_CHECK", UI_UPD_CHECK, upd_values, upd_names, 2, UI_UPD_CHECK_DESC);
+    if (upd_ui_launcher()) opt_disable_next(coop_couch_guest() ? UI_COUCH_UPDATES : UI_UPD_LAUNCHER_NOTE);
+    else if (upd_check_off()) opt_disable_next(UI_UPD_ST_OFF);
+    opt_toggle("XCX_UPDATE_TEST_BUILDS", UI_UPD_TESTS, UI_UPD_TESTS_DESC);
     opt_toggle("XCX_WHATS_NEW", UI_WN_ROW, UI_WN_ROW_DESC);   // What's new after an update: also under the launcher
     opt_end();
     stats_window(stats, total, session);
@@ -1608,23 +1621,39 @@ static int ctl_page_of(const char *key) {
     return -1;
 }
 
-// The panes' pictures, lines only, 150 x 100 units at p, k pixels a unit.
+// The panes' pictures, lines and dots, 150 x 100 units at p, k pixels a unit.
 static void ctl_art(ImDrawList *dl, ImVec2 p, float k, bool pad, ImU32 col) {
     auto at = [&](float x, float y) { return ImVec2(p.x + x * k, p.y + y * k); };
     float th = 2.4f * k;
     if (pad) {
-        dl->PathLineTo(at(40, 22));
-        dl->PathLineTo(at(110, 22));
-        dl->PathBezierCubicCurveTo(at(132, 22), at(142, 80), at(130, 86));
-        dl->PathBezierCubicCurveTo(at(118, 91), at(108, 68), at(98, 68));
-        dl->PathLineTo(at(52, 68));
-        dl->PathBezierCubicCurveTo(at(42, 68), at(32, 91), at(20, 86));
-        dl->PathBezierCubicCurveTo(at(8, 80), at(18, 22), at(40, 22));
+        // the outline, clockwise from the top edge's right end; the left half mirrors the right one. It must not end on
+        // the point it starts from: ImGui draws a closed line twice as thick there.
+        dl->PathLineTo(at(92, 17));
+        dl->PathBezierCubicCurveTo(at(97, 17), at(99, 14), at(106, 14));
+        dl->PathBezierCubicCurveTo(at(120, 14), at(129, 21), at(132, 35));
+        dl->PathBezierCubicCurveTo(at(135, 50), at(142, 68), at(142, 80));
+        dl->PathBezierCubicCurveTo(at(142, 94), at(129, 96), at(121, 86));
+        dl->PathBezierCubicCurveTo(at(114, 77), at(109, 72), at(99, 72));
+        dl->PathLineTo(at(51, 72));
+        dl->PathBezierCubicCurveTo(at(41, 72), at(36, 77), at(29, 86));
+        dl->PathBezierCubicCurveTo(at(21, 96), at(8, 94), at(8, 80));
+        dl->PathBezierCubicCurveTo(at(8, 68), at(15, 50), at(18, 35));
+        dl->PathBezierCubicCurveTo(at(21, 21), at(30, 14), at(44, 14));
+        dl->PathBezierCubicCurveTo(at(51, 14), at(53, 17), at(58, 17));
         dl->PathStroke(col, ImDrawFlags_Closed, th);
-        dl->AddCircle(at(50, 44), 8 * k, col, 32, th);
-        dl->AddCircle(at(92, 54), 8 * k, col, 32, th);
-        for (int i = 0; i < 4; i++)
-            dl->AddCircleFilled(at(108 + (i == 1 ? 6.0f : i == 3 ? -6.0f : 0), 39 + (i == 0 ? -6.0f : i == 2 ? 6.0f : 0)), 2.2f * k, col);
+        for (ImVec2 stick : {at(44, 36), at(91, 56)}) {
+            dl->AddCircle(stick, 8.5f * k, col, 32, th);
+            dl->AddCircleFilled(stick, 3.8f * k, col);
+        }
+        // the D-pad: a cross, 7 from the middle to each end, 4.8 wide
+        static const ImVec2 cross[] = {{-2.4f, -7}, {2.4f, -7}, {2.4f, -2.4f}, {7, -2.4f}, {7, 2.4f}, {2.4f, 2.4f},
+                                       {2.4f, 7}, {-2.4f, 7}, {-2.4f, 2.4f}, {-7, 2.4f}, {-7, -2.4f}, {-2.4f, -2.4f}};
+        for (const ImVec2 &c : cross) dl->PathLineTo(at(59 + c.x, 56 + c.y));
+        dl->PathStroke(col, ImDrawFlags_Closed, 2.0f * k);
+        static const ImVec2 face[] = {{0, -7.2f}, {7.2f, 0}, {0, 7.2f}, {-7.2f, 0}};
+        for (const ImVec2 &c : face) dl->AddCircleFilled(at(106 + c.x, 36 + c.y), 2.8f * k, col);
+        dl->AddCircleFilled(at(68, 33), 1.6f * k, col);   // Minus and Plus
+        dl->AddCircleFilled(at(82, 33), 1.6f * k, col);
         return;
     }
     dl->AddRect(at(6, 30), at(102, 76), col, 5 * k, 0, th);
@@ -2544,7 +2573,7 @@ static uint64_t g_registered_epoch;
 static char g_registered_owner[65];
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
-// One step of looking for a setting's row on every tab, the open one first (the plan's focus step, What's new's Try it).
+// One step of looking for a setting's or button's row on every tab, the open one first (the plan's focus step, What's new's Try it).
 // *tries 0 starts a search (and remembers the tab in *start); call again once the tab it asked for has drawn. Returns 1
 // when the row was drawn (it has the cursor), -1 when no tab has it (back on the tab it started on), 0 while looking.
 static int focus_row_step(const char *key, int *tries, int *start) {
@@ -5582,7 +5611,7 @@ static void deck_tip_draw(float scale, float w, float h, bool open) {
                 wrap);
 }
 
-// What's new's Try it (ui/update_ui.cpp): F1 goes to that setting's row, on whichever tab has it (focus_row_step, a few
+// What's new's Try it (ui/update_ui.cpp): F1 goes to that setting's or button's row, on whichever tab has it (focus_row_step, a few
 // frames a tab). A row no tab draws (a setting another platform or Menu style hides) is given up on with a log line,
 // and F1 goes back to the tab it was on.
 static struct {
@@ -5709,6 +5738,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     if (mod_screen_up()) spoils_panel_tiles();
     look::latch();   // the Menu style of this frame
+    look::button_art(button_cap_draw);
     if (g_style_scale != scale) {
         g_base_scaled = g_base_style;
         g_base_scaled.ScaleAllSizes(scale);

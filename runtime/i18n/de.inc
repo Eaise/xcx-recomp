@@ -232,7 +232,7 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_SIM_ONLINE_DESC] = "Simuliert: Online-Spiel ohne Server. „Server-Verbindung herstellen“ (Online im Hauptmenü) führt in einen Trupp, der nur auf diesem Computer existiert. Aus: das Online-Spiel im Originalzustand, das keine Verbindung herstellen kann. Co-op (mit echten Spielern) und Hybrid (deine Division simuliert, Freunde und private Trupps echt) nutzen das Koop-Add-on; solange hier „Kommt bald“ steht, laufen sie als Simuliert. Von Aus oder am Titelbildschirm gelten Änderungen sofort, sonst später (die Zeile sagt, wann).",
     [UI_MENU_ONLINE_OFF] = "Aus",
     [UI_MENU_ONLINE_SIMULATED] = "Simuliert",
-    [UI_MENU_ONLINE_COOP] = "Co-op",
+    [UI_MENU_ONLINE_COOP] = "Co-op", [UI_MENU_ONLINE_COOP_ALPHA] = "Co-op (Alpha)",
     [UI_MENU_ONLINE_HYBRID] = "Hybrid",
     [UI_MENU_ONLINE_SOON] = "Kommt bald",
     [UI_MENU_ONLINE_PENDING] = "Gilt ab dem Titelbildschirm",

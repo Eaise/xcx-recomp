@@ -75,9 +75,26 @@ request into `release-X.Y`.
 - **Minor:** a test build (tag `test-X.Y.0-rc1`, its packages published by hand as a pre-release) goes out about
   three days before the release, with a list of the changes to Setup, saves and start-up for the maintainer to look
   over. A real bug found in it is fixed on `master` and copied over as above, followed by the next candidate (`rc2`).
+  `VERSION` names the candidate (`X.Y.0-rc1`), and is `X.Y.0` again for the release: the game compares these to offer
+  a tester the next candidate and then the release, and to offer candidates to players with **Offer test builds** on
+  ([in-game-updates.md](in-game-updates.md#what-is-sent)). For that the tag has to be `test-` and the version (the
+  Release workflow refuses any other candidate tag), and the three packages attached to the pre-release page.
+  Before each candidate's tag, run `python tools/gather_changelog.py --release X.Y.0-rcN` on the release branch and
+  commit the result: its packages then carry its own What's new. It deletes no changelog files. Take the section of the
+  candidate before out of `CHANGELOG.md` by hand, so only the newest one repeats these lines.
+  Before the first candidate, bring the Credits tab up to date on `master`: each line of `runtime/credits.inc` against
+  what its person built since the last minor, then `python tools/credits.py --sort`, which puts the contributors with
+  the most commits first and updates the README. It also prints commits whose address belongs to no GitHub
+  account: a contributor's need a line in the script's `NO_ACCOUNT`.
+  What's new has its own list of who did what in this release, the `person:` blocks of `changelog/highlights.md`
+  ([changelog/README.md](../changelog/README.md)). Before each candidate and the release, ahead of `--release`, give
+  everyone credited a block and run `python tools/gather_changelog.py --sort-people` with the tag of the release before
+  this one (`v0.2.1` for 0.3.0): the most commits since then come first, collaborators and
+  contributors in one list. Run it with the release branch checked out once there is one: it counts that branch's
+  commits then, and `master`'s from any other.
 - **Patch:** tested and released as its fixes call for: an urgent fix goes out as soon as it is tested, others wait
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.
 
-Any fix in `runtime/` or in the build tools Setup ships makes players rebuild the game when they update (Setup's
-compile step is keyed on them), so gather fixes that can wait into one patch rather than releasing each on its own.
+Every release makes players rebuild the game when they update (Setup's compile step is keyed on `VERSION`, `runtime/`
+and the build tools Setup ships), so gather fixes that can wait into one patch rather than releasing each on its own.

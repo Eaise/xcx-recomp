@@ -33,8 +33,8 @@ area: Graphics
 
 ## Highlights
 
-What a release shows on the New features tab of the game's "What's new" window is in one file here,
-`changelog/highlights.md`. Whoever makes the release writes it by hand, for players: a theme like co-op is one card,
+What a release shows in the game's "What's new" window beside its changes (the New features tab, what each person did, the
+lines for modders) is in one file here, `changelog/highlights.md`. Whoever makes the release writes it by hand, for players: a theme like co-op is one card,
 however many pull requests it took. The release's new mods get into the window by themselves (below).
 
 ```
@@ -53,7 +53,15 @@ Thirty of them, ten to a page
 mod: Quiet Nights
 opens: mod:quiet-nights
 by: ExampleDev
+category: battle
 Fewer enemies on the roads after dark.
+
+person: ExampleDev
+The Bloom setting, and rain that no longer flickers.
+
+modders: A mod can have a page of its own in the Mod Catalog.
+
+hide: 412 415b
 ```
 
 | Block | How many | Its text | Shown as |
@@ -61,7 +69,9 @@ Fewer enemies on the roads after dark.
 | `notice: <title>` | 1 | 400 characters | a strip at the top, for something every player should know; no button |
 | `card: <title>` | 3 | 200 characters | a large card |
 | `also: <title>` | any number | 80 characters | a small item under the cards; list every feature |
-| `mod: <name>` | any number | 80 characters | a mod from the library on the New mods tab |
+| `mod: <name>` | any number | 80 characters | a mod on the New mods tab, before those listed by themselves |
+| `person: <GitHub name>` | any number, one each | 500 characters | what a contributor did, on the Credits tab |
+| `modders: <line>` | any number | one line of 160 characters | a line under "For contributors and modders", the end of Every change |
 
 - Every block is optional, and so is the file: without it the window shows the contributors and the lines by area.
 - The text goes under the title, on one line or several. A title has at most 60 characters.
@@ -70,11 +80,32 @@ Fewer enemies on the roads after dark.
   show leaves the button with nowhere to go on the others.
 - `opens: <window>` in its place gives it a button that opens a window: `catalog` for the Mod Catalog, or on a large card
   `mod:<id>` for a mod's page in it. A game without that window shows the item with no button.
-- **New mods** are not written here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
+- `opens: split-screen` gives it Try it, which opens the F1 menu on *Add a player on this PC* without pressing it. That row is a
+  button, not a setting, so `setting:` can't name it.
+- **New mods** need no writing here. `--release` lists the mods that ship with the game (`tools/data/builtin-mods/`) and that
   no earlier release here lists, with the name, line and author from their own files; mods that are only shared code
   (`"library": true`) stay out. A `mod:` block adds one that players get from the library; it needs `opens: mod:<id>` and
-  `by: <author>` before its text. A block for a mod that ships replaces the words of its own files. The run without
+  `by: <author>` before its text. A block for a mod that ships replaces the English words of its own files; its words in
+  other languages stay as they are (a new name doesn't reach them), and so does its picture. Mods with a block come first, in the order they have here, then the others by name:
+  to choose the order, give each its block. `category:` before its text gives one or two of the Mod Catalog's categories
+  (`runtime/mod_catalog_category.c`), which its card shows; a mod that ships has them from its own files. The run without
   `--release` prints the names it would list.
+- `person: <GitHub name>` sums up what someone did in this release, for players: what is better because of them, not a list of
+  pull requests. The name is one that a changelog line of the release credits, spelled as there. Someone who goes by another name
+  (`runtime/credits.inc`) is still written by their GitHub name here; the notes show the other. Give everyone credited a
+  line: the run without `--release` names those who have none. The tab lists them in the order
+  they have here, who contributed the most first: `python tools/gather_changelog.py --sort-people v0.3.0` puts the blocks in that
+  order, by commits since the release before this one: those on the release branch when it is the one checked out, else on `master`
+  (as pushed to GitHub). Collaborators and contributors are one list here,
+  unlike on the F1 menu's Credits tab. Run it again before each candidate and the release. Those
+  without a line follow, by how many changelog lines credit them.
+- `modders: <line>` is for something in the release that is good to know for people who make mods or work on the
+  project: a new way to build a mod, a check, shorter waits. The lines keep their order and show in the window only; the
+  release page has its own section ("For contributors", below).
+- `hide: <numbers>` leaves changes out of the window's **Every change** tab: `412` all lines of `412.md`, `415a` or `415b`
+  only its first or second. It is for lines a player gains nothing from, such as a fix to something that is itself new
+  in the release. They stay on the release page and in `CHANGELOG.md`, and their authors among the contributors. It can
+  be written more than once, between blocks.
 - The notes of a release that is out are never edited to keep these buttons working. When a later change removes or renames
   a setting, the game shows the old item without its button.
 - `python tools/gather_changelog.py --check` checks the file and the texts of every mod that ships, and so does CI. `--release` writes it into
@@ -99,7 +130,7 @@ player who skips a release can still read what it brought. They start with 0.3.0
 its file to `master` with the merge back; a release candidate leaves none.
 
 `release-notes.json` holds the version, the highlights, the new mods, the lines by area without numbers and credits, and everyone
-credited with `by <name>` once, by name. Commit it with the release: the packages built from the release tag carry it,
+credited with `by <name>` once, who contributed the most first. Commit it with the release or candidate: the packages built from its tag carry it,
 and Setup turns it into `whats-new.json` in the game folder ([docs/installer.md](../docs/installer.md), "Making a
 release").
 
@@ -157,6 +188,5 @@ CI checks every file in this folder through `tests/changelog_test.py`, so a malf
 for a wrong closing bracket the error shows the one to type.
 `--release` refuses a version `CHANGELOG.md` already has, and changes nothing when any file is malformed.
 
-The output is a starting point: edit it on the release page as needed. Before publishing, read the release's credited
-names against the Credits tab (`runtime/credits.inc`): a line that no longer covers what its person built is worth a
-word with them.
+The output is a starting point: edit it on the release page as needed. The Credits tab (`runtime/credits.inc`) is
+brought up to date before the first candidate, as it is part of the game ([docs/releasing.md](../docs/releasing.md)).

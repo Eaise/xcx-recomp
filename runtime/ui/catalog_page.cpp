@@ -2208,17 +2208,17 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         if (g_pad && large) h[n++] = {"R3", "", menu_text(UI_CAT_P_HINT_FULL)};
     };
     if (g_remove_ask) {
-        h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
+        h[n++] = {"Left/Right", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
         h[n++] = {"A", "Enter", menu_text(g_remove_sel ? UI_MODS_REMOVE : UI_CAT_NO)};
     } else if (g_at != AT_BODY && !above_page()) {   // on the tabs, or on the action bar
         int items[5];
         const int many = bar_items(r, b, items);
         if (g_at == AT_TABS) {
-            h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_TABS)};
+            h[n++] = {"Left/Right", "Left/Right", menu_text(UI_CAT_P_HINT_TABS)};
             a_hint();
             x_hint();
         } else {
-            if (many > 1) h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
+            if (many > 1) h[n++] = {"Left/Right", "Left/Right", menu_text(UI_CAT_P_HINT_CHOOSE)};
             if (g_bar_at == BAR_ACTION) a_hint();
             else if (many) h[n++] = {"A", "Enter", menu_text(g_bar_at == BAR_PAGE ? UI_CAT_JOB_OPEN_PAGE : g_bar_at == BAR_X ? b.x == X_OPEN ? UI_CAT_JOB_OPEN_PAGE : UI_CAT_GET_COPY : g_bar_at == BAR_REMOVE ? UI_MODS_REMOVE
                                                              : (r->flags & CAT_F_PARTS) ? UI_CAT_PN_HINT_WHOLE : UI_CAT_PAGE_HINT_ON_OFF)};
@@ -2226,7 +2226,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         }
         pane_hints();
     } else if (g_right) {   // the right pane's own
-        if (pictures && !g_right_item) h[n++] = {"L/R", "Left/Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
+        if (pictures && !g_right_item) h[n++] = {"Left/Right", "Left/Right", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         else if (pictures && g_pad) h[n++] = {"RS", "", menu_text(UI_CAT_MEDIA_HINT_PICTURES)};
         if (g_right_item && g_right_opens) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_OPEN)};
         else if (!g_right_item && large) h[n++] = {"A", "Enter", menu_text(UI_CAT_P_HINT_FULL)};
@@ -2248,7 +2248,7 @@ int catalog_page_hints(kit::Hint *out, int cap) {
         if (has_tutorial(r) && !(b.remove && g_pad)) h[n++] = {"Y", "H", menu_text(UI_CAT_PAGE_HINT_SHOW_ME)};
         pane_hints();
         if (g_tab != TAB_SETTINGS) h[n++] = {"LS", "PgUp/PgDn", menu_text(UI_CAT_P_HINT_SCROLL)};
-        if (g_tab == TAB_OVERVIEW && catalog_readme_jumps()) h[n++] = {"UP/DOWN", "Up/Down", menu_text(UI_CAT_P_HINT_SECTIONS)};
+        if (g_tab == TAB_OVERVIEW && catalog_readme_jumps()) h[n++] = {"Up/Down", "Up/Down", menu_text(UI_CAT_P_HINT_SECTIONS)};
         static char more_by[160];
         if (author_mods(r->author) > 1) {   // as long as the author's name, and a click on the byline does it too
             snprintf(more_by, sizeof more_by, menu_text(UI_CAT_P_HINT_MORE_BY), r->author);

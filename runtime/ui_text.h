@@ -68,7 +68,7 @@ typedef enum {
     UI_MENU_WATER_REFL, UI_MENU_WATER_REFL_DESC, UI_MENU_WATER_REFL_INLAND, UI_MENU_WATER_REFL_ALL,   // Effects: Water reflections (Off / Lakes and rivers / All water)
     UI_MENU_SIM_ONLINE_GROUP,  // group heading over the Game tab's simulated online rows
     UI_MENU_SIM_ONLINE, UI_MENU_SIM_ONLINE_DESC,   // the Online mode row
-    UI_MENU_ONLINE_OFF, UI_MENU_ONLINE_SIMULATED, UI_MENU_ONLINE_COOP, UI_MENU_ONLINE_HYBRID, UI_MENU_ONLINE_SOON, UI_MENU_ONLINE_PENDING, UI_MENU_ONLINE_RESTART,
+    UI_MENU_ONLINE_OFF, UI_MENU_ONLINE_SIMULATED, UI_MENU_ONLINE_COOP, UI_MENU_ONLINE_COOP_ALPHA, UI_MENU_ONLINE_HYBRID, UI_MENU_ONLINE_SOON, UI_MENU_ONLINE_ALPHA, UI_MENU_ONLINE_PENDING, UI_MENU_ONLINE_RESTART,
     UI_MENU_SIM_ACTIVITY, UI_MENU_SIM_ACTIVITY_DESC, UI_MENU_SIM_ACTIVITY_QUIET, UI_MENU_SIM_ACTIVITY_STEADY,
     UI_MENU_SIM_ACTIVITY_LIVELY, UI_MENU_SIM_ACTIVITY_OFF, UI_MENU_SIM_COOP_NOTE,
     UI_MENU_COOP_PLAYERS, UI_MENU_COOP_PLAYERS_DESC, UI_MENU_COOP_PLAYERS_NOTE,
@@ -429,7 +429,7 @@ typedef enum {
     UI_UPD_NO_NOTES,
     UI_UPD_IMPORTANT_NOTE,    // "%s fixes an important problem": %s the newest release since yours marked critical
     UI_UPD_HINT_SELECT, UI_UPD_HINT_CLOSE, UI_UPD_HINT_SCROLL,
-    UI_UPD_GROUP, UI_UPD_CHECK, UI_UPD_CHECK_DESC, UI_UPD_DAILY, UI_UPD_LAUNCHER_NOTE,
+    UI_UPD_GROUP, UI_UPD_CHECK, UI_UPD_CHECK_DESC, UI_UPD_DAILY, UI_UPD_LAUNCHER_NOTE, UI_UPD_TESTS, UI_UPD_TESTS_DESC,
     // the update window's download and switch (runtime/update_get.c)
     UI_UPD_GET, UI_UPD_GET_AGAIN,   // the Update button; after a failure
     UI_UPD_DOWNLOADING,       // "Downloading: %.0f of %.0f MB"
@@ -476,7 +476,7 @@ typedef enum {
     // What's new (runtime/ui/update_ui.cpp upd_ui_whats_new): menu text, the window and the Game tab's row
     UI_WN_TITLE,              // "What's new in %s": the window's title tab
     UI_WN_NAME,               // "What's new": the button that opens it, and where F1's B leads after its Try it, Open or Credits
-    UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on the setting it adds
+    UI_WN_TRY,                // a highlight's button and the footer hint: opens F1 on its setting's row, or on split screen's button
     UI_WN_OPEN,               // the same for one that names a window: opens the Mod Catalog or a mod's page
     UI_WN_THANKS,             // "Thanks to the people who made %s": over the release's contributors
     UI_WN_FEATURES,           // "New features": the tab with the highlights, their number after it

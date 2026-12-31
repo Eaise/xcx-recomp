@@ -241,6 +241,10 @@
 # the library's list and downloads new versions of the ones installed, for the next start. Nothing is sent but the
 # requests. off: neither. Never under RecompLauncher, which keeps the game up to date itself.
 # update_check = daily
+# Offer test builds (the Game tab, group Updates): 1 also offers release candidates of the next version, such as
+# 0.4.0-rc1, which can have bugs. 0 (default): only releases; a game that is itself a candidate still hears of the later
+# ones of its own version and of its release.
+# update_test_builds = 0
 # What's new after an update (the Game tab, group Updates): 1 (default) shows the new version's highlights, notes and
 # contributors once, at the title screen, on the first start after an update. 0: never.
 # whats_new = 1
