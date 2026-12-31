@@ -42,8 +42,15 @@ def mods(value):
         text = {lang: {k: w[k] for k in ('name', 'tagline') if isinstance(w.get(k), str) and w[k].strip()}
                 for lang, w in words.items() if isinstance(w, dict)}
         found.append({**{k: m[k] if isinstance(m.get(k), str) else '' for k in ('id', 'name', 'tagline', 'author', 'cover')},
+                      **({'category': text_list(m['category'])} if text_list(m.get('category')) else {}),
                       'text': {lang: w for lang, w in text.items() if w}})
     return found
+
+
+def credits(value):
+    """What each contributor did: the entries of a list with a name and a text."""
+    return [{k: c[k] for k in ('name', 'text')} for c in (value if isinstance(value, list) else [])
+            if isinstance(c, dict) and all(isinstance(c.get(k), str) and c[k].strip() for k in ('name', 'text'))]
 
 
 def number(version):
@@ -88,7 +95,8 @@ def clean_one(notes):
     return {'version': notes['version'], **({'notice': notice[0]} if notice else {}),
             'highlights': items(notes.get('highlights')), 'also': items(notes.get('also')),
             'mods': mods(notes.get('mods')), 'sections': sections,
-            'contributors': text_list(notes.get('contributors'))}
+            'contributors': text_list(notes.get('contributors')),
+            **({'credits': credits(notes['credits'])} if credits(notes.get('credits')) else {})}
 
 
 def write(layout, dest):

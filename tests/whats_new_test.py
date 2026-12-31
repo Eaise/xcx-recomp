@@ -213,6 +213,16 @@ class NotesTest(unittest.TestCase):
             'hide: 261\nText\n': 'line 2: a block starts with one of',
             'hide: 261\nhide: 999\n': 'line 2: hide: no changelog/999.md',
             'hide: 204b\n': 'line 1: hide: changelog/204.md has one line, so no 204b',
+            'person: WarpedEdge\nsetting: XCX_BLOOM\nx\n': 'line 2: a person has no button',
+            'person: WarpedEdge\nx\nperson: warpededge\nx\n': 'line 3: "warpededge" twice',
+            'person: WarpedEdge\n' + 'x' * 501 + '\n': '501 characters of text; 500 at most for "person:"',
+            'person: WarpedEdge\n' + '\u20ac' * 214 + '\n': '642 bytes of text; 639 at most',
+            'person: Nobody\nx\n': 'person: Nobody is credited in no changelog line',
+            'modders:\n': 'line 1: "modders:" takes one line of up to 160 characters (got 0)',
+            'modders: ' + 'x' * 161 + '\n': 'line 1: "modders:" takes one line of up to 160 characters (got 161)',
+            'modders: One\nmore\n': 'line 2: a block starts with one of',
+            'mod: T\nopens: mod:a\nby: A\ncategory: nonsense\nx\n': 'line 4: "nonsense" is no category of the Mod Catalog',
+            'mod: T\nopens: mod:a\nby: A\ncategory: battle classic visuals\nx\n': 'line 4: category: takes one or two categories',
             'also: T\n' + 'x' * 81 + '\n': '81 characters of text; 80 at most for "also:"',
             'card: ' + 'T' * 61 + '\nx\n': 'a title of 61 characters; 60 at most',
         }
@@ -330,6 +340,42 @@ class NotesTest(unittest.TestCase):
         for page in (out.getvalue(), log):
             for line in ('Bloom follows the sun', '30 manual save slots', 'Mods load from subfolders', 'Faster tests'):
                 self.assertIn(line, page)
+
+    def test_what_each_person_did_and_the_lines_for_modders(self):
+        text = ('person: warpededge\nBloom that follows\nthe sun.\nmodders: Mods load from subfolders.\n'
+                'card: Bloom\nGlow\nmodders: Tests are faster.\n')
+        with Release(dict(FRAGMENTS, **{'highlights.md': text})) as r:
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(gc.main(['--dir', str(r.dir), '--mods', str(r.mods)]), 0)
+            silent = next(l for l in err.getvalue().splitlines() if 'without a line on what they did' in l)
+            self.assertIn('TechnoOerba', silent)
+            self.assertNotIn('WarpedEdge', silent)
+            self.assertEqual(r.release('0.3.0'), 0)
+            got = json.loads(r.install('0.3.0')[1].read_text(encoding='utf-8'))
+            log = (r.base / 'CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertEqual(got['credits'], [{'name': 'WarpedEdge', 'text': 'Bloom that follows the sun.'}])   # the name as the lines have it
+        self.assertEqual(got['sections'][-1], {'name': gc.MODDERS_SECTION, 'lines': ['Mods load from subfolders.', 'Tests are faster.']})
+        self.assertNotIn(gc.MODDERS_SECTION, log)   # the window's only
+
+    def test_a_mods_categories(self):
+        text = 'mod: Far Mod\nopens: mod:far\nby: You\ncategory: battle, classic\nFrom the library\n'
+        with Release(dict(FRAGMENTS, **{'highlights.md': text})) as r:
+            r.mod('a-mod', category=['visuals', 'battle', 'classic'])
+            r.mod('b-mod', category='battle')
+            self.assertEqual(r.release('0.3.0'), 0)
+            mods = json.loads(r.install('0.3.0')[1].read_text(encoding='utf-8'))['mods']
+        self.assertEqual([(m['id'], m['category']) for m in mods],
+                         [('far', ['battle', 'classic']), ('a-mod', ['visuals', 'battle']), ('b-mod', ['battle'])])
+
+    def test_setup_leaves_out_broken_credits_and_categories(self):
+        notes = {'version': '0.3.0', 'credits': [7, {'name': 'A'}, {'name': 'B', 'text': 'did', 'x': 1}, {'name': 3, 'text': 'x'}],
+                 'mods': [{'id': 'a', 'name': 'A', 'category': 'battle'}, {'id': 'b', 'name': 'B', 'category': ['battle', 4]}]}
+        got = whats_new.clean(notes)
+        self.assertEqual(got['credits'], [{'name': 'B', 'text': 'did'}])
+        self.assertNotIn('category', got['mods'][0])
+        self.assertEqual(got['mods'][1].get('category', []), ['battle'])
+        self.assertNotIn('credits', whats_new.clean({'version': '0.3.0', 'credits': 'x'}))
 
     def test_a_shipped_mod_the_window_cannot_show_stops_the_run(self):
         for card, why in (({'author': 'A'}, 'a-mod: no tagline'), ({'tagline': 't'}, 'a-mod: no author'),
