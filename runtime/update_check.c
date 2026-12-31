@@ -1191,7 +1191,10 @@ static bool wn_release(const JNode *root, UpdWhatsNew *out, bool *empty) {
     for (int i = 0; credits && credits->type == J_ARR && i < credits->n; i++) {
         const char *name = j_str(&credits->kids[i], "name");
         for (int k = 0; name && k < out->people_count; k++)
-            if (!strcmp(out->people[k], name)) wn_text(out->done[k], sizeof out->done[k], j_str(&credits->kids[i], "text"), "a contributor's line");
+            if (!strcmp(out->people[k], name)) {
+                wn_text(out->done[k], sizeof out->done[k], j_str(&credits->kids[i], "text"), "a contributor's line");
+                wn_text(out->github[k], sizeof out->github[k], j_str(&credits->kids[i], "github"), "a contributor's name");
+            }
     }
     Buf b = {0};
     const JNode *secs = j_get(root, "sections");

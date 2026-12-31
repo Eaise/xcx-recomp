@@ -432,6 +432,25 @@ class NotesTest(unittest.TestCase):
         self.assertNotIn('Faster tests', shown)
         self.assertNotIn('about fog', shown)
 
+    def test_someone_who_goes_by_another_name(self):
+        """The files keep the GitHub name; the notes, the release page and CHANGELOG.md have the other one."""
+        lines = {'1.md': 'area: Mods\n- Rooms (#1, by goes-by, Helper and Zoe)\n- goes-by stays in a text (#1)\n',
+                 '2.md': 'area: Mods\n- More rooms (#2, by Helper, Zoe, and goes-by)\n',
+                 'highlights.md': 'mod: Their mod\nopens: mod:theirs\nby: goes-by\nThe tagline.\n\nperson: goes-by\nCo-op.\n'}
+        with mock.patch.object(gc.credits, 'people', lambda: {'SHOWN': {'Goes-By': 'Anders', 'other': 'Else'}}), Release(lines) as r:
+            page = gc.render(gc.gather([r.dir / '1.md', r.dir / '2.md']))
+            r.release()
+            r.install()
+            got = json.loads((r.base / 'game' / 'whats-new.json').read_text(encoding='utf-8'))
+            page += (r.base / 'CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertEqual(got['contributors'], ['Anders', 'Helper', 'Zoe'])   # by the name shown
+        self.assertEqual(got['credits'], [{'name': 'Anders', 'text': 'Co-op.', 'github': 'goes-by'}])
+        self.assertEqual([m['author'] for m in got['mods']], ['Anders'])
+        self.assertEqual(page.count('- Rooms (#1, by Anders, Helper and Zoe)'), 2)   # the release page and CHANGELOG.md
+        self.assertEqual(page.count('(#2, by Helper, Zoe, and Anders)'), 2)
+        self.assertNotIn('by goes-by', page)
+        self.assertIn('- goes-by stays in a text (#1)', page)
+
     def test_no_fragments_no_notes_no_file(self):
         with Release({}) as r:
             self.assertEqual(r.release(), 1)   # gather_changelog: nothing to gather

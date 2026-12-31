@@ -586,11 +586,11 @@ static void test_whats_new(const char *root) {
         CHECK(w && !strcmp(w->mod[0].category[0], "battle") && !strcmp(w->mod[0].category[1], "classic") && !w->mod[1].category[0][0]);
         // what each contributor did goes by the name; one not among the contributors is left out
         write_text(notes, "{\"version\":\"0.2.0\",\"mods\":[{\"id\":\"a\",\"name\":\"A\"}],\"contributors\":[\"Ann\",\"Bob\",\"Cy\",\"Dee\"],"
-                          "\"credits\":[{\"name\":\"Bob\",\"text\":\"Water\"},{\"name\":\"Dee\",\"text\":\"Grass\"},{\"name\":\"Zed\",\"text\":\"x\"},7]}");
+                          "\"credits\":[{\"name\":\"Bob\",\"text\":\"Water\"},{\"name\":\"Dee\",\"text\":\"Grass\"},{\"name\":\"Cy\",\"github\":\"cy99\"},{\"name\":\"Zed\",\"text\":\"x\"},7]}");
         wn_reset();
         upd_whats_new_init(false);
         w = upd_whats_new();
-        CHECK(w && w->people_count == 4 && !w->done[0][0] && !strcmp(w->done[1], "Water") && !w->done[2][0] && !strcmp(w->done[3], "Grass"));
+        CHECK(w && w->people_count == 4 && !w->done[0][0] && !strcmp(w->done[1], "Water") && !w->done[2][0] && !strcmp(w->done[3], "Grass") && !strcmp(w->github[2], "cy99") && !w->github[1][0]);
         write_text(notes, "{\"version\":\"0.2.0\",\"mods\":[{\"id\":\"a\",\"name\":\"A\"}]}");
         wn_reset();
         upd_whats_new_init(false);

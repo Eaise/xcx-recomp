@@ -48,9 +48,10 @@ def mods(value):
 
 
 def credits(value):
-    """What each contributor did: the entries of a list with a name and a text."""
-    return [{k: c[k] for k in ('name', 'text')} for c in (value if isinstance(value, list) else [])
-            if isinstance(c, dict) and all(isinstance(c.get(k), str) and c[k].strip() for k in ('name', 'text'))]
+    """What each contributor did, and the GitHub name of one who goes by another: the entries with a name and either."""
+    found = [{k: c[k] for k in ('name', 'text', 'github') if isinstance(c.get(k), str) and c[k].strip()}
+             for c in (value if isinstance(value, list) else []) if isinstance(c, dict)]
+    return [c for c in found if 'name' in c and len(c) > 1]
 
 
 def number(version):

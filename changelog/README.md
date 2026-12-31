@@ -91,7 +91,8 @@ hide: 412 415b
   (`runtime/mod_catalog_category.c`), which its card shows; a mod that ships has them from its own files. The run without
   `--release` prints the names it would list.
 - `person: <GitHub name>` sums up what someone did in this release, for players: what is better because of them, not a list of
-  pull requests. The name is one that a changelog line of the release credits, spelled as there. Give everyone credited a
+  pull requests. The name is one that a changelog line of the release credits, spelled as there. Someone who goes by another name
+  (`runtime/credits.inc`) is still written by their GitHub name here; the notes show the other. Give everyone credited a
   line: the run without `--release` names those who have none. The tab lists them by name.
 - `modders: <line>` is for something in the release that is good to know for people who make mods or work on the
   project: a new way to build a mod, a check, shorter waits. The lines keep their order and show in the window only; the

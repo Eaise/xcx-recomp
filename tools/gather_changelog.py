@@ -20,8 +20,8 @@ can carry the earlier releases' notes too.
 What the release puts at the top of that window is in changelog/highlights.md, written by hand (changelog/README.md,
 "Highlights"). Its new mods come from the mods' own folders (tools/data/builtin-mods).
 
-Lines are printed as they are written: the files hold the final wording, the person writing the release edits the
-result.
+Lines are printed as they are written, but for the names: the files credit GitHub names, and someone who goes by another
+one (runtime/credits.inc) is named by that. The person writing the release edits the result.
 """
 import argparse
 import datetime
@@ -32,6 +32,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'tools'))
+import credits  # noqa: E402
+
 CHANGELOG_DIR = ROOT / 'changelog'
 CHANGELOG_FILE = ROOT / 'CHANGELOG.md'
 MODS_DIR = ROOT / 'tools' / 'data' / 'builtin-mods'   # the mods that ship with the game, a folder each
@@ -425,6 +428,22 @@ def split_line(line):
     return text[:m.start()].rstrip(), names
 
 
+def shown_names():
+    """{GitHub name, casefolded: the name the person goes by}, of those who go by another one (runtime/credits.inc). The files
+    here keep the GitHub name; what is made from them for readers has the other."""
+    return {name.casefold(): shown for name, shown in credits.people()['SHOWN'].items()}
+
+
+def shown_line(line, known):
+    """A changelog line with the names it credits as those people go by; known is shown_names'."""
+    m = TAIL.search(line)
+    if not m or 'by ' not in m.group(1):
+        return line
+    at = m.start(1) + m.group(1).index('by ') + 3
+    names = re.split(r'(,\s*(?:and\s+)?|\s+and\s+)', line[at:m.end(1)])   # with what is between them
+    return line[:at] + ''.join(known.get(n.casefold(), n) for n in names) + line[m.end(1):]
+
+
 def proposals(parsed):
     """The proposed highlights, one line each, for the person cutting the release."""
     return [f'  #{pr} {hl["title"]}' for pr, _, _, hl in sorted(parsed, key=lambda e: e[0]) if hl]
@@ -434,7 +453,8 @@ def build_notes(version, parsed, shown, mods):
     """The release's What's new data from [(pr, area, lines, highlight)] and parse_highlights' result, in the shape of
     whats-new.json: {version, notice (only when there is one), highlights (the large cards), also, mods (new_mods), sections (visible
     areas, release-notes order, without the lines highlights.md hides, then its lines for contributors and modders),
-    contributors (first spelling, once each, by name), credits (only when there are any: [{name, text}], what they did)}."""
+    contributors (first spelling, once each, by name, as they go by), credits (only when there are any: [{name, text, github}],
+    what they did, and the GitHub name of one who goes by another; text or github can be missing)}."""
     hidden = {(pr, i) for _, pr, which in shown['hide'] for i in ({'a': [0], 'b': [1]}.get(which) or range(MAX_LINES))}
     by_area, people = {a: [] for a in VISIBLE_AREAS}, {}
     for pr, area, lines, _ in sorted(parsed, key=lambda e: e[0]):
@@ -444,15 +464,19 @@ def build_notes(version, parsed, shown, mods):
                 by_area[area].append(text)
             for n in names:
                 people.setdefault(n.casefold(), n)
-    names = sorted(people)
+    known = shown_names()
+    names = sorted(people, key=lambda k: known.get(k, k).casefold())
     done = {p['name'].casefold(): p['text'] for p in shown.get('person', [])}
+    said = [{'name': known.get(k, people[k]), **({'text': done[k]} if k in done else {}), **({'github': people[k]} if k in known else {})}
+            for k in names if k in done or k in known]
+    mods = [{**m, 'author': known.get(m['author'].casefold(), m['author'])} for m in mods]
     sections = [{'name': a, 'lines': by_area[a]} for a in VISIBLE_AREAS if by_area[a]]
     if shown.get('modders'):
         sections.append({'name': MODDERS_SECTION, 'lines': shown['modders']})
     return {'version': version, **({'notice': shown['notice']} if shown['notice'] else {}),
             'highlights': shown['card'], 'also': shown['also'], 'mods': mods,
-            'sections': sections, 'contributors': [people[k] for k in names],
-            **({'credits': [{'name': people[k], 'text': done[k]} for k in names if k in done]} if done else {})}
+            'sections': sections, 'contributors': [known.get(k, people[k]) for k in names],
+            **({'credits': said} if said else {})}
 
 
 def version_key(version):
@@ -498,10 +522,10 @@ def render(entries, hidden='details', hint=True):
     The hidden areas go last. For the release page (hidden='details') they are one collapsed list below WINDOW_END, and a
     reminder to write the contributors' section (hint) is above it, so the game's update window shows that section. An
     empty line ends the list: GitHub shows a heading straight under </details> as plain text. For CHANGELOG.md
-    (hidden='heading') each has its own heading and the markers are left out."""
-    by_area = {a: [] for a in AREAS}
+    (hidden='heading') each has its own heading and the markers are left out. Names are as the people go by."""
+    by_area, known = {a: [] for a in AREAS}, shown_names()
     for _, area, lines in sorted(entries, key=lambda e: e[0]):
-        by_area[area].extend(lines)
+        by_area[area].extend(shown_line(line, known) for line in lines)
     blocks = [f'**{a}**\n' + '\n'.join(by_area[a]) for a in VISIBLE_AREAS if by_area[a]]
     rest = [f'**{a}**\n' + '\n'.join(by_area[a]) for a in HIDDEN_AREAS if by_area[a]]
     if hidden == 'heading':
@@ -604,7 +628,7 @@ def main(argv=None):
             picked.insert(0, 'a notice')
         print(f'\nAt the top of What\'s new ({HIGHLIGHTS_NAME}): {", ".join(picked) or "nothing"}.', file=sys.stderr)
         notes = build_notes('0', parsed, shown, [])
-        silent = [n for n in notes['contributors'] if n not in {c['name'] for c in notes.get('credits', [])}]
+        silent = [n for n in notes['contributors'] if n not in {c['name'] for c in notes.get('credits', []) if c.get('text')}]
         if silent:
             print(f'On the Credits tab without a line on what they did ("person:"): {", ".join(silent)}.', file=sys.stderr)
         if not args.release:   # the next release's, whatever its number: new since every release kept here

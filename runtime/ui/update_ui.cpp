@@ -1686,6 +1686,10 @@ static bool wn_row(const UpdHighlight &h, int i, ImVec2 size, float text_w, floa
     return chosen;
 }
 
+// A contributor's name on their card, as the F1 menu's Credits tab has it (runtime/credits.c).
+static std::string wn_person_name(const UpdWhatsNew &wn, int i) {
+    return wn.github[i][0] ? std::string(wn.people[i]) + " (" + wn.github[i] + " on GitHub)" : wn.people[i];
+}
 // One contributor: the name, and what they did for the release under it.
 static void wn_person(const char *name, const char *done, int i, ImVec2 size, float scale, bool dark) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -1994,7 +1998,7 @@ static int wn_page_game(const UpdWhatsNew &wn, int tab, float inner, float scale
         for (int i = 0; said && i < wn.people_count; i++) h = fmaxf(h, roundf(9 * scale) * 2 + text_h(wn_person_name(wn, i).c_str(), fs, rw - mx * 2) + roundf(2 * scale) + text_h(g_wn_done[i].c_str(), ss, rw - mx * 2));
         for (int i = 0; said && i < wn.people_count; i++) {
             place(i % cols * (rw + gap));
-            wn_person(wn.people[i], g_wn_done[i].c_str(), i, ImVec2(rw, h), scale, i / cols % 2);
+            wn_person(wn_person_name(wn, i).c_str(), g_wn_done[i].c_str(), i, ImVec2(rw, h), scale, i / cols % 2);
             if (i % cols == cols - 1 || i == wn.people_count - 1) y += h + (i == wn.people_count - 1 ? gap : vgap);
         }
     }
@@ -2085,7 +2089,7 @@ static int wn_page_classic(const UpdWhatsNew &wn, int tab, float scale) {
         const bool said = wn_said(wn);
         if (!said) ImGui::TextWrapped("%s", people_line(wn, ImGui::GetFont(), ImGui::GetFontSize(), ImGui::GetContentRegionAvail().x).c_str());
         for (int i = 0; said && i < wn.people_count; i++) {
-            ImGui::BulletText("%s", wn.people[i]);
+            ImGui::BulletText("%s", wn_person_name(wn, i).c_str());
             if (g_wn_done[i].empty()) continue;
             ImGui::Indent();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
