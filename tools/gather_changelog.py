@@ -13,6 +13,8 @@ lines by area in the release notes' order and prints the body for the release pa
                                                            # section at the top of CHANGELOG.md and delete the
                                                            # gathered files, and write release-notes.json, the
                                                            # data of the game's What's new window (commit the result)
+    python tools/gather_changelog.py --sort-people v0.3.0  # put highlights.md's person: blocks in order: who has the
+                                                           # most commits since that release first (needs the network)
 
 A release's own notes are also kept in changelog/releases/<version>.json, one file a release, so that release-notes.json
 can carry the earlier releases' notes too.
@@ -25,10 +27,15 @@ one (runtime/credits.inc) is named by that. The person writing the release edits
 """
 import argparse
 import datetime
+import http.client
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -386,7 +393,7 @@ def git(directory, *args):
     try:
         out = subprocess.run(['git', '-C', str(directory), *args], capture_output=True, text=True)
     except FileNotFoundError:
-        raise SystemExit('--since needs git on PATH')
+        raise SystemExit('git is not on PATH')
     if out.returncode != 0:
         raise SystemExit(f'git {args[0]} failed: {out.stderr.strip()}')
     return out.stdout
@@ -444,6 +451,56 @@ def shown_line(line, known):
     return line[:at] + ''.join(known.get(n.casefold(), n) for n in names) + line[m.end(1):]
 
 
+WINDOW_PEOPLE = 64   # runtime/update_check.h UPD_WN_PEOPLE
+COMPARE = 'https://api.github.com/repos/jmars125/xcx-recomp/compare/{ref}...{branch}?per_page=100&page={page}'
+
+
+def counted_branch():
+    """The release branch when it is checked out, for it has none of the next release's work; else master."""
+    branch = git(ROOT, 'branch', '--show-current').strip()
+    return branch if branch.startswith('release-') else 'master'
+
+
+def commit_counts(ref, branch):
+    """{GitHub name, casefolded: commits on the branch since ref}, merges left out. A commit whose address belongs to no GitHub
+    account counts for the name in the commit, or the one credits.py's NO_ACCOUNT has for it."""
+    count, seen, page = Counter(), 0, 1
+    while True:
+        with urllib.request.urlopen(COMPARE.format(ref=urllib.parse.quote(ref), branch=urllib.parse.quote(branch), page=page), timeout=60) as r:
+            got = json.load(r)
+        for c in got['commits']:
+            if len(c['parents']) < 2:
+                name = c['commit']['author']['name']
+                count[((c.get('author') or {}).get('login') or credits.NO_ACCOUNT.get(name, name)).casefold()] += 1
+        seen += len(got['commits'])
+        if seen >= got['total_commits']:
+            return count
+        if not got['commits']:
+            raise ValueError(f'only {seen} of {got["total_commits"]} came')
+        page += 1
+
+
+def sorted_people(text, count):
+    """highlights.md's text with its person: blocks by count, the highest first; equal ones stay in the order they had. Only
+    those blocks trade places, each with the notes (#) in it: what stands before, between and after them stays."""
+    lines, spans, start = text.splitlines(), [], None
+    for n, raw in enumerate([*lines, 'hide:']):   # the last one ends a block at the end of the file
+        m = BLOCK_LINE.match(raw.strip())
+        key = m.group(1).lower() if m else ''
+        if key in (*BLOCKS, 'hide', 'modders'):
+            if start is not None:
+                end = n
+                while not lines[end - 1].strip() or lines[end - 1].strip().startswith('#'):   # a note after it is no part of it
+                    end -= 1
+                spans.append((start, end, lines[start:end]))
+            start = n if key == 'person' else None
+    name = lambda block: BLOCK_LINE.match(block[0].strip()).group(2).casefold()
+    order = sorted((s[2] for s in spans), key=lambda block: -count.get(name(block), 0))
+    for (start, end, _), block in reversed(list(zip(spans, order))):
+        lines[start:end] = block
+    return '\n'.join(lines) + '\n'
+
+
 def proposals(parsed):
     """The proposed highlights, one line each, for the person cutting the release."""
     return [f'  #{pr} {hl["title"]}' for pr, _, _, hl in sorted(parsed, key=lambda e: e[0]) if hl]
@@ -453,10 +510,11 @@ def build_notes(version, parsed, shown, mods):
     """The release's What's new data from [(pr, area, lines, highlight)] and parse_highlights' result, in the shape of
     whats-new.json: {version, notice (only when there is one), highlights (the large cards), also, mods (new_mods), sections (visible
     areas, release-notes order, without the lines highlights.md hides, then its lines for contributors and modders),
-    contributors (first spelling, once each, by name, as they go by), credits (only when there are any: [{name, text, github}],
+    contributors (first spelling, once each, as they go by: those with a person: block in the file's order,
+    then the others, who has the most lines first), credits (only when there are any: [{name, text, github}],
     what they did, and the GitHub name of one who goes by another; text or github can be missing)}."""
     hidden = {(pr, i) for _, pr, which in shown['hide'] for i in ({'a': [0], 'b': [1]}.get(which) or range(MAX_LINES))}
-    by_area, people = {a: [] for a in VISIBLE_AREAS}, {}
+    by_area, people, count = {a: [] for a in VISIBLE_AREAS}, {}, Counter()
     for pr, area, lines, _ in sorted(parsed, key=lambda e: e[0]):
         for i, line in enumerate(lines):
             text, names = split_line(line)
@@ -464,9 +522,10 @@ def build_notes(version, parsed, shown, mods):
                 by_area[area].append(text)
             for n in names:
                 people.setdefault(n.casefold(), n)
+                count[n.casefold()] += 1
     known = shown_names()
-    names = sorted(people, key=lambda k: known.get(k, k).casefold())
     done = {p['name'].casefold(): p['text'] for p in shown.get('person', [])}
+    names = [k for k in done if k in people] + sorted((k for k in people if k not in done), key=lambda k: (-count[k], known.get(k, k).casefold()))
     said = [{'name': known.get(k, people[k]), **({'text': done[k]} if k in done else {}), **({'github': people[k]} if k in known else {})}
             for k in names if k in done or k in known]
     mods = [{**m, 'author': known.get(m['author'].casefold(), m['author'])} for m in mods]
@@ -560,6 +619,8 @@ def main(argv=None):
     mode.add_argument('--check', action='store_true', help='check the files and print nothing on success')
     mode.add_argument('--release', metavar='VERSION',
                       help='also add the notes to CHANGELOG.md and delete the gathered files')
+    mode.add_argument('--sort-people', metavar='REF',
+                      help='put the person: blocks of highlights.md in order: the most commits since this release tag first')
     ap.add_argument('--date', help='date for the CHANGELOG.md section (with --release; default: today, YYYY-MM-DD)')
     ap.add_argument('--notes', type=Path, default=NOTES_FILE, help=argparse.SUPPRESS)
     ap.add_argument('--dir', type=Path, default=CHANGELOG_DIR, help=argparse.SUPPRESS)
@@ -576,6 +637,31 @@ def main(argv=None):
     if not args.dir.is_dir():
         print(f'No changelog folder at {args.dir}.', file=sys.stderr)
         return 1
+    if args.sort_people:
+        path = args.dir / HIGHLIGHTS_NAME
+        try:
+            people = parse_highlights(path)['person']
+        except EntryError as e:
+            print(e, file=sys.stderr)
+            return 1
+        if not people:
+            print(f'{HIGHLIGHTS_NAME} has no person: blocks to sort.', file=sys.stderr)
+            return 1
+        try:
+            branch = counted_branch()
+            count = commit_counts(args.sort_people, branch)
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError) as e:   # the last three: an answer of another shape
+            print(f'GitHub did not give the commits since {args.sort_people}: {e}', file=sys.stderr)
+            return 1
+        tmp = path.with_name(path.name + '.tmp')
+        tmp.write_text(sorted_people(path.read_text(encoding='utf-8-sig'), count), encoding='utf-8', newline='\n')
+        os.replace(tmp, path)
+        print(f'Commits on {branch} since {args.sort_people}:')
+        for p in parse_highlights(path)['person']:
+            print(f'{count.pop(p["name"].casefold(), 0):5} {p["name"]}')
+        if count:   # someone without a block, or a commit whose address belongs to no GitHub account
+            print('Commits by names without a person: block: ' + ', '.join(f'{n} ({c})' for n, c in count.most_common()) + '.', file=sys.stderr)
+        return 0
     old = None
     if args.release:
         if not VERSION.match(args.release):
@@ -628,6 +714,8 @@ def main(argv=None):
             picked.insert(0, 'a notice')
         print(f'\nAt the top of What\'s new ({HIGHLIGHTS_NAME}): {", ".join(picked) or "nothing"}.', file=sys.stderr)
         notes = build_notes('0', parsed, shown, [])
+        if len(notes['contributors']) > WINDOW_PEOPLE:
+            print(f'The Credits tab shows {WINDOW_PEOPLE} contributors, and this release has {len(notes["contributors"])}: raise UPD_WN_PEOPLE (runtime/update_check.h).', file=sys.stderr)
         silent = [n for n in notes['contributors'] if n not in {c['name'] for c in notes.get('credits', []) if c.get('text')}]
         if silent:
             print(f'On the Credits tab without a line on what they did ("person:"): {", ".join(silent)}.', file=sys.stderr)

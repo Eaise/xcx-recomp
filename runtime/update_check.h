@@ -150,7 +150,7 @@ typedef struct UpdWhatsNew {
     UpdHighlight *also;
     int mod_count;           // the new mods, any number (heap)
     UpdMod *mod;
-    int people_count;        // the release's contributors, in the notes' order (by name)
+    int people_count;        // the release's contributors, in the notes' order (the most contributed first)
     char people[UPD_WN_PEOPLE][40];
     char github[UPD_WN_PEOPLE][40];   // the GitHub name of one who goes by another; "" for the rest
     char done[UPD_WN_PEOPLE][640];   // what each did for the release, Markdown as the lines; "" where the notes don't say

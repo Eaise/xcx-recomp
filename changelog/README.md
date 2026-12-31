@@ -93,7 +93,12 @@ hide: 412 415b
 - `person: <GitHub name>` sums up what someone did in this release, for players: what is better because of them, not a list of
   pull requests. The name is one that a changelog line of the release credits, spelled as there. Someone who goes by another name
   (`runtime/credits.inc`) is still written by their GitHub name here; the notes show the other. Give everyone credited a
-  line: the run without `--release` names those who have none. The tab lists them by name.
+  line: the run without `--release` names those who have none. The tab lists them in the order
+  they have here, who contributed the most first: `python tools/gather_changelog.py --sort-people v0.3.0` puts the blocks in that
+  order, by commits since the release before this one: those on the release branch when it is the one checked out, else on `master`
+  (as pushed to GitHub). Collaborators and contributors are one list here,
+  unlike on the F1 menu's Credits tab. Run it again before each candidate and the release. Those
+  without a line follow, by how many changelog lines credit them.
 - `modders: <line>` is for something in the release that is good to know for people who make mods or work on the
   project: a new way to build a mod, a check, shorter waits. The lines keep their order and show in the window only; the
   release page has its own section ("For contributors", below).
@@ -125,7 +130,7 @@ player who skips a release can still read what it brought. They start with 0.3.0
 its file to `master` with the merge back; a release candidate leaves none.
 
 `release-notes.json` holds the version, the highlights, the new mods, the lines by area without numbers and credits, and everyone
-credited with `by <name>` once, by name. Commit it with the release or candidate: the packages built from its tag carry it,
+credited with `by <name>` once, who contributed the most first. Commit it with the release or candidate: the packages built from its tag carry it,
 and Setup turns it into `whats-new.json` in the game folder ([docs/installer.md](../docs/installer.md), "Making a
 release").
 

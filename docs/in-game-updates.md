@@ -188,7 +188,7 @@ version, works offline, and works the same when RecompLauncher did the updating.
   this window. A mod whose picture isn't in the game folder shows a pattern in its place. The window
   itself reads nothing of a mod but its picture: opening a page does, and the first time in a run it also fetches the mod library's list, which an
   installed mod's page doesn't wait for. A mod the catalog doesn't find leads to its cards.
-- **Credits** has a card for everyone who contributed to the release, with a line on what they did; someone who goes by another name has
+- **Credits** has a card for everyone who contributed to the release, who contributed the most first, with a line on what they did; someone who goes by another name has
   their GitHub name beside it. The strip at its top links to
   the F1 menu's **Credits** tab: choosing it closes the window and leaves F1 open there. In a release that says of nobody
   what they did, the strip holds the names, and there are no cards.

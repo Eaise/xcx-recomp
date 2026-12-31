@@ -421,12 +421,12 @@ class NotesTest(unittest.TestCase):
         self.assertNotIn('Proposed', outs[1][1])
         self.assertTrue(plain)
 
-    def test_contributors_once_by_name_and_hidden_areas_stay_out_of_sections(self):
+    def test_contributors_once_and_hidden_areas_stay_out_of_sections(self):
         with Release(FRAGMENTS) as r:
             r.release()
             notes = json.loads(r.notes.read_text(encoding='utf-8'))
-        # sorted without regard to case; technooerba (#302) is TechnoOerba (#261), whose first spelling stays
-        self.assertEqual(notes['contributors'], ['Fainted93', 'Helper', 'TechnoOerba', 'WarpedEdge', 'Writer'])
+        # the most lines first, then by name; technooerba (#302) is TechnoOerba (#261), whose first spelling stays
+        self.assertEqual(notes['contributors'], ['TechnoOerba', 'WarpedEdge', 'Fainted93', 'Helper', 'Writer'])
         self.assertEqual([s['name'] for s in notes['sections']], ['Crashes', 'Graphics', 'Game and menus', 'Mods'])
         shown = '\n'.join(line for s in notes['sections'] for line in s['lines'])
         self.assertNotIn('Faster tests', shown)
@@ -450,6 +450,66 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(page.count('(#2, by Helper, Zoe, and Anders)'), 2)
         self.assertNotIn('by goes-by', page)
         self.assertIn('- goes-by stays in a text (#1)', page)
+
+    def test_people_have_the_order_of_their_blocks(self):
+        files = {'1.md': 'area: Mods\n- One (#1, by Ann, Bob, Cy and Dee)\n- Two (#1, by Dee, Bob)\n',
+                 'highlights.md': 'person: Cy\nc\nperson: Ann\na\n'}
+        with Release(files) as r:
+            r.release()
+            notes = json.loads(r.notes.read_text(encoding='utf-8'))
+        self.assertEqual(notes['contributors'], ['Cy', 'Ann', 'Bob', 'Dee'])
+        self.assertEqual([c['name'] for c in notes['credits']], ['Cy', 'Ann'])
+
+    def test_people_sorted_by_commits(self):
+        text = ('# why\ncard: T\nx\n\nperson: Ann\na\nmore\n\nperson: Bob\n# his own note\nb\n# a note that stays\n\nperson: cy\nc\n# hers\nc2\n\nperson: Dee\nd\n\nmodders: m\n')
+        want = ('# why\ncard: T\nx\n\nperson: cy\nc\n# hers\nc2\n\nperson: Bob\n# his own note\nb\n# a note that stays\n\nperson: Ann\na\nmore\n\nperson: Dee\nd\n\nmodders: m\n')
+        by = lambda login, name='x', parents=1: {'author': {'login': login} if login else None, 'commit': {'author': {'name': name}}, 'parents': [0] * parents}
+        pages = [{'total_commits': 8, 'commits': [by('Cy'), by(None, 'C. Y.'), by('Ann', parents=2), by('Ann', parents=2)]},
+                 {'total_commits': 8, 'commits': [by('CY'), by('Bob'), by('Bob'), by('Eve')]}]
+        asked = []
+        def answer(url, timeout):
+            asked.append(url)
+            return io.BytesIO(json.dumps(pages[len(asked) - 1]).encode())
+        with Release({'highlights.md': text}) as r, mock.patch.object(gc.urllib.request, 'urlopen', answer), \
+                mock.patch.object(gc, 'git', lambda *a: 'release-0.3\n'), mock.patch.dict(gc.credits.NO_ACCOUNT, {'C. Y.': 'cy'}):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(gc.main(['--sort-people', 'v0.2.1', '--dir', str(r.dir)]), 0)
+            self.assertEqual((r.dir / 'highlights.md').read_text(encoding='utf-8'), want)   # Ann has merges only: as Dee, 0
+        self.assertEqual(out.getvalue().splitlines()[0], 'Commits on release-0.3 since v0.2.1:')
+        self.assertEqual(' '.join(out.getvalue().splitlines()[1:]).split(), ['3', 'cy', '2', 'Bob', '0', 'Ann', '0', 'Dee'])
+        self.assertIn('without a person: block: eve (1)', err.getvalue())
+        self.assertEqual([u.partition('/compare/')[2] for u in asked], [f'v0.2.1...release-0.3?per_page=100&page={n}' for n in (1, 2)])
+        with mock.patch.object(gc, 'git', lambda *a: 'pr/release-notes\n'):
+            self.assertEqual(gc.counted_branch(), 'master')
+        self.assertEqual(gc.sorted_people(want, {}), want)
+
+    def test_sorting_people_without_an_answer_changes_nothing(self):
+        def fails(url, timeout):
+            raise OSError('no network')
+        def stops(url, timeout):
+            return io.BytesIO(b'{"total_commits": 3, "commits": []}')
+        def cut_off(url, timeout):
+            raise gc.http.client.IncompleteRead(b'{')
+        def a_list(url, timeout):
+            return io.BytesIO(b'[1]')
+        for answer, said in ((fails, 'no network'), (stops, 'only 0 of 3'), (cut_off, 'IncompleteRead'), (a_list, 'since v0.2.1')):
+            with self.subTest(said), Release({'highlights.md': 'person: Ann\na\n'}) as r, mock.patch.object(gc.urllib.request, 'urlopen', answer):
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(gc.main(['--sort-people', 'v0.2.1', '--dir', str(r.dir)]), 1)
+                self.assertEqual((r.dir / 'highlights.md').read_text(encoding='utf-8'), 'person: Ann\na\n')
+                self.assertIn(said, err.getvalue())
+
+    def test_more_contributors_than_the_window_shows(self):
+        define = re.search(r'#define UPD_WN_PEOPLE (\d+)', (ROOT / 'runtime' / 'update_check.h').read_text(encoding='utf-8'))
+        self.assertEqual(int(define.group(1)), gc.WINDOW_PEOPLE)
+        for n in (gc.WINDOW_PEOPLE, gc.WINDOW_PEOPLE + 1):
+            with self.subTest(n), Release({f'{i}.md': f'area: Graphics\n- Change (#{i}, by P{i})\n' for i in range(1, n + 1)}) as r:
+                err = io.StringIO()
+                with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                    self.assertEqual(gc.main(['--dir', str(r.dir)]), 0)
+                self.assertEqual('raise UPD_WN_PEOPLE' in err.getvalue(), n > gc.WINDOW_PEOPLE)
 
     def test_no_fragments_no_notes_no_file(self):
         with Release({}) as r:
