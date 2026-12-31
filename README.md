@@ -130,7 +130,7 @@ Loading can take longer and some scenes may stutter. Total memory still depends 
 - [ShannoonRuaaa](https://github.com/ShannoonRuaaa): Low memory mode, the frame queue, Vulkan memory diagnostics, screen-space ray ambient occlusion, movie shape keeping, background gamepad input, play time and color adjustment
 - [HK47196](https://github.com/HK47196): Wayland HDR10 surface format fix, render targets above 1080p, and the squad and co-op room design
 - [ulvvi](https://github.com/ulvvi): Overdrive music: the idea, and where the game starts the Overdrive theme
-- [Eaise](https://github.com/Eaise): The cheat to ignore level requirements for gear
+- [Eaise](https://github.com/Eaise): The cheat to ignore level requirements for ground gear
 
 Each setting in the F1 menu names who added it under its description; the Credits tab lists the people above, the authors whose mods the mod library lists, the projects below and the community cheat list's authors.
 
