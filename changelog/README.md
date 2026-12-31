@@ -167,6 +167,5 @@ CI checks every file in this folder through `tests/changelog_test.py`, so a malf
 for a wrong closing bracket the error shows the one to type.
 `--release` refuses a version `CHANGELOG.md` already has, and changes nothing when any file is malformed.
 
-The output is a starting point: edit it on the release page as needed. Before publishing, read the release's credited
-names against the Credits tab (`runtime/credits.inc`): a line that no longer covers what its person built is worth a
-word with them.
+The output is a starting point: edit it on the release page as needed. The Credits tab (`runtime/credits.inc`) is
+brought up to date before the first candidate, as it is part of the game ([docs/releasing.md](../docs/releasing.md)).

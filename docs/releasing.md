@@ -82,6 +82,10 @@ request into `release-X.Y`.
   Before each candidate's tag, run `python tools/gather_changelog.py --release X.Y.0-rcN` on the release branch and
   commit the result: its packages then carry its own What's new. It deletes no changelog files. Take the section of the
   candidate before out of `CHANGELOG.md` by hand, so only the newest one repeats these lines.
+  Before the first candidate, bring the Credits tab up to date on `master`: each line of `runtime/credits.inc` against
+  what its person built since the last minor, then `python tools/credits.py --sort`, which puts the contributors with
+  the most commits first and updates the README. It also prints commits whose address belongs to no GitHub
+  account: a contributor's need a line in the script's `NO_ACCOUNT`.
 - **Patch:** tested and released as its fixes call for: an urgent fix goes out as soon as it is tested, others wait
   to ship together. A patch that changes Setup, saves or start-up is announced to the maintainer before it is
   released.
